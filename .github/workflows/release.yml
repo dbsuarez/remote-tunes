@@ -81,9 +81,12 @@ jobs:
             printf '{"JAMENDO_CLIENT_ID":"%s"}' "$JAMENDO" > /tmp/jamendo.json
             DEFINES="--dart-define-from-file=/tmp/jamendo.json"
           fi
+          # Only for the owner's phones, which are 64-bit ARM. For others add their platforms here
+          # (android-arm, android-x64). --split-per-abi stays: it gives the version code the installed
+          # apps already have, so they accept the update.
           # The tool downloads are sometimes refused for a minute (HTTP 429): wait and try again.
           for attempt in 1 2 3; do
-            if flutter build apk --release --split-per-abi \
+            if flutter build apk --release --split-per-abi --target-platform android-arm64 \
                 --build-name="$VERSION" --build-number="${{ github.run_number }}" $DEFINES; then
               exit 0
             fi

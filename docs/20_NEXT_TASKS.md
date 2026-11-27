@@ -71,7 +71,7 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 ## Done
 
 ### Releases and updates (`v0.2.0` on)
-- [x] Release APKs on GitHub Releases, one per CPU type, built on a `v*` tag (`.github/workflows/release.yml`). Signed with the key your phones already use, so updates keep their data.
+- [x] Release APKs on GitHub Releases (since after `v1.0.36` only the 64-bit ARM one, `app-arm64-v8a-release.apk`, which the owner's phones use; add platforms in `release.yml` for others), built on a `v*` tag (`.github/workflows/release.yml`). Signed with the key your phones already use, so updates keep their data.
 - [x] In-app update (Settings > App updates, checked about once a day): size and SHA-256 are checked, the download is kept until installed, it resumes after the install permission, and **What's new** (in the menu) lists the release notes.
 
 ### The app as a music player first
