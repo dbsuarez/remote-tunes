@@ -1,11 +1,13 @@
 """Makes evened-out copies of ambience sounds: faint ones are turned up and their sharp peaks (crackles)
 held down, so they can be as loud as the rest. The originals are not touched.
 
-    python tool/even_ambience.py SOURCE_FOLDER OUTPUT_FOLDER
+    python tool/even_ambience.py SOURCE_FOLDER OUTPUT_FOLDER [--all]
 
-Needs ffmpeg. Copies are Ogg (it loops without the gap that re-making an MP3 would add). Each file is only
-turned up or down by one fixed amount and limited at the top, so the start and end still fit for looping.
+Only new and replaced sounds are done; --all does every one again. Needs ffmpeg. Copies are Ogg (it loops
+without the gap that re-making an MP3 would add). Each file is only turned up or down by one fixed amount
+and limited at the top, so the start and end still fit for looping.
 """
+import json
 import os
 import re
 import subprocess
@@ -14,6 +16,7 @@ import sys
 TARGET = -20.0  # the average level aimed for, in dB below full scale (what the app aims for too)
 MOST_UP, MOST_DOWN = 30.0, -12.0
 TYPES = ('.mp3', '.wav', '.ogg', '.flac')
+DONE = '.evened.json'  # in the output folder: which source each copy was made from
 
 
 def levels(path):
@@ -31,31 +34,87 @@ def make(source, target):
     gain = max(MOST_DOWN, min(MOST_UP, TARGET - mean))
     # The limiter keeps the peaks under -1 dB without changing the level of the rest.
     chain = f'volume={gain:.2f}dB,alimiter=limit=0.89:attack=5:release=60:level=false'
-    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', source, '-map', '0:a:0', '-af', chain,
-                    '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '5', target], check=True)
-    return mean, gain, levels(target)
+    # Made under another name first: a run stopped halfway leaves no broken copy behind.
+    part = target[:-len('.ogg')] + '.part.ogg'
+    try:
+        subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', source, '-map', '0:a:0', '-af', chain,
+                        '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '5', part], check=True)
+        after = levels(part)
+        os.replace(part, target)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    return mean, gain, after
+
+
+def mark(source):
+    """What tells one version of a source file from another."""
+    s = os.stat(source)
+    return [os.path.basename(source), s.st_size, int(s.st_mtime)]
+
+
+def is_done(source, target, record):
+    if not os.path.exists(target):
+        return False
+    if record is None:
+        # A copy from before the record was kept: it counts if it is the newer of the two.
+        return os.path.getmtime(target) >= os.path.getmtime(source)
+    return record == mark(source)
 
 
 def main():
-    if len(sys.argv) != 3:
+    args = [a for a in sys.argv[1:] if a != '--all']
+    again = '--all' in sys.argv[1:]
+    if len(args) != 2:
         sys.exit(__doc__)
-    source, out = sys.argv[1], sys.argv[2]
+    source, out = args
     if os.path.abspath(source) == os.path.abspath(out):
         sys.exit('Give a different folder for the copies.')
+    if not os.path.isdir(source):
+        sys.exit(f'There is no folder {source}')
     os.makedirs(out, exist_ok=True)
-    failed = []
+    record_file = os.path.join(out, DONE)
+    try:
+        with open(record_file, encoding='utf-8') as f:
+            records = json.load(f)
+    except (OSError, ValueError):
+        records = {}
+
+    made, skipped, failed, taken = 0, 0, [], {}
     for name in sorted(os.listdir(source)):
         stem, ext = os.path.splitext(name)
-        if ext.lower() not in TYPES:
+        path = os.path.join(source, name)
+        if ext.lower() not in TYPES or not os.path.isfile(path):
+            continue
+        copy = stem.strip() + '.ogg'
+        if copy.lower() in taken:
+            failed.append(name)
+            print(f'SKIPPED {name}: it would take the same name as {taken[copy.lower()]}. Rename one of them.')
+            continue
+        taken[copy.lower()] = name
+        target = os.path.join(out, copy)
+        if not again and is_done(path, target, records.get(copy)):
+            records[copy] = mark(path)
+            skipped += 1
             continue
         try:
-            before, gain, (after, peak) = make(os.path.join(source, name), os.path.join(out, stem.strip() + '.ogg'))
+            before, gain, (after, peak) = make(path, target)
+            records[copy] = mark(path)
+            made += 1
             print(f'{before:6.1f} -> {after:6.1f} dB average (changed {gain:+5.1f}), peak {peak:5.1f}  {stem}')
         except Exception as e:  # one bad file does not stop the rest
             failed.append(name)
             print(f'FAILED {name}: {e}')
+        with open(record_file, 'w', encoding='utf-8') as f:
+            json.dump(records, f, indent=1, sort_keys=True)
+
+    with open(record_file, 'w', encoding='utf-8') as f:
+        json.dump(records, f, indent=1, sort_keys=True)
+    print(f'Done: {made} made, {skipped} already done, {len(failed)} not made.')
+    if made:
+        print(f'The copies are in {os.path.abspath(out)}')
     if failed:
-        sys.exit(f'{len(failed)} file(s) failed.')
+        sys.exit(1)
 
 
 if __name__ == '__main__':
