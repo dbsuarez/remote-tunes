@@ -37,12 +37,14 @@ void main() {
         setMaxVolume: c.setMaxVolume,
       );
 
-  Future<void> open(WidgetTester tester, {bool owned = true, Size size = const Size(400, 3200), bool enabled = true}) async {
+  Future<void> open(WidgetTester tester,
+      {bool owned = true, Size size = const Size(400, 3200), bool enabled = true, bool bare = false}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await c.load();
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AmbienceView(controls: c, owner: owned ? owner() : null, enabled: enabled))));
+    final view = AmbienceView(controls: c, owner: owned ? owner() : null, enabled: enabled);
+    await tester.pumpWidget(MaterialApp(home: bare ? view : Scaffold(body: view)));
     await tester.pump();
   }
 
@@ -476,6 +478,78 @@ void main() {
     expect((solid('pink-noise'), solid('white-noise')), (true, false));
   });
 
+  group('searching', () {
+    Future<void> type(WidgetTester tester, String words) async {
+      await tester.enterText(find.byKey(const Key('amb-search-field')), words);
+      await tester.pumpAndSettle();
+    }
+
+    Finder tile(String id) => find.byKey(ValueKey('amb-sound-$id'));
+    String note(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('amb-search-note'))).data!;
+
+    screenTest('finds sounds by their name or their group, empty places too, and switches them on', (tester) async {
+      await open(tester);
+      await tap(tester, 'amb-search');
+      expect(note(tester), contains('Type the name'));
+      expect(find.byKey(const Key('amb-title')), findsNothing, reason: 'the results replace the pages');
+      await type(tester, 'NOISE');
+      expect(tile('white-noise'), findsOneWidget);
+      expect(tile('brown-noise'), findsOneWidget);
+      await sound(tester, 'white-noise');
+      expect(c.state.active.keys, ['white-noise']);
+      await type(tester, 'noise pink');
+      expect(tile('pink-noise'), findsOneWidget);
+      expect(tile('white-noise'), findsNothing);
+      // A whole group, by its name.
+      final empty = c.state.sounds.firstWhere((s) => !s.available);
+      await type(tester, c.state.categoryName(empty.category));
+      expect(tile(empty.id), findsOneWidget, reason: 'one that still needs a file');
+      expect(find.byKey(ValueKey('amb-found-${empty.category}')), findsOneWidget);
+      await type(tester, 'qqqq');
+      expect(note(tester), 'No sound matches "qqqq".');
+    });
+
+    screenTest('closing returns to the page left, by the X or the Back button', (tester) async {
+      await open(tester);
+      final group = c.state.sound('white-noise')!.category;
+      await category(tester, group);
+      final left = title(tester);
+      await tap(tester, 'amb-search');
+      await type(tester, 'rain');
+      await tap(tester, 'amb-search-close');
+      expect(title(tester), left);
+      expect(tile('white-noise'), findsOneWidget);
+      await tap(tester, 'amb-search');
+      expect(note(tester), contains('Type the name'), reason: 'starts empty again');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('amb-search-field')), findsNothing);
+      expect(title(tester), left);
+    });
+
+    screenTest('the buttons below leave the search; they hide while the keyboard is up', (tester) async {
+      await open(tester, size: const Size(360, 700), bare: true);
+      await tap(tester, 'amb-search');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('amb-master')), findsNothing);
+      await type(tester, 'noise');
+      expect(tile('white-noise'), findsOneWidget);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pumpAndSettle();
+      await tap(tester, 'amb-home');
+      expect(find.byKey(const Key('amb-search-field')), findsNothing);
+      expect(title(tester), 'Ready');
+    });
+
+    screenTest('works from the other phone', (tester) async {
+      await open(tester, owned: false);
+      await tap(tester, 'amb-search');
+      await type(tester, 'pink');
+      expect(tile('pink-noise'), findsOneWidget);
+    });
+  });
+
   screenTest('five in a row fits a narrow phone', (tester) async {
     SharedPreferences.setMockInitialValues({'ambience_columns': 5});
     await open(tester, size: const Size(320, 700));
@@ -643,7 +717,8 @@ void main() {
     final playable = tester.getTopLeft(find.byKey(const ValueKey('amb-mix-calm-noise'))).dy;
     final waiting = tester.getTopLeft(find.byKey(const ValueKey('amb-mix-campfire'))).dy;
     expect(playable, lessThan(waiting));
-    expect(find.textContaining('Needs: Campfire'), findsOneWidget);
+    expect(find.text('A crackling fire in a light breeze.'), findsOneWidget);
+    expect(find.textContaining('Needs: Campfire'), findsWidgets);
   });
 
   screenTest('the maximum volume stops the volume slider there', (tester) async {

@@ -217,7 +217,7 @@ abstract class AmbienceOrganizer {
 
 /// Sounds and how loud each is, under a name.
 class AmbienceMix {
-  const AmbienceMix({required this.id, required this.name, required this.layers, this.builtIn = false});
+  const AmbienceMix({required this.id, required this.name, required this.layers, this.about = '', this.builtIn = false});
 
   final String id;
   final String name;
@@ -225,16 +225,25 @@ class AmbienceMix {
   /// Sound id to its volume, 0 to 1.
   final Map<String, double> layers;
 
+  /// What it is like or good for, in a line; empty for the owner's own.
+  final String about;
+
   /// A preset that came with the app (it cannot be deleted).
   final bool builtIn;
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'layers': layers, if (builtIn) 'builtIn': true};
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'layers': layers, if (about.isNotEmpty) 'about': about, if (builtIn) 'builtIn': true};
 
   static AmbienceMix? fromJson(Object? j) {
     if (j is! Map) return null;
     final id = j['id'], name = j['name'];
     if (id is! String || id.isEmpty || name is! String || name.isEmpty) return null;
-    return AmbienceMix(id: id, name: name, layers: readLayers(j['layers']), builtIn: j['builtIn'] == true);
+    return AmbienceMix(
+        id: id,
+        name: name,
+        layers: readLayers(j['layers']),
+        about: j['about'] is String ? j['about'] as String : '',
+        builtIn: j['builtIn'] == true);
   }
 }
 
@@ -644,33 +653,460 @@ const ambienceEnvironmentCategory = 'Environment';
 bool isOwnAmbienceSound(AmbienceSound s) => s.own;
 
 const ambiencePresets = [
-  AmbienceMix(id: 'rainy-night', name: 'Rainy Night', builtIn: true, layers: {'rain': 0.6, 'distant-thunder': 0.25}),
-  AmbienceMix(id: 'campfire', name: 'Campfire', builtIn: true, layers: {'campfire': 0.7, 'wind': 0.3}),
-  AmbienceMix(id: 'ocean-calm', name: 'Ocean Calm', builtIn: true, layers: {'ocean': 0.7, 'birds': 0.2}),
-  AmbienceMix(id: 'forest-morning', name: 'Forest Morning', builtIn: true, layers: {'birds': 0.5, 'stream': 0.3}),
-  AmbienceMix(id: 'study-focus', name: 'Study Focus', builtIn: true, layers: {'white-noise': 0.5, 'light-rain': 0.3}),
-  AmbienceMix(id: 'sleep', name: 'Sleep', builtIn: true, layers: {'white-noise': 0.45, 'rain': 0.35}),
-  AmbienceMix(id: 'baby-sleep', name: 'Baby Sleep', builtIn: true, layers: {'brown-noise': 0.35, 'rain': 0.25}),
-  AmbienceMix(id: 'rainy-sleep', name: 'Rainy Sleep', builtIn: true, layers: {'rain': 0.5, 'thunder': 0.35, 'crickets': 0.4, 'owls': 0.3, 'frogs': 0.3}),
-  AmbienceMix(id: 'rain-on-roof', name: 'Rain on the Roof', builtIn: true, layers: {'roof': 0.6, 'light-rain': 0.3}),
-  AmbienceMix(id: 'window-rain', name: 'Rain at the Window', builtIn: true, layers: {'window': 0.55, 'distant-thunder': 0.2}),
-  AmbienceMix(id: 'rain-in-tent', name: 'Night in the Tent', builtIn: true, layers: {'tent': 0.55, 'crickets': 0.3, 'owls': 0.2}),
-  AmbienceMix(id: 'summer-night', name: 'Summer Night', builtIn: true, layers: {'crickets': 0.5, 'frogs': 0.35, 'owls': 0.25}),
-  AmbienceMix(id: 'night-forest-walk', name: 'Night Forest', builtIn: true, layers: {'night-forest': 0.55, 'owls': 0.3, 'stream': 0.25}),
-  AmbienceMix(id: 'cozy-cabin', name: 'Cozy Cabin', builtIn: true, layers: {'fireplace': 0.55, 'rain': 0.35, 'distant-thunder': 0.2}),
-  AmbienceMix(id: 'beach-day', name: 'Beach Day', builtIn: true, layers: {'ocean': 0.6, 'seagulls': 0.25, 'wind': 0.2}),
-  AmbienceMix(id: 'deep-sea', name: 'Deep Sea', builtIn: true, layers: {'calm-waves': 0.6, 'whale': 0.35}),
-  AmbienceMix(id: 'mountain-stream', name: 'Mountain Stream', builtIn: true, layers: {'stream': 0.6, 'birds': 0.3, 'wind': 0.2}),
-  AmbienceMix(id: 'waterfall-rest', name: 'Waterfall', builtIn: true, layers: {'waterfall': 0.55, 'birds': 0.25}),
-  AmbienceMix(id: 'rainforest-walk', name: 'Rainforest Walk', builtIn: true, layers: {'rainforest': 0.5, 'waterfall': 0.25, 'birds': 0.3}),
-  AmbienceMix(id: 'farm-morning', name: 'Farm Morning', builtIn: true, layers: {'birds': 0.45, 'cow': 0.2, 'sheep': 0.2, 'ducks': 0.2}),
-  AmbienceMix(id: 'zen-garden', name: 'Zen Garden', builtIn: true, layers: {'water-flow': 0.5, 'koi-pond': 0.35, 'chimes': 0.2, 'birds': 0.2}),
-  AmbienceMix(id: 'cat-nap', name: 'Cat Nap', builtIn: true, layers: {'cat-purring': 0.5, 'fan': 0.3}),
-  AmbienceMix(id: 'fan-night', name: 'Fan Night', builtIn: true, layers: {'fan': 0.55, 'brown-noise': 0.25}),
-  AmbienceMix(id: 'train-ride', name: 'Train Ride', builtIn: true, layers: {'train-cabin': 0.55, 'light-rain': 0.25}),
-  AmbienceMix(id: 'car-ride-home', name: 'Sea and Rain', builtIn: true, layers: {'ocean': 0.45, 'light-rain': 0.35}),
-  AmbienceMix(id: 'soft-music', name: 'Lullaby', builtIn: true, layers: {'harp': 0.4, 'brown-noise': 0.2}),
-  AmbienceMix(id: 'coffee-focus', name: 'Coffee Shop', builtIn: true, layers: {'coffee-shop': 0.45, 'rain': 0.3}),
-  AmbienceMix(id: 'deep-focus', name: 'Deep Focus', builtIn: true, layers: {'brown-noise': 0.45, 'green-noise': 0.2}),
-  AmbienceMix(id: 'calm-noise', name: 'Calm Noise', builtIn: true, layers: {'pink-noise': 0.4, 'green-noise': 0.3}),
+  AmbienceMix(
+      id: 'rainy-night',
+      name: 'Rainy Night',
+      about: 'Steady rain with thunder far off.',
+      builtIn: true,
+      layers: {'rain': 0.6, 'distant-thunder': 0.25}),
+  AmbienceMix(
+      id: 'campfire',
+      name: 'Campfire',
+      about: 'A crackling fire in a light breeze.',
+      builtIn: true,
+      layers: {'campfire': 0.7, 'wind': 0.3}),
+  AmbienceMix(
+      id: 'ocean-calm',
+      name: 'Ocean Calm',
+      about: 'Rolling waves and a few birds.',
+      builtIn: true,
+      layers: {'ocean': 0.7, 'birds': 0.2}),
+  AmbienceMix(
+      id: 'forest-morning',
+      name: 'Forest Morning',
+      about: 'Birdsong beside a small brook.',
+      builtIn: true,
+      layers: {'birds': 0.5, 'stream': 0.3}),
+  AmbienceMix(
+      id: 'study-focus',
+      name: 'Study Focus',
+      about: 'Soft noise and light rain to cover distractions.',
+      builtIn: true,
+      layers: {'white-noise': 0.5, 'light-rain': 0.3}),
+  AmbienceMix(
+      id: 'sleep',
+      name: 'Sleep',
+      about: 'A steady hush of noise and rain.',
+      builtIn: true,
+      layers: {'white-noise': 0.45, 'rain': 0.35}),
+  AmbienceMix(
+      id: 'baby-sleep',
+      name: 'Baby Sleep',
+      about: 'Deep, gentle noise with quiet rain.',
+      builtIn: true,
+      layers: {'brown-noise': 0.35, 'rain': 0.25}),
+  AmbienceMix(
+      id: 'rainy-sleep',
+      name: 'Rainy Sleep',
+      about: 'A rainy night full of crickets, owls and frogs.',
+      builtIn: true,
+      layers: {'rain': 0.5, 'thunder': 0.35, 'crickets': 0.4, 'owls': 0.3, 'frogs': 0.3}),
+  AmbienceMix(
+      id: 'rain-on-roof',
+      name: 'Rain on the Roof',
+      about: 'Drops on the roof above you.',
+      builtIn: true,
+      layers: {'roof': 0.6, 'light-rain': 0.3}),
+  AmbienceMix(
+      id: 'window-rain',
+      name: 'Rain at the Window',
+      about: 'Watching a storm from indoors.',
+      builtIn: true,
+      layers: {'window': 0.55, 'distant-thunder': 0.2}),
+  AmbienceMix(
+      id: 'rain-in-tent',
+      name: 'Night in the Tent',
+      about: 'Rain on canvas, with the night outside.',
+      builtIn: true,
+      layers: {'tent': 0.55, 'crickets': 0.3, 'owls': 0.2}),
+  AmbienceMix(
+      id: 'summer-night',
+      name: 'Summer Night',
+      about: 'Crickets, frogs and owls after dark.',
+      builtIn: true,
+      layers: {'crickets': 0.5, 'frogs': 0.35, 'owls': 0.25}),
+  AmbienceMix(
+      id: 'night-forest-walk',
+      name: 'Night Forest',
+      about: 'A dark forest with owls and a brook.',
+      builtIn: true,
+      layers: {'night-forest': 0.55, 'owls': 0.3, 'stream': 0.25}),
+  AmbienceMix(
+      id: 'cozy-cabin',
+      name: 'Cozy Cabin',
+      about: 'By the fire while it pours outside.',
+      builtIn: true,
+      layers: {'fireplace': 0.55, 'rain': 0.35, 'distant-thunder': 0.2}),
+  AmbienceMix(
+      id: 'beach-day',
+      name: 'Beach Day',
+      about: 'Waves, gulls and a sea breeze.',
+      builtIn: true,
+      layers: {'ocean': 0.6, 'seagulls': 0.25, 'wind': 0.2}),
+  AmbienceMix(
+      id: 'deep-sea',
+      name: 'Deep Sea',
+      about: 'Slow water and whale song.',
+      builtIn: true,
+      layers: {'calm-waves': 0.6, 'whale': 0.35}),
+  AmbienceMix(
+      id: 'mountain-stream',
+      name: 'Mountain Stream',
+      about: 'A brook in the hills, with birds and wind.',
+      builtIn: true,
+      layers: {'stream': 0.6, 'birds': 0.3, 'wind': 0.2}),
+  AmbienceMix(
+      id: 'waterfall-rest',
+      name: 'Waterfall',
+      about: 'Falling water and birds to rest by.',
+      builtIn: true,
+      layers: {'waterfall': 0.55, 'birds': 0.25}),
+  AmbienceMix(
+      id: 'rainforest-walk',
+      name: 'Rainforest Walk',
+      about: 'Wet leaves, falling water and birds.',
+      builtIn: true,
+      layers: {'rainforest': 0.5, 'waterfall': 0.25, 'birds': 0.3}),
+  AmbienceMix(
+      id: 'farm-morning',
+      name: 'Farm Morning',
+      about: 'The farm waking up.',
+      builtIn: true,
+      layers: {'birds': 0.45, 'cow': 0.2, 'sheep': 0.2, 'ducks': 0.2}),
+  AmbienceMix(
+      id: 'zen-garden',
+      name: 'Zen Garden',
+      about: 'Water, chimes and birds in a still garden.',
+      builtIn: true,
+      layers: {'water-flow': 0.5, 'koi-pond': 0.35, 'chimes': 0.2, 'birds': 0.2}),
+  AmbienceMix(
+      id: 'cat-nap',
+      name: 'Cat Nap',
+      about: 'A purring cat beside a fan.',
+      builtIn: true,
+      layers: {'cat-purring': 0.5, 'fan': 0.3}),
+  AmbienceMix(
+      id: 'fan-night',
+      name: 'Fan Night',
+      about: 'A bedroom fan with deep noise under it.',
+      builtIn: true,
+      layers: {'fan': 0.55, 'brown-noise': 0.25}),
+  AmbienceMix(
+      id: 'train-ride',
+      name: 'Train Ride',
+      about: 'The sway of a train on a drizzly day.',
+      builtIn: true,
+      layers: {'train-cabin': 0.55, 'light-rain': 0.25}),
+  AmbienceMix(
+      id: 'car-ride-home',
+      name: 'Sea and Rain',
+      about: 'Waves under a light rain.',
+      builtIn: true,
+      layers: {'ocean': 0.45, 'light-rain': 0.35}),
+  AmbienceMix(
+      id: 'soft-music',
+      name: 'Lullaby',
+      about: 'Harp over a warm, low hush.',
+      builtIn: true,
+      layers: {'harp': 0.4, 'brown-noise': 0.2}),
+  AmbienceMix(
+      id: 'coffee-focus',
+      name: 'Coffee Shop',
+      about: 'Café chatter with rain at the door.',
+      builtIn: true,
+      layers: {'coffee-shop': 0.45, 'rain': 0.3}),
+  AmbienceMix(
+      id: 'deep-focus',
+      name: 'Deep Focus',
+      about: 'Low noise for long stretches of work.',
+      builtIn: true,
+      layers: {'brown-noise': 0.45, 'green-noise': 0.2}),
+  AmbienceMix(
+      id: 'calm-noise',
+      name: 'Calm Noise',
+      about: 'Soft noises only; works with nothing added.',
+      builtIn: true,
+      layers: {'pink-noise': 0.4, 'green-noise': 0.3}),
+  AmbienceMix(
+      id: 'waterfall-noise',
+      name: 'Rushing Air',
+      about: 'Bright, even noise that masks voices.',
+      builtIn: true,
+      layers: {'white-noise': 0.2, 'pink-noise': 0.4}),
+  AmbienceMix(
+      id: 'warm-blanket',
+      name: 'Warm Blanket',
+      about: 'The lowest, softest noise, for falling asleep.',
+      builtIn: true,
+      layers: {'brown-noise': 0.5, 'pink-noise': 0.15}),
+  AmbienceMix(
+      id: 'open-office',
+      name: 'Quiet Please',
+      about: 'Covers talk in a busy room.',
+      builtIn: true,
+      layers: {'gray-noise': 0.35, 'brown-noise': 0.25}),
+  AmbienceMix(
+      id: 'delta-night',
+      name: 'Deep Rest Tones',
+      about: 'A slow beat over deep noise. Use headphones.',
+      builtIn: true,
+      layers: {'beat-deep-sleep': 0.35, 'brown-noise': 0.2}),
+  AmbienceMix(
+      id: 'unwind-tones',
+      name: 'Unwind Tones',
+      about: 'A relaxing beat with soft noise. Use headphones.',
+      builtIn: true,
+      layers: {'beat-relaxation': 0.35, 'pink-noise': 0.2}),
+  AmbienceMix(
+      id: 'focus-tones',
+      name: 'Focus Tones',
+      about: 'A focus beat over low noise. Use headphones.',
+      builtIn: true,
+      layers: {'beat-focus': 0.3, 'brown-noise': 0.25}),
+  AmbienceMix(
+      id: 'still-mind',
+      name: 'Still Mind',
+      about: 'A meditation beat with a soft hush. Use headphones.',
+      builtIn: true,
+      layers: {'beat-meditation': 0.35, 'pink-noise': 0.15}),
+  AmbienceMix(
+      id: 'balance-528',
+      name: 'Balance',
+      about: 'The 528 Hz tone over a quiet hush.',
+      builtIn: true,
+      layers: {'solfeggio-528': 0.25, 'pink-noise': 0.2}),
+  AmbienceMix(
+      id: 'steady-pulse',
+      name: 'Steady Pulse',
+      about: 'A pulsing focus tone with low noise; no headphones needed.',
+      builtIn: true,
+      layers: {'iso-focus': 0.25, 'brown-noise': 0.25}),
+  AmbienceMix(
+      id: 'tropical-storm',
+      name: 'Tropical Storm',
+      about: 'Heavy rain, strong wind and thunder.',
+      builtIn: true,
+      layers: {'heavy-rain': 0.55, 'strong-wind': 0.3, 'thunder': 0.3}),
+  AmbienceMix(
+      id: 'leaf-shower',
+      name: 'Garden Shower',
+      about: 'Rain on leaves with birds coming out.',
+      builtIn: true,
+      layers: {'rain-on-leaves': 0.55, 'birds': 0.2}),
+  AmbienceMix(
+      id: 'city-rain',
+      name: 'City in the Rain',
+      about: 'Wet streets and traffic passing below.',
+      builtIn: true,
+      layers: {'urban-rain': 0.55, 'traffic': 0.15}),
+  AmbienceMix(
+      id: 'under-umbrella',
+      name: 'Walk in the Rain',
+      about: 'Drops on your umbrella.',
+      builtIn: true,
+      layers: {'umbrella': 0.55, 'light-rain': 0.3}),
+  AmbienceMix(
+      id: 'harbor-fog',
+      name: 'Foggy Harbor',
+      about: 'Boats, gulls and a distant foghorn.',
+      builtIn: true,
+      layers: {'harbor': 0.5, 'foghorn': 0.15, 'seagulls': 0.2}),
+  AmbienceMix(
+      id: 'at-sea',
+      name: 'Night at Sea',
+      about: 'Below deck while the waves roll.',
+      builtIn: true,
+      layers: {'ship-cabin': 0.45, 'rough-ocean': 0.35}),
+  AmbienceMix(
+      id: 'under-sail',
+      name: 'Under Sail',
+      about: 'A sailboat, open water and wind.',
+      builtIn: true,
+      layers: {'sailboat': 0.5, 'calm-waves': 0.35, 'wind': 0.2}),
+  AmbienceMix(
+      id: 'dolphin-bay',
+      name: 'Dolphin Bay',
+      about: 'Gentle waves and dolphins.',
+      builtIn: true,
+      layers: {'calm-waves': 0.55, 'dolphins': 0.25}),
+  AmbienceMix(
+      id: 'canoe-trip',
+      name: 'Canoe Trip',
+      about: 'Paddling downriver, with a loon calling.',
+      builtIn: true,
+      layers: {'canoe': 0.45, 'river': 0.35, 'loon': 0.2}),
+  AmbienceMix(
+      id: 'spring-thaw',
+      name: 'Spring Thaw',
+      about: 'Snow melting into the creek.',
+      builtIn: true,
+      layers: {'snowmelt': 0.45, 'creek': 0.35, 'birds': 0.2}),
+  AmbienceMix(
+      id: 'winter-cabin',
+      name: 'Winter Night',
+      about: 'A stove indoors, snow and wind outside.',
+      builtIn: true,
+      layers: {'oil-stove': 0.45, 'snow': 0.3, 'under-the-door': 0.2}),
+  AmbienceMix(
+      id: 'snow-walk',
+      name: 'Snow Walk',
+      about: 'Steps in fresh snow by a frozen stream.',
+      builtIn: true,
+      layers: {'steps-in-the-snow': 0.45, 'frozen-stream': 0.3, 'wind': 0.2}),
+  AmbienceMix(
+      id: 'mountain-top',
+      name: 'Mountain Top',
+      about: 'High wind and an eagle.',
+      builtIn: true,
+      layers: {'mountain': 0.55, 'eagle': 0.15}),
+  AmbienceMix(
+      id: 'desert-night',
+      name: 'Desert Night',
+      about: 'Wind over the dunes and a far coyote.',
+      builtIn: true,
+      layers: {'desert': 0.45, 'dunes': 0.3, 'coyote': 0.15}),
+  AmbienceMix(
+      id: 'bamboo-grove',
+      name: 'Bamboo Grove',
+      about: 'Bamboo in the breeze by trickling water.',
+      builtIn: true,
+      layers: {'bamboo': 0.5, 'water-flow': 0.3}),
+  AmbienceMix(
+      id: 'lake-dusk',
+      name: 'Lake at Dusk',
+      about: 'Loons and frogs as the light goes.',
+      builtIn: true,
+      layers: {'loon': 0.3, 'frogs': 0.35, 'crickets': 0.3}),
+  AmbienceMix(
+      id: 'wild-north',
+      name: 'Wolf Country',
+      about: 'Wolves, wind and a campfire.',
+      builtIn: true,
+      layers: {'campfire': 0.45, 'wolves': 0.2, 'wind': 0.25}),
+  AmbienceMix(
+      id: 'island-night',
+      name: 'Island Night',
+      about: 'Coqui frogs and the sea.',
+      builtIn: true,
+      layers: {'coqui-frog': 0.4, 'calm-waves': 0.35}),
+  AmbienceMix(
+      id: 'jungle-camp',
+      name: 'Jungle Camp',
+      about: 'The jungle around your fire.',
+      builtIn: true,
+      layers: {'jungle': 0.5, 'campfire': 0.35}),
+  AmbienceMix(
+      id: 'songbirds',
+      name: 'Songbirds',
+      about: 'Blackbirds, swallows and a nightingale.',
+      builtIn: true,
+      layers: {'blackbirds': 0.35, 'swallows': 0.25, 'nightingale': 0.3}),
+  AmbienceMix(
+      id: 'alpine-meadow',
+      name: 'Alpine Meadow',
+      about: 'Cowbells, a brook and birds.',
+      builtIn: true,
+      layers: {'cowbells': 0.25, 'stream': 0.4, 'birds': 0.3}),
+  AmbienceMix(
+      id: 'summer-afternoon',
+      name: 'Summer Afternoon',
+      about: 'Cicadas and leaves in the heat.',
+      builtIn: true,
+      layers: {'cicadas': 0.35, 'trees': 0.35, 'turtledove': 0.2}),
+  AmbienceMix(
+      id: 'old-town',
+      name: 'Town Square',
+      about: 'A fountain, a street musician and the market.',
+      builtIn: true,
+      layers: {'fountain': 0.45, 'musician': 0.25, 'market': 0.25}),
+  AmbienceMix(
+      id: 'commute',
+      name: 'Commute',
+      about: 'The station and the subway.',
+      builtIn: true,
+      layers: {'subway': 0.45, 'train-station': 0.3}),
+  AmbienceMix(
+      id: 'home-evening',
+      name: 'Quiet Evening',
+      about: 'A ticking clock, the fire and a purring cat.',
+      builtIn: true,
+      layers: {'grandfather-clock': 0.25, 'fireplace': 0.45, 'cat-purring': 0.3}),
+  AmbienceMix(
+      id: 'kitchen',
+      name: 'Kitchen Morning',
+      about: 'Coffee brewing and birds outside.',
+      builtIn: true,
+      layers: {'coffee-pot': 0.4, 'birds': 0.25}),
+  AmbienceMix(
+      id: 'spa',
+      name: 'Spa',
+      about: 'Bubbling water and soft bowls.',
+      builtIn: true,
+      layers: {'jacuzzi': 0.35, 'bowls': 0.3, 'water-drops': 0.2}),
+  AmbienceMix(
+      id: 'aquarium-room',
+      name: 'Aquarium Room',
+      about: 'A bubbling tank and gentle piano.',
+      builtIn: true,
+      layers: {'aquarium': 0.45, 'piano': 0.25}),
+  AmbienceMix(
+      id: 'tea-house',
+      name: 'Tea House',
+      about: 'Tea, a bamboo spout and a koto-like zither.',
+      builtIn: true,
+      layers: {'tea-ceremony': 0.35, 'shishi-odoshi': 0.2, 'guzheng': 0.3}),
+  AmbienceMix(
+      id: 'raked-garden',
+      name: 'Garden Work',
+      about: 'Slow raking and sweeping by water.',
+      builtIn: true,
+      layers: {'rake': 0.3, 'broom': 0.2, 'tsukubai': 0.4}),
+  AmbienceMix(
+      id: 'temple-morning',
+      name: 'Temple Morning',
+      about: 'Temple air, bells and chanting.',
+      builtIn: true,
+      layers: {'temple': 0.4, 'bells': 0.2, 'om': 0.25}),
+  AmbienceMix(
+      id: 'meditation',
+      name: 'Meditation',
+      about: 'Bowls and a soft gong.',
+      builtIn: true,
+      layers: {'bowls': 0.45, 'gong': 0.15, 'om': 0.2}),
+  AmbienceMix(
+      id: 'desert-didge',
+      name: 'Outback',
+      about: 'Didgeridoo under a windy sky.',
+      builtIn: true,
+      layers: {'didgeridoo': 0.35, 'wind': 0.3}),
+  AmbienceMix(
+      id: 'rainy-piano',
+      name: 'Rainy Piano',
+      about: 'Piano with rain at the window.',
+      builtIn: true,
+      layers: {'piano': 0.45, 'window': 0.35}),
+  AmbienceMix(
+      id: 'fireside-guitar',
+      name: 'Fireside Guitar',
+      about: 'Guitar by the campfire.',
+      builtIn: true,
+      layers: {'guitar': 0.45, 'campfire': 0.35, 'crickets': 0.2}),
+  AmbienceMix(
+      id: 'forest-flute',
+      name: 'Forest Flute',
+      about: 'A native flute among the trees.',
+      builtIn: true,
+      layers: {'native-flute': 0.4, 'trees': 0.3, 'birds': 0.2}),
+  AmbienceMix(
+      id: 'art-room',
+      name: 'Art Room',
+      about: 'Pencil and brush strokes, close up.',
+      builtIn: true,
+      layers: {'pencil': 0.4, 'paint-brush': 0.35}),
+  AmbienceMix(
+      id: 'library',
+      name: 'Reading Corner',
+      about: 'Turning pages and a quiet clock.',
+      builtIn: true,
+      layers: {'book': 0.4, 'pocket-watch': 0.2, 'light-rain': 0.25}),
 ];

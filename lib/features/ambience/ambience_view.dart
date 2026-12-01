@@ -168,6 +168,18 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
 
   final _pages = PageController();
 
+  /// What is being searched for; null: not searching.
+  String? _query;
+  final _search = TextEditingController();
+
+  void _openSearch() {
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  /// Back to the page that was left.
+  void _closeSearch() => _goTo(_pageList, _pageList.contains(_category) ? _category : null);
+
   /// How far a finger has gone sideways over the banner.
   double _swipe = 0;
 
@@ -333,6 +345,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pages.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -661,10 +674,19 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           return missing.isEmpty ? null : 'Needs: ${missing.join(', ')}';
         }
 
+        final faint = Theme.of(ctx).textTheme.bodySmall;
         Widget tile(AmbienceMix m) => ListTile(
               key: ValueKey('amb-mix-${m.id}'),
               title: Text(m.name),
-              subtitle: Text([names(m), if (needs(m) case final n?) n].join('\n'), maxLines: 3, overflow: TextOverflow.ellipsis),
+              // What it is like, then what is in it, then what is still missing.
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (m.about.isNotEmpty) Text(m.about),
+                  Text(names(m), maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
+                  if (needs(m) case final n?) Text(n, maxLines: 2, overflow: TextOverflow.ellipsis, style: faint),
+                ],
+              ),
               trailing: m.builtIn
                   ? null
                   : IconButton(
@@ -728,7 +750,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       };
 
   void _goTo(List<String?> pages, String? page) {
-    setState(() => _category = page);
+    setState(() {
+      _query = null;
+      _category = page;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_pages.hasClients) return;
       _pages.jumpToPage(pages.indexOf(page));
@@ -1117,8 +1142,14 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// The buttons at the top right: about the watched folder, and a menu of what is not needed often.
   List<Widget> _actions(String? page) {
     final owner = widget.owner;
+    final search = IconButton(
+      key: const Key('amb-search'),
+      tooltip: 'Search the sounds',
+      icon: const Icon(Icons.search_rounded),
+      onPressed: _openSearch,
+    );
     // The other phone has no menu; pinching there changes how many are in a row.
-    if (owner == null) return const [];
+    if (owner == null) return [search];
     final folder = owner.watchedFolder?.call();
     PopupMenuItem<String> item(String key, IconData icon, String text) => PopupMenuItem(
           key: Key(key),
@@ -1136,6 +1167,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       if (folder != null && owner.watchFolder != null) item('amb-unwatch', Icons.link_off_rounded, 'Stop watching the folder'),
     ];
     return [
+      search,
       if (folder != null)
         IconButton(
           key: const Key('amb-info'),
@@ -1205,12 +1237,25 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           });
         }
         final color = _colorOf(chosen);
-        return Scaffold(
+        final query = _query;
+        // Read above this screen's own Scaffold, which keeps it from what is inside.
+        final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final screen = Scaffold(
           appBar: AppBar(
-            title: Text(widget.title),
+            title: query == null ? Text(widget.title) : _searchField(),
+            automaticallyImplyLeading: query == null,
             backgroundColor: color,
             foregroundColor: Colors.white,
-            actions: _actions(chosen),
+            actions: query == null
+                ? _actions(chosen)
+                : [
+                    IconButton(
+                      key: const Key('amb-search-close'),
+                      tooltip: 'Close the search',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: _closeSearch,
+                    ),
+                  ],
           ),
           body: AnimatedContainer(
           duration: const Duration(milliseconds: 250),
@@ -1230,25 +1275,28 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                   final theme = Theme.of(context);
                   return Column(
                     children: [
-                      _banner(theme, state, pages, chosen),
+                      if (query == null) _banner(theme, state, pages, chosen),
                       _status(theme, state),
-                      _dots(pages.length, pages.indexOf(chosen)),
+                      if (query == null) _dots(pages.length, pages.indexOf(chosen)),
                       Expanded(
                         child: PinchZoom(
                           onStep: _zoom,
-                          child: PageView.builder(
-                            key: const Key('amb-pages'),
-                            controller: _pages,
-                            itemCount: pages.length,
-                            onPageChanged: (i) {
-                              if (i >= pages.length || pages[i] == _category) return;
-                              setState(() => _category = pages[i]);
-                            },
-                            itemBuilder: (context, i) => _page(theme, state, all, pages[i]),
-                          ),
+                          child: query != null
+                              ? _found(theme, state, all, query)
+                              : PageView.builder(
+                                  key: const Key('amb-pages'),
+                                  controller: _pages,
+                                  itemCount: pages.length,
+                                  onPageChanged: (i) {
+                                    if (i >= pages.length || pages[i] == _category) return;
+                                    setState(() => _category = pages[i]);
+                                  },
+                                  itemBuilder: (context, i) => _page(theme, state, all, pages[i]),
+                                ),
                         ),
                       ),
-                      _controls(theme, state, pages, color),
+                      // Out of the way of the keyboard, so the results have room.
+                      if (query == null || !typing) _controls(theme, state, pages, color),
                     ],
                   );
                 },
@@ -1256,6 +1304,75 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             ),
           ),
           ),
+        );
+        // The phone's Back button closes the search first.
+        return PopScope(
+          canPop: query == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && mounted) _closeSearch();
+          },
+          child: screen,
+        );
+      },
+    );
+  }
+
+  Widget _searchField() => TextField(
+        key: const Key('amb-search-field'),
+        controller: _search,
+        autofocus: true,
+        textInputAction: TextInputAction.search,
+        style: const TextStyle(color: Colors.white, fontSize: 18),
+        cursorColor: Colors.white,
+        decoration: const InputDecoration(
+          hintText: 'Sound or group',
+          hintStyle: TextStyle(color: Colors.white70),
+          border: InputBorder.none,
+          filled: false,
+        ),
+        onChanged: (v) => setState(() => _query = v),
+      );
+
+  /// The sounds whose name, with their group's, holds every word typed; under their groups.
+  Widget _found(ThemeData theme, AmbienceState state, Set<String> all, String query) {
+    final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final groups = [
+      if (words.isNotEmpty)
+        for (final c in all)
+          (
+            c,
+            [
+              for (final s in state.sounds)
+                if (s.category == c && words.every('${s.name} ${state.categoryName(c)}'.toLowerCase().contains)) s,
+            ],
+          ),
+    ].where((g) => g.$2.isNotEmpty).toList();
+    if (groups.isEmpty) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            words.isEmpty ? 'Type the name of a sound or a group.' : 'No sound matches "${query.trim()}".',
+            key: const Key('amb-search-note'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, box) {
+        final (:width, :side) = _tileSize(box.maxWidth);
+        return ListView(
+          key: const Key('amb-found'),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          children: [
+            for (final (c, sounds) in groups) ...[
+              _Heading(state.categoryName(c), key: ValueKey('amb-found-$c')),
+              Wrap(children: [for (final s in sounds) SizedBox(width: width, child: _tile(theme, state, s, side))]),
+            ],
+          ],
         );
       },
     );

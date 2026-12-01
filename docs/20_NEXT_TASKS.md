@@ -51,6 +51,8 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 - [ ] No *Tag cleanup* charts in Insights (progress bar, updates / needs review / no match).
 
 **Insights and play history**
+- [x] **More ready-made mixes, with descriptions (2026-12-01; volumes not tuned by ear).**
+- [x] **Search the Ambience sounds (2026-12-01; not tried on a phone):** by sound or group name, on both phones; saved mixes are not searched.
 - [x] **Sound pictures from two icon packs, and sounds in a row (2026-12-01; not tried on a phone):** Game-icons (the starting picture, CC BY 3.0) and Phosphor (MIT), 491 chosen pictures kept in `ambience_packs.dart` and drawn with `flutter_svg`; the chooser has *All* and one tab per source; pinch or menu for 2 to 5 sounds in a row. A sound that is on is bordered by default, or solid white (chosen separately for emoji and icons).
 - [x] **Insights redone (2026-12-01; not tried on a phone):** *Listening* and *Library* tabs, a choice of period with a comparison, bar and ring charts (`fl_chart`, added for this), hours of the day, and playing songs from the page.
 - [ ] A song stopped by the app being force-closed is not logged (accepted).

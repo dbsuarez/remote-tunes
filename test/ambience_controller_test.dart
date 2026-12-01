@@ -453,7 +453,12 @@ void main() {
     });
 
     test('there are plenty of ready-made mixes, with their own ids and names', () {
-      expect(ambiencePresets.length, greaterThan(25));
+      expect(ambiencePresets.length, greaterThan(70));
+      expect(ambiencePresets.every((m) => m.about.endsWith('.') && m.layers.isNotEmpty), isTrue);
+      // A beat for the ears says so.
+      for (final m in ambiencePresets.where((m) => m.layers.keys.any(isAmbienceBeat))) {
+        expect(m.about, contains('headphones'), reason: m.id);
+      }
       expect({for (final m in ambiencePresets) m.id}, hasLength(ambiencePresets.length));
       expect({for (final m in ambiencePresets) m.name}, hasLength(ambiencePresets.length));
       final noise = {for (final s in ambienceCatalog) if (s.available) s.id};
