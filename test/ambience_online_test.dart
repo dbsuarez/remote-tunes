@@ -67,6 +67,28 @@ void main() {
       expect('${await failing(MockClient((_) async => throw http.ClientException('off')))}', contains("Couldn't reach"));
     });
 
+    test('downloads a slow preview to the end, and gives up one that stalls', () async {
+      final sound = FoundSound.fromJson(result(3))!;
+      Stream<List<int>> parts(List<int> waits) async* {
+        for (final wait in waits) {
+          await Future<void>.delayed(Duration(milliseconds: wait));
+          yield [wait % 256];
+        }
+      }
+
+      FreesoundClient answering(List<int> waits, [int code = 200]) => FreesoundClient(
+          MockClient.streaming((request, _) async {
+            expect(request.headers, isNot(contains('Authorization')), reason: 'a preview needs no key');
+            return http.StreamedResponse(parts(waits), code);
+          }),
+          const Duration(milliseconds: 200));
+      // Longer in all than the wait allowed between two parts.
+      expect(await answering([80, 80, 80, 80]).download(sound), [80, 80, 80, 80]);
+      await expectLater(answering([10, 600]).download(sound), throwsA(isA<FreesoundException>()));
+      await expectLater(answering([10], 404).download(sound), throwsA(isA<FreesoundException>()));
+      await expectLater(answering([]).download(sound), throwsA(isA<FreesoundException>()));
+    });
+
     test('names the licences and the Pixabay search', () {
       expect(shortLicense('http://creativecommons.org/publicdomain/zero/1.0/'), 'CC0');
       expect(shortLicense('https://creativecommons.org/licenses/by-nc/4.0/'), 'CC BY-NC');

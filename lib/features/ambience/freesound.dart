@@ -4,8 +4,8 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Where a free key is asked for.
@@ -80,9 +80,12 @@ class FreesoundException implements Exception {
 typedef FoundPage = ({List<FoundSound> sounds, bool more});
 
 class FreesoundClient {
-  FreesoundClient([http.Client? client]) : _client = client ?? http.Client();
+  FreesoundClient([http.Client? client, this.stall = const Duration(seconds: 30)]) : _client = client ?? http.Client();
 
   final http.Client _client;
+
+  /// How long a download may bring nothing before it is given up; a slow one that goes on is waited for.
+  final Duration stall;
 
   /// The most a preview is expected to weigh; anything far past it is refused.
   static const _largest = 80 * 1024 * 1024;
@@ -118,15 +121,26 @@ class FreesoundClient {
 
   /// The preview's audio. It needs no key.
   Future<Uint8List> download(FoundSound sound) async {
-    final bytes = (await _get(sound.preview, wait: const Duration(minutes: 2))).bodyBytes;
-    if (bytes.isEmpty || bytes.length > _largest) throw const FreesoundException("That sound couldn't be downloaded.");
-    return bytes;
+    const failed = FreesoundException("That sound couldn't be downloaded. Check the connection and try again.");
+    final bytes = BytesBuilder(copy: false);
+    try {
+      final response = await _client.send(http.Request('GET', sound.preview)).timeout(stall);
+      if (response.statusCode != 200) throw failed;
+      await for (final part in response.stream.timeout(stall)) {
+        bytes.add(part);
+        if (bytes.length > _largest) throw failed;
+      }
+    } catch (_) {
+      throw failed;
+    }
+    if (bytes.isEmpty) throw failed;
+    return bytes.takeBytes();
   }
 
-  Future<http.Response> _get(Uri url, {Map<String, String>? headers, Duration wait = const Duration(seconds: 20)}) async {
+  Future<http.Response> _get(Uri url, {Map<String, String>? headers}) async {
     final http.Response response;
     try {
-      response = await _client.get(url, headers: headers).timeout(wait);
+      response = await _client.get(url, headers: headers).timeout(const Duration(seconds: 20));
     } catch (_) {
       throw const FreesoundException("Couldn't reach Freesound. Check the connection.");
     }
