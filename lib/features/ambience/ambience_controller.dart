@@ -148,6 +148,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   final Map<String, String> _own = {}; // id -> name, sounds the owner added by name
   final Set<String> _environments = {}; // which of those are whole environments
   final Map<String, String> _icons = {}; // sound id -> the icon the owner chose
+  final Map<String, String> _credits = {}; // sound id -> who made its file
   final Set<String> _keptEmpty = {}; // sounds whose file was taken away: the folder does not refill them
   final Map<String, double> _gain = {}; // sound id -> the measured evening-out of its file
   final Map<String, double> _boost = {}; // sound id -> the owner's louder (above 1) or softer
@@ -201,6 +202,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       for (final e in (j['icons'] is Map ? j['icons'] as Map : const {}).entries) {
         if (e.key is String && e.value is String) _icons[e.key as String] = e.value as String;
       }
+      _credits.addAll(_words(j['credits']));
       for (final (key, into) in [('gain', _gain), ('boost', _boost)]) {
         for (final e in (j[key] is Map ? j[key] as Map : const {}).entries) {
           if (e.key is String && e.value is num) into[e.key as String] = (e.value as num).toDouble().clamp(0.2, 12.0);
@@ -262,6 +264,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         'own': _own,
         'env': _environments.toList(),
         'icons': _icons,
+        if (_credits.isNotEmpty) 'credits': _credits,
         'empty': _keptEmpty.toList(),
         'schedule': _schedule.toJson(),
         if (_ranOn != null) 'ranOn': _ranOn,
@@ -811,6 +814,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         final saved = await files.add(soundId, sourcePath);
         _saved[soundId] = saved;
         _gain.remove(soundId); // a new file, to be measured again
+        _credits.remove(soundId); // and another maker's
         _keptEmpty.remove(soundId);
         if (old != null && old != saved) await files.remove(old);
         // A sound that is playing takes the new file.
@@ -904,9 +908,26 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         }
         _gain.remove(soundId);
         _boost.remove(soundId);
+        _credits.remove(soundId);
         _environments.remove(soundId);
         if (!ambienceCatalog.any((s) => s.id == soundId)) _icons.remove(soundId);
         if (saved != null) await files.remove(saved);
+        notifyListeners();
+        await _save();
+      });
+
+  /// Who made a sound's file, as the owner or Freesound put it; null if not recorded.
+  String? creditOf(String soundId) => _credits[soundId];
+
+  /// Records that (empty: forgets it).
+  Future<void> setCredit(String soundId, String credit) => _inTurn(() async {
+        await load();
+        final clean = credit.trim();
+        if (clean.isEmpty) {
+          _credits.remove(soundId);
+        } else {
+          _credits[soundId] = clean.length > 300 ? clean.substring(0, 300) : clean;
+        }
         notifyListeners();
         await _save();
       });
@@ -1214,6 +1235,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       }
       _keptEmpty.remove(id);
       sounds++;
+      if (map('credits')[e.key] case final String credit) _credits[id] = credit;
       for (final (key, into) in [('gain', _gain), ('boost', _boost)]) {
         final v = map(key)[e.key];
         if (v is num) into[id] = v.toDouble().clamp(0.2, 12.0);

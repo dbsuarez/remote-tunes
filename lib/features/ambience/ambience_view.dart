@@ -10,6 +10,8 @@ import '../music/pinch_zoom.dart';
 import 'ambience_banner.dart';
 import 'ambience_beats.dart';
 import 'ambience_icons.dart';
+import 'ambience_online.dart';
+import 'freesound.dart';
 import 'ambience_import.dart';
 import 'ambience_manage.dart';
 import 'ambience_models.dart';
@@ -63,7 +65,17 @@ class AmbienceOwner {
     this.toneOf,
     this.musicOptions,
     this.setMusicOptions,
+    this.online,
+    this.creditOf,
+    this.setCredit,
   });
+
+  /// Getting sounds from the web. Null: not offered.
+  final AmbienceOnline? online;
+
+  /// Who made a sound's file, and recording it. Null: not offered.
+  final String? Function(String soundId)? creditOf;
+  final Future<void> Function(String soundId, String credit)? setCredit;
 
   /// How the song and the sounds behave together, and changing it (null: not offered).
   final ({bool together, bool stopSong}) Function()? musicOptions;
@@ -486,7 +498,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   Future<void> _fileMenu(AmbienceSound s) async {
     final owner = widget.owner;
     final organizer = owner?.organizer;
-    if (owner == null || (!s.available && organizer == null)) return;
+    // An empty place has a menu only if there is something to do with it.
+    if (owner == null || (!s.available && organizer == null && owner.online == null)) return;
     final noise = ambienceCatalog.any((x) => x.id == s.id && x.available);
     final tones = beatTones(s.id);
     final own = owner.toneOf?.call(s.id);
@@ -559,6 +572,28 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
               title: Text('Choose another file for ${s.name}'),
               onTap: () => Navigator.pop(ctx, 'replace'),
             ),
+            if (!noise && own == null && owner.online != null) ...[
+              ListTile(
+                key: const Key('amb-find-freesound'),
+                leading: const Icon(Icons.travel_explore_rounded),
+                title: Text('Find ${s.name} on Freesound'),
+                onTap: () => Navigator.pop(ctx, 'freesound'),
+              ),
+              ListTile(
+                key: const Key('amb-find-pixabay'),
+                leading: const Icon(Icons.open_in_browser_rounded),
+                title: Text('Find ${s.name} on Pixabay'),
+                onTap: () => Navigator.pop(ctx, 'pixabay'),
+              ),
+            ],
+            if (!noise && own == null && s.available && owner.setCredit != null)
+              ListTile(
+                key: const Key('amb-credit'),
+                leading: const Icon(Icons.copyright_rounded),
+                title: const Text('Credit'),
+                subtitle: Text(owner.creditOf?.call(s.id) ?? 'Who made this file', maxLines: 2, overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.pop(ctx, 'credit'),
+              ),
             if (!noise && (s.available || s.own)) ListTile(
               key: const Key('amb-remove'),
               leading: const Icon(Icons.delete_outline_rounded),
@@ -622,8 +657,78 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       });
     } else if (choice == 'remove') {
       await _run(() => owner.removeFile(s.id));
+    } else if (choice == 'freesound') {
+      _findOnline(target: s);
+    } else if (choice == 'pixabay') {
+      await _findOnPixabay(s);
+    } else if (choice == 'credit') {
+      if (!mounted) return;
+      final credit = await showDialog<String>(
+        context: context,
+        builder: (_) => _CreditDialog(sound: s.name, initial: owner.creditOf?.call(s.id) ?? ''),
+      );
+      if (credit != null) await _run(() => owner.setCredit!(s.id, credit));
     }
   }
+
+  Future<void> _findOnPixabay(AmbienceSound s) async {
+    final page = pixabaySearch(s.name);
+    var opened = false;
+    try {
+      opened = await widget.owner!.online!.open(page);
+    } catch (_) {}
+    if (!mounted) return;
+    _snack(opened
+        ? 'Download one, then add it to ${s.name}. Hold the sound and tap Credit to record who made it.'
+        : "Couldn't open the browser. The page is $page");
+  }
+
+  /// Searches Freesound: a file for [target], or without one a new sound in the group of [page].
+  void _findOnline({AmbienceSound? target, String? page}) {
+    final owner = widget.owner!;
+    final group = _c.state.categoryList.where((c) => c.id == page && c.custom).firstOrNull?.id;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => FreesoundScreen(
+        online: owner.online!,
+        words: target?.name ?? '',
+        target: target?.name,
+        onUse: (screen, found) async {
+          var name = target?.name;
+          if (name == null) {
+            final words = found.name.replaceFirst(RegExp(r'\.(wav|mp3|ogg|flac|aiff?|m4a)$', caseSensitive: false), '').trim();
+            name = await showDialog<String>(
+              context: screen,
+              builder: (_) => _NameDialog(
+                  title: 'Name this sound', initial: words.length > 30 ? words.substring(0, 30) : words, maxLength: 30),
+            );
+            if (name == null) return false;
+          }
+          await owner.online!.fetch(found, (path) async {
+            var id = target?.id;
+            if (id != null) {
+              await owner.addFile(id, path);
+            } else {
+              final before = {for (final s in _c.state.sounds) s.id};
+              await owner.addOwnSound(name!, path, category: group);
+              id = _c.state.sounds.where((s) => !before.contains(s.id)).firstOrNull?.id;
+            }
+            if (id == null) return;
+            await owner.setCredit?.call(id, found.credit);
+            await _c.setActive(id, true);
+          });
+          if (mounted) _snack('Added $name, and switched it on.');
+          return true;
+        },
+      ),
+    ));
+  }
+
+  void _credits() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => AmbienceCreditsScreen(credits: [
+          for (final s in _c.state.sounds)
+            if (widget.owner!.creditOf!(s.id) case final credit?) (sound: s.name, credit: credit),
+        ]),
+      ));
 
   Future<void> _timer() async {
     final choice = await showModalBottomSheet<int>(
@@ -1162,6 +1267,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       item('amb-columns', Icons.grid_view_rounded, 'Sounds in a row'),
       item('amb-look', Icons.crop_square_rounded, 'Sounds that are on'),
       if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
+      if (owner.online != null) item('amb-online', Icons.travel_explore_rounded, 'Find sounds online'),
+      if (owner.creditOf != null) item('amb-credits', Icons.copyright_rounded, 'Sound credits'),
       if (owner.pickFolder != null) item('amb-import', Icons.drive_folder_upload_rounded, 'Import a folder'),
       if (owner.pickFolder != null && owner.checkFolder != null) item('amb-check', Icons.refresh_rounded, 'Rescan the folder'),
       if (folder != null && owner.watchFolder != null) item('amb-unwatch', Icons.link_off_rounded, 'Stop watching the folder'),
@@ -1183,6 +1290,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                 _chooseColumns();
               case 'amb-look':
                 _chooseLook();
+              case 'amb-online':
+                _findOnline(page: page);
+              case 'amb-credits':
+                _credits();
               case 'amb-music-options':
                 _musicOptions(owner);
               case 'amb-manage':
@@ -2133,6 +2244,48 @@ enum _PictureSource {
 }
 
 /// The picture library, to choose a sound's picture from, with a search.
+/// Who made a sound's file. Gives the text, empty to forget it.
+class _CreditDialog extends StatefulWidget {
+  const _CreditDialog({required this.sound, required this.initial});
+
+  final String sound;
+  final String initial;
+
+  @override
+  State<_CreditDialog> createState() => _CreditDialogState();
+}
+
+class _CreditDialogState extends State<_CreditDialog> {
+  late final _text = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('Credit for ${widget.sound}'),
+        content: TextField(
+          key: const Key('amb-credit-text'),
+          controller: _text,
+          autofocus: true,
+          minLines: 1,
+          maxLines: 4,
+          maxLength: 300,
+          decoration: const InputDecoration(hintText: 'Rain by name via Pixabay'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+              key: const Key('amb-credit-save'),
+              onPressed: () => Navigator.pop(context, _text.text),
+              child: const Text('Save')),
+        ],
+      );
+}
+
 class _IconSheet extends StatefulWidget {
   const _IconSheet({required this.sound});
 

@@ -58,5 +58,9 @@ docs/jamendo.json
 # Cloudflare R2 keys (never commit)
 docs/cloudflare_r2.txt
 
+# The owner's Freesound API key (never commit)
+docs/Freesound.txt
+docs/freesound.txt
+
 # Screenshots of another app, kept for reference only
 docs/ambiance/

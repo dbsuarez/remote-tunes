@@ -51,6 +51,7 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 - [ ] No *Tag cleanup* charts in Insights (progress bar, updates / needs review / no match).
 
 **Insights and play history**
+- [x] **Sounds from the web (2026-12-01; not tried with a real key or on a phone):** Freesound searched in the app with the owner's own key (kept in `SharedPreferences`, never in the APK, git or backups), previews played and saved with credits; *Find on Pixabay* opens the browser (Pixabay's API has no audio); credits editable, listed, and in backups.
 - [x] **Both icon packs complete (2026-12-01):** 4,133 Game-icons and 1,512 Phosphor in `assets/icons/`, read when needed; the 491 picked ones stay in the code.
 - [x] **More ready-made mixes, with descriptions (2026-12-01; volumes not tuned by ear).**
 - [x] **Search the Ambience sounds (2026-12-01; not tried on a phone):** by sound or group name, on both phones; saved mixes are not searched.

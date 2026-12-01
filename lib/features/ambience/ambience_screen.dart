@@ -3,6 +3,10 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/permissions.dart';
 import '../../data/repositories/settings_repository.dart' show AppSettings;
@@ -11,8 +15,10 @@ import '../../providers/connection_providers.dart';
 import '../../providers/library_providers.dart' show permissionsProvider;
 import '../library/folder_browser.dart';
 import 'ambience_controller.dart' show AmbienceException, ambienceExtensions;
+import 'ambience_online.dart';
 import 'ambience_remote.dart';
 import 'ambience_view.dart';
+import 'freesound.dart';
 import '../player/local_session.dart' show LocalArt;
 
 /// Ambience: this phone's own, or the other phone's while controlling it.
@@ -36,8 +42,43 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
     }
   }
 
+  final _freesound = FreesoundClient();
+
+  /// Plays previews, beside whatever else is playing; made when first wanted.
+  AudioPlayer? _preview;
+
+  /// The owner's Freesound key: on this phone only, in no backup.
+  static const _freesoundKey = 'freesound_key';
+
+  AmbienceOnline get _online => AmbienceOnline(
+        search: _freesound.search,
+        fetch: (sound, take) async {
+          final bytes = await _freesound.download(sound);
+          final folder = await Directory.systemTemp.createTemp('rt_sound_');
+          try {
+            final file = File(p.join(folder.path, 'freesound-${sound.id}.mp3'));
+            await file.writeAsBytes(bytes, flush: true);
+            await take(file.path);
+          } finally {
+            await folder.delete(recursive: true).catchError((Object _) => folder);
+          }
+        },
+        key: () async => (await SharedPreferences.getInstance()).getString(_freesoundKey) ?? '',
+        setKey: (key) async => (await SharedPreferences.getInstance()).setString(_freesoundKey, key),
+        play: (preview) async {
+          // It takes no audio focus, so the sounds and the song go on.
+          final player = _preview ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+          await player.stop();
+          await player.setUrl(preview.toString());
+          await player.play();
+        },
+        stop: () async => _preview?.stop(),
+        open: (page) => launchUrl(page, mode: LaunchMode.externalApplication),
+      );
+
   @override
   void dispose() {
+    _preview?.dispose();
     _remote?.dispose();
     super.dispose();
   }
@@ -117,6 +158,9 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
         setMaxVolume: ambience.setMaxVolume,
         pickFolder: _pickFolder,
         setIcon: ambience.setIcon,
+        online: _online,
+        creditOf: ambience.creditOf,
+        setCredit: ambience.setCredit,
         setBoost: ambience.setBoost,
         schedule: () => ambience.schedule,
         setSchedule: ambience.setSchedule,
