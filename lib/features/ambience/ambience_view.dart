@@ -54,7 +54,13 @@ class AmbienceOwner {
     this.setListBanners,
     this.organizer,
     this.musicArt,
+    this.musicOptions,
+    this.setMusicOptions,
   });
+
+  /// How the song and the sounds behave together, and changing it (null: not offered).
+  final ({bool together, bool stopSong}) Function()? musicOptions;
+  final Future<void> Function({bool? together, bool? stopSong})? setMusicOptions;
 
   /// The cover of the player's song at a size (null: a note is drawn).
   final Widget Function(double size)? musicArt;
@@ -863,6 +869,51 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (mounted) _goTo(_pageList, _pageList.contains(at) ? at : null);
   }
 
+  void _musicOptions(AmbienceOwner owner) => showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, redraw) {
+            final now = owner.musicOptions!();
+            Future<void> set({bool? together, bool? stopSong}) async {
+              await _run(() => owner.setMusicOptions!(together: together, stopSong: stopSong));
+              if (ctx.mounted) redraw(() {});
+            }
+
+            return AlertDialog(
+              title: const Text('Song and sounds'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SwitchListTile(
+                      key: const Key('amb-together'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Always play together'),
+                      subtitle: Text(now.together
+                          ? 'Wherever the song is started, it and the sounds play together.'
+                          : 'Only a song started from the Music tile plays along; started elsewhere, it stops the sounds.'),
+                      value: now.together,
+                      onChanged: (v) => set(together: v),
+                    ),
+                    SwitchListTile(
+                      key: const Key('amb-stop-song'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Stop pauses the song too'),
+                      subtitle: Text(now.stopSong
+                          ? 'The Stop button and the sleep timer silence the song and the sounds.'
+                          : 'The Stop button and the sleep timer stop the sounds only.'),
+                      value: now.stopSong,
+                      onChanged: (v) => set(stopSong: v),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+            );
+          },
+        ),
+      );
+
   /// The buttons at the top right: about the watched folder, and a menu of what is not needed often.
   List<Widget> _actions(String? page) {
     final owner = widget.owner;
@@ -874,6 +925,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           child: Row(children: [Icon(icon, size: 22), const SizedBox(width: 12), Flexible(child: Text(text))]),
         );
     final items = [
+      if (owner.setMusicOptions != null) item('amb-music-options', Icons.queue_music_rounded, 'Song and sounds'),
       if (owner.organizer != null) item('amb-manage', Icons.tune_rounded, 'Categories and sounds'),
       if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
       if (owner.pickFolder != null) item('amb-import', Icons.drive_folder_upload_rounded, 'Import a folder'),
@@ -894,6 +946,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           enabled: widget.enabled,
           onSelected: (choice) {
             switch (choice) {
+              case 'amb-music-options':
+                _musicOptions(owner);
               case 'amb-manage':
                 _manage(owner);
               case 'amb-banner-edit':

@@ -119,6 +119,54 @@ void main() {
       c.dispose();
     });
 
+    test('set to always play together, nothing stops the other', () async {
+      final c = make();
+      await c.setMusicOptions(together: true);
+      await player.play(); // from the player's own button
+      await c.setActive('white-noise', true);
+      expect((player.playing, c.state.playing), (true, true));
+      await player.pause();
+      await player.play();
+      expect(c.state.playing, isTrue);
+      await c.setSoundFlag('beat-focus', ambienceFlagAlone, true);
+      await c.setActive('beat-focus', true);
+      expect(player.playing, isFalse, reason: 'a sound that plays alone still does');
+      await player.play();
+      expect(c.state.playing, isFalse);
+      c.dispose();
+    });
+
+    test('set to stop the sounds only, the song carries on past Stop and the timer', () {
+      fakeAsync((async) {
+        final start = DateTime(2026, 12, 1, 20);
+        final c = make(now: () => start.add(async.elapsed));
+        c.setMusicOptions(stopSong: false);
+        c.setActive('white-noise', true);
+        async.flushMicrotasks();
+        c.toggleMusic();
+        async.flushMicrotasks();
+        c.stop();
+        async.flushMicrotasks();
+        expect((player.playing, c.state.playing), (true, false));
+        c.setActive('white-noise', true);
+        c.setTimer(10);
+        async.elapse(const Duration(minutes: 11));
+        expect((player.playing, c.state.playing), (true, false));
+        c.dispose();
+      });
+    });
+
+    test('both choices are remembered', () async {
+      final store = MemoryAmbienceStore();
+      final c = AmbienceController(engine: engine, files: FakeFiles(), store: store);
+      await c.setMusicOptions(together: true, stopSong: false);
+      final again = AmbienceController(engine: engine, files: FakeFiles(), store: store);
+      await again.load();
+      expect((again.playTogether, again.stopPausesSong), (true, false));
+      c.dispose();
+      again.dispose();
+    });
+
     test('an empty queue does nothing', () async {
       player.title = '';
       final c = make();
@@ -196,6 +244,44 @@ void main() {
       await tester.fling(find.byKey(const Key('amb-pages')), const Offset(-300, 0), 1000);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('amb-music')), findsNothing, reason: 'only on Ready');
+      await close(tester, c);
+    });
+
+    testWidgets('the menu sets how the song and sounds behave', (tester) async {
+      final c = make();
+      await c.load();
+      tester.view.physicalSize = const Size(320, 560);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: AmbienceView(
+          controls: c,
+          owner: AmbienceOwner(
+            pickFile: () async => null,
+            addFile: c.addFile,
+            addOwnSound: c.addOwnSound,
+            removeFile: c.removeFile,
+            setMaxVolume: c.setMaxVolume,
+            musicOptions: () => (together: c.playTogether, stopSong: c.stopPausesSong),
+            setMusicOptions: c.setMusicOptions,
+          ),
+        ),
+      ));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('amb-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('amb-music-options')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('amb-together'))).value, isFalse);
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('amb-stop-song'))).value, isTrue);
+      await tester.tap(find.byKey(const Key('amb-together')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('amb-stop-song')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('amb-stop-song')));
+      await tester.pumpAndSettle();
+      expect((c.playTogether, c.stopPausesSong), (true, false));
+      expect(tester.takeException(), isNull);
       await close(tester, c);
     });
 

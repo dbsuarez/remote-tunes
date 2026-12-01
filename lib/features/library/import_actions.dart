@@ -287,6 +287,40 @@ Future<bool> pickAndImportAudiobookFolder(BuildContext context, WidgetRef ref) a
   return result != null && result.added > 0;
 }
 
+/// Adds the folders a restored backup names, in one go with one report. False if music access was not
+/// given.
+Future<bool> scanBackupFolders(BuildContext context, WidgetRef ref, List<({String path, bool books})> folders) async {
+  final permissions = ref.read(permissionsProvider);
+  final access = await permissions.ensureMusicAccess();
+  if (!context.mounted) return false;
+  if (access != PermissionOutcome.granted) {
+    await _explainPermission(context, permissions, permanent: access == PermissionOutcome.permanentlyDenied);
+    return false;
+  }
+  final service = await ref.read(importServiceProvider.future);
+  if (!context.mounted) return false;
+  await _runJob(context, (onProgress) async {
+    final total = ImportResult();
+    for (final f in folders) {
+      try {
+        final r = await service.importFolder(f.path, audiobooks: f.books, onProgress: onProgress);
+        total
+          ..added += r.added
+          ..duplicates += r.duplicates
+          ..relinked += r.relinked
+          ..excluded += r.excluded
+          ..found += r.found;
+        total.failures.addAll(r.failures);
+      } on ImportException {
+        total.unreachable.add(f.path); // the others are still scanned
+      }
+    }
+    return total;
+  }, title: 'Scanning your folders');
+  await _refreshAudiobooks(ref);
+  return true;
+}
+
 /// One tap: goes through every folder that was added before, adds what is new, follows what
 /// was moved, and says what is missing. Returns true if anything was added.
 Future<bool> rescanMusicFolders(BuildContext context, WidgetRef ref, {bool audiobooks = false}) async {

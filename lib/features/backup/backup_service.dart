@@ -357,6 +357,12 @@ class BackupService {
       art: covers,
       playLog: playLog,
       books: books,
+      musicFolders: activity
+          ? [
+              for (final f in await (folders?.load() ?? Future.value(const <MusicFolder>[])))
+                (path: f.path, books: f.audiobooks),
+            ]
+          : const [],
       bookFolders: activity
           ? [
               for (final f in await (folders?.load() ?? Future.value(const <MusicFolder>[])))
@@ -421,6 +427,53 @@ class BackupService {
   }
 
   // ----------------------------------------------------------------- restore
+
+  /// Before restoring on a phone set up afresh: takes over what was left out (so scanning does not
+  /// bring it in), and gives the backup's folders that are on this phone but not in the library yet,
+  /// the audiobook ones first, and how many of its folders are not here. [newRoot] is where the music
+  /// root is now.
+  Future<({List<({String path, bool books})> toScan, int missing})> prepareFolders(BackupData data,
+      {String? newRoot, bool Function(String path)? exists}) async {
+    final here = exists ?? (String path) => Directory(path).existsSync();
+    await _takeLeftOut(data, newRoot);
+    final known = {for (final f in await (folders?.load() ?? Future.value(const <MusicFolder>[]))) f.path};
+    String moved(String path) {
+      if (newRoot == null || newRoot.isEmpty || data.root.isEmpty) return path;
+      if (path == data.root) return newRoot;
+      return _p.isWithin(data.root, path) ? _p.join(newRoot, _p.relative(path, from: data.root)) : path;
+    }
+
+    final toScan = <({String path, bool books})>[];
+    var missing = 0;
+    for (final f in data.musicFolders) {
+      // The place it was, if it is there; else under the new root.
+      final path = here(f.path) ? f.path : moved(f.path);
+      if (known.contains(path)) continue;
+      if (!here(path)) {
+        missing++;
+        continue;
+      }
+      toScan.add((path: path, books: f.books));
+    }
+    // Audiobooks first, so the music folders know to leave theirs alone.
+    toScan.sort((a, b) => a.books == b.books ? 0 : (a.books ? -1 : 1));
+    return (toScan: toScan, missing: missing);
+  }
+
+  /// Adds the backup's left-out folders and files to this phone's. Returns how many were new.
+  Future<int> _takeLeftOut(BackupData data, String? newRoot) async {
+    if (data.leftOut == 0) return 0;
+    final all = await exclusions.load();
+    final before = all.length;
+    for (final rel in data.leftOutRelative) {
+      final base = (newRoot != null && newRoot.isNotEmpty) ? newRoot : data.root;
+      if (base.isEmpty) continue;
+      all.add(_p.join(base, rel));
+    }
+    all.addAll(data.leftOutAbsolute);
+    if (all.length != before) await exclusions.save(all);
+    return all.length - before;
+  }
 
   /// Finds each song of [data] in this library. [newRoot] is where the music root
   /// is on this phone (null: it is where it was).
@@ -617,18 +670,7 @@ class BackupService {
     }
 
     // Left out of the library: put under the new root.
-    if (data.leftOut > 0) {
-      final all = await exclusions.load();
-      final before = all.length;
-      for (final rel in data.leftOutRelative) {
-        final base = (newRoot != null && newRoot.isNotEmpty) ? newRoot : data.root;
-        if (base.isEmpty) continue;
-        all.add(_p.join(base, rel));
-      }
-      all.addAll(data.leftOutAbsolute);
-      if (all.length != before) await exclusions.save(all);
-      report.leftOutAdded = all.length - before;
-    }
+    if (data.leftOut > 0) report.leftOutAdded = await _takeLeftOut(data, newRoot);
 
     if (includeLyrics) {
       for (final l in data.lyrics) {

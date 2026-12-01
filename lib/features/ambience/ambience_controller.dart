@@ -120,6 +120,21 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   bool _layered = false;
   bool get layered => _layered;
 
+  /// The owner's choices: the song and the sounds always play together (not only when the song is
+  /// started from here), and whether Stop and the sleep timer pause the song too.
+  bool _together = false;
+  bool _stopSong = true;
+  bool get playTogether => _together;
+  bool get stopPausesSong => _stopSong;
+
+  Future<void> setMusicOptions({bool? together, bool? stopSong}) => _inTurn(() async {
+        await load();
+        _together = together ?? _together;
+        _stopSong = stopSong ?? _stopSong;
+        notifyListeners();
+        await _save();
+      });
+
   /// Waiting for the song this screen asked to play.
   bool _asked = false;
   AmbienceMusic? _shownMusic;
@@ -201,6 +216,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       if (j['ranOn'] is String) _ranOn = j['ranOn'] as String;
       if (j['folder'] is String) _folder = j['folder'] as String;
       _listBanners = j['listBanners'] == true;
+      _together = j['together'] == true;
+      _stopSong = j['stopKeepsSong'] != true;
       _custom.addAll(_words(j['cats']));
       _categoryNames.addAll(_words(j['catNames']));
       _categoryOrder.addAll(_list(j['catOrder']));
@@ -255,6 +272,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         'boost': _boost,
         if (_folder != null) 'folder': _folder,
         if (_listBanners) 'listBanners': true,
+        if (_together) 'together': true,
+        if (!_stopSong) 'stopKeepsSong': true,
         if (_custom.isNotEmpty) 'cats': _custom,
         if (_categoryNames.isNotEmpty) 'catNames': _categoryNames,
         if (_categoryOrder.isNotEmpty) 'catOrder': _categoryOrder,
@@ -357,6 +376,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     });
     return [for (final e in out) e.sound];
   }
+
+  /// A sound that plays alone is switched on.
+  bool get _aloneOn => _sounds.any((s) => s.alone && _active.containsKey(s.id));
 
   AmbienceSound? _soundOf(String id) => _sounds.where((s) => s.id == id).firstOrNull;
 
@@ -503,8 +525,13 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   Future<void> _playNow() async {
     if (_active.isEmpty) return;
-    // A song started from here goes on underneath, unless a sound that plays alone is coming on.
-    if (_layered && _sounds.any((s) => s.alone && _active.containsKey(s.id))) _layered = false;
+    // A song goes on underneath if it was started from here, or if they always play together; never
+    // under a sound that plays alone.
+    if (_aloneOn) {
+      _layered = false;
+    } else if (_together && (music?.now?.playing ?? false)) {
+      _layered = true;
+    }
     if (!_layered) await pauseMusic?.call();
     if (!_playing) {
       _playing = true;
@@ -551,18 +578,23 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   @override
   Future<void> stop() => _inTurn(() async {
-        // Stop (and the sleep timer) silence everything, the song too.
-        _layered = false;
         _asked = false;
+        // Stop (and the sleep timer) silence the song too, unless the owner chose sounds only.
+        if (_stopSong) _layered = false;
         await _stopNow();
-        await pauseMusic?.call();
+        if (_stopSong) {
+          await pauseMusic?.call();
+        } else {
+          _holdClock();
+          _left = (_timer ?? 0) * 60;
+        }
         notifyListeners();
       });
 
   /// Music started. Asked for from here, it joins the sounds; started anywhere else, ambience gives
   /// way to it.
   Future<void> musicStarted() => _inTurn(() async {
-        if (_asked) {
+        if (_asked || (_together && !_aloneOn)) {
           _asked = false;
           _layered = true;
           _runClock();
@@ -1032,6 +1064,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     _ranOn = _day(at);
     // Bedtime starts clean: only its sounds.
     _layered = false;
+    await pauseMusic?.call();
     await _save();
     try {
       await setTimer(_schedule.timerMinutes);
@@ -1187,6 +1220,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       if (data['max'] is num) _max = min(_max, (data['max'] as num).toDouble().clamp(0.0, 1.0));
       if (data['timer'] is num) _timer = (data['timer'] as num).toInt();
       _left = (_timer ?? 0) * 60;
+      _together = data['together'] == true;
+      _stopSong = data['stopKeepsSong'] != true;
       if (!_schedule.enabled) await setSchedule(AmbienceSchedule.fromJson(data['schedule']));
     }
     _active.removeWhere((id, _) => !_hasAudio(id));

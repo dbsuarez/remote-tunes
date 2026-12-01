@@ -172,7 +172,11 @@ class BackupData {
     this.playLog = const [],
     this.books = const [],
     this.bookFolders = const [],
+    this.musicFolders = const [],
   });
+
+  /// The folders that were added to the library (music and audiobook ones), to be scanned again.
+  final List<({String path, bool books})> musicFolders;
 
   static const format = 2;
   static const appName = 'RemoteTunes';
@@ -230,6 +234,10 @@ class BackupData {
         ],
         'settings': settings,
         if (bookFolders.isNotEmpty) 'bookFolders': bookFolders,
+        if (musicFolders.isNotEmpty)
+          'folders': [
+            for (final f in musicFolders) [f.path, f.books ? 1 : 0],
+          ],
         if (books.isNotEmpty)
           'books': [
             for (final b in books) [b.songIndex, b.positionSeconds, b.finished ? 1 : 0, if (b.speed != null) b.speed],
@@ -422,6 +430,15 @@ class BackupData {
       playLog: playLog,
       books: books,
       bookFolders: strings(j['bookFolders']),
+      musicFolders: [
+        if (j['folders'] is List)
+          for (final f in j['folders'] as List)
+            if (f is List && f.length >= 2 && f[0] is String && (f[0] as String).isNotEmpty)
+              (path: f[0] as String, books: f[1] == 1),
+        // An older backup names only the audiobook folders.
+        if (j['folders'] is! List)
+          for (final path in strings(j['bookFolders'])) (path: path, books: true),
+      ],
     );
   }
 }

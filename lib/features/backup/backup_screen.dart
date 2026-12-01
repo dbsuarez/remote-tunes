@@ -11,6 +11,7 @@ import '../ambience/ambience_controller.dart' show AmbienceException;
 import '../library/folder_browser.dart';
 import '../library/import_actions.dart';
 import '../../providers/providers.dart';
+import 'backup_files.dart';
 import 'backup_models.dart';
 import 'backup_service.dart';
 import 'match_by_hand.dart';
@@ -29,6 +30,11 @@ abstract class BackupPicker {
 
 /// The app's own browser, with Android's screens in its menu and for where Android refuses.
 class BrowserBackupPicker implements BackupPicker {
+  BrowserBackupPicker({this.onSaved});
+
+  /// Told the folder a backup was saved in.
+  final Future<void> Function(String folder)? onSaved;
+
   static const _types = {'rtbackup', 'zip', 'json'};
 
   @override
@@ -43,6 +49,7 @@ class BrowserBackupPicker implements BackupPicker {
     if (folder == null) return false;
     try {
       await writeNewFile(folder, fileName, bytes);
+      await onSaved?.call(folder);
       return true;
     } on FileSystemException {
       if (!context.mounted) return false;
@@ -96,7 +103,8 @@ Future<File> writeNewFile(String folder, String fileName, Uint8List bytes) async
   return file.writeAsBytes(bytes, flush: true);
 }
 
-final backupPickerProvider = Provider<BackupPicker>((ref) => BrowserBackupPicker());
+final backupPickerProvider = Provider<BackupPicker>((ref) => BrowserBackupPicker(
+    onSaved: (folder) => ref.read(settingsRepositoryProvider).writeValue(backupFolderKey, folder)));
 
 final backupServiceProvider = FutureProvider<BackupService>((ref) async {
   final import = await ref.watch(importServiceProvider.future);
@@ -180,6 +188,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       final ambience = await ref.read(ambienceForBackupProvider)();
       if (ambience == null) return _say("Ambience isn't available on this phone.");
       final file = await writeAmbienceBackup(ambience, folder);
+      await ref.read(settingsRepositoryProvider).writeValue(backupFolderKey, folder);
       final size = await file.length();
       _say('Saved ${file.uri.pathSegments.last} (${_size(size)}).');
     } catch (_) {
@@ -189,8 +198,16 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
   }
 
-  Future<void> _restoreAmbience() async {
-    final path = await ref.read(ambienceBackupPickerProvider)(context);
+  /// The backups in their folder: see, rename, delete, or pick one to restore.
+  Future<void> _savedBackups() async {
+    final path = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const BackupFilesScreen()));
+    if (path == null || !mounted) return;
+    if (path.toLowerCase().endsWith('.rtambience')) return _restoreAmbience(path);
+    await _chooseFile(path);
+  }
+
+  Future<void> _restoreAmbience([String? chosen]) async {
+    final path = chosen ?? await ref.read(ambienceBackupPickerProvider)(context);
     if (path == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -252,10 +269,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
   }
 
-  Future<void> _chooseFile() async {
+  Future<void> _chooseFile([String? path]) async {
     setState(() => _busy = true);
     try {
-      final bytes = await ref.read(backupPickerProvider).pickFile(context);
+      final bytes = path != null ? File(path).readAsBytesSync() : await ref.read(backupPickerProvider).pickFile(context);
       if (bytes == null) return;
       final data = BackupData.decode(bytes);
       final songs = await (await ref.read(backupServiceProvider.future)).db.customSelect(
@@ -288,6 +305,33 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     setState(() => _busy = true);
     try {
       final service = await ref.read(backupServiceProvider.future);
+      // On a phone set up afresh the folders are scanned first, so there are songs to match.
+      final folders = await service.prepareFolders(data, newRoot: _root);
+      if (!mounted) return;
+      if (folders.toScan.isNotEmpty) {
+        final n = folders.toScan.length;
+        final books = folders.toScan.where((f) => f.books).length;
+        final scan = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('Scan $n folder${n == 1 ? '' : 's'} first?'),
+            content: SingleChildScrollView(
+              child: Text('The backup was made with these folders in the library'
+                  '${books > 0 ? ' ($books of them for audiobooks)' : ''}:\n\n'
+                  '${folders.toScan.map((f) => f.path).join('\n')}\n\n'
+                  'Scanning adds their songs, leaving out what you had left out, so the restore can find them.'
+                  '${folders.missing > 0 ? '\n\n${folders.missing} more ${folders.missing == 1 ? 'is' : 'are'} not on this phone.' : ''}'),
+            ),
+            actions: [
+              TextButton(key: const Key('scan-skip'), onPressed: () => Navigator.pop(ctx, false), child: const Text('Skip')),
+              FilledButton(key: const Key('scan-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Scan')),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (scan == true) await scanBackupFolders(context, ref, folders.toScan);
+        if (!mounted) return;
+      }
       final picks = <int, int>{};
       while (true) {
         final report = await service.restore(
@@ -453,6 +497,12 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   label: Text('Export $_copies copied song${_copies == 1 ? '' : 's'} to a folder'),
                 ),
               ),
+            OutlinedButton.icon(
+              key: const Key('saved-backups'),
+              onPressed: _busy ? null : _savedBackups,
+              icon: const Icon(Icons.folder_copy_rounded),
+              label: const Text('Saved backups'),
+            ),
             const Divider(height: 40),
             Text('Restore from a backup', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
@@ -463,7 +513,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: _busy ? null : _chooseFile,
+              onPressed: _busy ? null : () => _chooseFile(),
               icon: const Icon(Icons.folder_open_rounded),
               label: const Text('Choose a backup file'),
             ),
@@ -583,7 +633,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 ),
                 OutlinedButton.icon(
                   key: const Key('ambience-restore'),
-                  onPressed: _busy ? null : _restoreAmbience,
+                  onPressed: _busy ? null : () => _restoreAmbience(),
                   icon: const Icon(Icons.settings_backup_restore_rounded),
                   label: const Text('Restore Ambience'),
                 ),
