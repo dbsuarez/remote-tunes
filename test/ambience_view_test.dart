@@ -443,6 +443,39 @@ void main() {
     expect(inRow(), 2);
   });
 
+  screenTest('a sound that is on is bordered, or solid white as chosen for emoji and for icons', (tester) async {
+    await open(tester);
+    await c.setIcon('pink-noise', 'emoji:🌸');
+    await sound(tester, 'white-noise');
+    await sound(tester, 'pink-noise');
+    Material square(String id) => tester.widget<Material>(find
+        .ancestor(
+            of: find.descendant(of: find.byKey(ValueKey('amb-sound-$id')), matching: find.byType(AmbiencePicture)),
+            matching: find.byType(Material))
+        .first);
+    bool solid(String id) => square(id).color == Colors.white;
+    bool bordered(String id) => (square(id).shape! as RoundedRectangleBorder).side.width == 3;
+
+    expect((solid('white-noise'), bordered('white-noise')), (false, true));
+    expect((solid('pink-noise'), bordered('pink-noise')), (false, true));
+    expect((solid('brown-noise'), bordered('brown-noise')), (false, false), reason: 'off');
+    await tap(tester, 'amb-menu');
+    await tap(tester, 'amb-look');
+    await tap(tester, 'amb-look-icons-solid');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect((solid('white-noise'), bordered('white-noise')), (true, false));
+    expect((solid('pink-noise'), bordered('pink-noise')), (false, true), reason: 'emoji have their own choice');
+    expect((await SharedPreferences.getInstance()).getBool('ambience_solid_icons'), isTrue);
+    await tap(tester, 'amb-menu');
+    await tap(tester, 'amb-look');
+    await tap(tester, 'amb-look-emoji-solid');
+    await tap(tester, 'amb-look-icons-bordered');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect((solid('pink-noise'), solid('white-noise')), (true, false));
+  });
+
   screenTest('five in a row fits a narrow phone', (tester) async {
     SharedPreferences.setMockInitialValues({'ambience_columns': 5});
     await open(tester, size: const Size(320, 700));

@@ -238,9 +238,92 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     return (width: width, side: _columns == null ? 68 : (width * 0.6).clamp(44.0, 112.0));
   }
 
+  static const _solidEmojiKey = 'ambience_solid_emoji';
+  static const _solidIconsKey = 'ambience_solid_icons';
+
+  /// Whether a sound that is on fills its square with white, for emoji and for icons; else the square
+  /// stays see-through with a white border.
+  bool _solidEmoji = false, _solidIcons = false;
+
+  Future<void> _loadLook() async {
+    try {
+      final kept = await SharedPreferences.getInstance();
+      final emoji = kept.getBool(_solidEmojiKey) ?? false;
+      final icons = kept.getBool(_solidIconsKey) ?? false;
+      if (mounted) {
+        setState(() {
+          _solidEmoji = emoji;
+          _solidIcons = icons;
+        });
+      }
+    } catch (_) {
+      // Nothing to read from: bordered.
+    }
+  }
+
+  Future<void> _setSolid({required bool emoji, required bool solid}) async {
+    if (!mounted) return;
+    setState(() => emoji ? _solidEmoji = solid : _solidIcons = solid);
+    try {
+      await (await SharedPreferences.getInstance()).setBool(emoji ? _solidEmojiKey : _solidIconsKey, solid);
+    } catch (_) {
+      // Shown as asked; only not remembered.
+    }
+  }
+
+  void _chooseLook() => showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, redraw) {
+            Widget choice(String title, {required bool emoji}) {
+              final solid = emoji ? _solidEmoji : _solidIcons;
+              final kind = emoji ? 'emoji' : 'icons';
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(ctx).textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (value, label) in const [(false, 'Bordered'), (true, 'Solid white')])
+                          ChoiceChip(
+                            key: Key('amb-look-$kind-${value ? 'solid' : 'bordered'}'),
+                            label: Text(label),
+                            selected: solid == value,
+                            onSelected: (_) {
+                              _setSolid(emoji: emoji, solid: value);
+                              redraw(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return AlertDialog(
+              title: const Text('Sounds that are on'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [choice('Emoji pictures', emoji: true), choice('Icon pictures', emoji: false)],
+                ),
+              ),
+              actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+            );
+          },
+        ),
+      );
+
   @override
   void initState() {
     super.initState();
+    _loadLook();
     _loadColumns();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkFolder());
@@ -1046,6 +1129,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       if (owner.setMusicOptions != null) item('amb-music-options', Icons.queue_music_rounded, 'Song and sounds'),
       if (owner.organizer != null) item('amb-manage', Icons.tune_rounded, 'Categories and sounds'),
       item('amb-columns', Icons.grid_view_rounded, 'Sounds in a row'),
+      item('amb-look', Icons.crop_square_rounded, 'Sounds that are on'),
       if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
       if (owner.pickFolder != null) item('amb-import', Icons.drive_folder_upload_rounded, 'Import a folder'),
       if (owner.pickFolder != null && owner.checkFolder != null) item('amb-check', Icons.refresh_rounded, 'Rescan the folder'),
@@ -1065,6 +1149,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             switch (choice) {
               case 'amb-columns':
                 _chooseColumns();
+              case 'amb-look':
+                _chooseLook();
               case 'amb-music-options':
                 _musicOptions(owner);
               case 'amb-manage':
@@ -1566,16 +1652,23 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     );
   }
 
-  Widget _square(ThemeData theme, {required double side, required Color color, required Widget child}) => Material(
+  Widget _square(ThemeData theme, {required double side, required Color color, required Widget child, bool bordered = false}) =>
+      Material(
         color: color,
-        borderRadius: BorderRadius.circular(side * 0.3),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(side * 0.3),
+          side: bordered ? const BorderSide(color: Colors.white, width: 3) : BorderSide.none,
+        ),
         child: SizedBox(width: side, height: side, child: Center(child: child)),
       );
 
   Widget _tile(ThemeData theme, AmbienceState state, AmbienceSound s, double side) {
     final on = state.active.containsKey(s.id);
     final volume = _dragging[s.id] ?? state.active[s.id] ?? 0;
-    // The color of the page shows through the picture of a sound that is on.
+    final picture = ambienceIconName(s);
+    // A sound that is on: a white square, or a see-through one with a white border.
+    final solid = on && (picture.startsWith(ambienceEmojiPrefix) ? _solidEmoji : _solidIcons);
+    // The color of the page shows through the icon on a white square.
     final page = theme.colorScheme.onPrimary;
     return Column(
       children: [
@@ -1598,9 +1691,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                   _square(
                     theme,
                     side: side,
-                    color: on ? Colors.white : Colors.white.withValues(alpha: s.available ? 0.18 : 0.08),
-                    child: AmbiencePicture(ambienceIconName(s),
-                        size: side * 32 / 68, color: on ? page : Colors.white, faded: !s.available),
+                    bordered: on && !solid,
+                    color: solid ? Colors.white : Colors.white.withValues(alpha: on ? 0.28 : (s.available ? 0.18 : 0.08)),
+                    child: AmbiencePicture(picture,
+                        size: side * 32 / 68, color: solid ? page : Colors.white, faded: !s.available),
                   ),
                   if (on) Positioned(top: 0, right: 0, child: Text('${(volume * 100).round()}', style: theme.textTheme.labelMedium)),
                   if (s.headphones || s.once || s.alone)
