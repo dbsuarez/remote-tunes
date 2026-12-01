@@ -1,9 +1,10 @@
 """Makes evened-out copies of ambience sounds: faint ones are turned up and their sharp peaks (crackles)
 held down, so they can be as loud as the rest. The originals are not touched.
 
-    python tool/even_ambience.py SOURCE_FOLDER OUTPUT_FOLDER [--all]
+    python tool/even_ambience.py SOURCE_FOLDER OUTPUT_FOLDER [--all] [--skip FOLDER_NAME]...
 
 Subfolders are done too, and the copies are put in folders of the same names.
+--skip leaves out every subfolder of that name (it can be given more than once).
 Only new and replaced sounds are done; --all does every one again. Needs ffmpeg. Copies are Ogg (it loops
 without the gap that re-making an MP3 would add). Each file is only turned up or down by one fixed amount
 and limited at the top, so the start and end still fit for looping.
@@ -63,20 +64,32 @@ def is_done(source, target, record):
     return record == mark(source)
 
 
-def sounds(source, out):
-    """The sound files under [source] as paths from it, folder by folder. The copies themselves are left out,
-    should their folder be inside it."""
-    skip = os.path.normcase(os.path.abspath(out))
+def sounds(source, out, skip=()):
+    """The sound files under [source] as paths from it, folder by folder. Subfolders named in [skip] are left
+    out, and so are the copies themselves, should their folder be inside it."""
+    copies = os.path.normcase(os.path.abspath(out))
+    skipped = {name.lower() for name in skip}
     for folder, inner, names in os.walk(source):
-        inner[:] = sorted(d for d in inner if os.path.normcase(os.path.abspath(os.path.join(folder, d))) != skip)
+        inner[:] = sorted(d for d in inner if d.lower() not in skipped
+                          and os.path.normcase(os.path.abspath(os.path.join(folder, d))) != copies)
         for name in sorted(names):
             if os.path.splitext(name)[1].lower() in TYPES:
                 yield os.path.relpath(os.path.join(folder, name), source)
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != '--all']
-    again = '--all' in sys.argv[1:]
+    args, skip, again = [], [], False
+    given = iter(sys.argv[1:])
+    for a in given:
+        if a == '--all':
+            again = True
+        elif a == '--skip':
+            name = next(given, None)
+            if name is None:
+                sys.exit(__doc__)
+            skip.append(name)
+        else:
+            args.append(a)
     if len(args) != 2:
         sys.exit(__doc__)
     source, out = args
@@ -93,7 +106,7 @@ def main():
         records = {}
 
     made, skipped, failed, taken = 0, 0, [], {}
-    for name in sounds(source, out):
+    for name in sounds(source, out, skip):
         folder, file = os.path.split(name)
         stem = os.path.splitext(file)[0]
         path = os.path.join(source, name)
