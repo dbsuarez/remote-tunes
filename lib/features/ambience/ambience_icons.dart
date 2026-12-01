@@ -1,11 +1,47 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'ambience_models.dart';
+import 'ambience_packs.dart';
 
-/// The pictures a sound can be given: emoji (colorful, and there is one for nearly everything) and line
-/// icons. A choice is kept as text, so it reads the same on the other phone: an icon by its name, an
-/// emoji as `emoji:` and the emoji.
+export 'ambience_packs.dart';
+
+/// The pictures a sound can be given: two icon packs (Game-icons, the usual one, and Phosphor), emoji
+/// and Material icons. A choice is kept as text, so it reads the same on the other phone: a pack picture
+/// as `game:` or `ph:` and its name, an emoji as `emoji:` and the emoji, a Material icon by its name.
 const ambienceEmojiPrefix = 'emoji:';
+const ambienceGamePrefix = 'game:';
+const ambiencePhosphorPrefix = 'ph:';
+
+/// Both packs ask to be named wherever their pictures are given out.
+const ambiencePackCredit = 'Game-icons by Lorc, Delapouite and contributors (game-icons.net, CC BY 3.0). '
+    'Phosphor Icons (phosphoricons.com, MIT).';
+
+bool _licensed = false;
+
+/// Adds the two packs to the app's license page.
+void addAmbiencePackLicenses() {
+  if (_licensed) return;
+  _licensed = true;
+  LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(
+        ['Game-icons'],
+        'Icons made by Lorc, Delapouite and contributors, from https://game-icons.net, under the Creative '
+            'Commons Attribution 3.0 license: https://creativecommons.org/licenses/by/3.0/');
+    yield const LicenseEntryWithLineBreaks(['Phosphor Icons'], _phosphorLicense);
+  });
+}
+
+const _phosphorLicense = '''MIT License
+
+Copyright (c) 2020-2024 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.''';
 
 /// Emoji by group, each "picture words".
 const ambienceEmoji = <String, List<String>>{
@@ -250,200 +286,199 @@ const ambienceIconLibrary = <String, IconData>{
 
 /// The picture each of the app's own sounds has until another is chosen.
 const ambienceDefaultPictures = <String, String>{
-  'rain': '🌧️',
-  'umbrella': '☔',
-  'thunder': '⛈️',
-  'light-rain': '🌦️',
-  'heavy-rain': '💦',
-  'distant-thunder': '🌩️',
-  'tent': '⛺',
-  'window': '🪟',
-  'roof': '🏠',
-  'urban-rain': '🏙️',
-  'rain-on-leaves': '🍃',
-  'rainforest': '🌴',
-  'calm-waves': '🏖️',
-  'ocean': '🌊',
-  'seagulls': '🕊️',
-  'scuba-diver': '🤿',
-  'dolphins': '🐬',
-  'sailboat': '⛵',
-  'whale': '🐋',
-  'foghorn': '📯',
-  'harbor': '⚓',
-  'rough-ocean': '🌀',
-  'ferry': '⛴️',
-  'ship-cabin': '🚢',
-  'river': '🏞️',
-  'stream': '💧',
-  'creek': '🪨',
-  'waterfall': '⛲',
-  'water-drops': '🫧',
-  'canoe': '🛶',
-  'snowmelt': '🧊',
-  'snow': '❄️',
-  'frozen-stream': '⛄',
-  'wind': '🍂',
-  'strong-wind': '🌪️',
-  'mountain': '🏔️',
-  'under-the-door': '🚪',
-  'trees': '🌳',
-  'bamboo': '🎋',
-  'flag': '🚩',
-  'dunes': '🏜️',
-  'desert': '🌵',
-  'oil-stove': '🪔',
-  'campfire': '🔥',
-  'fireplace': '🪵',
-  'crickets': '🦗',
-  'grasshoppers': '🌾',
-  'owls': '🦉',
-  'wolves': '🐺',
-  'loon': '🌫️',
-  'frogs': '🐸',
-  'coyote': '🐕',
-  'coqui-frog': '🐸',
-  'whippoorwill': '🌘',
-  'night-forest': '🌲',
-  'train-cabin': '🚃',
-  'jungle': '🐒',
-  'birds': '🐤',
-  'blackbirds': '🐦',
-  'nightingale': '🎶',
-  'swallows': '🐦',
-  'turtledove': '💞',
-  'eagle': '🦅',
-  'crows': '🪶',
-  'farm': '🚜',
-  'cowbells': '🔔',
-  'sheep': '🐑',
-  'horse': '🐴',
-  'ducks': '🦆',
-  'cicadas': '🪲',
-  'train-horn': '🚂',
-  'cow': '🐮',
-  'musician': '🎤',
-  'coffee-shop': '☕',
-  'fountain': '⛲',
-  'children': '🧒',
-  'traffic': '🚗',
-  'subway': '🚇',
-  'road-work': '🚧',
-  'train-station': '🚉',
-  'market': '🛒',
-  'fan': '🌬️',
-  'air-conditioner': '🥶',
-  'hairdryer': '💨',
-  'vacuum-cleaner': '🧹',
-  'cat-purring': '🐱',
-  'shower': '🚿',
-  'washing-machine': '🧺',
-  'jacuzzi': '🛁',
-  'fridge': '🧊',
-  'grandfather-clock': '🕰️',
-  'gas-stove': '🍳',
-  'heater': '♨️',
-  'aquarium': '🐠',
-  'coffee-pot': '🫖',
-  'pocket-watch': '⌚',
-  'koi-pond': '🎏',
-  'tsukubai': '🪷',
-  'water-flow': '💧',
-  'broom': '🧹',
-  'rake': '🍁',
-  'shishi-odoshi': '🎍',
-  'tea-ceremony': '🍵',
-  'white-noise': '⚪',
-  'pink-noise': '🌸',
-  'brown-noise': '🟤',
-  'green-noise': '🟢',
-  'blue-noise': '🔵',
-  'gray-noise': '🔘',
-  'beat-deep-sleep': '🌌',
-  'beat-sleep': '😴',
-  'beat-relaxation': '🍃',
-  'beat-calm': '🕊️',
-  'beat-meditation': '🧘',
-  'beat-intuition': '🔮',
-  'beat-creativity': '🎨',
-  'beat-focus': '🎯',
-  'beat-alert': '⚡',
-  'solfeggio-174': '🪨',
-  'solfeggio-285': '🌱',
-  'solfeggio-396': '🎈',
-  'solfeggio-417': '🦋',
-  'solfeggio-528': '⚖️',
-  'solfeggio-639': '🔗',
-  'solfeggio-741': '💬',
-  'solfeggio-852': '👁️',
-  'solfeggio-963': '⭕',
-  'iso-deep-sleep': '🌑',
-  'iso-sleep': '🛌',
-  'iso-relax': '🌤️',
-  'iso-focus': '🔍',
-  'iso-high-focus': '🚀',
-  'piano': '🎹',
-  'guitar': '🎸',
-  'violin': '🎻',
-  'harp': '🎼',
-  'flute': '🎶',
-  'sax': '🎷',
-  'native-flute': '🪶',
-  'quiet-time': '🤫',
-  'tranquility': '🕊️',
-  'dreamy': '💭',
-  'serenity': '🧘',
-  'miracle-tone': '✨',
-  'bowls': '🥣',
-  'gong': '🛎️',
-  'bells': '🔔',
-  'om': '🕉️',
-  'traditional-flute': '🎋',
-  'didgeridoo': '🪃',
-  'chimes': '🎐',
-  'guzheng': '🎼',
-  'temple': '🛕',
-  'sitar': '🪕',
-  'taiko': '🥁',
-  'shamisen': '🎵',
-  'chalks': '🖍️',
-  'paint-brush': '🖌️',
-  'pencil': '✏️',
-  'brushing-hair': '💇',
-  'washing-hair': '🧴',
-  'voice': '🗣️',
-  'book': '📖',
-  'slime': '🟩',
-  'scrubbing': '🧽',
-  'steps-in-the-snow': '👣',
-  'cycling-on-gravel': '🚲',
-  'boiling-water': '🫕',
-  'headache-0-5-hz': '🤕',
-  'insomnia-1-5-hz': '😴',
-  'relaxation-2-5-hz': '😌',
-  'anxiety-3-5-hz': '🫂',
-  'meditation-4-5-hz': '🧘',
-  'intuition-5-5-hz': '🔮',
-  'creativity-7-5-hz': '🎨',
-  'energy-8-hz': '⚡',
-  'love-10-5-hz': '❤️',
+  'rain': 'game:raining',
+  'umbrella': 'game:umbrella',
+  'thunder': 'game:lightning-storm',
+  'light-rain': 'game:raining',
+  'heavy-rain': 'game:heavy-rain',
+  'distant-thunder': 'game:heavy-lightning',
+  'tent': 'game:camping-tent',
+  'window': 'game:window',
+  'roof': 'game:house',
+  'urban-rain': 'game:modern-city',
+  'rain-on-leaves': 'game:leaf-swirl',
+  'rainforest': 'game:monstera-leaf',
+  'calm-waves': 'game:waves',
+  'ocean': 'game:big-wave',
+  'seagulls': 'game:seagull',
+  'scuba-diver': 'game:diving-helmet',
+  'dolphins': 'game:dolphin',
+  'sailboat': 'game:sailboat',
+  'whale': 'game:sperm-whale',
+  'foghorn': 'game:lighthouse',
+  'harbor': 'game:anchor',
+  'rough-ocean': 'game:wave-crest',
+  'ferry': 'game:cargo-ship',
+  'ship-cabin': 'game:ship-wheel',
+  'river': 'game:river',
+  'stream': 'game:water-drop',
+  'creek': 'game:stone-pile',
+  'waterfall': 'game:waterfall',
+  'water-drops': 'game:droplet-splash',
+  'canoe': 'game:canoe',
+  'snowmelt': 'game:melting-ice-cube',
+  'snow': 'game:snowflake-1',
+  'frozen-stream': 'game:snowman',
+  'wind': 'game:falling-leaf',
+  'strong-wind': 'game:tornado',
+  'mountain': 'game:mountain-cave',
+  'under-the-door': 'game:door',
+  'trees': 'game:forest',
+  'bamboo': 'game:bamboo',
+  'flag': 'game:flying-flag',
+  'dunes': 'game:desert',
+  'desert': 'game:cactus',
+  'oil-stove': 'game:lantern',
+  'campfire': 'game:campfire',
+  'fireplace': 'game:fireplace',
+  'crickets': 'game:cricket',
+  'grasshoppers': 'game:high-grass',
+  'owls': 'game:owl',
+  'wolves': 'game:wolf-howl',
+  'loon': 'game:swan',
+  'frogs': 'game:frog',
+  'coyote': 'game:hyena-head',
+  'coqui-frog': 'game:frog',
+  'whippoorwill': 'game:moon',
+  'night-forest': 'game:pine-tree',
+  'train-cabin': 'game:subway-train',
+  'jungle': 'game:monkey',
+  'birds': 'game:hummingbird',
+  'blackbirds': 'game:raven',
+  'nightingale': 'game:musical-notes',
+  'swallows': 'game:hummingbird',
+  'turtledove': 'game:dove',
+  'eagle': 'game:eagle-head',
+  'crows': 'game:crow-dive',
+  'farm': 'game:farm-tractor',
+  'cowbells': 'game:ringing-bell',
+  'sheep': 'game:sheep',
+  'horse': 'game:horse-head',
+  'ducks': 'game:duck',
+  'cicadas': 'game:fly',
+  'train-horn': 'game:steam-locomotive',
+  'cow': 'game:cow',
+  'musician': 'game:microphone',
+  'coffee-shop': 'game:coffee-cup',
+  'fountain': 'game:water-fountain',
+  'children': 'game:kite',
+  'traffic': 'game:city-car',
+  'subway': 'game:subway-train',
+  'road-work': 'game:traffic-cone',
+  'train-station': 'game:railway',
+  'market': 'game:shopping-cart',
+  'fan': 'game:computer-fan',
+  'air-conditioner': 'game:thermometer-cold',
+  'hairdryer': 'game:wind-slap',
+  'vacuum-cleaner': 'game:vacuum-cleaner',
+  'cat-purring': 'game:cat',
+  'shower': 'game:shower',
+  'washing-machine': 'game:washing-machine',
+  'jacuzzi': 'game:boiling-bubbles',
+  'fridge': 'game:fridge',
+  'grandfather-clock': 'game:cuckoo-clock',
+  'gas-stove': 'game:gas-stove',
+  'heater': 'game:thermometer-hot',
+  'aquarium': 'game:tropical-fish',
+  'coffee-pot': 'game:coffee-pot',
+  'pocket-watch': 'game:pocket-watch',
+  'koi-pond': 'game:school-of-fish',
+  'tsukubai': 'game:bamboo-fountain',
+  'water-flow': 'game:water-drop',
+  'broom': 'game:broom',
+  'rake': 'game:maple-leaf',
+  'shishi-odoshi': 'game:bamboo-fountain',
+  'tea-ceremony': 'game:teapot',
+  'white-noise': 'game:sound-waves',
+  'pink-noise': 'game:sound-waves',
+  'brown-noise': 'game:sound-waves',
+  'green-noise': 'game:sound-waves',
+  'blue-noise': 'game:sound-waves',
+  'gray-noise': 'game:sound-waves',
+  'beat-deep-sleep': 'game:galaxy',
+  'beat-sleep': 'game:night-sleep',
+  'beat-relaxation': 'game:leaf-swirl',
+  'beat-calm': 'game:dove',
+  'beat-meditation': 'game:meditation',
+  'beat-intuition': 'game:crystal-ball',
+  'beat-creativity': 'game:palette',
+  'beat-focus': 'game:third-eye',
+  'beat-alert': 'game:heavy-lightning',
+  'solfeggio-174': 'game:stone-pile',
+  'solfeggio-285': 'game:sprout',
+  'solfeggio-396': 'game:air-balloon',
+  'solfeggio-417': 'game:butterfly',
+  'solfeggio-528': 'game:scales',
+  'solfeggio-639': 'game:hearts',
+  'solfeggio-741': 'game:chat-bubble',
+  'solfeggio-852': 'game:third-eye',
+  'solfeggio-963': 'game:crown',
+  'iso-deep-sleep': 'game:moon',
+  'iso-sleep': 'game:bed',
+  'iso-relax': 'game:sun-cloud',
+  'iso-focus': 'game:brain',
+  'iso-high-focus': 'game:rocket',
+  'piano': 'game:piano-keys',
+  'guitar': 'game:guitar',
+  'violin': 'game:violin',
+  'harp': 'game:harp',
+  'flute': 'game:flute',
+  'sax': 'game:saxophone',
+  'native-flute': 'game:pan-flute',
+  'quiet-time': 'game:night-sky',
+  'tranquility': 'game:dove',
+  'dreamy': 'game:thought-bubble',
+  'serenity': 'game:meditation',
+  'miracle-tone': 'game:sparkles',
+  'bowls': 'game:gong',
+  'gong': 'game:gong',
+  'bells': 'game:ringing-bell',
+  'om': 'game:lotus',
+  'traditional-flute': 'game:bamboo',
+  'didgeridoo': 'game:ocarina',
+  'chimes': 'game:ringing-bell',
+  'guzheng': 'game:lyre',
+  'temple': 'game:pagoda',
+  'sitar': 'game:banjo',
+  'taiko': 'game:drum',
+  'shamisen': 'game:banjo',
+  'chalks': 'game:pencil',
+  'paint-brush': 'game:paint-brush',
+  'pencil': 'game:pencil',
+  'brushing-hair': 'game:comb',
+  'washing-hair': 'game:soap',
+  'voice': 'game:public-speaker',
+  'book': 'game:open-book',
+  'slime': 'game:droplet-splash',
+  'scrubbing': 'game:soap',
+  'steps-in-the-snow': 'game:boot-prints',
+  'cycling-on-gravel': 'game:dutch-bike',
+  'boiling-water': 'game:camp-cooking-pot',
+  'headache-0-5-hz': 'game:brain',
+  'insomnia-1-5-hz': 'game:night-sleep',
+  'relaxation-2-5-hz': 'game:lotus',
+  'anxiety-3-5-hz': 'game:glowing-hands',
+  'meditation-4-5-hz': 'game:meditation',
+  'intuition-5-5-hz': 'game:crystal-ball',
+  'creativity-7-5-hz': 'game:palette',
+  'energy-8-hz': 'game:heavy-lightning',
+  'love-10-5-hz': 'game:shining-heart',
 };
 
-/// The picture a sound shows: the one chosen (an icon's name, or `emoji:` and an emoji), else its usual
-/// one.
+/// The picture a sound shows: the one chosen, else its usual one.
 String ambienceIconName(AmbienceSound s) {
   final chosen = s.icon;
   if (chosen != null) {
-    if (ambienceIconLibrary.containsKey(chosen)) return chosen;
+    if (ambienceIconLibrary.containsKey(chosen) || ambiencePackArt.containsKey(chosen)) return chosen;
     if (chosen.startsWith(ambienceEmojiPrefix) && chosen.length > ambienceEmojiPrefix.length && chosen.length < 40) return chosen;
   }
   final usual = ambienceDefaultPictures[s.id];
-  if (usual != null) return '$ambienceEmojiPrefix$usual';
-  return s.category == ambienceEnvironmentCategory ? 'landscape' : 'note';
+  if (usual != null) return usual;
+  return s.category == ambienceEnvironmentCategory ? 'game:forest' : 'game:musical-notes';
 }
 
-/// Draws a picture by name. [color] is for line icons (emoji keep their own); [faded] shows it is not
-/// ready yet.
+/// Draws a picture by name. [color] is for icons (emoji keep their own); [faded] shows it is not ready
+/// yet.
 class AmbiencePicture extends StatelessWidget {
   const AmbiencePicture(this.name, {super.key, this.size = 30, this.color, this.faded = false});
 
@@ -464,7 +499,18 @@ class AmbiencePicture extends StatelessWidget {
         ),
       );
     }
-    final c = color ?? IconTheme.of(context).color;
-    return Icon(ambienceIconLibrary[name] ?? Icons.music_note_rounded, size: size, color: faded ? c?.withValues(alpha: 0.35) : c);
+    var c = color ?? IconTheme.of(context).color;
+    if (faded) c = c?.withValues(alpha: 0.35);
+    final art = ambiencePackArt[name];
+    if (art != null) {
+      final box = name.startsWith(ambiencePhosphorPrefix) ? 256 : 512;
+      return SvgPicture.string(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $box $box">$art</svg>',
+        width: size,
+        height: size,
+        colorFilter: ColorFilter.mode(c ?? Theme.of(context).colorScheme.onSurface, BlendMode.srcIn),
+      );
+    }
+    return Icon(ambienceIconLibrary[name] ?? Icons.music_note_rounded, size: size, color: c);
   }
 }

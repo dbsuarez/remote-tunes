@@ -4,6 +4,7 @@ import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ambience_controller_test.dart' show FakeEngine, FakeFiles, MemoryAmbienceStore;
 
@@ -15,6 +16,7 @@ void main() {
   var inFolder = <String>[];
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     engine = FakeEngine();
     c = AmbienceController(engine: engine, files: FakeFiles(), store: MemoryAmbienceStore());
     picked = '/down/rain-loop.mp3';
@@ -280,7 +282,10 @@ void main() {
       await c.addOwnSound('Box', '/d/box.wav');
       await tester.pumpAndSettle();
       final id = c.state.sounds.last.id;
-      expect(onTile(id, Icons.music_note_rounded), findsOneWidget);
+      Finder usual() => find.descendant(
+          of: find.byKey(ValueKey('amb-sound-$id')),
+          matching: find.byWidgetPredicate((w) => w is AmbiencePicture && w.name == 'game:musical-notes'));
+      expect(usual(), findsOneWidget);
       expect(find.text('Hold a sound to change its picture.'), findsOneWidget);
       await hold(tester, id);
       await tap(tester, 'amb-icon');
@@ -298,13 +303,14 @@ void main() {
       await hold(tester, id);
       await tap(tester, 'amb-icon');
       await tap(tester, 'amb-icon-usual');
-      expect(onTile(id, Icons.music_note_rounded), findsOneWidget);
+      expect(usual(), findsOneWidget);
     });
 
     screenTest('an emoji can be found by a word and used', (tester) async {
       await open(tester);
       await hold(tester, 'white-noise');
       await tap(tester, 'amb-icon');
+      await tap(tester, 'amb-icon-tab-emoji');
       await tester.enterText(find.byKey(const Key('amb-icon-search')), 'frog');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('amb-icon-emoji:🐸')));
@@ -319,12 +325,58 @@ void main() {
       await tap(tester, 'amb-icon');
       await tester.enterText(find.byKey(const Key('amb-icon-search')), 'qqqq');
       await tester.pumpAndSettle();
-      expect(find.textContaining('Nothing found'), findsOneWidget);
+      expect(find.textContaining('Nothing found in Game-icons'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('amb-icon-search')), '🦥');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('amb-icon-emoji:🦥')));
       await tester.pumpAndSettle();
       expect(c.state.sound('white-noise')!.icon, 'emoji:🦥');
+    });
+
+    screenTest('starts on Game-icons, searches only the chosen pack, and All searches every one', (tester) async {
+      await open(tester);
+      await hold(tester, 'white-noise');
+      await tap(tester, 'amb-icon');
+      Finder picture(String value) => find.byKey(ValueKey('amb-icon-$value'));
+      await tester.enterText(find.byKey(const Key('amb-icon-search')), 'frog');
+      await tester.pumpAndSettle();
+      expect(picture('game:frog'), findsOneWidget);
+      expect(picture('emoji:🐸'), findsNothing);
+      await tap(tester, 'amb-icon-tab-phosphor');
+      expect(find.textContaining('Nothing found in Phosphor'), findsOneWidget);
+      await tap(tester, 'amb-icon-tab-all');
+      expect(picture('game:frog'), findsOneWidget);
+      expect(picture('emoji:🐸'), findsOneWidget);
+      await tap(tester, 'amb-icon-tab-phosphor');
+      await tester.enterText(find.byKey(const Key('amb-icon-search')), 'campfire');
+      await tester.pumpAndSettle();
+      await tester.tap(picture('ph:campfire'));
+      await tester.pumpAndSettle();
+      expect(c.state.sound('white-noise')!.icon, 'ph:campfire');
+      expect(ambienceIconName(c.state.sound('white-noise')!), 'ph:campfire');
+    });
+
+    test('every pack picture has words and a drawing, and every sound of the app has one to start with', () {
+      for (final (prefix, pack) in [(ambienceGamePrefix, ambienceGameIcons), (ambiencePhosphorPrefix, ambiencePhosphorIcons)]) {
+        final all = [for (final g in pack.values) ...g];
+        expect(all.length, greaterThan(120));
+        for (final entry in all) {
+          expect(entry.indexOf(' '), greaterThan(0), reason: entry);
+          expect(ambiencePackArt, contains('$prefix${entry.split(' ').first}'));
+        }
+      }
+      for (final usual in ambienceDefaultPictures.values) {
+        expect(usual, startsWith(ambienceGamePrefix));
+        expect(ambiencePackArt, contains(usual));
+      }
+    });
+
+    testWidgets('every drawing can be drawn', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: SingleChildScrollView(child: Wrap(children: [for (final name in ambiencePackArt.keys) AmbiencePicture(name, size: 8)])),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
     test('every emoji entry has a picture and words, and there are plenty', () {
@@ -350,6 +402,53 @@ void main() {
       await tap(tester, 'amb-icon');
       expect(tester.takeException(), isNull);
     });
+  });
+
+  screenTest('pinching and the menu change how many sounds are in a row, and it is remembered', (tester) async {
+    await open(tester);
+    Finder tile(String id) => find.byKey(ValueKey('amb-sound-$id'));
+    int inRow() {
+      final first = tester.getTopLeft(tile('white-noise')).dy;
+      return ['white-noise', 'pink-noise', 'brown-noise', 'green-noise', 'blue-noise', 'gray-noise']
+          .where((id) => tester.getTopLeft(tile(id)).dy == first)
+          .length;
+    }
+
+    Future<void> pinch(double from, double to) async {
+      final middle = tester.getCenter(find.byKey(const Key('amb-pages')));
+      final a = await tester.startGesture(middle - Offset(from, 0), pointer: 11);
+      final b = await tester.startGesture(middle + Offset(from, 0), pointer: 12);
+      await a.moveTo(middle - Offset(to, 0));
+      await b.moveTo(middle + Offset(to, 0));
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+    }
+
+    expect(inRow(), 3);
+    await pinch(100, 60);
+    expect(inRow(), 4);
+    expect((await SharedPreferences.getInstance()).getInt('ambience_columns'), 4);
+    await pinch(60, 100);
+    expect(inRow(), 3);
+    await tap(tester, 'amb-menu');
+    await tap(tester, 'amb-columns');
+    await tap(tester, 'amb-columns-2');
+    expect(inRow(), 2);
+    expect(tester.takeException(), isNull);
+    // Another visit shows it the same way.
+    await tester.pumpWidget(const SizedBox());
+    await open(tester);
+    await tester.pumpAndSettle();
+    expect(inRow(), 2);
+  });
+
+  screenTest('five in a row fits a narrow phone', (tester) async {
+    SharedPreferences.setMockInitialValues({'ambience_columns': 5});
+    await open(tester, size: const Size(320, 700));
+    await tester.pumpAndSettle();
+    await sound(tester, 'white-noise');
+    expect(tester.takeException(), isNull);
   });
 
   screenTest('Ready shows what can be played; a category shows all its places', (tester) async {

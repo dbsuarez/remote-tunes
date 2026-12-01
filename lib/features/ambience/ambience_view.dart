@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../music/pinch_zoom.dart';
 import 'ambience_banner.dart';
 import 'ambience_beats.dart';
 import 'ambience_icons.dart';
@@ -172,9 +174,74 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// The pages as last built, to stay on the same group when one appears or goes.
   List<String?> _pageList = const [null];
 
+  static const _columnsKey = 'ambience_columns';
+
+  /// How many sounds the owner wants in a row on this phone; null: as many as fit comfortably.
+  int? _columns;
+
+  /// How many that is on this screen, as last laid out.
+  int _fitting = 3;
+
+  /// The most that can be asked for (a wide screen already fits more than five).
+  int get _mostColumns => _fitting > 5 ? _fitting : 5;
+
+  Future<void> _loadColumns() async {
+    try {
+      final kept = (await SharedPreferences.getInstance()).getInt(_columnsKey);
+      if (kept != null && mounted) setState(() => _columns = kept.clamp(2, 8));
+    } catch (_) {
+      // Nothing to read from: as many as fit.
+    }
+  }
+
+  Future<void> _setColumns(int? columns) async {
+    if (!mounted || columns == _columns) return;
+    setState(() => _columns = columns);
+    try {
+      final kept = await SharedPreferences.getInstance();
+      columns == null ? await kept.remove(_columnsKey) : await kept.setInt(_columnsKey, columns);
+    } catch (_) {
+      // Shown as asked; only not remembered.
+    }
+  }
+
+  /// Two fingers apart: bigger pictures, fewer in a row. Together: more of them.
+  void _zoom(bool bigger) => _setColumns(((_columns ?? _fitting) + (bigger ? -1 : 1)).clamp(2, _mostColumns));
+
+  void _chooseColumns() => showDialog<void>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Sounds in a row'),
+          children: [
+            for (final n in <int?>[null, 2, 3, 4, 5])
+              ListTile(
+                key: Key('amb-columns-${n ?? 'auto'}'),
+                title: Text(n == null ? 'Automatic' : '$n'),
+                trailing: n == _columns ? const Icon(Icons.check_rounded) : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _setColumns(n);
+                },
+              ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 8, 24, 0),
+              child: Text('You can also pinch the sounds with two fingers.'),
+            ),
+          ],
+        ),
+      );
+
+  /// Each tile's share of the width, and the side of its picture's square.
+  ({double width, double side}) _tileSize(double room) {
+    _fitting = (room / 112).floor().clamp(3, 8);
+    final width = (room - 24) / (_columns ?? _fitting);
+    return (width: width, side: _columns == null ? 68 : (width * 0.6).clamp(44.0, 112.0));
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadColumns();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkFolder());
   }
@@ -967,6 +1034,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// The buttons at the top right: about the watched folder, and a menu of what is not needed often.
   List<Widget> _actions(String? page) {
     final owner = widget.owner;
+    // The other phone has no menu; pinching there changes how many are in a row.
     if (owner == null) return const [];
     final folder = owner.watchedFolder?.call();
     PopupMenuItem<String> item(String key, IconData icon, String text) => PopupMenuItem(
@@ -977,6 +1045,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     final items = [
       if (owner.setMusicOptions != null) item('amb-music-options', Icons.queue_music_rounded, 'Song and sounds'),
       if (owner.organizer != null) item('amb-manage', Icons.tune_rounded, 'Categories and sounds'),
+      item('amb-columns', Icons.grid_view_rounded, 'Sounds in a row'),
       if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
       if (owner.pickFolder != null) item('amb-import', Icons.drive_folder_upload_rounded, 'Import a folder'),
       if (owner.pickFolder != null && owner.checkFolder != null) item('amb-check', Icons.refresh_rounded, 'Rescan the folder'),
@@ -990,12 +1059,12 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           icon: const Icon(Icons.info_outline_rounded),
           onPressed: () => _folderInfo(folder),
         ),
-      if (items.isNotEmpty)
         PopupMenuButton<String>(
           key: const Key('amb-menu'),
-          enabled: widget.enabled,
           onSelected: (choice) {
             switch (choice) {
+              case 'amb-columns':
+                _chooseColumns();
               case 'amb-music-options':
                 _musicOptions(owner);
               case 'amb-manage':
@@ -1079,15 +1148,18 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                       _status(theme, state),
                       _dots(pages.length, pages.indexOf(chosen)),
                       Expanded(
-                        child: PageView.builder(
-                          key: const Key('amb-pages'),
-                          controller: _pages,
-                          itemCount: pages.length,
-                          onPageChanged: (i) {
-                            if (i >= pages.length || pages[i] == _category) return;
-                            setState(() => _category = pages[i]);
-                          },
-                          itemBuilder: (context, i) => _page(theme, state, all, pages[i]),
+                        child: PinchZoom(
+                          onStep: _zoom,
+                          child: PageView.builder(
+                            key: const Key('amb-pages'),
+                            controller: _pages,
+                            itemCount: pages.length,
+                            onPageChanged: (i) {
+                              if (i >= pages.length || pages[i] == _category) return;
+                              setState(() => _category = pages[i]);
+                            },
+                            itemBuilder: (context, i) => _page(theme, state, all, pages[i]),
+                          ),
                         ),
                       ),
                       _controls(theme, state, pages, color),
@@ -1354,8 +1426,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     ];
     return LayoutBuilder(
       builder: (context, box) {
-        final columns = (box.maxWidth / 112).floor().clamp(3, 8);
-        final width = (box.maxWidth - 24) / columns;
+        final (:width, :side) = _tileSize(box.maxWidth);
         return ListView(
           key: PageStorageKey('amb-list-${page ?? 'ready'}'),
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -1375,11 +1446,11 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
               Wrap(
                 children: [
                   for (final s in state.sounds.where((s) => s.category == c && visible(s)))
-                    SizedBox(width: width, child: _tile(theme, state, s)),
+                    SizedBox(width: width, child: _tile(theme, state, s, side)),
                   if (owner != null && (c == ambienceOwnCategory || (page == c && state.categoryList.any((x) => x.id == c && x.custom))))
-                    SizedBox(width: width, child: _addTile(theme, c == ambienceOwnCategory ? null : c)),
+                    SizedBox(width: width, child: _addTile(theme, side, c == ambienceOwnCategory ? null : c)),
                   if (owner?.addTone != null && c == ambienceCustomToneCategory && page == c)
-                    SizedBox(width: width, child: _toneTile(theme)),
+                    SizedBox(width: width, child: _toneTile(theme, side)),
                 ],
               ),
             ],
@@ -1402,13 +1473,12 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     }
     return LayoutBuilder(
       builder: (context, box) {
-        final columns = (box.maxWidth / 112).floor().clamp(3, 8);
-        final width = (box.maxWidth - 24) / columns;
+        final (:width, :side) = _tileSize(box.maxWidth);
         return ListView(
           key: const PageStorageKey('amb-list-selected'),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           children: [
-            Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s))]),
+            Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s, side))]),
           ],
         );
       },
@@ -1496,13 +1566,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     );
   }
 
-  Widget _square(ThemeData theme, {required Color color, required Widget child}) => Material(
+  Widget _square(ThemeData theme, {required double side, required Color color, required Widget child}) => Material(
         color: color,
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(width: 68, height: 68, child: Center(child: child)),
+        borderRadius: BorderRadius.circular(side * 0.3),
+        child: SizedBox(width: side, height: side, child: Center(child: child)),
       );
 
-  Widget _tile(ThemeData theme, AmbienceState state, AmbienceSound s) {
+  Widget _tile(ThemeData theme, AmbienceState state, AmbienceSound s, double side) {
     final on = state.active.containsKey(s.id);
     final volume = _dragging[s.id] ?? state.active[s.id] ?? 0;
     // The color of the page shows through the picture of a sound that is on.
@@ -1520,15 +1590,17 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             onTap: widget.enabled ? () => _tap(s) : null,
             onLongPress: widget.enabled && widget.owner != null ? () => _fileMenu(s) : null,
             child: SizedBox(
-              width: 96,
-              height: 76,
+              width: side + 28,
+              height: side + 8,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   _square(
                     theme,
+                    side: side,
                     color: on ? Colors.white : Colors.white.withValues(alpha: s.available ? 0.18 : 0.08),
-                    child: AmbiencePicture(ambienceIconName(s), size: 32, color: on ? page : Colors.white, faded: !s.available),
+                    child: AmbiencePicture(ambienceIconName(s),
+                        size: side * 32 / 68, color: on ? page : Colors.white, faded: !s.available),
                   ),
                   if (on) Positioned(top: 0, right: 0, child: Text('${(volume * 100).round()}', style: theme.textTheme.labelMedium)),
                   if (s.headphones || s.once || s.alone)
@@ -1595,7 +1667,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     );
   }
 
-  Widget _toneTile(ThemeData theme) => Column(
+  Widget _toneTile(ThemeData theme, double side) => Column(
         children: [
           InkWell(
             key: const Key('amb-new-tone'),
@@ -1603,14 +1675,15 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             onTap: widget.enabled ? _newTone : null,
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: _square(theme, color: Colors.white.withValues(alpha: 0.12), child: const Icon(Icons.add_rounded, size: 30)),
+              child: _square(theme,
+                  side: side, color: Colors.white.withValues(alpha: 0.12), child: const Icon(Icons.add_rounded, size: 30)),
             ),
           ),
           Text('New tone', style: theme.textTheme.bodySmall),
         ],
       );
 
-  Widget _addTile(ThemeData theme, [String? category]) => Column(
+  Widget _addTile(ThemeData theme, double side, [String? category]) => Column(
         children: [
           InkWell(
             key: const Key('amb-add-own'),
@@ -1618,7 +1691,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             onTap: widget.enabled ? () => _addOwn(category) : null,
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: _square(theme, color: Colors.white.withValues(alpha: 0.12), child: const Icon(Icons.add_rounded, size: 30)),
+              child: _square(theme,
+                  side: side, color: Colors.white.withValues(alpha: 0.12), child: const Icon(Icons.add_rounded, size: 30)),
             ),
           ),
           Text('Add a sound', style: theme.textTheme.bodySmall),
@@ -1834,7 +1908,20 @@ class _ImportDialogState extends State<_ImportDialog> {
   }
 }
 
-/// The picture library, to choose a sound's emoji or icon from, with a search.
+/// Where a sound's picture can be chosen from; [all] is every one of the others.
+enum _PictureSource {
+  all('All'),
+  game('Game-icons'),
+  phosphor('Phosphor'),
+  emoji('Emoji'),
+  icons('Icons');
+
+  const _PictureSource(this.label);
+
+  final String label;
+}
+
+/// The picture library, to choose a sound's picture from, with a search.
 class _IconSheet extends StatefulWidget {
   const _IconSheet({required this.sound});
 
@@ -1846,40 +1933,56 @@ class _IconSheet extends StatefulWidget {
 
 class _IconSheetState extends State<_IconSheet> {
   String _query = '';
-  bool _emoji = true;
+  _PictureSource _source = _PictureSource.game;
+
+  @override
+  void initState() {
+    super.initState();
+    addAmbiencePackLicenses();
+  }
 
   /// The groups to show: name and (kept value, label) pairs.
   List<({String group, List<({String value, String label})> pictures})> _groups() {
     final q = _query.trim().toLowerCase();
+    final all = _source == _PictureSource.all;
     final out = <({String group, List<({String value, String label})> pictures})>[];
     // An emoji typed or pasted into the search is offered as it is.
     if (q.isNotEmpty && q.runes.first > 0x2000 && q.length < 12) {
       final typed = _query.trim();
       out.add((group: 'Yours', pictures: [(value: '$ambienceEmojiPrefix$typed', label: typed)]));
     }
-    // A search looks through both kinds.
-    if (_emoji || q.isNotEmpty) {
-      for (final g in ambienceEmoji.entries) {
-        final found = <({String value, String label})>[];
-        for (final entry in g.value) {
+    void add(_PictureSource source, String group, Iterable<({String value, String label, String words})> pictures) {
+      if (!all && _source != source) return;
+      final found = [
+        for (final p in pictures)
+          if (q.isEmpty || p.words.contains(q) || group.toLowerCase().contains(q)) (value: p.value, label: p.label),
+      ];
+      // With everything on one page, a heading also says where its pictures are from.
+      if (found.isNotEmpty) out.add((group: all ? '$group · ${source.label}' : group, pictures: found));
+    }
+
+    for (final (source, prefix, pack) in const [
+      (_PictureSource.game, ambienceGamePrefix, ambienceGameIcons),
+      (_PictureSource.phosphor, ambiencePhosphorPrefix, ambiencePhosphorIcons),
+    ]) {
+      for (final g in pack.entries) {
+        add(source, g.key, g.value.map((entry) {
           final space = entry.indexOf(' ');
-          final picture = entry.substring(0, space);
-          final words = entry.substring(space + 1);
-          if (q.isEmpty || words.contains(q) || g.key.toLowerCase().contains(q)) {
-            found.add((value: '$ambienceEmojiPrefix$picture', label: words));
-          }
-        }
-        if (found.isNotEmpty) out.add((group: g.key, pictures: found));
+          final name = entry.substring(0, space);
+          return (value: '$prefix$name', label: name.replaceAll('-', ' '), words: entry.substring(space + 1));
+        }));
       }
     }
-    if (!_emoji || q.isNotEmpty) {
-      for (final g in ambienceIconGroups.entries) {
-        final found = [
-          for (final name in g.value.keys)
-            if (q.isEmpty || name.contains(q) || g.key.toLowerCase().contains(q)) (value: name, label: name.replaceAll('-', ' ')),
-        ];
-        if (found.isNotEmpty) out.add((group: q.isEmpty ? g.key : '${g.key} (icons)', pictures: found));
-      }
+    for (final g in ambienceEmoji.entries) {
+      add(_PictureSource.emoji, g.key, g.value.map((entry) {
+        final space = entry.indexOf(' ');
+        final words = entry.substring(space + 1);
+        return (value: '$ambienceEmojiPrefix${entry.substring(0, space)}', label: words, words: words);
+      }));
+    }
+    for (final g in ambienceIconGroups.entries) {
+      add(_PictureSource.icons, g.key,
+          g.value.keys.map((name) => (value: name, label: name.replaceAll('-', ' '), words: name)));
     }
     return out;
   }
@@ -1919,40 +2022,52 @@ class _IconSheetState extends State<_IconSheet> {
                       key: const Key('amb-icon-search'),
                       decoration: const InputDecoration(
                         prefixIcon: Icon(Icons.search_rounded),
-                        hintText: 'Search (frog, rain...) or type an emoji',
+                        hintText: 'Search, or type an emoji',
                         isDense: true,
                       ),
                       onChanged: (v) => setState(() => _query = v),
                     ),
-                    if (_query.trim().isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Row(
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      // All in sight; they take a second row on a narrow phone.
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Wrap(
+                          spacing: 6,
                           children: [
-                            ChoiceChip(
-                              key: const Key('amb-icon-tab-emoji'),
-                              label: const Text('Emoji'),
-                              selected: _emoji,
-                              onSelected: (_) => setState(() => _emoji = true),
-                            ),
-                            const SizedBox(width: 8),
-                            ChoiceChip(
-                              key: const Key('amb-icon-tab-icons'),
-                              label: const Text('Icons'),
-                              selected: !_emoji,
-                              onSelected: (_) => setState(() => _emoji = false),
-                            ),
+                            for (final source in _PictureSource.values)
+                              ChoiceChip(
+                                key: ValueKey('amb-icon-tab-${source.name}'),
+                                label: Text(source.label),
+                                // Narrow sides: all five fit one row on most phones.
+                                padding: EdgeInsets.zero,
+                                labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                                showCheckmark: false,
+                                selected: _source == source,
+                                onSelected: (_) => setState(() => _source = source),
+                              ),
                           ],
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
               Expanded(
                 child: groups.isEmpty
-                    ? const Center(child: Text('Nothing found. Try another word, or type an emoji.'))
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(
+                            _source == _PictureSource.all
+                                ? 'Nothing found. Try another word, or type an emoji.'
+                                : 'Nothing found in ${_source.label}. Try another word, or All.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
                     : CustomScrollView(
-                        key: ValueKey('amb-icons-$_emoji'),
+                        key: ValueKey('amb-icons-${_source.name}'),
                         slivers: [
                           for (final g in groups) ...[
                             SliverToBoxAdapter(child: _Heading(g.group)),
@@ -1985,6 +2100,17 @@ class _IconSheetState extends State<_IconSheet> {
                               ),
                             ),
                           ],
+                          if (_source case _PictureSource.all || _PictureSource.game || _PictureSource.phosphor)
+                            SliverToBoxAdapter(
+                              child: InkWell(
+                                key: const Key('amb-icon-credit'),
+                                onTap: () => showLicensePage(context: context, applicationName: 'RemoteTunes'),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                                  child: Text(ambiencePackCredit, style: theme.textTheme.bodySmall),
+                                ),
+                              ),
+                            ),
                           const SliverToBoxAdapter(child: SizedBox(height: 16)),
                         ],
                       ),
