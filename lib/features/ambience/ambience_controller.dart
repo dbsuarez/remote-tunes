@@ -45,6 +45,15 @@ double evenGain(({double rms, double peak})? level) {
 const ambienceLoudness = 0.1;
 const ambienceHeadroom = 2.5;
 
+/// The player, as ambience sees it.
+abstract class AmbienceMusicLink {
+  /// The song there now, or null if there is no player.
+  AmbienceMusic? get now;
+  Future<void> play();
+  Future<void> pause();
+  Future<void> setVolume(double volume);
+}
+
 /// Where the audio files are: copies the owner added, and the noise the app makes.
 abstract class AmbienceFiles {
   /// The file to play for a sound, or null if it has none. [saved] is what [add] gave.
@@ -90,6 +99,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     required this.files,
     required this.store,
     this.pauseMusic,
+    this.music,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now {
     engine.onEnded = _ended;
@@ -99,8 +109,20 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   final AmbienceFiles files;
   final AmbienceStore store;
 
-  /// Music and ambience never play together: called before ambience starts.
+  /// Music and ambience play together only when the song was started from here: otherwise this is
+  /// called before ambience starts, and by Stop and the sleep timer.
   final Future<void> Function()? pauseMusic;
+
+  /// The player's song, offered as a layer (null: not offered).
+  final AmbienceMusicLink? music;
+
+  /// The song playing was started from here, so it and the sounds play together.
+  bool _layered = false;
+  bool get layered => _layered;
+
+  /// Waiting for the song this screen asked to play.
+  bool _asked = false;
+  AmbienceMusic? _shownMusic;
   final DateTime Function() _now;
 
   /// The timer fades out over this much of its end.
@@ -360,6 +382,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         error: _error,
         categories: categories,
         onceLeft: _onceLeft,
+        music: music?.now,
       );
 
   // ------------------------------------------------------------------ sound
@@ -422,7 +445,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   void _runClock() {
     _tick?.cancel();
     _tick = null;
-    if (!_playing) return;
+    if (!_playing && !_layered) return;
     if (_timer != null) _since ??= _now();
     if (_timer == null && !_sounds.any((s) => s.once && _active.containsKey(s.id))) return;
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
@@ -436,7 +459,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   }
 
   Future<void> _onTick() async {
-    if (!_playing) return;
+    if (!_playing && !_layered) return;
     if (_timer != null) {
       if (_remaining() <= 0) {
         await stop();
@@ -480,7 +503,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   Future<void> _playNow() async {
     if (_active.isEmpty) return;
-    await pauseMusic?.call();
+    // A song started from here goes on underneath, unless a sound that plays alone is coming on.
+    if (_layered && _sounds.any((s) => s.alone && _active.containsKey(s.id))) _layered = false;
+    if (!_layered) await pauseMusic?.call();
     if (!_playing) {
       _playing = true;
       _runClock();
@@ -498,8 +523,11 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   Future<void> _stopNow() async {
     _playing = false;
-    _holdClock();
-    _left = (_timer ?? 0) * 60;
+    // The timer carries on over a song started from here.
+    if (!_layered) {
+      _holdClock();
+      _left = (_timer ?? 0) * 60;
+    }
     _voices.clear();
     await engine.stopAll();
   }
@@ -516,20 +544,83 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   Future<void> pause() => _inTurn(() async {
         if (!_playing) return;
         _playing = false;
-        _holdClock();
+        if (!_layered) _holdClock();
         await engine.setPaused(true);
         notifyListeners();
       });
 
   @override
   Future<void> stop() => _inTurn(() async {
+        // Stop (and the sleep timer) silence everything, the song too.
+        _layered = false;
+        _asked = false;
         await _stopNow();
+        await pauseMusic?.call();
         notifyListeners();
       });
 
-  /// Music started: ambience gives way.
-  Future<void> musicStarted() async {
-    if (_playing || _voices.isNotEmpty) await stop();
+  /// Music started. Asked for from here, it joins the sounds; started anywhere else, ambience gives
+  /// way to it.
+  Future<void> musicStarted() => _inTurn(() async {
+        if (_asked) {
+          _asked = false;
+          _layered = true;
+          _runClock();
+        } else {
+          _layered = false;
+          if (_playing || _voices.isNotEmpty) await _stopNow();
+        }
+        notifyListeners();
+      });
+
+  /// Music stopped, however it did: the next start decides again.
+  Future<void> musicStopped() => _inTurn(() async {
+        if (!_layered) return;
+        _layered = false;
+        if (!_playing) _holdClock();
+        notifyListeners();
+      });
+
+  /// The song, its volume or the like changed.
+  void musicChanged() {
+    final now = music?.now;
+    if (now == _shownMusic) return;
+    _shownMusic = now;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> toggleMusic() async {
+    final link = music;
+    final now = link?.now;
+    if (link == null || now == null || !now.hasSong) return;
+    if (now.playing) {
+      await link.pause();
+      return;
+    }
+    // A sound that plays alone makes way for the song.
+    await _inTurn(() async {
+      await load();
+      final off = [for (final s in _sounds) if (s.alone && _active.containsKey(s.id)) s.id];
+      if (off.isEmpty) return;
+      off.forEach(_active.remove);
+      await _silence(off);
+      if (_active.isEmpty) await _stopNow();
+      await _save();
+    });
+    _asked = true;
+    try {
+      await link.play();
+    } catch (_) {
+      _asked = false;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setMusicVolume(double volume) async {
+    await music?.setVolume(volume.clamp(0.0, 1.0));
+    notifyListeners();
   }
 
   @override
@@ -939,6 +1030,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     final at = DateTime(now.year, now.month, now.day, _schedule.hour, _schedule.minute);
     if (now.isBefore(at) || now.difference(at) >= ambienceLateStart || _ranOn == _day(at)) return;
     _ranOn = _day(at);
+    // Bedtime starts clean: only its sounds.
+    _layered = false;
     await _save();
     try {
       await setTimer(_schedule.timerMinutes);

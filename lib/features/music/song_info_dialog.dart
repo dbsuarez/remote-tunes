@@ -38,15 +38,20 @@ class SongInfoEdit {
 Future<SongInfoEdit?> showSongInfoDialog(BuildContext context, RemoteSong song,
     {bool canWriteFile = false,
     SongLookupService? lookup,
-    Future<LookupCover?> Function(BuildContext context)? pickCover}) {
+    Future<LookupCover?> Function(BuildContext context)? pickCover,
+    String? location}) {
   return showDialog<SongInfoEdit>(
     context: context,
-    builder: (_) => _SongInfoDialog(song: song, canWriteFile: canWriteFile, lookup: lookup, pickCover: pickCover),
+    builder: (_) => _SongInfoDialog(
+        song: song, canWriteFile: canWriteFile, lookup: lookup, pickCover: pickCover, location: location),
   );
 }
 
 class _SongInfoDialog extends StatefulWidget {
-  const _SongInfoDialog({required this.song, required this.canWriteFile, this.lookup, this.pickCover});
+  const _SongInfoDialog({required this.song, required this.canWriteFile, this.lookup, this.pickCover, this.location});
+
+  /// Where the song's file is on this phone (null: not shown).
+  final String? location;
 
   /// Chooses a picture on this phone as the cover (null: no button).
   final Future<LookupCover?> Function(BuildContext context)? pickCover;
@@ -281,6 +286,19 @@ class _SongInfoDialogState extends State<_SongInfoDialog> {
                   : 'Changes how the song is listed in RemoteTunes. The music file is not changed.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            if (widget.location != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('File', style: Theme.of(context).textTheme.labelMedium),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                // Selectable, so it can be copied.
+                child: SelectableText(widget.location!,
+                    key: const Key('song-location'), style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ],
           ],
         ),
       ),

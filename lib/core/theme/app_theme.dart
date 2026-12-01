@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fade_transitions.dart';
 import 'skin.dart';
 
 /// RemoteTunes visual identity: dark charcoal + electric teal, with violet
@@ -47,6 +48,14 @@ class AppTheme {
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: skin.background,
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadePageTransitions(),
+        TargetPlatform.iOS: FadePageTransitions(),
+        TargetPlatform.windows: FadePageTransitions(),
+        TargetPlatform.macOS: FadePageTransitions(),
+        TargetPlatform.linux: FadePageTransitions(),
+        TargetPlatform.fuchsia: FadePageTransitions(),
+      }),
       appBarTheme: AppBarTheme(
         backgroundColor: skin.background,
         surfaceTintColor: Colors.transparent,

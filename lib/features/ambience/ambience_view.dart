@@ -53,7 +53,11 @@ class AmbienceOwner {
     this.listBanners,
     this.setListBanners,
     this.organizer,
+    this.musicArt,
   });
+
+  /// The cover of the player's song at a size (null: a note is drawn).
+  final Widget Function(double size)? musicArt;
 
   /// Categories, moving and ordering sounds, and their switches. Null: not offered.
   final AmbienceOrganizer? organizer;
@@ -679,6 +683,17 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (choice != null && mounted) _goTo(pages, choice.page);
   }
 
+  /// How many sounds a group has: "8 sounds", or "3 of 8 sounds" while some have no file yet. The
+  /// Selected page says it in its name.
+  String? _countOf(AmbienceState state, String? page) {
+    if (page == _selected) return null;
+    final sounds = [for (final s in state.sounds) if (page == null ? s.available : s.category == page) s];
+    final ready = sounds.where((s) => s.available).length;
+    final all = sounds.length;
+    final word = 'sound${all == 1 ? '' : 's'}';
+    return ready == all ? '$all $word' : '$ready of $all $word';
+  }
+
   Key _groupKey(String? page) => ValueKey('amb-cat-${page == _selected ? 'selected' : page ?? 'ready'}');
 
   Color _colorOf(String? page) => ambienceColor(page == _selected ? ambienceSelectedPage : page);
@@ -689,6 +704,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       key: _groupKey(page),
       leading: CircleAvatar(backgroundColor: _colorOf(page), foregroundImage: own?.image, radius: 18),
       title: Text(_titleOf(page, state)),
+      subtitle: _countOf(state, page) == null ? null : Text(_countOf(state, page)!),
       trailing: page == _category ? const Icon(Icons.check_rounded) : null,
       onTap: onTap,
     );
@@ -724,7 +740,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                           decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(12)),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            child: Text(_titleOf(page, state),
+                            child: Text(
+                                [_titleOf(page, state), if (_countOf(state, page) case final n?) n].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white)),
@@ -1236,6 +1253,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           key: PageStorageKey('amb-list-${page ?? 'ready'}'),
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           children: [
+            if (page == null && state.music != null) _music(theme, state.music!, width),
             for (final c in categories) ...[
               // A group's own page is already named by the title above.
               if (page == null)
@@ -1285,6 +1303,87 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           ],
         );
       },
+    );
+  }
+
+  /// The player's song, as one more layer: tap to play or pause it, with its volume.
+  Widget _music(ThemeData theme, AmbienceMusic music, double width) {
+    final volume = _dragging['+music'] ?? music.volume;
+    final art = music.hasSong ? widget.owner?.musicArt?.call(68) : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Heading('Music'),
+        Row(
+          children: [
+            SizedBox(
+              width: width,
+              child: Center(
+                child: Semantics(
+                  button: true,
+                  selected: music.playing,
+                  label: music.hasSong ? '${music.playing ? 'Pause' : 'Play'} ${music.title}' : 'Nothing in the queue',
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: const Key('amb-music'),
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: widget.enabled && music.hasSong ? () => _run(_c.toggleMusic) : null,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: SizedBox(
+                        width: 68,
+                        height: 68,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            art ?? ColoredBox(
+                              color: Colors.white.withValues(alpha: 0.18),
+                              child: const Icon(Icons.music_note_rounded, size: 32),
+                            ),
+                            if (music.hasSong)
+                              ColoredBox(
+                                color: Colors.black38,
+                                child: Icon(music.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                    key: Key(music.playing ? 'amb-music-pause' : 'amb-music-play'), size: 34),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      music.hasSong ? [music.title, if (music.artist.isNotEmpty) music.artist].join(' · ') : 'Nothing in the queue',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  if (music.hasSong)
+                    Slider(
+                      key: const Key('amb-music-volume'),
+                      value: volume.clamp(0.0, 1.0),
+                      semanticFormatterCallback: (v) => 'Music volume ${(v * 100).round()} percent',
+                      onChanged: widget.enabled ? (v) => setState(() => _dragging['+music'] = v) : null,
+                      onChangeEnd: (v) async {
+                        await _run(() => _c.setMusicVolume(v));
+                        if (mounted) setState(() => _dragging.remove('+music'));
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

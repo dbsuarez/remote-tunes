@@ -20,7 +20,7 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 - [ ] Sleep timer: at most 2 hours by default, with a setting for the most.
 - [ ] Full-screen lyrics: cover at the top left, beside title and artist.
 - [ ] Edit info: show the file's location at the bottom.
-- [ ] Ambience: the player's song as a tile on Ready, to layer sounds over it. Decided: they play together **only when started through the tile**; Ambience Stop and its timer affect **sounds only**.
+- [ ] Ambience: the player's song as a tile on Ready, to layer sounds over it. Decided: they play together **only when started through the tile**; Ambience Stop and its sleep timer **also pause the song**.
 - [ ] Shuffle: check it is random.
 - [ ] After a reinstall and restore: device name, online relay switch, cloud credentials (ask: never in a backup unprotected), Diagnostics version showing 0.1.0, library and audiobook folders rescanned with exclusions respected.
 - [ ] Home-screen shortcuts all present: Player, Ambience, Audio Books, Cloud Library, Online Library.

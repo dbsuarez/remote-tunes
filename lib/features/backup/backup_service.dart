@@ -80,8 +80,8 @@ class BackupService {
 
   static final _p = pp.posix;
 
-  /// The settings that make sense on another phone. Secrets, pairing, the device
-  /// name and the like are not here and are never read back.
+  /// The settings that make sense on another phone, with its name and the online relay switch.
+  /// Secrets, pairing and the like are not here and are never read back.
   static const _settingKeys = {
     SettingKeys.defaultVolume,
     SettingKeys.repeatMode,
@@ -96,6 +96,11 @@ class BackupService {
     SettingKeys.skipSilence,
     SettingKeys.sleepMinutes,
     SettingKeys.sleepFinishSong,
+    SettingKeys.sleepMost,
+    SettingKeys.swipeNowPlaying,
+    // So a phone set up again from its backup is itself again.
+    SettingKeys.deviceName,
+    SettingKeys.onlineRelayEnabled,
     SettingKeys.skinId,
     SettingKeys.customSkins,
     SettingKeys.queueScrollToCurrent,

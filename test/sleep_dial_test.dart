@@ -17,7 +17,9 @@ void main() {
     SleepTimerMemory.minutes = 30;
     SleepTimerMemory.finishSong = false;
     SleepTimerMemory.save = null;
+    SleepTimerMemory.most = sleepTimerMost;
   });
+  tearDown(() => SleepTimerMemory.most = 120);
 
   group('the dial', () {
     Future<List<SleepChoice?>> open(WidgetTester tester,
@@ -80,6 +82,22 @@ void main() {
       await turn(tester, -0.5);
       expect(shown(tester), sleepTimerMost - 30);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('it goes two hours unless set higher, and shows a longer timer set elsewhere', (tester) async {
+      SleepTimerMemory.most = 120;
+      await open(tester);
+      await turn(tester, 4);
+      expect(shown(tester), 120);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await open(tester, secondsLeft: 200 * 60);
+      expect(shown(tester), 200);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      SleepTimerMemory.minutes = 400;
+      await open(tester);
+      expect(shown(tester), 120, reason: 'what was set before is brought within the limit');
     });
 
     testWidgets('OK gives the time and the tick, and both are remembered', (tester) async {

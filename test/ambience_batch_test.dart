@@ -225,7 +225,8 @@ void main() {
       expect(c.listBanners, isTrue);
       expect(tester.getSize(rain).height, 100);
       expect(find.descendant(of: rain, matching: find.byType(Image)), findsOneWidget);
-      final label = tester.getRect(find.descendant(of: rain, matching: find.text('Rain')));
+      // None of its sounds has a file yet, so it says how many of them do.
+      final label = tester.getRect(find.descendant(of: rain, matching: find.textContaining(RegExp(r'^Rain · 0 of \d+ sounds$'))));
       final card = tester.getRect(rain);
       expect(card.right - label.right, lessThan(30));
       expect(card.bottom - label.bottom, lessThan(20));

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../audio/audio_backend.dart';
+import '../playback_engine.dart';
 import 'eq_model.dart';
 
 /// Where the equalizer's settings are kept (the settings table, in the app).
@@ -10,6 +11,17 @@ abstract class EqStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> remove(String key);
+}
+
+/// Applies the equalizer again each time music starts playing.
+StreamSubscription<void> applyEqualizerWhenMusicBegins(EqualizerController equalizer, PlaybackEngine music) {
+  var playing = false;
+  return music.states.listen((s) {
+    if (s.isPlaying && !playing) {
+      unawaited(equalizer.reapply().catchError((Object _) {}));
+    }
+    playing = s.isPlaying;
+  });
 }
 
 /// The equalizer of this phone's own player: the bands the phone offers, what

@@ -36,6 +36,8 @@ class SettingKeys {
   static const skipSilence = 'skip_silence';
   static const sleepMinutes = 'sleep_minutes';
   static const sleepFinishSong = 'sleep_finish_song';
+  static const sleepMost = 'sleep_most';
+  static const swipeNowPlaying = 'swipe_now_playing';
   static const skinId = 'skin_id';
   static const queueScrollToCurrent = 'queue_scroll_to_current';
   static const visualizer = 'visualizer';
@@ -109,6 +111,8 @@ class AppSettings {
     this.skipSilence = true,
     this.sleepMinutes = 30,
     this.sleepFinishSong = false,
+    this.sleepMost = 120,
+    this.swipeNowPlaying = false,
     this.skinId = Skin.defaultId,
     this.queueScrollToCurrent = true,
     this.visualizerEnabled = false,
@@ -174,6 +178,12 @@ class AppSettings {
   /// What the sleep timer was set to last.
   final int sleepMinutes;
   final bool sleepFinishSong;
+
+  /// How far the sleep timer's dial goes, in minutes.
+  final int sleepMost;
+
+  /// Swiping sideways on Now Playing changes the song.
+  final bool swipeNowPlaying;
 
   /// The skin in use (a built-in one or one that was added).
   final String skinId;
@@ -265,6 +275,8 @@ class AppSettings {
       skipSilence: m[SettingKeys.skipSilence] != 'false',
       sleepMinutes: (int.tryParse(m[SettingKeys.sleepMinutes] ?? '') ?? 30).clamp(1, 720),
       sleepFinishSong: m[SettingKeys.sleepFinishSong] == 'true',
+      sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
+      swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
       skinId: m[SettingKeys.skinId] ?? Skin.defaultId,
       queueScrollToCurrent: m[SettingKeys.queueScrollToCurrent] != 'false',
       visualizerEnabled: m[SettingKeys.visualizer] == 'true',
@@ -429,6 +441,10 @@ class SettingsRepository {
     await _put(SettingKeys.sleepMinutes, minutes.clamp(1, 720).toString());
     await _put(SettingKeys.sleepFinishSong, finishSong.toString());
   }
+
+  Future<void> setSleepMost(int minutes) => _put(SettingKeys.sleepMost, minutes.clamp(30, 720).toString());
+
+  Future<void> setSwipeNowPlaying(bool v) => _put(SettingKeys.swipeNowPlaying, v.toString());
 
   Future<void> setSkipSilence(bool v) => _put(SettingKeys.skipSilence, v.toString());
 

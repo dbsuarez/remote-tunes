@@ -87,7 +87,8 @@ jobs:
           # The tool downloads are sometimes refused for a minute (HTTP 429): wait and try again.
           for attempt in 1 2 3; do
             if flutter build apk --release --split-per-abi --target-platform android-arm64 \
-                --build-name="$VERSION" --build-number="${{ github.run_number }}" $DEFINES; then
+                --build-name="$VERSION" --build-number="${{ github.run_number }}" \
+                --dart-define=APP_VERSION="$VERSION" $DEFINES; then
               exit 0
             fi
             echo "::warning::The build failed (try $attempt of 3). Waiting, then trying again."

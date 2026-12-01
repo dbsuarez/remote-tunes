@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'features/music/sleep_timer_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -55,6 +56,7 @@ class _RemoteTunesAppState extends ConsumerState<RemoteTunesApp> with WidgetsBin
       if (settings == null) return;
       ref.read(songListSizeProvider.notifier).state = settings.songListSize;
       Haptics.enabled = settings.hapticsEnabled;
+      SleepTimerMemory.most = settings.sleepMost;
       ref.read(accentFromArtProvider.notifier).state = settings.accentFromArt;
       // The saved searches are picked up once; after that the list is saved
       // whenever it changes (below).

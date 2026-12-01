@@ -119,6 +119,7 @@ class MusicBrowser extends StatefulWidget {
     this.onEditSongs,
     this.songLookup,
     this.pickCover,
+    this.locationOf,
     this.looks = const {},
     this.onLook,
     this.listMemory,
@@ -183,6 +184,9 @@ class MusicBrowser extends StatefulWidget {
 
   /// Chooses a picture on this phone as a song's cover, from Edit info (this phone's library only).
   final Future<LookupCover?> Function(BuildContext context)? pickCover;
+
+  /// Where a song's file is, shown in Edit info (this phone's library only).
+  final Future<String?> Function(int songId)? locationOf;
 
   /// How each kind of song list is drawn, and how to remember a change (null: no List options,
   /// e.g. on the web Controller).
@@ -999,8 +1003,13 @@ class _MusicBrowserState extends State<MusicBrowser> {
         onEdit: widget.onEditSong == null
             ? null
             : () async {
+                final location = await widget.locationOf?.call(song.id);
+                if (!context.mounted) return;
                 final edit = await showSongInfoDialog(context, song,
-                    canWriteFile: widget.canWriteTags, lookup: widget.songLookup, pickCover: widget.pickCover);
+                    canWriteFile: widget.canWriteTags,
+                    lookup: widget.songLookup,
+                    pickCover: widget.pickCover,
+                    location: location);
                 if (edit == null) return;
                 await _run(() async {
                   if (!await widget.onEditSong!(song, edit)) {

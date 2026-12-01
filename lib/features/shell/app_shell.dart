@@ -24,6 +24,7 @@ import '../../core/protocol/protocol.dart';
 import '../../core/router/app_router.dart';
 import '../../core/song_list_style.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/fade_transitions.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../providers/connection_providers.dart';
 import '../../providers/library_providers.dart';
@@ -249,6 +250,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       active = _Active.remote(ref, client, conn,
           goLibrary: () => setState(() => _tab = 1),
           lyricsRequests: _lyricsRequests,
+          swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
           suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     } else {
       final core = ref.watch(playerCoreProvider);
@@ -262,6 +264,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               visualizerPosition: VisualizerCoverPosition.parse(
                       ref.watch(settingsProvider).valueOrNull?.visualizerCoverPosition)
                   .alignment,
+              swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
               suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     }
 
@@ -367,6 +370,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   // check, about once a day).
                   const UpdateBanner(),
                   Expanded(
+                    child: FadeOnChange(
+                    token: _tab,
                     child: IndexedStack(
                       index: _tab,
                       children: [
@@ -393,6 +398,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           scrollToken: _queueToken,
                         ),
                       ],
+                    ),
                     ),
                   ),
                   if (_tab != 0) _MiniPlayer(active: active, onOpen: () => setState(() => _tab = 0)),
@@ -458,6 +464,7 @@ class _Active {
     ControllerClientState conn, {
     required VoidCallback goLibrary,
     Listenable? lyricsRequests,
+    bool swipe = false,
     bool suggestions = true,
   }) {
     final session = RemoteSession(client: client, connection: conn);
@@ -493,6 +500,7 @@ class _Active {
               : null,
           // This phone can play the same song, in sync.
           extras: GroupCard(enabled: enabled),
+          swipeSongs: swipe,
           onOpenLibrary: goLibrary,
           lyricsRequests: lyricsRequests,
         ),
@@ -568,6 +576,7 @@ class _Active {
       bool visualizer = false,
       bool visualizerOnCover = false,
       Alignment visualizerPosition = Alignment.bottomCenter,
+      bool swipe = false,
       bool suggestions = true}) {
     final playback = ref.watch(playerPlaybackProvider).valueOrNull ?? core.engine.state;
     final source = LocalMusicSource(core.library, core.engine);
@@ -587,6 +596,7 @@ class _Active {
         // Shows or hides the visualizer without going to Settings.
         visualizerOnCover: visualizerOnCover,
         visualizerPosition: visualizerPosition,
+        swipeSongs: swipe,
         visualizerButton: Builder(
           builder: (context) => HapticButton(
             kind: HapticKind.selection,
@@ -719,6 +729,7 @@ class _LibraryTab extends ConsumerWidget {
       onEditSongs: local ? (context, ids) => editSelectedSongs(context, ref, ids) : null,
       songLookup: local ? ref.read(songLookupProvider) : null,
       pickCover: local ? ref.read(coverPickerProvider) : null,
+      locationOf: local ? (id) async => (await ref.read(libraryRepositoryProvider).songById(id))?.filePath : null,
       onUploadToCloud: local ? (ctx, ids) => uploadSongsToCloud(ctx, ref, ids) : null,
       listMemory: local ? ref.watch(playerCoreProvider).valueOrNull?.audiobooks : null,
       onSetAudiobook: local

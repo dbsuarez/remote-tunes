@@ -237,10 +237,23 @@ class JustAudioBackend implements AudioBackend {
     }
   }
 
+  ({bool enabled, List<double> gains})? _eqWanted;
+  bool _loadedOnce = false;
+
   @override
   Future<void> setEqualizer({required bool enabled, required List<double> gains}) async {
+    _eqWanted = (enabled: enabled, gains: [...gains]);
+    // A player with nothing loaded yet (the crossfade's second one) never answers, and waiting for
+    // it would hold up the rest: it is applied when a song is loaded.
+    if (_loadedOnce) await _applyEq();
+  }
+
+  Future<void> _applyEq() async {
     final eq = _eq;
-    if (eq == null) return;
+    final want = _eqWanted;
+    if (eq == null || want == null) return;
+    final enabled = want.enabled;
+    final gains = want.gains;
     final p = await eq.parameters;
     await eq.setEnabled(enabled);
     for (var i = 0; i < p.bands.length && i < gains.length; i++) {
@@ -329,7 +342,9 @@ class JustAudioBackend implements AudioBackend {
     try {
       _resetList(filePath);
       final length = await _player.setFilePath(filePath);
+      _loadedOnce = true;
       unawaited(_applyTrue());
+      unawaited(_applyEq().catchError((Object _) {}));
       return length;
     } on PlayerInterruptedException {
       // A newer load replaced this one; not an error for the user.
@@ -349,7 +364,9 @@ class JustAudioBackend implements AudioBackend {
     try {
       _resetList(null);
       final length = await _player.setUrl(url);
+      _loadedOnce = true;
       unawaited(_applyTrue());
+      unawaited(_applyEq().catchError((Object _) {}));
       return length;
     } on PlayerInterruptedException {
       return null;

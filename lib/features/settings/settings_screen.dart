@@ -9,6 +9,7 @@ import '../library/folder_choice.dart';
 import '../player/visualizer.dart';
 import 'file_access_tile.dart';
 import 'package:flutter/material.dart';
+import '../music/sleep_timer_dialog.dart' show sleepTimerLimits;
 import '../update/update_widgets.dart';
 import 'album_art_dialog.dart';
 import '../library/import_actions.dart';
@@ -189,6 +190,48 @@ final List<_Group> _groups = [
             ],
           );
         },
+      ),
+      _Entry(
+        id: 'sleep-most',
+        title: 'Longest sleep timer',
+        keywords: 'sleep timer maximum longest hours dial',
+        build: (c) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.bedtime_rounded),
+              title: Text('Longest sleep timer'),
+              subtitle: Text('How far the dial of the sleep timer turns.'),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final minutes in sleepTimerLimits)
+                  ChoiceChip(
+                    key: Key('sleep-most-$minutes'),
+                    label: Text(minutes == 60 ? '1 hour' : '${minutes ~/ 60} hours'),
+                    selected: c.s.sleepMost == minutes,
+                    onSelected: (_) => c.repo.setSleepMost(minutes),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      _Entry(
+        id: 'swipe-now-playing',
+        title: 'Allow swipe on Now Playing',
+        keywords: 'swipe gesture next previous song now playing left right',
+        build: (c) => SwitchListTile(
+          key: const Key('swipe-now-playing'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.swipe_rounded),
+          title: const Text('Allow swipe on Now Playing'),
+          subtitle: const Text('Swipe left for the next song, right for the previous one. The screen edges still open the library and the queue.'),
+          value: c.s.swipeNowPlaying,
+          onChanged: c.repo.setSwipeNowPlaying,
+        ),
       ),
       _Entry(
         id: 'skip-silence',

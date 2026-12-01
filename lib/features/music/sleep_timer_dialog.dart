@@ -4,13 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../../core/haptics.dart';
 
-/// The longest the timer can be set to, in minutes (12 hours).
+/// The longest the timer can ever be set to, in minutes (12 hours).
 const sleepTimerMost = 12 * 60;
+
+/// The choices for how far the dial goes, in minutes.
+const sleepTimerLimits = [60, 120, 180, 240, 360, 720];
 
 /// What the dialog opens with, and keeps. The phone app saves it between runs (see [save]).
 class SleepTimerMemory {
   static int minutes = 30;
   static bool finishSong = false;
+
+  /// How far the dial goes (Settings): two hours unless changed.
+  static int most = 120;
   static Future<void> Function(int minutes, bool finishSong)? save;
 }
 
@@ -45,8 +51,12 @@ class _SleepTimerDialog extends StatefulWidget {
 
 class _SleepTimerDialogState extends State<_SleepTimerDialog> {
   late int _minutes =
-      (widget.secondsLeft > 0 ? (widget.secondsLeft / 60).ceil() : SleepTimerMemory.minutes).clamp(1, sleepTimerMost);
+      (widget.secondsLeft > 0 ? (widget.secondsLeft / 60).ceil() : SleepTimerMemory.minutes).clamp(1, _most);
   late bool _finishSong = SleepTimerMemory.finishSong;
+
+  /// The dial's end: the setting, or more if a longer timer is already running (set elsewhere).
+  late final int _most =
+      max(SleepTimerMemory.most, (widget.secondsLeft / 60).ceil()).clamp(1, sleepTimerMost);
 
   /// The knob or the tick was changed here.
   bool _touched = false;
@@ -109,6 +119,7 @@ class _SleepTimerDialogState extends State<_SleepTimerDialog> {
             const SizedBox(height: 8),
             SleepDial(
                 size: dial,
+                most: _most,
                 minutes: _minutes,
                 onChanged: (m) => setState(() {
                       _minutes = m;
@@ -151,7 +162,9 @@ class _SleepTimerDialogState extends State<_SleepTimerDialog> {
 
 /// A knob turned with a finger. A full turn is an hour; each hour draws its own ring, further out.
 class SleepDial extends StatefulWidget {
-  const SleepDial({super.key, required this.size, required this.minutes, required this.onChanged});
+  const SleepDial({super.key, required this.size, required this.minutes, required this.onChanged, this.most = sleepTimerMost});
+
+  final int most;
 
   final double size;
   final int minutes;
@@ -182,7 +195,7 @@ class _SleepDialState extends State<SleepDial> {
     if (by > pi) by -= 2 * pi;
     if (by < -pi) by += 2 * pi;
     // Held at the ends: turning back responds at once.
-    _turned = (_turned + by / (2 * pi) * 60).clamp(1.0, sleepTimerMost.toDouble());
+    _turned = (_turned + by / (2 * pi) * 60).clamp(1.0, widget.most.toDouble());
     final minutes = _turned.round();
     if (minutes != widget.minutes) {
       Haptics.selection();
@@ -190,7 +203,7 @@ class _SleepDialState extends State<SleepDial> {
     }
   }
 
-  void _step(int by) => widget.onChanged((widget.minutes + by).clamp(1, sleepTimerMost));
+  void _step(int by) => widget.onChanged((widget.minutes + by).clamp(1, widget.most));
 
   @override
   Widget build(BuildContext context) {

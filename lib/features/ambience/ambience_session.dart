@@ -15,22 +15,24 @@ String ambienceSubtitle(AmbienceController ambience) {
   ].join(' · ');
 }
 
-/// Joins ambience to the rest of the Player: music starting stops it, and while it plays (or is paused)
-/// the notification and headset buttons are its own. Returns a function that undoes this.
+/// Joins ambience to the rest of the Player: music started elsewhere stops it, and while it plays (or is
+/// paused) the notification and headset buttons are its own, except while a song plays along with it. Returns a function that undoes this.
 void Function() connectAmbience(AmbienceController ambience, PlaybackEngine music, RemoteTunesAudioHandler? handler,
     {String Function()? name}) {
   var wasPlaying = music.state.isPlaying;
   final sub = music.states.listen((s) {
-    // Only the moment music begins: ambience pauses it on its own way in.
+    // Only the moments music begins and stops.
     if (s.isPlaying && !wasPlaying) unawaited(ambience.musicStarted());
+    if (!s.isPlaying && wasPlaying) unawaited(ambience.musicStopped());
     wasPlaying = s.isPlaying;
+    ambience.musicChanged();
   });
 
   String? shown;
   void show() {
     if (handler == null) return;
     final title = 'RemoteTunes ${name?.call() ?? 'Ambience'}';
-    final next = ambience.holding ? '$title|${ambience.state.playing}|${ambienceSubtitle(ambience)}' : null;
+    final next = ambience.holding && !ambience.layered ? '$title|${ambience.state.playing}|${ambienceSubtitle(ambience)}' : null;
     if (next == shown) return;
     shown = next;
     handler.ambience = next == null

@@ -8,6 +8,7 @@ import '../../core/session/playback_session.dart';
 import '../../core/widgets/edge_swipe.dart';
 import '../../core/widgets/haptic_button.dart';
 import '../../core/widgets/playback_widgets.dart';
+import '../../core/widgets/swipe_songs.dart';
 import 'lyrics_view.dart';
 import 'music_source.dart';
 import 'night_screen.dart';
@@ -32,7 +33,11 @@ class NowPlayingView extends StatefulWidget {
     this.visualizerButton,
     this.visualizerOnCover = false,
     this.visualizerPosition = Alignment.bottomCenter,
+    this.swipeSongs = false,
   });
+
+  /// A sideways swipe changes the song.
+  final bool swipeSongs;
 
   /// Where on the cover the visualizer sits (when it is on the cover).
   final Alignment visualizerPosition;
@@ -338,7 +343,11 @@ class NowPlayingViewState extends State<NowPlayingView> {
                 else
                   // Fitted to the screen: it only scrolls on a very small one, or to what is below (the
                   // other phone's "Play on this phone too").
-                  SingleChildScrollView(
+                  SwipeSongs(
+                    enabled: widget.swipeSongs && enabled && p.canSkip,
+                    onNext: () => _run(session.next),
+                    onPrevious: () => _run(session.previous),
+                    child: SingleChildScrollView(
                     padding: EdgeInsets.fromLTRB(16, top, 16, bottom),
                     child: Column(
                       children: [
@@ -388,6 +397,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
                         if (widget.extras != null) widget.extras!,
                       ],
                     ),
+                  ),
                   ),
                 if (!p.isExternal)
                   Positioned.fill(

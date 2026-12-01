@@ -80,6 +80,12 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls {
   @override
   Future<void> stop() => _do('stop');
   @override
+  Future<void> toggleMusic() => _do('music');
+
+  @override
+  Future<void> setMusicVolume(double volume) => _do('musicVolume', {'volume': volume});
+
+  @override
   Future<void> setTimer(int? minutes) => _do('timer', {'minutes': minutes ?? 0});
   @override
   Future<List<String>> startMix(String mixId) async {

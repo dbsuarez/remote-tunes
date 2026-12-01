@@ -25,7 +25,12 @@ class LocalNowPlaying extends StatefulWidget {
     this.visualizerButton,
     this.visualizerOnCover = false,
     this.visualizerPosition = Alignment.bottomCenter,
+    this.swipeSongs = false,
   });
+
+  /// A sideways swipe changes the song.
+  final bool swipeSongs;
+
 
   final Alignment visualizerPosition;
 
@@ -108,6 +113,7 @@ class _LocalNowPlayingState extends State<LocalNowPlaying> {
       visualizer: widget.visualizer,
       visualizerButton: widget.visualizerButton,
       visualizerOnCover: widget.visualizerOnCover,
+      swipeSongs: widget.swipeSongs,
       visualizerPosition: widget.visualizerPosition,
     );
   }

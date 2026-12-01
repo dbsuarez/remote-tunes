@@ -13,6 +13,7 @@ import '../library/folder_browser.dart';
 import 'ambience_controller.dart' show AmbienceException, ambienceExtensions;
 import 'ambience_remote.dart';
 import 'ambience_view.dart';
+import '../player/local_session.dart' show LocalArt;
 
 /// Ambience: this phone's own, or the other phone's while controlling it.
 class AmbienceScreen extends ConsumerStatefulWidget {
@@ -101,6 +102,7 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
       owner: AmbienceOwner(
         rename: ambience.renameSound,
         organizer: ambience,
+        musicArt: (size) => LocalArt(path: core.valueOrNull?.engine.state.localArtPath, size: size, radius: 20),
         listBanners: () => ambience.listBanners,
         setListBanners: ambience.setListBanners,
         pickFile: _pickSoundFile,

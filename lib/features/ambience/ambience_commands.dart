@@ -37,6 +37,10 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.pause();
       case 'stop':
         await ambience.stop();
+      case 'music':
+        await ambience.toggleMusic();
+      case 'musicVolume':
+        await ambience.setMusicVolume(volume());
       case 'timer':
         final m = p['minutes'];
         if (m is! num || m < 0 || m > 720) bad('That ambience timer is not possible.');

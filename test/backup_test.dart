@@ -156,7 +156,7 @@ void main() {
       expect((await old.service.create(lyrics: false)).lyrics, isEmpty);
     });
 
-    test('settings: the safe ones only, never keys, names or pairing', () async {
+    test('settings: the safe ones and the name, never keys or pairing', () async {
       await old.settings.writeValue('skin_id', 'ember');
       await old.settings.writeValue('crossfade_seconds', '4');
       await old.settings.writeValue('eq_default', '{"enabled":true}');
@@ -167,7 +167,8 @@ void main() {
       await old.settings.writeValue('player_room_code', '123456');
       final data = await old.service.create();
       expect(data.settings.keys.toSet(),
-          {'skin_id', 'crossfade_seconds', 'eq_default', 'eq_output_bluetooth'});
+          {'skin_id', 'crossfade_seconds', 'eq_default', 'eq_output_bluetooth', 'device_name'});
+      expect(jsonEncode(data.toJson()), isNot(contains('123456')));
       expect(jsonEncode(data.toJson()), isNot(contains('secret.example')));
       expect(jsonEncode(data.toJson()), isNot(contains('sb_publishable')));
       expect((await old.service.create(settings: false)).settings, isEmpty);
@@ -402,14 +403,14 @@ void main() {
       // A file written by hand could try to slip something in.
       final evil = BackupData(
         created: DateTime.now(),
-        settings: {...data.settings, 'supabase_url': 'https://evil.example', 'device_name': 'x'},
+        settings: {...data.settings, 'supabase_url': 'https://evil.example', 'player_room_code': '1'},
       );
       final r = await fresh.service.restore(evil);
       expect(r.settingsApplied, 2);
       expect(await fresh.settings.readValue('skin_id'), 'forest');
       expect(await fresh.settings.readValue('eq_default'), contains('enabled'));
       expect(await fresh.settings.readValue('supabase_url'), isNull);
-      expect(await fresh.settings.readValue('device_name'), isNull);
+      expect(await fresh.settings.readValue('player_room_code'), isNull);
 
       final other = _Phone();
       addTearDown(other.close);

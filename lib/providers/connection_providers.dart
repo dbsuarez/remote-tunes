@@ -11,6 +11,7 @@ import '../data/repositories/drift_queue_store.dart';
 import '../features/ambience/ambience_controller.dart';
 import '../features/ambience/ambience_phone.dart';
 import '../features/ambience/ambience_session.dart';
+import '../features/ambience/ambience_music.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../features/group/group_native.dart';
@@ -154,6 +155,9 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
   // The phone sets its equalizer up when the first song loads; this waits for
   // that, then applies the saved settings.
   unawaited(equalizer.init());
+  // The phone offers its bands only once a song is loaded, and after a cold start may not answer in
+  // time: applied again whenever music begins.
+  applyEqualizerWhenMusicBegins(equalizer, localEngine);
 
   // Ambience Mode: nothing is loaded until it is used.
   final ambienceEngine = SoLoudAmbienceEngine();
@@ -166,6 +170,7 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
         if (localEngine.state.isPlaying) await localEngine.pause();
       } catch (_) {}
     },
+    music: PlayerAmbienceMusic(localEngine),
   );
   ambienceEngine.onMustPause = ambience.pause;
   // Read now, so a bedtime schedule is watched from the start.

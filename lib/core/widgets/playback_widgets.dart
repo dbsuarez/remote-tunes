@@ -1,6 +1,7 @@
 import 'dart:math' show min;
 import 'default_art.dart';
 import 'fill_middle.dart';
+import 'scrolling_text.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -348,10 +349,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
         if (subtitle.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(subtitle,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            child: ScrollingText(subtitle,
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ),

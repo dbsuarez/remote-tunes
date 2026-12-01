@@ -152,6 +152,7 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
   );
   late final LyricsController _lyrics = LyricsController(widget.fetch);
   late final ValueNotifier<LyricsTick> _tick = ValueNotifier(_currentTick());
+  late final ValueNotifier<Widget> _coverNow = ValueNotifier(widget.cover);
   bool _open = false;
   bool _tickQueued = false;
 
@@ -190,7 +191,9 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
       _tickQueued = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _tickQueued = false;
-        if (mounted) _tick.value = _currentTick();
+        if (!mounted) return;
+        _tick.value = _currentTick();
+        _coverNow.value = widget.cover;
       });
     }
   }
@@ -201,6 +204,7 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
     _fade.dispose();
     _lyrics.dispose();
     _tick.dispose();
+    _coverNow.dispose();
     super.dispose();
   }
 
@@ -227,6 +231,8 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
         controller: _lyrics,
         tick: _tick,
         onSeek: widget.onSeek,
+        // The cover as it is now, small, beside the title.
+        cover: _coverNow..value = widget.cover,
       ),
       transitionsBuilder: (_, anim, __, child) => FadeTransition(
         opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
@@ -724,7 +730,11 @@ class LyricsLightbox extends StatelessWidget {
     required this.controller,
     required this.tick,
     this.onSeek,
+    this.cover,
   });
+
+  /// The song's cover, shown small beside its title.
+  final ValueListenable<Widget>? cover;
 
   final LyricsController controller;
   final ValueListenable<LyricsTick> tick;
@@ -758,6 +768,19 @@ class LyricsLightbox extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
                   child: Row(
                     children: [
+                      if (cover != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 12),
+                          child: SizedBox(
+                            key: const Key('lyrics-cover'),
+                            width: 48,
+                            height: 48,
+                            child: ValueListenableBuilder<Widget>(
+                              valueListenable: cover!,
+                              builder: (_, picture, __) => FittedBox(fit: BoxFit.cover, child: picture),
+                            ),
+                          ),
+                        ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

@@ -86,6 +86,47 @@ class AmbienceSound {
   }
 }
 
+/// The player's song, as a layer under the sounds.
+class AmbienceMusic {
+  const AmbienceMusic({required this.title, this.artist = '', this.playing = false, this.volume = 1, this.songId});
+
+  /// Empty with nothing in the queue.
+  final String title;
+  final String artist;
+  final bool playing;
+
+  /// The player's own volume.
+  final double volume;
+  final int? songId;
+
+  bool get hasSong => title.isNotEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AmbienceMusic &&
+      other.title == title &&
+      other.artist == artist &&
+      other.playing == playing &&
+      other.volume == volume &&
+      other.songId == songId;
+
+  @override
+  int get hashCode => Object.hash(title, artist, playing, volume, songId);
+
+  Map<String, dynamic> toJson() =>
+      {'title': title, 'artist': artist, 'playing': playing, 'volume': volume, if (songId != null) 'songId': songId};
+
+  static AmbienceMusic? fromJson(Object? j) {
+    if (j is! Map || j['title'] is! String) return null;
+    return AmbienceMusic(
+        title: j['title'] as String,
+        artist: j['artist'] is String ? j['artist'] as String : '',
+        playing: j['playing'] == true,
+        volume: j['volume'] is num ? (j['volume'] as num).toDouble().clamp(0.0, 1.0) : 1,
+        songId: j['songId'] is num ? (j['songId'] as num).toInt() : null);
+  }
+}
+
 /// The switches a sound, or every sound of a category, can have.
 const ambienceFlagOnce = 'once';
 const ambienceFlagAlone = 'alone';
@@ -199,7 +240,11 @@ class AmbienceState {
     this.error,
     this.categories = const [],
     this.onceLeft,
+    this.music,
   });
+
+  /// The player's song (null: not offered).
+  final AmbienceMusic? music;
 
   /// The categories in order (empty from a phone that does not send them).
   final List<AmbienceCategory> categories;
@@ -267,6 +312,7 @@ class AmbienceState {
         if (error != null) 'error': error,
         if (categories.isNotEmpty) 'cats': [for (final c in categories) c.toJson()],
         if (onceLeft != null) 'onceLeft': onceLeft,
+        if (music != null) 'music': music!.toJson(),
       };
 
   static AmbienceState fromJson(Object? j) {
@@ -299,6 +345,7 @@ class AmbienceState {
             if (AmbienceCategory.fromJson(e) case final c?) c,
       ],
       onceLeft: whole(j['onceLeft']),
+      music: AmbienceMusic.fromJson(j['music']),
     );
   }
 }
@@ -353,6 +400,10 @@ abstract class AmbienceControls implements Listenable {
   Future<void> setActive(String soundId, bool on);
   Future<void> setVolume(String soundId, double volume);
   Future<void> setMaster(double volume);
+
+  /// Plays or pauses the player's song, under the sounds.
+  Future<void> toggleMusic();
+  Future<void> setMusicVolume(double volume);
   Future<void> play();
   Future<void> pause();
 
