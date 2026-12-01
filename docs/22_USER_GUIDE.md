@@ -103,7 +103,7 @@ The first time, add your music folder once with **Add folder**; it is remembered
   - *Night mode* (moon button): a nearly black, very dim screen with the time, for a dark room. It keeps the screen on. Tap for pause, stop and leave.
   - *Bedtime schedule* (alarm button): choose a time, a mix and when to stop; it starts every day. **RemoteTunes must be running**: to be sure, leave night mode on with the phone charging. If the time is missed by more than 10 minutes, it waits for the next day.
   - *Backup:* Settings > Backup and restore > **Ambience** saves everything (sounds too) in one file and restores it on another phone, adding only what that phone lacks. The ordinary backup does not hold Ambience.
-  - *Faint sounds:* on a computer with ffmpeg, `python tool/even_ambience.py <your folder> <new folder>` makes louder, evened-out copies; import those.
+  - *Faint sounds:* on a computer with ffmpeg, `python tool/even_ambience.py <your folder> <new folder>` makes louder, evened-out copies; import those. Subfolders are done too, into folders of the same names (in the app, import each folder by itself).
   - *Maximum volume* (ear button, on the playing phone): the ambience never plays louder than this, even from the other phone. The phone's volume buttons still apply.
   - It keeps playing with the screen locked (pause and stop are in the notification). Starting music stops it, and starting it pauses the music. While controlling another phone, menu > Ambience controls that phone; files are added on the phone that plays.
 - **Shortcuts:** hold the RemoteTunes icon on the phone's home screen to open **Ambience** (under your name for it), **Audio Books**, **Cloud Library** or **Online Library** directly (tapping the icon opens the player).

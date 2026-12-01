@@ -3,6 +3,7 @@ held down, so they can be as loud as the rest. The originals are not touched.
 
     python tool/even_ambience.py SOURCE_FOLDER OUTPUT_FOLDER [--all]
 
+Subfolders are done too, and the copies are put in folders of the same names.
 Only new and replaced sounds are done; --all does every one again. Needs ffmpeg. Copies are Ogg (it loops
 without the gap that re-making an MP3 would add). Each file is only turned up or down by one fixed amount
 and limited at the top, so the start and end still fit for looping.
@@ -62,6 +63,17 @@ def is_done(source, target, record):
     return record == mark(source)
 
 
+def sounds(source, out):
+    """The sound files under [source] as paths from it, folder by folder. The copies themselves are left out,
+    should their folder be inside it."""
+    skip = os.path.normcase(os.path.abspath(out))
+    for folder, inner, names in os.walk(source):
+        inner[:] = sorted(d for d in inner if os.path.normcase(os.path.abspath(os.path.join(folder, d))) != skip)
+        for name in sorted(names):
+            if os.path.splitext(name)[1].lower() in TYPES:
+                yield os.path.relpath(os.path.join(folder, name), source)
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != '--all']
     again = '--all' in sys.argv[1:]
@@ -81,12 +93,12 @@ def main():
         records = {}
 
     made, skipped, failed, taken = 0, 0, [], {}
-    for name in sorted(os.listdir(source)):
-        stem, ext = os.path.splitext(name)
+    for name in sounds(source, out):
+        folder, file = os.path.split(name)
+        stem = os.path.splitext(file)[0]
         path = os.path.join(source, name)
-        if ext.lower() not in TYPES or not os.path.isfile(path):
-            continue
-        copy = stem.strip() + '.ogg'
+        # The same path in the output; written with / so the record reads the same everywhere.
+        copy = os.path.join(folder, stem.strip() + '.ogg').replace(os.sep, '/')
         if copy.lower() in taken:
             failed.append(name)
             print(f'SKIPPED {name}: it would take the same name as {taken[copy.lower()]}. Rename one of them.')
@@ -98,10 +110,11 @@ def main():
             skipped += 1
             continue
         try:
+            os.makedirs(os.path.dirname(target), exist_ok=True)
             before, gain, (after, peak) = make(path, target)
             records[copy] = mark(path)
             made += 1
-            print(f'{before:6.1f} -> {after:6.1f} dB average (changed {gain:+5.1f}), peak {peak:5.1f}  {stem}')
+            print(f'{before:6.1f} -> {after:6.1f} dB average (changed {gain:+5.1f}), peak {peak:5.1f}  {copy[:-len(".ogg")]}')
         except Exception as e:  # one bad file does not stop the rest
             failed.append(name)
             print(f'FAILED {name}: {e}')
