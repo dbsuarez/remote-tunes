@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
@@ -14,6 +15,12 @@ void main() {
   String? picked;
   List<String>? folder;
   var inFolder = <String>[];
+
+  // Read before any screen asks, outside the tests' pretend time.
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await loadAmbienceIcons();
+  });
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -548,6 +555,36 @@ void main() {
       await type(tester, 'pink');
       expect(tile('pink-noise'), findsOneWidget);
     });
+  });
+
+  screenTest('every picture of both packs can be searched, chosen and drawn', (tester) async {
+    final every = ambienceEveryArt.value!;
+    expect(every.keys.where((k) => k.startsWith(ambienceGamePrefix)).length, greaterThan(3500));
+    expect(every.keys.where((k) => k.startsWith(ambiencePhosphorPrefix)).length, greaterThan(1200));
+    // The chosen ones are the same drawings as in the packs.
+    expect(ambiencePackArt.entries.where((e) => every[e.key] != e.value), isEmpty);
+    final other = every.keys.firstWhere((k) => k.startsWith(ambienceGamePrefix) && !ambiencePackArt.containsKey(k));
+    final label = other.substring(ambienceGamePrefix.length).replaceAll('-', ' ');
+
+    await open(tester);
+    await tester.longPress(find.byKey(const ValueKey('amb-sound-white-noise')));
+    await tester.pumpAndSettle();
+    await tap(tester, 'amb-icon');
+    await tester.enterText(find.byKey(const Key('amb-icon-search')), label);
+    await tester.pumpAndSettle();
+    expect(find.text('More from Game-icons'), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('amb-icon-$other')));
+    await tester.pumpAndSettle();
+    expect(c.state.sound('white-noise')!.icon, other);
+    expect(ambienceIconName(c.state.sound('white-noise')!), other);
+    expect(
+        find.descendant(of: find.byKey(const ValueKey('amb-sound-white-noise')), matching: find.byType(SvgPicture)),
+        findsOneWidget);
+    // A name no pack has shows the note instead of nothing.
+    await c.setIcon('white-noise', 'game:no-such-picture');
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const ValueKey('amb-sound-white-noise')), matching: find.byIcon(Icons.music_note_rounded)),
+        findsOneWidget);
   });
 
   screenTest('five in a row fits a narrow phone', (tester) async {

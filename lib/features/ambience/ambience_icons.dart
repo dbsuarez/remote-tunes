@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'ambience_models.dart';
@@ -13,6 +16,34 @@ export 'ambience_packs.dart';
 const ambienceEmojiPrefix = 'emoji:';
 const ambienceGamePrefix = 'game:';
 const ambiencePhosphorPrefix = 'ph:';
+
+/// Every picture of both packs, by kept value, once read; null until then. The ones chosen for the
+/// app's sounds are in [ambiencePackArt] and need no reading.
+final ambienceEveryArt = ValueNotifier<Map<String, String>?>(null);
+
+Future<void>? _reading;
+
+/// Reads [ambienceEveryArt] from the app's files, once; tried again next time if it fails.
+Future<void> loadAmbienceIcons() => _reading ??= _readIcons();
+
+Future<void> _readIcons() async {
+  try {
+    final all = <String, String>{};
+    for (final (prefix, file) in const [(ambienceGamePrefix, 'game'), (ambiencePhosphorPrefix, 'ph')]) {
+      // Decoded here: loadString would use another isolate for a file this big.
+      final data = await rootBundle.load('assets/icons/$file.json');
+      final read = jsonDecode(utf8.decode(Uint8List.sublistView(data))) as Map<String, dynamic>;
+      for (final e in read.entries) {
+        all['$prefix${e.key}'] = e.value as String;
+      }
+    }
+    ambienceEveryArt.value = all;
+  } catch (_) {
+    _reading = null;
+  }
+}
+
+final _packName = RegExp(r'^(game|ph):[a-z0-9-]{1,60}$');
 
 /// Both packs ask to be named wherever their pictures are given out.
 const ambiencePackCredit = 'Game-icons by Lorc, Delapouite and contributors (game-icons.net, CC BY 3.0). '
@@ -469,7 +500,7 @@ const ambienceDefaultPictures = <String, String>{
 String ambienceIconName(AmbienceSound s) {
   final chosen = s.icon;
   if (chosen != null) {
-    if (ambienceIconLibrary.containsKey(chosen) || ambiencePackArt.containsKey(chosen)) return chosen;
+    if (ambienceIconLibrary.containsKey(chosen) || _packName.hasMatch(chosen)) return chosen;
     if (chosen.startsWith(ambienceEmojiPrefix) && chosen.length > ambienceEmojiPrefix.length && chosen.length < 40) return chosen;
   }
   final usual = ambienceDefaultPictures[s.id];
@@ -502,15 +533,30 @@ class AmbiencePicture extends StatelessWidget {
     var c = color ?? IconTheme.of(context).color;
     if (faded) c = c?.withValues(alpha: 0.35);
     final art = ambiencePackArt[name];
-    if (art != null) {
-      final box = name.startsWith(ambiencePhosphorPrefix) ? 256 : 512;
-      return SvgPicture.string(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $box $box">$art</svg>',
-        width: size,
-        height: size,
-        colorFilter: ColorFilter.mode(c ?? Theme.of(context).colorScheme.onSurface, BlendMode.srcIn),
+    if (art != null) return _drawing(context, art, c);
+    if (_packName.hasMatch(name)) {
+      return ValueListenableBuilder(
+        valueListenable: ambienceEveryArt,
+        builder: (context, every, _) {
+          if (every == null) {
+            loadAmbienceIcons();
+            return SizedBox.square(dimension: size);
+          }
+          final found = every[name];
+          return found != null ? _drawing(context, found, c) : Icon(Icons.music_note_rounded, size: size, color: c);
+        },
       );
     }
     return Icon(ambienceIconLibrary[name] ?? Icons.music_note_rounded, size: size, color: c);
+  }
+
+  Widget _drawing(BuildContext context, String art, Color? c) {
+    final box = name.startsWith(ambiencePhosphorPrefix) ? 256 : 512;
+    return SvgPicture.string(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $box $box">$art</svg>',
+      width: size,
+      height: size,
+      colorFilter: ColorFilter.mode(c ?? Theme.of(context).colorScheme.onSurface, BlendMode.srcIn),
+    );
   }
 }

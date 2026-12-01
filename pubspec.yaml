@@ -62,4 +62,6 @@ flutter:
     - docs/22_USER_GUIDE.md
     # Shown where a song has no cover and an artist has no photo.
     - assets/art/
+    # Every picture of the two icon packs, for the sound picture chooser.
+    - assets/icons/
 

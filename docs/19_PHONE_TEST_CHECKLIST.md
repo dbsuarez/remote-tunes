@@ -167,6 +167,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Ready-made mixes:** heart button: descriptions read well on your screen; play a few, including the tone ones with headphones, and note any whose volumes need changing.
 - [ ] **Search the sounds:** magnifier at the top; try a sound name and a group name; switch one on from the results; with the keyboard up the results are visible, and the play bar returns when it is hidden; X and Back return to the same page; try on the other phone too.
 - [ ] **Sounds that are on:** switch on a few (icons, and a pale emoji such as a cloud or snowflake): all are clear and plainly on. Menu > *Sounds that are on*: try each choice; it is remembered.
+- [ ] **All the pictures:** the chooser opens without a long wait; search for pictures you could not find before; scroll far down *More from Game-icons*; a chosen one still shows after reopening the app.
 - [ ] **Sounds in a row:** pinch apart and together on the Ambience sounds (no accidental taps or page turns); try 2 and 5; close the app and see that it is remembered.
 - [ ] **Insights:** both tabs; each period; touch bars (the numbers show and are readable); touch a song, a genre, an artist and *Never played* (it plays what it says). Note whether it opens quickly with your whole library.
 - [ ] **Equalizer after a cold start:** set a strong preset, close the app completely, open it and play: the sound must be changed at once, without opening the equalizer screen. Also after a crossfade.

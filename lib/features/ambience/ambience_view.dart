@@ -2150,6 +2150,16 @@ class _IconSheetState extends State<_IconSheet> {
   void initState() {
     super.initState();
     addAmbiencePackLicenses();
+    ambienceEveryArt.addListener(_read);
+    loadAmbienceIcons();
+  }
+
+  void _read() => setState(() {});
+
+  @override
+  void dispose() {
+    ambienceEveryArt.removeListener(_read);
+    super.dispose();
   }
 
   /// The groups to show: name and (kept value, label) pairs.
@@ -2194,6 +2204,23 @@ class _IconSheetState extends State<_IconSheet> {
     for (final g in ambienceIconGroups.entries) {
       add(_PictureSource.icons, g.key,
           g.value.keys.map((name) => (value: name, label: name.replaceAll('-', ' '), words: name)));
+    }
+    // Then the rest of each pack, found by name; last, as there are thousands.
+    final every = ambienceEveryArt.value;
+    if (every != null) {
+      for (final (source, prefix, title) in const [
+        (_PictureSource.game, ambienceGamePrefix, 'More from Game-icons'),
+        (_PictureSource.phosphor, ambiencePhosphorPrefix, 'More from Phosphor'),
+      ]) {
+        if (!all && _source != source) continue;
+        final found = [
+          for (final value in every.keys)
+            if (value.startsWith(prefix) && !ambiencePackArt.containsKey(value))
+              if (value.substring(prefix.length).replaceAll('-', ' ') case final label when label.contains(q))
+                (value: value, label: label),
+        ];
+        if (found.isNotEmpty) out.add((group: title, pictures: found));
+      }
     }
     return out;
   }
