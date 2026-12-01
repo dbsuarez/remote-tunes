@@ -8,22 +8,23 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 
 ## Not done
 
-### The owner's list of 2026-12-01 (tick as built)
-- [ ] One sort feature for song lists, folders, queue (like the cloud library's).
-- [ ] Subtle page transitions (a simple crossfade).
+### The owner's list of 2026-12-01 (built ones are ticked; none tried on a phone yet)
+- [ ] **One sort feature for song lists, folders, queue** (next): the cloud list has *Title, Artist, Newest, Oldest, Longest, Recently played*; the local lists are read page by page from the database and from the other phone, so the order has to be passed through. Open question for the queue: sorting rewrites the play order, or only the view.
+- [x] Subtle page transitions: pages and tabs crossfade.
 - [ ] Cloud upload fails although address and keys test fine ("2 songs detected"): **skip until the owner is at home**.
-- [ ] Backup management inside the app (instead of a file manager).
-- [ ] Now Playing: swipe left/right for next/previous, setting *Allow swipe on Now Playing*, off by default.
-- [ ] Now Playing: artist and album scroll back and forth when they do not fit.
-- [ ] Ambience category list: show the sound count; "x of y" only when not all have a file.
-- [ ] Cold start: the equalizer is not applied until its screen is opened.
-- [ ] Sleep timer: at most 2 hours by default, with a setting for the most.
-- [ ] Full-screen lyrics: cover at the top left, beside title and artist.
-- [ ] Edit info: show the file's location at the bottom.
-- [ ] Ambience: the player's song as a tile on Ready, to layer sounds over it. Two switches (menu > *Song and sounds*): *Always play together* (off from the start) and *Stop pauses the song too* (on).
-- [ ] Shuffle: check it is random.
-- [ ] After a reinstall and restore: device name, online relay switch, cloud credentials (ask: never in a backup unprotected), Diagnostics version showing 0.1.0, library and audiobook folders rescanned with exclusions respected.
-- [ ] Home-screen shortcuts all present: Player, Ambience, Audio Books, Cloud Library, Online Library.
+- [x] Backup management: *Backup and restore > Saved backups* lists, restores, renames and deletes.
+- [x] Swipe on Now Playing (setting, off from the start).
+- [x] Artist and album scroll back and forth when too long.
+- [x] Ambience category list shows counts ("x of y" while some have no file).
+- [x] Equalizer after a cold start: applied each time music begins; the phone's own equalizer no longer waits for a player with nothing loaded. **Not confirmed on the phone.**
+- [x] Sleep timer: 2 hours unless set higher (*Settings > Longest sleep timer*, 1 to 12 hours).
+- [x] Full-screen lyrics show the cover beside title and artist.
+- [x] Edit info shows the file's location.
+- [x] The player's song as a tile on Ambience's Ready page; menu > *Song and sounds*: *Always play together* (off) and *Stop pauses the song too* (on). **Whether Android lets both sound at once is not tried on a phone.**
+- [x] Shuffle checked: a proper random shuffle (Dart's, seeded unpredictably), every song once per round. Left as it is.
+- [x] After a reinstall: device name and online relay switch are in the backup; a restore offers to scan the backup's music and audiobook folders, left-out ones kept out; the release build passes its version to the app. The reason Diagnostics showed 0.1.0 is not confirmed.
+- [ ] **Cloud credentials in a restore** (needs the owner's choice): they are never in a backup; if wanted, only protected by a password.
+- [ ] **Home-screen shortcuts:** all five are registered; many home screens show only four. Needs the owner's choice of which to drop or combine.
 
 ### Asked for, not built yet (2026-11-27)
 - Vocals off on Now Playing (`remotetunes-realtime-vocal-removal.md`): **dropped** by the owner on 2026-11-27.
