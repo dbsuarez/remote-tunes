@@ -8,13 +8,19 @@ import 'ambience_models.dart';
 import 'ambience_style.dart';
 
 /// "Play once · Play alone" of what is switched on.
-String ambienceSwitchWords({required bool once, required bool alone, required bool headphones}) =>
-    [if (once) 'Play once', if (alone) 'Play alone', if (headphones) 'Headphones'].join(' · ');
+String ambienceSwitchWords({required bool once, required bool alone, required bool headphones, bool asIs = false}) => [
+      if (once) 'Play once',
+      if (alone) 'Play alone',
+      if (headphones) 'Headphones',
+      if (asIs) 'Original volume',
+    ].join(' · ');
 
-/// The three switches, for a sound or a whole category. [forced] ones are on and cannot be changed here.
+/// The switches of a sound or a whole category. [forced] ones are on and cannot be changed here; [hidden]
+/// ones mean nothing for it.
 class AmbienceSwitches extends StatefulWidget {
   const AmbienceSwitches(
-      {super.key, required this.own, required this.set, this.forced = const {}, this.forcedBy = ''});
+      {super.key, required this.own, required this.set, this.forced = const {}, this.forcedBy = '', this.hidden = const {}});
+  final Set<String> hidden;
 
   /// What is switched on here now.
   final Set<String> Function() own;
@@ -31,6 +37,7 @@ class _AmbienceSwitchesState extends State<AmbienceSwitches> {
     ambienceFlagOnce: ('Play once', 'From start to end, then it switches itself off'),
     ambienceFlagAlone: ('Play alone', 'Switching it on switches the others off'),
     ambienceFlagHeadphones: ('Needs headphones', 'Shows the headphone reminder'),
+    ambienceFlagAsIs: ('Original volume', 'As loud as the file is: not evened out with the others'),
   };
 
   @override
@@ -39,7 +46,7 @@ class _AmbienceSwitchesState extends State<AmbienceSwitches> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final e in _words.entries)
+        for (final e in _words.entries.where((e) => !widget.hidden.contains(e.key)))
           SwitchListTile(
             key: Key('amb-flag-${e.key}'),
             dense: true,
@@ -115,8 +122,10 @@ Future<void> _try(BuildContext context, Future<void> Function() change) async {
   }
 }
 
-/// Asks which category to move to; [current] is ticked. Null if put away.
-Future<String?> pickAmbienceCategory(BuildContext context, AmbienceOrganizer organizer, {String? current}) =>
+/// Asks which category to move to; [current] is ticked. With [offerNew] one can be made on the spot. Null if
+/// put away.
+Future<String?> pickAmbienceCategory(BuildContext context, AmbienceOrganizer organizer,
+        {String? current, bool offerNew = false}) =>
     showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -127,6 +136,19 @@ Future<String?> pickAmbienceCategory(BuildContext context, AmbienceOrganizer org
           child: ListView(
             shrinkWrap: true,
             children: [
+              if (offerNew)
+                ListTile(
+                  key: const Key('amb-move-to-new'),
+                  leading: const Icon(Icons.add_rounded),
+                  title: const Text('New category'),
+                  onTap: () async {
+                    final name = await _askName(ctx, 'New category');
+                    if (name == null || !ctx.mounted) return;
+                    String? id;
+                    await _try(ctx, () async => id = await organizer.createCategory(name));
+                    if (id != null && ctx.mounted) Navigator.pop(ctx, id);
+                  },
+                ),
               for (final c in organizer.categories)
                 ListTile(
                   key: ValueKey('amb-move-to-${c.id}'),
@@ -251,7 +273,8 @@ class AmbienceManageScreen extends StatelessWidget {
               itemBuilder: (context, i) {
                 final c = categories[i];
                 final count = sounds.where((s) => s.category == c.id).length;
-                final switches = ambienceSwitchWords(once: c.once, alone: c.alone, headphones: c.headphones);
+                final switches =
+                    ambienceSwitchWords(once: c.once, alone: c.alone, headphones: c.headphones, asIs: c.asIs);
                 return ListTile(
                   key: ValueKey('amb-manage-${c.id}'),
                   contentPadding: const EdgeInsets.only(left: 16),
@@ -419,7 +442,7 @@ class _CategorySoundsState extends State<_CategorySounds> {
                         final words = [
                           if (s.own) 'Custom',
                           if (!s.available) 'No file yet',
-                          ambienceSwitchWords(once: s.once, alone: s.alone, headphones: s.headphones),
+                          ambienceSwitchWords(once: s.once, alone: s.alone, headphones: s.headphones, asIs: s.asIs),
                         ].where((w) => w.isNotEmpty).join(' · ');
                         final chosen = picked?.contains(s.id) ?? false;
                         return ListTile(

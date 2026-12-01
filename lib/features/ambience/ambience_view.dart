@@ -289,11 +289,11 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           _snack('No MP3, OGG, WAV or FLAC files in that folder.');
           return;
         }
-        final agreed = await showDialog<bool>(
+        final agreed = await showDialog<({String category})>(
           context: context,
-          builder: (_) => _ImportDialog(rows: rows, sounds: importTargets(_c.state.sounds)),
+          builder: (_) => _ImportDialog(rows: rows, sounds: importTargets(_c.state.sounds), organizer: owner.organizer),
         );
-        if (agreed != true || !mounted) return;
+        if (agreed == null || !mounted) return;
         // From now on, new files here that are named like a sound connect by themselves.
         final first = paths.first;
         final cut = first.lastIndexOf(RegExp(r'[\\/]'));
@@ -305,7 +305,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         for (final row in chosen) {
           try {
             if (row.target == AmbienceImportRow.newSound || row.target == AmbienceImportRow.newEnvironment) {
-              await owner.addOwnSound(row.newName, row.path, environment: row.target == AmbienceImportRow.newEnvironment);
+              final environment = row.target == AmbienceImportRow.newEnvironment;
+              // Environments stay with the environments.
+              await owner.addOwnSound(row.newName, row.path,
+                  environment: environment, category: environment ? null : agreed.category);
             } else {
               await owner.addFile(row.target, row.path);
             }
@@ -334,6 +337,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       if (group?.once ?? false) ambienceFlagOnce,
       if (group?.alone ?? false) ambienceFlagAlone,
       if ((group?.headphones ?? false) || needsEars) ambienceFlagHeadphones,
+      if (group?.asIs ?? false) ambienceFlagAsIs,
     };
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -410,6 +414,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                 own: () => organizer.soundFlags(s.id),
                 set: (flag, on) => _run(() => organizer.setSoundFlag(s.id, flag, on)),
                 forced: forced,
+                // Made tones are never evened out anyway.
+                hidden: isAmbienceTone(s.id) ? const {ambienceFlagAsIs} : const {},
                 forcedBy: needsEars && !(group?.once ?? false) && !(group?.alone ?? false)
                     ? 'These always need them'
                     : 'Set for the whole category',
@@ -1704,7 +1710,10 @@ class _MaxDialogState extends State<_MaxDialog> {
 
 /// Which sound each file of a folder goes to; each can be changed or left out.
 class _ImportDialog extends StatefulWidget {
-  const _ImportDialog({required this.rows, required this.sounds});
+  const _ImportDialog({required this.rows, required this.sounds, this.organizer});
+
+  /// For choosing where the new sounds go (null: My Sounds).
+  final AmbienceOrganizer? organizer;
 
   final List<AmbienceImportRow> rows;
   final List<AmbienceSound> sounds;
@@ -1714,6 +1723,16 @@ class _ImportDialog extends StatefulWidget {
 }
 
 class _ImportDialogState extends State<_ImportDialog> {
+  String _category = ambienceOwnCategory;
+
+  String get _categoryName =>
+      widget.organizer?.categories.where((c) => c.id == _category).firstOrNull?.name ?? _category;
+
+  Future<void> _chooseCategory() async {
+    final id = await pickAmbienceCategory(context, widget.organizer!, current: _category, offerNew: true);
+    if (id != null && mounted) setState(() => _category = id);
+  }
+
   /// Gives [row] a new destination. A sound takes one file: whoever had it becomes a new sound.
   void _choose(AmbienceImportRow row, String target) => setState(() {
         // Only a sound itself takes one file; any number can be new, or left out.
@@ -1751,9 +1770,23 @@ class _ImportDialogState extends State<_ImportDialog> {
           itemCount: widget.rows.length + 1,
           itemBuilder: (context, i) {
             if (i == 0) {
-              return const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text('Each file was matched by its name. Check them, and change any that is wrong.'),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    child: Text('Each file was matched by its name. Check them, and change any that is wrong.'),
+                  ),
+                  if (widget.organizer != null && widget.rows.any((r) => r.target == AmbienceImportRow.newSound))
+                    ListTile(
+                      key: const Key('amb-import-category'),
+                      leading: const Icon(Icons.folder_outlined),
+                      title: const Text('Put new sounds in'),
+                      subtitle: Text(_categoryName),
+                      trailing: const Icon(Icons.expand_more_rounded),
+                      onTap: _chooseCategory,
+                    ),
+                ],
               );
             }
             final row = widget.rows[i - 1];
@@ -1791,7 +1824,7 @@ class _ImportDialogState extends State<_ImportDialog> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: FilledButton(
               key: const Key('amb-import-go'),
-              onPressed: count == 0 ? null : () => Navigator.pop(context, true),
+              onPressed: count == 0 ? null : () => Navigator.pop<({String category})>(context, (category: _category)),
               child: Text('Import $count sound${count == 1 ? '' : 's'}'),
             ),
           ),

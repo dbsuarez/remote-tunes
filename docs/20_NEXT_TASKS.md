@@ -26,6 +26,10 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 - [x] **Cloud settings in a restore:** switch *Include Cloud Library keys* on the Backup screen, **off** from the start; locked with a password (at least 8 characters, AES-256-GCM, PBKDF2 200,000 rounds). A restore asks for the password. Without the switch a backup holds nothing of the cloud, as before.
 - [x] **Home-screen shortcuts:** *Player* dropped (the icon opens it), leaving Ambience, Audio Books, Cloud Library, Online Library.
 
+### Importing your own doses (2026-12-01; not tried on a phone)
+- [x] *Import a folder:* **Put new sounds in** a category of your choosing, or a new one.
+- [x] Switch **Original volume**, for a sound or a category: its files are not evened out.
+
 ### Sound therapy tones (`remotetunes-sound-therapy-tones.md`; built 2026-12-01, not tried on a phone)
 It replaces the separate solfeggio and isochronic notes. Binaural was built before.
 - [x] *Solfeggio Tones:* nine single frequencies, 174 to 963 Hz.

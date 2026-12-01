@@ -326,6 +326,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       once: on.contains(ambienceFlagOnce),
       alone: on.contains(ambienceFlagAlone),
       headphones: ambienceNeedsHeadphones(id) || on.contains(ambienceFlagHeadphones),
+      asIs: on.contains(ambienceFlagAsIs),
     );
   }
 
@@ -367,6 +368,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           icon: _icons[s.id],
           boost: _boost[s.id] ?? 1,
           once: c.once || on.contains(ambienceFlagOnce),
+          asIs: c.asIs || on.contains(ambienceFlagAsIs),
           alone: c.alone || on.contains(ambienceFlagAlone),
           headphones: c.headphones ||
               isAmbienceBeat(s.id) ||
@@ -430,7 +432,25 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   }
 
   double _volumeOf(String id) =>
-      (_active[id] ?? 0) * min(_master, _max) * _fade() * (_gain[id] ?? 1) * (_boost[id] ?? 1);
+      (_active[id] ?? 0) * min(_master, _max) * _fade() * _evening(id) * (_boost[id] ?? 1);
+
+  /// How much a sound is turned up or down to be as loud as the rest: not at all if it is to play as it is.
+  double _evening(String id) {
+    final gain = _gain[id];
+    if (gain == null || (_soundOf(id)?.asIs ?? false)) return 1;
+    return gain;
+  }
+
+  /// Measured once for each file, the first time it needs it. Made tones are left as quiet as they are.
+  Future<void> _measure(String id, String path) async {
+    if (_gain.containsKey(id) || isAmbienceTone(id) || (_soundOf(id)?.asIs ?? false)) return;
+    try {
+      _gain[id] = evenGain(await engine.measure(path));
+      await _save();
+    } catch (_) {
+      // Plays as it is.
+    }
+  }
 
   /// One change to the engine at a time, so a quick tap cannot overtake a slow start.
   Future<void> _inTurn(Future<void> Function() action) {
@@ -443,15 +463,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     try {
       final path = await files.pathFor(id, _saved[id]);
       if (path == null) throw const AmbienceException('no file');
-      // Measured once for each file, the first time it plays. Made tones are left as quiet as they are.
-      if (!_gain.containsKey(id) && !isAmbienceTone(id)) {
-        try {
-          _gain[id] = evenGain(await engine.measure(path));
-          await _save();
-        } catch (_) {
-          // Plays as it is.
-        }
-      }
+      await _measure(id, path);
       await engine.start(id, path, _volumeOf(id), loop: !(_soundOf(id)?.once ?? false));
       _voices.add(id);
     } catch (_) {
@@ -1057,6 +1069,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     final once = {for (final s in _sounds) if (s.once) s.id};
     for (final id in _voices.toList()) {
       await engine.setLooping(id, !once.contains(id));
+      final path = await files.pathFor(id, _saved[id]);
+      if (path != null) await _measure(id, path);
+      await engine.setVolume(id, _volumeOf(id));
     }
     _runClock();
   }

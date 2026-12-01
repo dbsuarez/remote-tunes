@@ -19,7 +19,11 @@ class AmbienceSound {
       this.boost = 1,
       this.once = false,
       this.alone = false,
-      this.headphones = false});
+      this.headphones = false,
+      this.asIs = false});
+
+  /// Its file plays as loud as it is.
+  final bool asIs;
 
   /// Plays from start to end one time, then switches itself off.
   final bool once;
@@ -45,7 +49,7 @@ class AmbienceSound {
   final String? icon;
 
   AmbienceSound copyWith(
-          {String? category, bool? available, String? icon, double? boost, bool? once, bool? alone, bool? headphones}) =>
+          {String? category, bool? available, String? icon, double? boost, bool? once, bool? alone, bool? headphones, bool? asIs}) =>
       AmbienceSound(
           id: id,
           name: name,
@@ -55,7 +59,8 @@ class AmbienceSound {
           boost: boost ?? this.boost,
           once: once ?? this.once,
           alone: alone ?? this.alone,
-          headphones: headphones ?? this.headphones);
+          headphones: headphones ?? this.headphones,
+          asIs: asIs ?? this.asIs);
 
   Map<String, dynamic> toJson() =>
       {
@@ -68,6 +73,7 @@ class AmbienceSound {
         if (once) 'once': true,
         if (alone) 'alone': true,
         if (headphones) 'phones': true,
+        if (asIs) 'asis': true,
       };
 
   static AmbienceSound? fromJson(Object? j) {
@@ -83,7 +89,8 @@ class AmbienceSound {
         boost: j['boost'] is num ? (j['boost'] as num).toDouble() : 1,
         once: j['once'] == true,
         alone: j['alone'] == true,
-        headphones: j['phones'] == true);
+        headphones: j['phones'] == true,
+        asIs: j['asis'] == true);
   }
 }
 
@@ -132,13 +139,22 @@ class AmbienceMusic {
 const ambienceFlagOnce = 'once';
 const ambienceFlagAlone = 'alone';
 const ambienceFlagHeadphones = 'phones';
-const ambienceFlags = {ambienceFlagOnce, ambienceFlagAlone, ambienceFlagHeadphones};
+
+/// The file plays as loud as it is: the app does not even it out.
+const ambienceFlagAsIs = 'asis';
+const ambienceFlags = {ambienceFlagOnce, ambienceFlagAlone, ambienceFlagHeadphones, ambienceFlagAsIs};
 
 /// A group of sounds. The [id] never changes (for the app's own groups it is their first name); the
 /// owner may give it another [name].
 class AmbienceCategory {
   const AmbienceCategory(
-      {required this.id, required this.name, this.custom = false, this.once = false, this.alone = false, this.headphones = false});
+      {required this.id,
+      required this.name,
+      this.custom = false,
+      this.once = false,
+      this.alone = false,
+      this.headphones = false,
+      this.asIs = false});
 
   final String id;
   final String name;
@@ -148,6 +164,7 @@ class AmbienceCategory {
   final bool once;
   final bool alone;
   final bool headphones;
+  final bool asIs;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -156,6 +173,7 @@ class AmbienceCategory {
         if (once) 'once': true,
         if (alone) 'alone': true,
         if (headphones) 'phones': true,
+        if (asIs) 'asis': true,
       };
 
   static AmbienceCategory? fromJson(Object? j) {
@@ -168,7 +186,8 @@ class AmbienceCategory {
         custom: j['custom'] == true,
         once: j['once'] == true,
         alone: j['alone'] == true,
-        headphones: j['phones'] == true);
+        headphones: j['phones'] == true,
+        asIs: j['asis'] == true);
   }
 }
 
