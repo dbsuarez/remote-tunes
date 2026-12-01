@@ -16,6 +16,7 @@ import '../../data/repositories/settings_repository.dart';
 import 'ambience_beats.dart';
 import 'ambience_controller.dart';
 import 'ambience_noise.dart';
+import 'ambience_tones.dart';
 
 class SoLoudAmbienceEngine implements AmbienceEngine {
   final _voices = <String, ({AudioSource source, SoundHandle handle})>{};
@@ -36,7 +37,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
   /// Fades each volume change, so sliders do not crackle.
   static const _glide = Duration(milliseconds: 150);
 
-  /// The beats are pure tones: starting or cutting one at once clicks, so they fade in and out.
+  /// Starting or cutting a pure tone at once clicks, so tones fade in and out.
   static const _beatFade = Duration(milliseconds: 2500);
 
   /// Voices fading out, to be let go when silent; and the engine, once the last one is.
@@ -112,7 +113,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
     final long = await File(path).length() > _keepInMemory;
     final source = await _so.loadFile(path, mode: long ? LoadMode.disk : LoadMode.memory);
     await _takeFocus();
-    final fade = isAmbienceBeat(id);
+    final fade = isAmbienceTone(id);
     // Heard also when looping is switched off later, so it is always listened to.
     unawaited(source.allInstancesFinished.first.then((_) {
       if (_voices[id]?.source == source) _ended?.call(id);
@@ -152,7 +153,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
     final v = _voices.remove(id);
     if (v == null) return;
     // Only a voice that is heard needs to fade; a paused one just goes.
-    if (isAmbienceBeat(id) && !_paused && !_interrupted && _so.getIsValidVoiceHandle(v.handle)) {
+    if (isAmbienceTone(id) && !_paused && !_interrupted && _so.getIsValidVoiceHandle(v.handle)) {
       _so.fadeVolume(v.handle, 0, _beatFade);
       _fading[id] = (timer: Timer(_beatFade, () => unawaited(_drop(id))), source: v.source, handle: v.handle);
       return;
@@ -234,6 +235,8 @@ class PhoneAmbienceFiles implements AmbienceFiles {
   @override
   Future<String?> pathFor(String soundId, String? saved) async {
     final dir = await _dir();
+    final own = ToneSpec.parse(saved);
+    if (own != null) return _made(dir, _toneFile(own), () => toneWav(own));
     if (saved != null) {
       final f = File(p.join(dir.path, saved));
       return await f.exists() ? f.path : null;
@@ -242,8 +245,12 @@ class PhoneAmbienceFiles implements AmbienceFiles {
     if (color != null) return _made(dir, 'noise_${color.name}_1.wav', () => noiseWav(color));
     final beat = ambienceBeats[soundId];
     if (beat != null) return _made(dir, '${soundId}_1.wav', () => beatWav(beat));
+    final tone = builtInTone(soundId);
+    if (tone != null) return _made(dir, '${soundId}_1.wav', () => toneWav(tone));
     return null;
   }
+
+  static String _toneFile(ToneSpec spec) => 'tone_${spec.encode().substring(5).replaceAll(':', '_')}.wav';
 
   /// A file the app makes itself, on first use.
   Future<String> _made(Directory dir, String name, Uint8List Function() make) async {
@@ -276,8 +283,9 @@ class PhoneAmbienceFiles implements AmbienceFiles {
 
   @override
   Future<void> remove(String saved) async {
+    final tone = ToneSpec.parse(saved);
     try {
-      await File(p.join((await _dir()).path, saved)).delete();
+      await File(p.join((await _dir()).path, tone == null ? saved : _toneFile(tone))).delete();
     } catch (_) {}
   }
 }

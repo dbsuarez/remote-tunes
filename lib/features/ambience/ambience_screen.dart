@@ -102,6 +102,9 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
       owner: AmbienceOwner(
         rename: ambience.renameSound,
         organizer: ambience,
+        addTone: ambience.addTone,
+        updateTone: ambience.updateTone,
+        toneOf: ambience.toneOf,
         musicOptions: () => (together: ambience.playTogether, stopSong: ambience.stopPausesSong),
         setMusicOptions: ambience.setMusicOptions,
         musicArt: (size) => LocalArt(path: core.valueOrNull?.engine.state.localArtPath, size: size, radius: 20),

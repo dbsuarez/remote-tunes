@@ -8,6 +8,7 @@ import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_noise.dart';
+import 'package:remote_tunes/features/ambience/ambience_tones.dart';
 
 class FakeEngine implements AmbienceEngine {
   final voices = <String, double>{};
@@ -114,7 +115,7 @@ void main() {
       final c = make();
       await c.load();
       expect([for (final s in c.state.sounds) if (s.available) s.id],
-          ['white-noise', 'pink-noise', 'brown-noise', 'green-noise', 'blue-noise', 'gray-noise', ...ambienceBeats.keys]);
+          ['white-noise', 'pink-noise', 'brown-noise', 'green-noise', 'blue-noise', 'gray-noise', ...ambienceBeats.keys, ...solfeggioTones.keys, ...isochronicTones.keys]);
       await expectLater(c.setActive('rain', true), throwsA(isA<AmbienceException>()));
       expect(engine.voices, isEmpty);
     });
@@ -468,7 +469,7 @@ void main() {
 
     test('every noise the app offers can be made', () {
       for (final s in ambienceCatalog.where((s) => s.available)) {
-        expect(noiseColorOf(s.id) != null || isAmbienceBeat(s.id), isTrue, reason: s.id);
+        expect(noiseColorOf(s.id) != null || isAmbienceBeat(s.id) || builtInTone(s.id) != null, isTrue, reason: s.id);
       }
     });
 
@@ -495,7 +496,7 @@ void main() {
     test('the other phone is sent only what can be played', () {
       final c = make();
       final sent = AmbienceState.fromJson(c.state.toJson(readyOnly: true));
-      expect(sent.sounds, hasLength(6 + ambienceBeats.length));
+      expect(sent.sounds, hasLength(6 + ambienceBeats.length + solfeggioTones.length + isochronicTones.length));
     });
   });
 

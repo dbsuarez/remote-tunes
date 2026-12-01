@@ -35,7 +35,7 @@ void main() {
         setMaxVolume: c.setMaxVolume,
       );
 
-  Future<void> open(WidgetTester tester, {bool owned = true, Size size = const Size(400, 1900), bool enabled = true}) async {
+  Future<void> open(WidgetTester tester, {bool owned = true, Size size = const Size(400, 3200), bool enabled = true}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

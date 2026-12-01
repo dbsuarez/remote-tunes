@@ -26,8 +26,12 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 - [x] **Cloud settings in a restore:** switch *Include Cloud Library keys* on the Backup screen, **off** from the start; locked with a password (at least 8 characters, AES-256-GCM, PBKDF2 200,000 rounds). A restore asks for the password. Without the switch a backup holds nothing of the cloud, as before.
 - [x] **Home-screen shortcuts:** *Player* dropped (the icon opens it), leaving Ambience, Audio Books, Cloud Library, Online Library.
 
-### Sound therapy tones (`remotetunes-sound-therapy-tones.md`; read and analysed 2026-12-01, not built)
-It replaces the separate solfeggio and isochronic notes. Binaural is built. To do: Solfeggio presets, isochronic presets, then a custom tone. Waiting for the owner's answers.
+### Sound therapy tones (`remotetunes-sound-therapy-tones.md`; built 2026-12-01, not tried on a phone)
+It replaces the separate solfeggio and isochronic notes. Binaural was built before.
+- [x] *Solfeggio Tones:* nine single frequencies, 174 to 963 Hz.
+- [x] *Isochronic Tones:* five, a 200 Hz tone pulsing 2, 6, 10, 18 and 40 times a second.
+- [x] *Custom Tones:* single, isochronic or binaural; pitch 40 to 1000 Hz, rate 0.5 to 100 Hz (binaural to 40); sine, square or triangle. Made as a 4-second loop, **heard after saving** (the owner's choice; no live preview while sliding).
+- All tones start at volume 0.4, fade in and out, are not evened, and are named without health claims.
 
 ### Asked for, not built yet (2026-11-27)
 - Vocals off on Now Playing (`remotetunes-realtime-vocal-removal.md`): **dropped** by the owner on 2026-11-27.

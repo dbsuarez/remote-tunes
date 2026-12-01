@@ -5,6 +5,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import 'ambience_beats.dart';
+import 'ambience_tones.dart';
 
 /// A sound that can be layered. It can be played once it has audio: built-in noise always has, the
 /// others after a file is added on the playing phone.
@@ -545,6 +546,20 @@ const ambienceCatalog = [
   AmbienceSound(id: 'beat-creativity', name: 'Creativity', category: ambienceBeatCategory, available: true),
   AmbienceSound(id: 'beat-focus', name: 'Focus', category: ambienceBeatCategory, available: true),
   AmbienceSound(id: 'beat-alert', name: 'Alert', category: ambienceBeatCategory, available: true),
+  AmbienceSound(id: 'solfeggio-174', name: 'Grounding', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-285', name: 'Renewal', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-396', name: 'Release', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-417', name: 'Change', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-528', name: 'Balance', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-639', name: 'Connection', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-741', name: 'Expression', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-852', name: 'Intuition', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'solfeggio-963', name: 'Unity', category: ambienceSolfeggioCategory, available: true),
+  AmbienceSound(id: 'iso-deep-sleep', name: 'Deep Sleep', category: ambienceIsochronicCategory, available: true),
+  AmbienceSound(id: 'iso-sleep', name: 'Sleep', category: ambienceIsochronicCategory, available: true),
+  AmbienceSound(id: 'iso-relax', name: 'Relax', category: ambienceIsochronicCategory, available: true),
+  AmbienceSound(id: 'iso-focus', name: 'Focus', category: ambienceIsochronicCategory, available: true),
+  AmbienceSound(id: 'iso-high-focus', name: 'High Focus', category: ambienceIsochronicCategory, available: true),
   AmbienceSound(id: 'piano', name: 'Piano', category: 'Relaxing Music'),
   AmbienceSound(id: 'guitar', name: 'Guitar', category: 'Relaxing Music'),
   AmbienceSound(id: 'violin', name: 'Violin', category: 'Relaxing Music'),

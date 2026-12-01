@@ -422,7 +422,7 @@ void main() {
 
     screenTest('holding a sound moves it and sets its switches, with marks on the tile', (tester) async {
       final box = await own('Box');
-      await open(tester, size: const Size(400, 1900));
+      await open(tester, size: const Size(400, 4000));
       await hold(tester, box);
       await tap(tester, 'amb-flag-once');
       await tap(tester, 'amb-flag-alone');

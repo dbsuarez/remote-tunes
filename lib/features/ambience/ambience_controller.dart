@@ -8,6 +8,7 @@ import 'ambience_banner.dart';
 import 'ambience_beats.dart';
 import 'ambience_import.dart';
 import 'ambience_models.dart';
+import 'ambience_tones.dart';
 
 /// Plays looping sounds together (the phone uses SoLoud; tests use a pretend one).
 abstract class AmbienceEngine {
@@ -304,6 +305,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// The app's categories as they come: the places, then the owner's environments and sounds.
   static final List<String> _builtInCategories = [
     ...{for (final s in ambienceCatalog) s.category},
+    ambienceCustomToneCategory,
     ambienceEnvironmentCategory,
     ambienceOwnCategory,
   ];
@@ -333,6 +335,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// Where a sound sits unless it was moved.
   String _homeOf(String id) =>
       ambienceCatalog.where((s) => s.id == id).map((s) => s.category).firstOrNull ??
+      (id.startsWith(ownTonePrefix) ? ambienceCustomToneCategory : null) ??
       (_environments.contains(id) ? ambienceEnvironmentCategory : ambienceOwnCategory);
 
   List<AmbienceSound> get _sounds {
@@ -365,7 +368,10 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           boost: _boost[s.id] ?? 1,
           once: c.once || on.contains(ambienceFlagOnce),
           alone: c.alone || on.contains(ambienceFlagAlone),
-          headphones: c.headphones || isAmbienceBeat(s.id) || on.contains(ambienceFlagHeadphones),
+          headphones: c.headphones ||
+              isAmbienceBeat(s.id) ||
+              ToneSpec.parse(_saved[s.id])?.kind == ToneKind.binaural ||
+              on.contains(ambienceFlagHeadphones),
         ),
       ));
     }
@@ -437,8 +443,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     try {
       final path = await files.pathFor(id, _saved[id]);
       if (path == null) throw const AmbienceException('no file');
-      // Measured once for each file, the first time it plays. The beats are left as quiet as they are made.
-      if (!_gain.containsKey(id) && !isAmbienceBeat(id)) {
+      // Measured once for each file, the first time it plays. Made tones are left as quiet as they are.
+      if (!_gain.containsKey(id) && !isAmbienceTone(id)) {
         try {
           _gain[id] = evenGain(await engine.measure(path));
           await _save();
@@ -661,8 +667,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         _error = null;
         if (on) {
           if (!_hasAudio(soundId)) throw AmbienceException('Add a file for ${_nameOf(soundId)} first.');
-          // Beats start lower: the difference between the ears matters, not loudness.
-          _active.putIfAbsent(soundId, () => isAmbienceBeat(soundId) ? 0.4 : 0.5);
+          // Tones start lower: they carry far, and loudness is not their point.
+          _active.putIfAbsent(soundId, () => isAmbienceTone(soundId) ? 0.4 : 0.5);
           _mixName = null;
           // One that plays alone puts the others out; any other puts out the one playing alone.
           final alone = {for (final s in _sounds) if (s.alone) s.id};
@@ -800,6 +806,45 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           await engine.stop(soundId);
           if (_playing) await _startVoice(soundId);
         }
+        notifyListeners();
+        await _save();
+      });
+
+  /// What an own tone is made of, or null.
+  ToneSpec? toneOf(String soundId) => ToneSpec.parse(_saved[soundId]);
+
+  /// Makes a tone of the owner's own. Gives its id.
+  Future<String> addTone(String name, ToneSpec spec) async {
+    var id = '';
+    await _inTurn(() async {
+      await load();
+      final clean = name.trim();
+      if (clean.isEmpty) throw const AmbienceException('Give the tone a name.');
+      id = '$ownTonePrefix${_now().microsecondsSinceEpoch}';
+      for (var n = 2; _own.containsKey(id); n++) {
+        id = '$ownTonePrefix${_now().microsecondsSinceEpoch}-$n';
+      }
+      _own[id] = clean.length > 30 ? clean.substring(0, 30) : clean;
+      // What it is made of stands where a file name would.
+      _saved[id] = spec.encode();
+      notifyListeners();
+      await _save();
+    });
+    return id;
+  }
+
+  /// Changes what a tone is made of; one that is playing changes at once.
+  Future<void> updateTone(String soundId, ToneSpec spec) => _inTurn(() async {
+        await load();
+        final old = _saved[soundId];
+        final made = spec.encode();
+        if (toneOf(soundId) == null || old == made) return;
+        _saved[soundId] = made;
+        if (_voices.remove(soundId)) {
+          await engine.stop(soundId);
+          if (_playing) await _startVoice(soundId);
+        }
+        await files.remove(old!);
         notifyListeners();
         await _save();
       });
@@ -1092,7 +1137,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     }
 
     for (final e in _saved.entries) {
-      await add(e.key, e.value);
+      if (ToneSpec.parse(e.value) == null) await add(e.key, e.value);
     }
     for (final b in _banners.values) {
       await add('banner', b.file);
@@ -1141,9 +1186,10 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       } else if (!ambienceCatalog.any((s) => s.id == id)) {
         continue;
       }
-      if (_saved.containsKey(id) || path == null) continue;
+      final tone = e.value is String ? ToneSpec.parse(e.value as String) : null;
+      if (_saved.containsKey(id) || (path == null && tone == null)) continue;
       try {
-        _saved[id] = await files.add(id, path);
+        _saved[id] = tone != null ? tone.encode() : await files.add(id, path!);
       } catch (_) {
         continue;
       }

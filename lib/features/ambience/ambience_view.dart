@@ -13,6 +13,8 @@ import 'ambience_manage.dart';
 import 'ambience_models.dart';
 import 'ambience_night.dart';
 import 'ambience_style.dart';
+import 'ambience_tone_editor.dart';
+import 'ambience_tones.dart';
 
 /// A group's own banner as the view needs it.
 typedef AmbienceBannerView = ({ImageProvider image, String? sourcePath, BannerFraming framing});
@@ -54,6 +56,9 @@ class AmbienceOwner {
     this.setListBanners,
     this.organizer,
     this.musicArt,
+    this.addTone,
+    this.updateTone,
+    this.toneOf,
     this.musicOptions,
     this.setMusicOptions,
   });
@@ -61,6 +66,11 @@ class AmbienceOwner {
   /// How the song and the sounds behave together, and changing it (null: not offered).
   final ({bool together, bool stopSong}) Function()? musicOptions;
   final Future<void> Function({bool? together, bool? stopSong})? setMusicOptions;
+
+  /// The owner's own tones: making, changing, and what one is made of. Null: not offered.
+  final Future<String> Function(String name, ToneSpec spec)? addTone;
+  final Future<void> Function(String soundId, ToneSpec spec)? updateTone;
+  final ToneSpec? Function(String soundId)? toneOf;
 
   /// The cover of the player's song at a size (null: a note is drawn).
   final Widget Function(double size)? musicArt;
@@ -253,6 +263,22 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         await widget.owner!.addOwnSound(name, path, category: category);
       });
 
+  Future<void> _newTone() => _run(() async {
+        final choice = await showToneEditor(context);
+        if (choice == null) return;
+        final id = await widget.owner!.addTone!(choice.name, choice.spec);
+        if (choice.play) await _c.setActive(id, true);
+      });
+
+  Future<void> _changeTone(AmbienceSound s) => _run(() async {
+        final owner = widget.owner!;
+        final choice = await showToneEditor(context, name: s.name, spec: owner.toneOf!(s.id)!);
+        if (choice == null) return;
+        if (choice.name != s.name) await owner.rename?.call(s.id, choice.name);
+        await owner.updateTone!(s.id, choice.spec);
+        if (choice.play) await _c.setActive(s.id, true);
+      });
+
   /// Picks a folder, shows which sound each file would go to, and adds the ones agreed.
   Future<void> _importFolder() => _run(() async {
         final owner = widget.owner!;
@@ -297,14 +323,17 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (owner == null || (!s.available && organizer == null)) return;
     final noise = ambienceCatalog.any((x) => x.id == s.id && x.available);
     final tones = beatTones(s.id);
+    final own = owner.toneOf?.call(s.id);
+    final made = own ?? builtInTone(s.id);
     // A sound the app makes has no file to change.
     if (noise && owner.setIcon == null && owner.setBoost == null && organizer == null) return;
+    final needsEars = isAmbienceBeat(s.id) || made?.kind == ToneKind.binaural;
     // Switches set for the whole category cannot be changed here.
     final group = organizer?.categories.where((c) => c.id == s.category).firstOrNull;
     final forced = {
       if (group?.once ?? false) ambienceFlagOnce,
       if (group?.alone ?? false) ambienceFlagAlone,
-      if ((group?.headphones ?? false) || isAmbienceBeat(s.id)) ambienceFlagHeadphones,
+      if ((group?.headphones ?? false) || needsEars) ambienceFlagHeadphones,
     };
     final choice = await showModalBottomSheet<String>(
       context: context,
@@ -315,6 +344,19 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (made != null)
+              ListTile(
+                key: const Key('amb-tone-info'),
+                leading: const Icon(Icons.graphic_eq_rounded),
+                title: Text(made.describe),
+              ),
+            if (own != null && owner.updateTone != null)
+              ListTile(
+                key: const Key('amb-tone-change'),
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('Change this tone'),
+                onTap: () => Navigator.pop(ctx, 'tone'),
+              ),
             if (tones != null)
               ListTile(
                 key: const Key('amb-tones'),
@@ -344,7 +386,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                 subtitle: s.boost == 1 ? null : Text('Now ${(s.boost * 100).round()}%'),
                 onTap: () => Navigator.pop(ctx, 'boost'),
               ),
-            if (!noise && s.available) ListTile(
+            if (!noise && own == null && s.available) ListTile(
               key: const Key('amb-replace'),
               leading: const Icon(Icons.swap_horiz_rounded),
               title: Text('Choose another file for ${s.name}'),
@@ -368,7 +410,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                 own: () => organizer.soundFlags(s.id),
                 set: (flag, on) => _run(() => organizer.setSoundFlag(s.id, flag, on)),
                 forced: forced,
-                forcedBy: isAmbienceBeat(s.id) && !(group?.once ?? false) && !(group?.alone ?? false)
+                forcedBy: needsEars && !(group?.once ?? false) && !(group?.alone ?? false)
                     ? 'These always need them'
                     : 'Set for the whole category',
               ),
@@ -378,7 +420,9 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         ),
       ),
     );
-    if (choice == 'rename') {
+    if (choice == 'tone') {
+      if (mounted) await _changeTone(s);
+    } else if (choice == 'rename') {
       if (!mounted) return;
       final name = await showDialog<String>(
         context: context,
@@ -986,7 +1030,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         final used = {for (final s in state.sounds) s.category};
         final all = <String>{
           for (final c in state.categoryList)
-            if (used.contains(c.id) || (widget.owner != null && (c.custom || c.id == ambienceOwnCategory))) c.id,
+            if (used.contains(c.id) ||
+                (widget.owner != null && (c.custom || c.id == ambienceOwnCategory)) ||
+                (widget.owner?.addTone != null && c.id == ambienceCustomToneCategory))
+              c.id,
         };
         final pages = <String?>[null, _selected, ...all];
         final chosen = pages.contains(_category) ? _category : null;
@@ -1325,6 +1372,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                     SizedBox(width: width, child: _tile(theme, state, s)),
                   if (owner != null && (c == ambienceOwnCategory || (page == c && state.categoryList.any((x) => x.id == c && x.custom))))
                     SizedBox(width: width, child: _addTile(theme, c == ambienceOwnCategory ? null : c)),
+                  if (owner?.addTone != null && c == ambienceCustomToneCategory && page == c)
+                    SizedBox(width: width, child: _toneTile(theme)),
                 ],
               ),
             ],
@@ -1539,6 +1588,21 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       ],
     );
   }
+
+  Widget _toneTile(ThemeData theme) => Column(
+        children: [
+          InkWell(
+            key: const Key('amb-new-tone'),
+            borderRadius: BorderRadius.circular(18),
+            onTap: widget.enabled ? _newTone : null,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: _square(theme, color: Colors.white.withValues(alpha: 0.12), child: const Icon(Icons.add_rounded, size: 30)),
+            ),
+          ),
+          Text('New tone', style: theme.textTheme.bodySmall),
+        ],
+      );
 
   Widget _addTile(ThemeData theme, [String? category]) => Column(
         children: [

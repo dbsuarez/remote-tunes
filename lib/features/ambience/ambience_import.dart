@@ -3,6 +3,7 @@ library;
 
 import 'ambience_controller.dart' show ambienceExtensions;
 import 'ambience_models.dart';
+import 'ambience_tones.dart';
 
 /// One file and where it should go.
 class AmbienceImportRow {
@@ -27,10 +28,10 @@ class AmbienceImportRow {
   String target;
 }
 
-/// The sounds a file can be given to: all but the built-in noises.
+/// The sounds a file can be given to: all but those the app makes (noises and tones, the owner's too).
 List<AmbienceSound> importTargets(List<AmbienceSound> sounds) {
   final noise = {for (final s in ambienceCatalog) if (s.available) s.id};
-  return [for (final s in sounds) if (!noise.contains(s.id)) s];
+  return [for (final s in sounds) if (!noise.contains(s.id) && !s.id.startsWith(ownTonePrefix)) s];
 }
 
 List<String> _words(String text) => text.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((w) => w.isNotEmpty).toList();

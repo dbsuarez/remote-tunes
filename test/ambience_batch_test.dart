@@ -266,7 +266,7 @@ void main() {
 
     screenTest('your own sound is renamed from its menu', (tester) async {
       await c.addOwnSound('Box', '/d/box.mp3');
-      await open(tester, size: const Size(400, 1900));
+      await open(tester, size: const Size(400, 4000));
       final id = c.state.sounds.last.id;
       await tester.longPress(find.byKey(ValueKey('amb-sound-$id')));
       await tester.pumpAndSettle();

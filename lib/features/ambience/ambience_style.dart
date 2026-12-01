@@ -22,6 +22,9 @@ const _colors = <String, Color>{
   'Traditional': Color(0xFF545C94),
   'ASMR': Color(0xFF0C7A62),
   'Binaural Beats': Color(0xFF2A5F58),
+  'Solfeggio Tones': Color(0xFF6A4C7C),
+  'Isochronic Tones': Color(0xFF3E5C86),
+  'Custom Tones': Color(0xFF6B5840),
   ambienceEnvironmentCategory: Color(0xFF2E5E3E),
   ambienceOwnCategory: Color(0xFF2561A8),
 };
