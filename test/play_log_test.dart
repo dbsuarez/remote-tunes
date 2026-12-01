@@ -127,13 +127,13 @@ void main() {
       expect(await repo.playEventCount(), 0);
     });
 
-    test('with nothing logged the play part is empty', () async {
+    test('with nothing logged there is nothing to say', () async {
       await add('A', 'Ann', 'Rock');
-      final d = await loadInsights(db, now: now);
-      expect(d.playLog.isEmpty, isTrue);
+      final l = await loadListening(db, ListenPeriod.week, now: now);
+      expect((l.recorded, l.isEmpty), (false, true));
     });
 
-    test('time listened, plays per day, and where the time went', () async {
+    Future<(int, int)> history() async {
       final a = await add('A', 'Ann', 'Rock');
       final b = await add('B', 'Bob', 'Jazz');
       Future<void> ev(int id, DateTime at, int heard, String how) => repo.recordPlayEvent(id, at, heard, how);
@@ -142,23 +142,51 @@ void main() {
       await ev(b, now.subtract(const Duration(days: 1)), 10, 'skipped');
       await ev(b, now.subtract(const Duration(days: 10)), 300, 'stopped');
       await ev(a, now.subtract(const Duration(days: 40)), 1200, 'finished');
+      return (a, b);
+    }
 
-      final l = (await loadInsights(db, now: now)).playLog;
-      expect(l.plays, 5);
-      expect(l.totalSeconds, 200 + 600 + 10 + 300 + 1200);
-      expect(l.weekPlays, 3);
-      expect(l.weekSeconds, 810);
-      expect(l.finished, 3);
-      expect(l.skipped, 1);
+    test('seven days: the totals, the week before, days, hours and the lists', () async {
+      final (a, b) = await history();
+      final l = await loadListening(db, ListenPeriod.week, now: now);
+      expect((l.plays, l.seconds, l.finished, l.skippedPlays), (3, 810, 2, 1));
+      expect(l.previousSeconds, 300);
+      expect(l.buckets, hasLength(7));
+      expect((l.buckets.last.axis, l.buckets.last.name, l.buckets.last.seconds), ('Wed', 'Wed 25 Nov', 200));
+      expect(l.buckets[5].plays, 2);
+      expect(l.secondsByHour[10], 200);
+      expect(l.secondsByHour[12], 610);
+      expect(l.genres.map((g) => (g.label, g.value)), [('Rock', 800), ('Jazz', 10)]);
+      expect(l.genreOrder, ['rock', 'jazz']);
+      expect(l.topSongs.map((s) => (s.label, s.value)), [('A', 2), ('B', 1)]);
+      expect(l.topSongs.first.ids, [a]);
+      expect(l.topArtists.map((e) => e.label), ['Ann', 'Bob']);
+      expect(l.skippedSongs.single.ids, [b]);
+      expect(l.recent.map((e) => e.label), ['A', 'B']);
+    });
 
-      expect(l.playsByDay, hasLength(14));
-      expect(l.playsByDay.map((e) => e.value).reduce((x, y) => x + y), 4, reason: 'the 40-day-old one is outside');
-      expect(l.playsByDay.last.value, 1);
-      expect(l.minutesByDay.last.value, 3);
+    test('longer stretches: days, months, and years once there is a lot', () async {
+      await history();
+      final month = await loadListening(db, ListenPeriod.month, now: now);
+      expect((month.plays, month.buckets.length, month.previousSeconds), (4, 30, 1200));
+      final year = await loadListening(db, ListenPeriod.year, now: now);
+      expect((year.plays, year.buckets.length), (5, 12));
+      expect(year.buckets.last.name, 'Nov 2026');
+      var all = await loadListening(db, ListenPeriod.all, now: now);
+      expect(all.previousSeconds, isNull);
+      expect(all.buckets.map((e) => e.name), ['Oct 2026', 'Nov 2026']);
+      await repo.recordPlayEvent(1, DateTime(2023, 5, 1), 60, 'finished');
+      all = await loadListening(db, ListenPeriod.all, now: now);
+      expect(all.buckets.map((e) => e.axis), ['2023', '2024', '2025', '2026']);
+      expect(all.buckets.first.seconds, 60);
+    });
 
-      expect(l.minutesByGenre.first.label, 'Rock');
-      expect(l.minutesByGenre.first.value, 33, reason: "all of the log, 2000 s");
-      expect(l.minutesByArtist.map((e) => e.label), ['Ann', 'Bob']);
+    test('a song that left the library still counts for time, but is not listed', () async {
+      final (a, _) = await history();
+      await db.customUpdate('DELETE FROM songs WHERE id = $a', updates: {db.songs});
+      final l = await loadListening(db, ListenPeriod.week, now: now);
+      expect(l.seconds, 810);
+      expect(l.topSongs.map((s) => s.label), ['B']);
+      expect(l.genres.map((g) => g.label), ['Jazz']);
     });
 
     test('the history stays when the song is removed from the library', () async {
@@ -170,45 +198,70 @@ void main() {
     });
   });
 
-  group('the screen', () {
-    Future<void> show(WidgetTester tester, PlayLogInsights log) async {
-      tester.view.physicalSize = const Size(500, 6000);
+  group('the listening tab', () {
+    var chosen = ListenPeriod.week;
+
+    Future<void> show(WidgetTester tester, ListeningInsights? l, {Size size = const Size(500, 4000)}) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
-        home: Scaffold(body: InsightsView(insights: LibraryInsights(songs: 10, playLog: log))),
+        home: Scaffold(
+          body: ListeningView(period: ListenPeriod.week, onPeriod: (p) => chosen = p, listening: l, onPlay: (_, [__]) {}),
+        ),
       ));
+      await tester.pump(const Duration(seconds: 1));
     }
 
+    final full = ListeningInsights(
+      recorded: true,
+      seconds: 90 * 60,
+      plays: 3,
+      finished: 3,
+      skippedPlays: 1,
+      previousSeconds: 60 * 60,
+      buckets: [for (var i = 1; i <= 30; i++) ListenBucket('$i', '$i Nov', i == 25 ? 5400 : 0, i == 25 ? 3 : 0)],
+      secondsByHour: [for (var h = 0; h < 24; h++) h == 21 ? 5400 : 0],
+      genres: const [InsightItem('Rock', 1800, ids: [1])],
+      genreOrder: const ['rock'],
+      topSongs: const [InsightItem('A very long song title that goes on and on and on', 2, detail: 'Ann', ids: [1])],
+      topArtists: const [InsightItem('Ann', 1800, ids: [1])],
+    );
+
     testWidgets('says the log starts now when it is empty', (tester) async {
-      await show(tester, const PlayLogInsights());
+      await show(tester, const ListeningInsights());
       expect(find.textContaining('Nothing recorded yet'), findsOneWidget);
+      expect(find.byKey(const ValueKey('period-week')), findsNothing);
     });
 
-    testWidgets('shows the time, the two day charts and the lists', (tester) async {
-      await show(
-        tester,
-        PlayLogInsights(
-          plays: 5,
-          totalSeconds: 3 * 3600 + 20 * 60,
-          weekSeconds: 90 * 60,
-          weekPlays: 3,
-          finished: 3,
-          skipped: 1,
-          playsByDay: [for (var i = 12; i <= 25; i++) InsightItem('11-$i', i == 25 ? 4 : 0)],
-          minutesByDay: [for (var i = 12; i <= 25; i++) InsightItem('11-$i', i == 25 ? 90 : 0)],
-          minutesByGenre: const [InsightItem('Rock', 30)],
-          minutesByArtist: const [InsightItem('Ann', 30)],
-        ),
-      );
+    testWidgets('a quiet stretch can be changed', (tester) async {
+      await show(tester, const ListeningInsights(recorded: true));
+      expect(find.textContaining('Nothing played in this time'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('period-all')));
+      expect(chosen, ListenPeriod.all);
+    });
+
+    testWidgets('shows the time, how it compares, the charts and the lists', (tester) async {
+      await show(tester, full);
       expect(find.text('1 h 30 min'), findsOneWidget);
-      expect(find.text('3 h 20 min'), findsOneWidget);
-      expect(find.text('75%'), findsOneWidget);
-      expect(find.text('Plays, last 14 days'), findsOneWidget);
-      expect(find.text('Minutes listened, last 14 days'), findsOneWidget);
-      expect(find.text('4 plays'), findsOneWidget);
-      expect(find.text('Listening by genre'), findsOneWidget);
-      expect(find.text('30 min'), findsNWidgets(2));
+      expect(find.text('3 plays · 75% played to the end'), findsOneWidget);
+      expect(find.text('50% more than the 7 days before'), findsOneWidget);
+      expect(find.byKey(const Key('chart-time')), findsOneWidget);
+      expect(find.byKey(const Key('chart-hours')), findsOneWidget);
+      expect(find.text('Most from around 9 PM.'), findsOneWidget);
+      expect(find.byKey(const Key('chart-genres')), findsOneWidget);
+      expect(find.text('30 min · 100%'), findsOneWidget);
+      expect(find.text('2 plays'), findsOneWidget);
+      expect(find.text('Nothing skipped in this time.'), findsOneWidget);
+    });
+
+    testWidgets('fits a small phone', (tester) async {
+      await show(tester, full, size: const Size(320, 480));
+      for (var i = 0; i < 12; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, -300));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
     });
   });
 

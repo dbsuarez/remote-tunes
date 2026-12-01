@@ -51,7 +51,7 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 - [ ] No *Tag cleanup* charts in Insights (progress bar, updates / needs review / no match).
 
 **Insights and play history**
-- [ ] Charts are plain bars drawn by the app; no `fl_chart` doughnut or line chart (decided not worth a package for now).
+- [x] **Insights redone (2026-12-01; not tried on a phone):** *Listening* and *Library* tabs, a choice of period with a comparison, bar and ring charts (`fl_chart`, added for this), hours of the day, and playing songs from the page.
 - [ ] A song stopped by the app being force-closed is not logged (accepted).
 
 **Backup and restore**

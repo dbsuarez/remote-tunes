@@ -2,14 +2,17 @@ import 'package:drift/drift.dart';
 
 import '../../data/database/app_database.dart';
 
-/// One bar: a name and a number.
+/// One bar or row: a name and a number.
 class InsightItem {
-  const InsightItem(this.label, this.value, {this.detail = ''});
+  const InsightItem(this.label, this.value, {this.detail = '', this.ids = const []});
   final String label;
   final int value;
 
   /// A second line (for example the artist of a song).
   final String detail;
+
+  /// The songs it stands for (one for a song's row), so that it can be played.
+  final List<int> ids;
 }
 
 /// What the library says about itself, worked out on the phone from its own database. Nothing is
@@ -29,9 +32,9 @@ class LibraryInsights {
     this.addedByMonth = const [],
     this.mostPlayed = const [],
     this.mostSkipped = const [],
-    this.recentlyPlayed = const [],
     this.recentlyAdded = const [],
-    this.playLog = const PlayLogInsights(),
+    this.favoriteIds = const [],
+    this.neverPlayedIds = const [],
   });
 
   final int songs;
@@ -51,56 +54,101 @@ class LibraryInsights {
 
   /// Songs added in each of the last twelve months, oldest first (label "2026-11").
   final List<InsightItem> addedByMonth;
+
+  /// Counted since the songs were added, also from before the play history was kept.
   final List<InsightItem> mostPlayed;
   final List<InsightItem> mostSkipped;
-  final List<InsightItem> recentlyPlayed;
   final List<InsightItem> recentlyAdded;
 
-  /// What the play log says (empty until songs have been played with it on).
-  final PlayLogInsights playLog;
+  /// The songs behind the two numbers (audiobooks left out: they are not for a shuffle of songs).
+  final List<int> favoriteIds;
+  final List<int> neverPlayedIds;
 
   bool get isEmpty => songs == 0;
 }
 
-/// What the play log says: how much was listened to, and when.
-class PlayLogInsights {
-  const PlayLogInsights({
+/// The stretch of time the listening numbers are about.
+enum ListenPeriod { week, month, year, all }
+
+extension ListenPeriodX on ListenPeriod {
+  String get label => switch (this) {
+        ListenPeriod.week => '7 days',
+        ListenPeriod.month => '30 days',
+        ListenPeriod.year => '12 months',
+        ListenPeriod.all => 'All time',
+      };
+}
+
+/// One step along the time chart: a day, a month or a year.
+class ListenBucket {
+  const ListenBucket(this.axis, this.name, this.seconds, this.plays);
+
+  /// The short mark under the bar, and the full name.
+  final String axis;
+  final String name;
+  final int seconds;
+  final int plays;
+}
+
+/// What the play log says about a stretch of time.
+class ListeningInsights {
+  const ListeningInsights({
+    this.recorded = false,
+    this.seconds = 0,
     this.plays = 0,
-    this.totalSeconds = 0,
-    this.weekSeconds = 0,
-    this.weekPlays = 0,
     this.finished = 0,
-    this.skipped = 0,
-    this.playsByDay = const [],
-    this.minutesByDay = const [],
-    this.minutesByGenre = const [],
-    this.minutesByArtist = const [],
+    this.skippedPlays = 0,
+    this.previousSeconds,
+    this.buckets = const [],
+    this.secondsByHour = const [],
+    this.genres = const [],
+    this.genreOrder = const [],
+    this.topSongs = const [],
+    this.topArtists = const [],
+    this.skippedSongs = const [],
+    this.recent = const [],
   });
 
-  /// Plays in the log, and the time heard in all of them.
+  /// Anything at all is in the log (in this stretch or not).
+  final bool recorded;
+  final int seconds;
   final int plays;
-  final int totalSeconds;
-
-  /// The same for the last seven days.
-  final int weekSeconds;
-  final int weekPlays;
 
   /// How many ended at the end of the song, and how many were skipped.
   final int finished;
-  final int skipped;
+  final int skippedPlays;
 
-  /// The last 14 days, oldest first (label "11-25"): plays, and minutes heard.
-  final List<InsightItem> playsByDay;
-  final List<InsightItem> minutesByDay;
+  /// Time heard in the stretch of the same length just before; null for all time.
+  final int? previousSeconds;
 
-  /// Minutes heard per genre and per artist, the most first.
-  final List<InsightItem> minutesByGenre;
-  final List<InsightItem> minutesByArtist;
+  /// Oldest first, quiet ones included.
+  final List<ListenBucket> buckets;
+
+  /// Time heard by the hour a song started in, 0 to 23.
+  final List<int> secondsByHour;
+
+  /// Seconds heard per genre, the most first.
+  final List<InsightItem> genres;
+
+  /// Every genre by time heard over the whole log: a genre keeps its color from one stretch to another.
+  final List<String> genreOrder;
+
+  /// By plays, with the seconds in [InsightItem.detail]'s song; the value is plays.
+  final List<InsightItem> topSongs;
+
+  /// Seconds heard per artist, the most first.
+  final List<InsightItem> topArtists;
+
+  /// The value is how often it was skipped.
+  final List<InsightItem> skippedSongs;
+
+  /// The last songs heard, newest first, each once.
+  final List<InsightItem> recent;
 
   bool get isEmpty => plays == 0;
 }
 
-/// Reads the numbers for the Insights screen. [now] is for tests.
+/// Reads the numbers about the library. [now] is for tests.
 Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
   final at = now ?? DateTime.now();
 
@@ -130,28 +178,27 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
     "SELECT COUNT(DISTINCT lower(IFNULL(artist, '')) || '|' || lower(IFNULL(album, ''))) AS c FROM songs",
   );
 
-  List<InsightItem> items(Iterable<QueryRow> rows, {String detail = ''}) => [
+  List<InsightItem> items(Iterable<QueryRow> rows) => [
         for (final r in rows)
           InsightItem(
             r.read<String>('name'),
             r.read<int>('n'),
-            detail: detail.isEmpty ? '' : (r.readNullable<String>(detail) ?? ''),
+            detail: r.data.containsKey('artist') ? (r.readNullable<String>('artist') ?? '') : '',
+            ids: [for (final id in (r.readNullable<String>('ids') ?? '').split(',')) if (id.isNotEmpty) int.parse(id)],
           ),
       ];
 
-  final genres = items(await db
-      .customSelect(
-        "SELECT genre AS name, COUNT(*) AS n FROM songs WHERE genre IS NOT NULL AND genre != '' "
-        'GROUP BY lower(genre) ORDER BY n DESC, name LIMIT 8',
-      )
-      .get());
-  final topArtists = items(await db
-      .customSelect(
-        "SELECT artist AS name, COUNT(*) AS n FROM songs WHERE artist IS NOT NULL AND artist != '' "
-        "AND lower(artist) NOT LIKE 'unknown%' "
-        'GROUP BY lower(artist) ORDER BY n DESC, name LIMIT 8',
-      )
-      .get());
+  Future<List<InsightItem>> query(String sql) async => items(await db.customSelect(sql).get());
+
+  final genres = await query(
+    'SELECT genre AS name, COUNT(*) AS n, GROUP_CONCAT(id) AS ids FROM songs '
+    "WHERE genre IS NOT NULL AND genre != '' GROUP BY lower(genre) ORDER BY n DESC, name",
+  );
+  final topArtists = await query(
+    'SELECT artist AS name, COUNT(*) AS n, GROUP_CONCAT(id) AS ids FROM songs '
+    "WHERE artist IS NOT NULL AND artist != '' AND lower(artist) NOT LIKE 'unknown%' "
+    'GROUP BY lower(artist) ORDER BY n DESC, name LIMIT 8',
+  );
 
   // The last twelve months, with the quiet ones as zero.
   final firstMonth = DateTime(at.year, at.month - 11);
@@ -174,39 +221,25 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
       }(),
   ];
 
-  final mostPlayed = items(
-      await db
-          .customSelect(
-            'SELECT title AS name, play_count AS n, artist FROM songs WHERE play_count > 0 '
-            'ORDER BY play_count DESC, title LIMIT 5',
-          )
-          .get(),
-      detail: 'artist');
-  final mostSkipped = items(
-      await db
-          .customSelect(
-            'SELECT title AS name, skip_count AS n, artist FROM songs WHERE skip_count > 0 '
-            'ORDER BY skip_count DESC, title LIMIT 5',
-          )
-          .get(),
-      detail: 'artist');
-  final recentlyPlayed = items(
-      await db
-          .customSelect(
-            'SELECT title AS name, play_count AS n, artist FROM songs WHERE last_played_at IS NOT NULL '
-            'ORDER BY last_played_at DESC LIMIT 5',
-          )
-          .get(),
-      detail: 'artist');
-  final recentlyAdded = items(
-      await db
-          .customSelect(
-            'SELECT title AS name, 0 AS n, artist FROM songs ORDER BY added_at DESC, id DESC LIMIT 5',
-          )
-          .get(),
-      detail: 'artist');
+  final mostPlayed = await query(
+    'SELECT title AS name, play_count AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE play_count > 0 '
+    'ORDER BY play_count DESC, title LIMIT 5',
+  );
+  final mostSkipped = await query(
+    'SELECT title AS name, skip_count AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE skip_count > 0 '
+    'ORDER BY skip_count DESC, title LIMIT 5',
+  );
+  final recentlyAdded = await query(
+    'SELECT title AS name, 0 AS n, artist, CAST(id AS TEXT) AS ids FROM songs ORDER BY added_at DESC, id DESC LIMIT 5',
+  );
 
-  final playLog = await _loadPlayLog(db, at);
+  Future<List<int>> ids(String where) async => [
+        for (final r in await db
+            .customSelect('SELECT id FROM songs WHERE $where AND id NOT IN (SELECT song_id FROM audiobooks) '
+                'ORDER BY lower(title), id')
+            .get())
+          r.read<int>('id'),
+      ];
 
   return LibraryInsights(
     songs: songs,
@@ -222,84 +255,150 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
     addedByMonth: addedByMonth,
     mostPlayed: mostPlayed,
     mostSkipped: mostSkipped,
-    recentlyPlayed: recentlyPlayed,
     recentlyAdded: recentlyAdded,
-    playLog: playLog,
+    favoriteIds: await ids('favorite = 1'),
+    neverPlayedIds: await ids('play_count = 0'),
   );
 }
 
-Future<PlayLogInsights> _loadPlayLog(AppDatabase db, DateTime at) async {
-  final week = at.subtract(const Duration(days: 7));
-  final totals = await db
-      .customSelect(
-        'SELECT COUNT(*) AS c, IFNULL(SUM(heard_seconds), 0) AS s, '
-        "SUM(CASE WHEN outcome = 'finished' THEN 1 ELSE 0 END) AS f, "
-        "SUM(CASE WHEN outcome = 'skipped' THEN 1 ELSE 0 END) AS k, "
-        'SUM(CASE WHEN started_at >= ? THEN 1 ELSE 0 END) AS wc, '
-        'IFNULL(SUM(CASE WHEN started_at >= ? THEN heard_seconds ELSE 0 END), 0) AS ws '
-        'FROM play_events',
-        variables: [
-          Variable<int>(week.millisecondsSinceEpoch ~/ 1000),
-          Variable<int>(week.millisecondsSinceEpoch ~/ 1000),
-        ],
-      )
-      .getSingle();
-  final plays = totals.read<int>('c');
-  if (plays == 0) return const PlayLogInsights();
+const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  // The last 14 days, with the quiet ones as zero.
-  final first = DateTime(at.year, at.month, at.day - 13);
-  // Grouped by the phone's own days here (not in SQL, which may not know the time zone).
-  final perDay = <String, (int, int)>{};
-  for (final r in await db
+class _Tally {
+  int seconds = 0, plays = 0, skips = 0;
+  String name = '', artist = '';
+  final ids = <int>{};
+}
+
+/// Reads what the play log says about [period], ending [now]. Days and hours are the phone's own.
+Future<ListeningInsights> loadListening(AppDatabase db, ListenPeriod period, {DateTime? now}) async {
+  final at = now ?? DateTime.now();
+  final rows = await db
       .customSelect(
-        'SELECT started_at, heard_seconds FROM play_events WHERE started_at >= ?',
-        variables: [Variable<int>(first.millisecondsSinceEpoch ~/ 1000)],
+        'SELECT e.started_at AS at, e.heard_seconds AS heard, e.outcome AS outcome, s.id AS id, '
+        's.title AS title, s.artist AS artist, s.genre AS genre '
+        'FROM play_events e LEFT JOIN songs s ON s.id = e.song_id ORDER BY e.started_at DESC, e.id DESC',
       )
-      .get()) {
-    final d = DateTime.fromMillisecondsSinceEpoch(r.read<int>('started_at') * 1000);
-    final key = '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    final old = perDay[key] ?? (0, 0);
-    perDay[key] = (old.$1 + 1, old.$2 + r.read<int>('heard_seconds'));
+      .get();
+  if (rows.isEmpty) return const ListeningInsights();
+
+  DateTime when(QueryRow r) => DateTime.fromMillisecondsSinceEpoch(r.read<int>('at') * 1000);
+
+  // Where the stretch starts, and where the one before it did.
+  final (DateTime? from, DateTime? before) = switch (period) {
+    ListenPeriod.week => (DateTime(at.year, at.month, at.day - 6), DateTime(at.year, at.month, at.day - 13)),
+    ListenPeriod.month => (DateTime(at.year, at.month, at.day - 29), DateTime(at.year, at.month, at.day - 59)),
+    ListenPeriod.year => (DateTime(at.year, at.month - 11), DateTime(at.year, at.month - 23)),
+    ListenPeriod.all => (null, null),
+  };
+
+  // All time is shown by months, or by years once there are more than two years of them.
+  final oldest = when(rows.last);
+  final byYear = period == ListenPeriod.all && (at.year - oldest.year) * 12 + at.month - oldest.month >= 24;
+  final byDay = period == ListenPeriod.week || period == ListenPeriod.month;
+  String keyOf(DateTime d) => byDay ? '${d.year}-${d.month}-${d.day}' : (byYear ? '${d.year}' : '${d.year}-${d.month}');
+
+  final steps = <(String, String, String)>[]; // key, mark, full name
+  if (byDay) {
+    final days = period == ListenPeriod.week ? 7 : 30;
+    for (var i = 0; i < days; i++) {
+      final d = DateTime(from!.year, from.month, from.day + i);
+      final weekday = _days[d.weekday - 1];
+      steps.add((keyOf(d), days == 7 ? weekday : '${d.day}', '$weekday ${d.day} ${monthNames[d.month - 1]}'));
+    }
+  } else if (byYear) {
+    for (var y = oldest.year; y <= at.year; y++) {
+      steps.add(('$y', '$y', '$y'));
+    }
+  } else {
+    var d = from ?? DateTime(oldest.year, oldest.month);
+    while (!d.isAfter(at)) {
+      steps.add((keyOf(d), monthNames[d.month - 1], '${monthNames[d.month - 1]} ${d.year}'));
+      d = DateTime(d.year, d.month + 1);
+    }
   }
-  final playsByDay = <InsightItem>[];
-  final minutesByDay = <InsightItem>[];
-  for (var i = 0; i < 14; i++) {
-    final d = DateTime(first.year, first.month, first.day + i);
-    final key = '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    final v = perDay[key] ?? (0, 0);
-    playsByDay.add(InsightItem(key, v.$1));
-    minutesByDay.add(InsightItem(key, (v.$2 / 60).round()));
+
+  final perStep = <String, _Tally>{};
+  final songs = <int, _Tally>{};
+  final artists = <String, _Tally>{};
+  final genres = <String, _Tally>{};
+  final everGenre = <String, _Tally>{};
+  final hours = List<int>.filled(24, 0);
+  final recent = <InsightItem>[];
+  var seconds = 0, plays = 0, finished = 0, skipped = 0, previous = 0;
+
+  _Tally add(_Tally t, int heard, int? id) {
+    t.seconds += heard;
+    t.plays++;
+    if (id != null) t.ids.add(id);
+    return t;
   }
 
-  List<InsightItem> minutes(Iterable<QueryRow> rows) => [
-        for (final r in rows)
-          if ((r.read<int>('s') / 60).round() > 0) InsightItem(r.read<String>('name'), (r.read<int>('s') / 60).round()),
-      ];
-  final byGenre = minutes(await db
-      .customSelect(
-        'SELECT s.genre AS name, SUM(e.heard_seconds) AS s FROM play_events e JOIN songs s ON s.id = e.song_id '
-        "WHERE s.genre IS NOT NULL AND s.genre != '' GROUP BY lower(s.genre) ORDER BY s DESC, name LIMIT 6",
-      )
-      .get());
-  final byArtist = minutes(await db
-      .customSelect(
-        'SELECT s.artist AS name, SUM(e.heard_seconds) AS s FROM play_events e JOIN songs s ON s.id = e.song_id '
-        "WHERE s.artist IS NOT NULL AND s.artist != '' AND lower(s.artist) NOT LIKE 'unknown%' "
-        'GROUP BY lower(s.artist) ORDER BY s DESC, name LIMIT 6',
-      )
-      .get());
+  for (final r in rows) {
+    final d = when(r);
+    final heard = r.read<int>('heard');
+    final id = r.readNullable<int>('id'); // null: the song has left the library
+    final genre = (r.readNullable<String>('genre') ?? '').trim();
+    final artist = (r.readNullable<String>('artist') ?? '').trim();
+    if (genre.isNotEmpty) {
+      add(everGenre.putIfAbsent(genre.toLowerCase(), () => _Tally()..name = genre), heard, id);
+    }
+    if (from != null && d.isBefore(from)) {
+      if (!d.isBefore(before!)) previous += heard;
+      continue;
+    }
+    seconds += heard;
+    plays++;
+    final outcome = r.read<String>('outcome');
+    if (outcome == 'finished') finished++;
+    if (outcome == 'skipped') skipped++;
+    add(perStep.putIfAbsent(keyOf(d), _Tally.new), heard, id);
+    hours[d.hour] += heard;
+    if (genre.isNotEmpty) {
+      add(genres.putIfAbsent(genre.toLowerCase(), () => _Tally()..name = genre), heard, id);
+    }
+    if (artist.isNotEmpty && !artist.toLowerCase().startsWith('unknown')) {
+      add(artists.putIfAbsent(artist.toLowerCase(), () => _Tally()..name = artist), heard, id);
+    }
+    if (id != null) {
+      final title = r.read<String>('title');
+      final first = !songs.containsKey(id);
+      final t = add(songs.putIfAbsent(id, () => _Tally()
+        ..name = title
+        ..artist = artist), heard, id);
+      if (outcome == 'skipped') t.skips++;
+      if (first && recent.length < 5) recent.add(InsightItem(title, 0, detail: artist, ids: [id]));
+    }
+  }
 
-  return PlayLogInsights(
+  List<_Tally> top(Iterable<_Tally> all, int Function(_Tally) by, [int? most]) {
+    final out = [for (final t in all) if (by(t) > 0) t]
+      ..sort((a, b) {
+        final n = by(b).compareTo(by(a));
+        return n != 0 ? n : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    return most == null || out.length <= most ? out : out.sublist(0, most);
+  }
+
+  InsightItem named(_Tally t, int value) => InsightItem(t.name, value, detail: t.artist, ids: t.ids.toList());
+
+  return ListeningInsights(
+    recorded: true,
+    seconds: seconds,
     plays: plays,
-    totalSeconds: totals.read<int>('s'),
-    weekSeconds: totals.read<int>('ws'),
-    weekPlays: totals.read<int?>('wc') ?? 0,
-    finished: totals.read<int?>('f') ?? 0,
-    skipped: totals.read<int?>('k') ?? 0,
-    playsByDay: playsByDay,
-    minutesByDay: minutesByDay,
-    minutesByGenre: byGenre,
-    minutesByArtist: byArtist,
+    finished: finished,
+    skippedPlays: skipped,
+    previousSeconds: period == ListenPeriod.all ? null : previous,
+    buckets: [
+      for (final (key, mark, name) in steps)
+        ListenBucket(mark, name, perStep[key]?.seconds ?? 0, perStep[key]?.plays ?? 0),
+    ],
+    secondsByHour: hours,
+    genres: [for (final t in top(genres.values, (t) => t.seconds)) named(t, t.seconds)],
+    genreOrder: [for (final t in top(everGenre.values, (t) => t.seconds)) t.name.toLowerCase()],
+    topSongs: [for (final t in top(songs.values, (t) => t.plays, 5)) named(t, t.plays)],
+    topArtists: [for (final t in top(artists.values, (t) => t.seconds, 5)) named(t, t.seconds)],
+    skippedSongs: [for (final t in top(songs.values, (t) => t.skips, 5)) named(t, t.skips)],
+    recent: recent,
   );
 }
