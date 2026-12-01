@@ -1,3 +1,4 @@
+import '../../core/song_sort.dart';
 import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
 import 'playback_engine.dart';
@@ -40,6 +41,9 @@ abstract class QueueAwareEngine implements PlaybackEngine {
 
   Future<void> removeQueueItem(int queueItemId);
   Future<void> moveQueueItem(int queueItemId, int newIndex);
+
+  /// Rewrites the queue in an order (one of the queue sorts).
+  Future<void> sortQueue(SongSort sort);
   Future<void> clearQueue();
   Future<void> playQueueItem(int queueItemId);
   Future<void> setRepeatMode(RepeatMode mode);

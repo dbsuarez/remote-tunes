@@ -1,3 +1,4 @@
+import '../../core/song_sort.dart';
 import 'dart:async';
 
 import '../../core/models/enums.dart';
@@ -189,6 +190,10 @@ class ControlModeEngine implements QueueAwareEngine, ControlModeCapable, GroupSy
   @override
   Future<void> removeQueueItem(int queueItemId) =>
       _isExternal ? Future.error(_unavailable()) : _local.removeQueueItem(queueItemId);
+
+  @override
+  Future<void> sortQueue(SongSort sort) =>
+      _isExternal ? Future.error(_unavailable()) : _local.sortQueue(sort);
 
   @override
   Future<void> moveQueueItem(int queueItemId, int newIndex) => _isExternal

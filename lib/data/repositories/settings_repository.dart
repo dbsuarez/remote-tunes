@@ -37,6 +37,7 @@ class SettingKeys {
   static const sleepMinutes = 'sleep_minutes';
   static const sleepFinishSong = 'sleep_finish_song';
   static const sleepMost = 'sleep_most';
+  static const queueSortRewrites = 'queue_sort_rewrites';
   static const swipeNowPlaying = 'swipe_now_playing';
   static const skinId = 'skin_id';
   static const queueScrollToCurrent = 'queue_scroll_to_current';
@@ -113,6 +114,7 @@ class AppSettings {
     this.sleepFinishSong = false,
     this.sleepMost = 120,
     this.swipeNowPlaying = false,
+    this.queueSortRewrites = true,
     this.skinId = Skin.defaultId,
     this.queueScrollToCurrent = true,
     this.visualizerEnabled = false,
@@ -184,6 +186,9 @@ class AppSettings {
 
   /// Swiping sideways on Now Playing changes the song.
   final bool swipeNowPlaying;
+
+  /// Sorting the queue changes the play order (else only the view).
+  final bool queueSortRewrites;
 
   /// The skin in use (a built-in one or one that was added).
   final String skinId;
@@ -277,6 +282,7 @@ class AppSettings {
       sleepFinishSong: m[SettingKeys.sleepFinishSong] == 'true',
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
       swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
+      queueSortRewrites: m[SettingKeys.queueSortRewrites] != 'false',
       skinId: m[SettingKeys.skinId] ?? Skin.defaultId,
       queueScrollToCurrent: m[SettingKeys.queueScrollToCurrent] != 'false',
       visualizerEnabled: m[SettingKeys.visualizer] == 'true',
@@ -443,6 +449,8 @@ class SettingsRepository {
   }
 
   Future<void> setSleepMost(int minutes) => _put(SettingKeys.sleepMost, minutes.clamp(30, 720).toString());
+
+  Future<void> setQueueSortRewrites(bool v) => _put(SettingKeys.queueSortRewrites, v.toString());
 
   Future<void> setSwipeNowPlaying(bool v) => _put(SettingKeys.swipeNowPlaying, v.toString());
 

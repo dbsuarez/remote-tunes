@@ -396,6 +396,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                           scrollToCurrent:
                               ref.watch(settingsProvider).valueOrNull?.queueScrollToCurrent ?? true,
                           scrollToken: _queueToken,
+                          sortRewrites: ref.watch(settingsProvider).valueOrNull?.queueSortRewrites ?? true,
                         ),
                       ],
                     ),

@@ -34,7 +34,10 @@ SongListView zoomView(SongListView v, {required bool bigger}) {
 
 /// The look chosen for one kind of list (All songs, an album, a playlist...).
 class ListLook {
-  const ListLook({this.view = SongListView.list, this.titlesOnly = false, this.compactHeader = false});
+  const ListLook({this.view = SongListView.list, this.titlesOnly = false, this.compactHeader = false, this.sort = ''});
+
+  /// The order chosen (a [SongSort] or folder order by name; '' for the usual one).
+  final String sort;
 
   final SongListView view;
 
@@ -46,14 +49,15 @@ class ListLook {
 
   static const standard = ListLook();
 
-  bool get isStandard => view == SongListView.list && !titlesOnly && !compactHeader;
+  bool get isStandard => view == SongListView.list && !titlesOnly && !compactHeader && sort.isEmpty;
 
-  ListLook copyWith({SongListView? view, bool? titlesOnly, bool? compactHeader}) => ListLook(
+  ListLook copyWith({SongListView? view, bool? titlesOnly, bool? compactHeader, String? sort}) => ListLook(
       view: view ?? this.view,
       titlesOnly: titlesOnly ?? this.titlesOnly,
-      compactHeader: compactHeader ?? this.compactHeader);
+      compactHeader: compactHeader ?? this.compactHeader,
+      sort: sort ?? this.sort);
 
-  String encode() => '${view.name}|${titlesOnly ? 1 : 0}|${compactHeader ? 1 : 0}';
+  String encode() => '${view.name}|${titlesOnly ? 1 : 0}|${compactHeader ? 1 : 0}${sort.isEmpty ? '' : '|$sort'}';
 
   static ListLook parse(String? s) {
     if (s == null) return standard;
@@ -62,6 +66,7 @@ class ListLook {
       view: SongListView.parse(p.first),
       titlesOnly: p.length > 1 && p[1] == '1',
       compactHeader: p.length > 2 && p[2] == '1',
+      sort: p.length > 3 && RegExp(r'^[a-zA-Z]+$').hasMatch(p[3]) ? p[3] : '',
     );
   }
 
@@ -70,10 +75,11 @@ class ListLook {
       other is ListLook &&
       other.view == view &&
       other.titlesOnly == titlesOnly &&
-      other.compactHeader == compactHeader;
+      other.compactHeader == compactHeader &&
+      other.sort == sort;
 
   @override
-  int get hashCode => Object.hash(view, titlesOnly, compactHeader);
+  int get hashCode => Object.hash(view, titlesOnly, compactHeader, sort);
 }
 
 /// The names of the kinds of list that remember their own look, and what to call them.

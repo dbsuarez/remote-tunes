@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
+import '../../core/song_sort.dart';
 import '../../core/widgets/playback_widgets.dart';
 import 'music_source.dart';
 import 'song_art.dart';
@@ -21,7 +22,11 @@ class QueueView extends StatefulWidget {
     this.enabled = true,
     this.scrollToCurrent = false,
     this.scrollToken = 0,
+    this.sortRewrites = true,
   });
+
+  /// Sorting changes the play order (else only how the list is shown).
+  final bool sortRewrites;
 
   /// When [scrollToken] changes (the Queue was opened), scroll to the song
   /// playing, if this is on.
@@ -65,6 +70,17 @@ class _QueueViewState extends State<QueueView> {
   List<RemoteQueueItem> _items = const [];
   bool _loaded = false;
   Object? _error;
+
+  /// The order the list is shown in when sorting only changes the view (usual: the play order).
+  SongSort _view = SongSort.usual;
+
+  Future<void> _sort(SongSort sort) async {
+    if (!widget.sortRewrites) {
+      setState(() => _view = sort);
+      return;
+    }
+    await _run(() => widget.source.sortQueue(sort));
+  }
 
   /// The search box above the list (matches title, artist and album).
   bool _searchOpen = false;
@@ -271,7 +287,21 @@ class _QueueViewState extends State<QueueView> {
             if (!_selecting)
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                child: Row(
+                // On a narrow phone the buttons sit closer, so they all fit.
+                child: LayoutBuilder(
+                  builder: (context, box) => Theme(
+                    data: box.maxWidth >= 360
+                        ? theme
+                        : theme.copyWith(
+                            iconButtonTheme: IconButtonThemeData(
+                              style: IconButton.styleFrom(
+                                visualDensity: const VisualDensity(horizontal: -4),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ),
+                    child: Row(
                   children: [
                     IconButton(
                       tooltip: widget.shuffle
@@ -301,10 +331,28 @@ class _QueueViewState extends State<QueueView> {
                             widget.source.setRepeat(_nextRepeat(widget.repeat)),
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      '${_items.length} in queue',
-                      style: theme.textTheme.bodySmall,
+                    Expanded(
+                      child: Text(
+                        '${_items.length} in queue',
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    PopupMenuButton<SongSort>(
+                      key: const Key('queue-sort'),
+                      tooltip: 'Sort the queue',
+                      enabled: _items.length > 1,
+                      icon: Icon(Icons.sort_rounded,
+                          color: !widget.sortRewrites && _view != SongSort.usual ? theme.colorScheme.primary : null),
+                      onSelected: _sort,
+                      itemBuilder: (_) => [
+                        // Back to the play order, when only the view is sorted.
+                        if (!widget.sortRewrites)
+                          const PopupMenuItem(value: SongSort.usual, child: Text('Play order')),
+                        for (final s in queueSorts) PopupMenuItem(value: s, child: Text(s.label)),
+                      ],
                     ),
                     IconButton(
                       tooltip: _searchOpen
@@ -338,6 +386,8 @@ class _QueueViewState extends State<QueueView> {
                       child: const Text('Clear'),
                     ),
                   ],
+                    ),
+                  ),
                 ),
               ),
             if (_searchOpen)
@@ -403,12 +453,19 @@ class _QueueViewState extends State<QueueView> {
       );
     }
 
+    final sorted = !widget.sortRewrites && _view != SongSort.usual;
     final filtering = _query.trim().isNotEmpty;
-    if (filtering) {
+    if (filtering || sorted) {
       final matches = [
         for (var i = 0; i < _items.length; i++)
           if (_matches(_items[i])) i,
       ];
+      if (sorted) {
+        matches.sort((a, b) {
+          final d = compareSongs(_view, _items[a].song, _items[b].song);
+          return d != 0 ? d : a - b;
+        });
+      }
       if (matches.isEmpty) {
         return Center(
           child: Padding(
@@ -431,7 +488,10 @@ class _QueueViewState extends State<QueueView> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '${matches.length} of ${_items.length}',
+                [
+                  if (sorted) 'Shown by ${_view.label.toLowerCase()}; the play order is unchanged',
+                  if (filtering) '${matches.length} of ${_items.length}',
+                ].join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

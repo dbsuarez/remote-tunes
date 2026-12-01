@@ -173,7 +173,12 @@ class BackupData {
     this.books = const [],
     this.bookFolders = const [],
     this.musicFolders = const [],
+    this.cloudLocked,
   });
+
+  /// The Cloud Library settings locked with the owner's password, if they asked for that
+  /// (see cloud_lock.dart). Never unlocked in a file.
+  Map<String, dynamic>? cloudLocked;
 
   /// The folders that were added to the library (music and audiobook ones), to be scanned again.
   final List<({String path, bool books})> musicFolders;
@@ -234,6 +239,7 @@ class BackupData {
         ],
         'settings': settings,
         if (bookFolders.isNotEmpty) 'bookFolders': bookFolders,
+        if (cloudLocked != null) 'cloudLocked': cloudLocked,
         if (musicFolders.isNotEmpty)
           'folders': [
             for (final f in musicFolders) [f.path, f.books ? 1 : 0],
@@ -430,6 +436,7 @@ class BackupData {
       playLog: playLog,
       books: books,
       bookFolders: strings(j['bookFolders']),
+      cloudLocked: j['cloudLocked'] is Map ? Map<String, dynamic>.from(j['cloudLocked'] as Map) : null,
       musicFolders: [
         if (j['folders'] is List)
           for (final f in j['folders'] as List)

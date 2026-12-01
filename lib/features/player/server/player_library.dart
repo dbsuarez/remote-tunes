@@ -21,6 +21,7 @@ abstract class PlayerLibrary {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset,
     int limit,
   });
@@ -44,6 +45,7 @@ abstract class PlayerLibrary {
 
   Future<LibraryPage<RemoteFolder>> folders({
     String query,
+    String? sort,
     int offset,
     int limit,
   });
@@ -271,6 +273,7 @@ class RepositoryPlayerLibrary implements PlayerLibrary {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) async {
@@ -284,6 +287,7 @@ class RepositoryPlayerLibrary implements PlayerLibrary {
       folderId: folderId,
       groupKind: groupKind,
       groupValue: groupValue,
+      sort: sort,
       offset: offset,
       limit: limit,
     );
@@ -328,10 +332,11 @@ class RepositoryPlayerLibrary implements PlayerLibrary {
   @override
   Future<LibraryPage<RemoteFolder>> folders({
     String query = '',
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) =>
-      _repo.folders(query: query, offset: offset, limit: limit);
+      _repo.folders(query: query, sort: sort, offset: offset, limit: limit);
 
   @override
   Future<LibraryPage<RemoteArtist>> artists({

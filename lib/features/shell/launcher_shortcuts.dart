@@ -12,8 +12,8 @@ abstract class LauncherShortcuts {
   /// Calls [onChosen] with the shortcut the app was opened by, now or later.
   Future<void> listen(void Function(String type) onChosen);
 
-  /// Offers the player, Ambience under [ambienceName], and the audio books, cloud and online libraries.
-  /// (Some home screens show only the first four.)
+  /// Offers Ambience under [ambienceName], and the audio books, cloud and online libraries: four, as
+  /// many as home screens show. (The icon itself opens the player.)
   Future<void> set(String ambienceName);
 }
 
@@ -33,7 +33,6 @@ class PhoneLauncherShortcuts implements LauncherShortcuts {
   Future<void> set(String ambienceName) async {
     try {
       await _actions.setShortcutItems([
-        const ShortcutItem(type: shortcutPlayer, localizedTitle: 'Player', icon: 'ic_shortcut_player'),
         ShortcutItem(type: shortcutAmbience, localizedTitle: ambienceName, icon: 'ic_shortcut_ambience'),
         const ShortcutItem(type: shortcutAudiobooks, localizedTitle: 'Audio Books', icon: 'ic_shortcut_audiobooks'),
         const ShortcutItem(type: shortcutCloud, localizedTitle: 'Cloud Library', icon: 'ic_shortcut_cloud'),

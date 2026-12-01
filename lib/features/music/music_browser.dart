@@ -9,6 +9,7 @@ import '../../core/haptics.dart';
 import '../../core/protocol/library_models.dart';
 import '../../core/list_memory.dart';
 import '../../core/song_list_look.dart';
+import '../../core/song_sort.dart';
 import '../../core/song_list_style.dart';
 import 'list_options_sheet.dart';
 import 'pinch_zoom.dart';
@@ -356,6 +357,56 @@ class _MusicBrowserState extends State<MusicBrowser> {
   String _query = '';
   int _generation = 0;
 
+  /// The orders chosen here (kept with the list's look where that is remembered).
+  final Map<String, String> _sorts = {};
+
+  String _sortName(String kind) => _sorts[kind] ?? widget.looks[kind]?.sort ?? '';
+
+  /// The order to ask for, or null for the list's own. Audiobook chapters always keep theirs.
+  String? _sortOf(_Drill? drill, String? view) {
+    if (drill?.groupKind == GroupKind.audiobook) return null;
+    final name = _sortName(_kindOf(drill, view));
+    return name.isEmpty || name == SongSort.usual.name ? null : name;
+  }
+
+  void _setSort(String kind, String name) {
+    setState(() {
+      _sorts[kind] = name;
+      _selected.clear();
+    });
+    widget.onLook?.call(kind, (widget.looks[kind] ?? ListLook.standard).copyWith(sort: name));
+  }
+
+  /// The sort button: its words are the order shown.
+  Widget _sortButton<T extends Enum>(
+          {required Key key, required T chosen, required List<T> values, required String Function(T) label, required void Function(T) onPick}) =>
+      PopupMenuButton<T>(
+        key: key,
+        tooltip: 'Sort',
+        initialValue: chosen,
+        onSelected: onPick,
+        itemBuilder: (_) => [
+          for (final v in values) PopupMenuItem(value: v, child: Text(label(v))),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sort_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Text(label(chosen),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary)),
+              ),
+            ],
+          ),
+        ),
+      );
+
   /// How many songs, and how long, each song list holds (by its kind), for the header.
   final Map<String, (int, int)> _totals = {};
 
@@ -419,6 +470,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
           folderId: d.folderId,
           groupKind: d.groupKind,
           groupValue: d.groupValue,
+          sort: _sortOf(d, null),
           offset: offset,
           limit: 100);
       ids.addAll([for (final s in page.items) s.id]);
@@ -434,7 +486,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
     var offset = 0;
     while (ids.length < 2000) {
       final page = await widget.source
-          .songs(query: _query, view: view, offset: offset, limit: 100);
+          .songs(query: _query, view: view, sort: _sortOf(null, view), offset: offset, limit: 100);
       ids.addAll([for (final s in page.items) s.id]);
       offset += page.items.length;
       if (!page.hasMore || page.items.isEmpty) break;
@@ -456,6 +508,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
           folderId: drill?.folderId,
           groupKind: drill?.groupKind,
           groupValue: drill?.groupValue,
+          sort: _sortOf(drill, view),
           offset: offset,
           limit: 100);
       ids.addAll([for (final s in page.items) s.id]);
@@ -859,24 +912,37 @@ class _MusicBrowserState extends State<MusicBrowser> {
     final kind = _kindOf(drill, view);
     final look = widget.looks[kind] ?? ListLook.standard;
     final list = _songListBody(drill, view, look);
-    if (widget.onLook == null) return list;
+    final sortable = drill?.groupKind != GroupKind.audiobook;
+    if (widget.onLook == null && !sortable) return list;
     final totals = _totals[kind];
     return Column(
       children: [
         Row(
           children: [
-            if (totals != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: Text(
-                  key: const Key('list-count'),
-                  '${totals.$1} song${totals.$1 == 1 ? '' : 's'}'
-                  '${totals.$2 > 0 ? ' | ${formatTotalTime(totals.$2)}' : ''}',
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
+            Expanded(
+              child: totals == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(left: 16),
+                      child: Text(
+                        key: const Key('list-count'),
+                        '${totals.$1} song${totals.$1 == 1 ? '' : 's'}'
+                        '${totals.$2 > 0 ? ' | ${formatTotalTime(totals.$2)}' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+            ),
+            if (sortable)
+              _sortButton<SongSort>(
+                key: const Key('song-sort'),
+                chosen: SongSortX.parse(_sortName(kind)),
+                values: SongSort.values,
+                label: (s) => s.label,
+                onPick: (s) => _setSort(kind, s == SongSort.usual ? '' : s.name),
               ),
-            const Spacer(),
-            IconButton(
+            if (widget.onLook != null) IconButton(
             key: const Key('list-options'),
             tooltip: 'List options',
             visualDensity: VisualDensity.compact,
@@ -893,7 +959,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
         ),
         Expanded(
           // Two fingers apart or together step the view bigger or smaller.
-          child: PinchZoom(
+          child: widget.onLook == null ? list : PinchZoom(
             onStep: (bigger) {
               final now = widget.looks[kind] ?? ListLook.standard;
               final to = zoomView(now.view, bigger: bigger);
@@ -908,7 +974,8 @@ class _MusicBrowserState extends State<MusicBrowser> {
 
   Widget _songListBody(_Drill? drill, String? view, ListLook look) {
     final key = ValueKey('$_scope|$_query|${drill?.artist}|${drill?.album}|'
-        '${drill?.playlistId}|${drill?.folderId}|${drill?.groupValue}|${widget.refreshToken}|$_generation');
+        '${drill?.playlistId}|${drill?.folderId}|${drill?.groupValue}|${widget.refreshToken}|$_generation|'
+        '${_sortOf(drill, view)}');
     return _PagedList<RemoteSong>(
       key: key,
       grid: look.view == SongListView.grid,
@@ -936,6 +1003,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
                   : widget.emptyMessage,
             },
       load: (offset, limit) => widget.source.songs(
+        sort: _sortOf(drill, view),
         query: _query,
         artist: drill?.artist,
         album: drill?.album,
@@ -1044,11 +1112,23 @@ class _MusicBrowserState extends State<MusicBrowser> {
                 _Scope.years => _groupList(GroupKind.year, Icons.calendar_month_rounded),
                 _Scope.composers => _groupList(GroupKind.composer, Icons.edit_note_rounded),
                 _Scope.audiobooks => _groupList(GroupKind.audiobook, Icons.menu_book_rounded),
-                _Scope.folders => _PagedList<RemoteFolder>(
-                    key: scopeKey,
+                _Scope.folders => Column(
+                    children: [
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _sortButton<FolderSort>(
+                          key: const Key('folder-sort'),
+                          chosen: FolderSortX.parse(_sortName('folders')),
+                          values: FolderSort.values,
+                          label: (s) => s.label,
+                          onPick: (s) => _setSort('folders', s == FolderSort.name ? '' : s.name),
+                        ),
+                      ),
+                      Expanded(child: _PagedList<RemoteFolder>(
+                    key: ValueKey('${scopeKey.value}|${_sortName('folders')}'),
                     emptyMessage: _listQuery.isEmpty ? widget.emptyMessage : 'No matches.',
-                    load: (offset, limit) => widget.source
-                        .folders(query: _listQuery, offset: offset, limit: limit),
+                    load: (offset, limit) => widget.source.folders(
+                        query: _listQuery, sort: _sortName('folders'), offset: offset, limit: limit),
                     itemBuilder: (context, f) {
                       final picked = _selectedFolders.contains(f.id);
                       return ListTile(
@@ -1111,6 +1191,8 @@ class _MusicBrowserState extends State<MusicBrowser> {
                         },
                       );
                     },
+                  )),
+                    ],
                   ),
                 _Scope.playlists => Column(
                     children: [

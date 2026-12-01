@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
 import '../../core/protocol/protocol.dart';
+import '../../core/song_sort.dart';
 import '../../core/url_validation.dart';
 import 'audio/audio_backend.dart';
 import 'playback_engine.dart';
@@ -1177,6 +1178,20 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
         if (!_queue.move(queueItemId, newIndex)) {
           throw PlaybackException(ErrorCodes.invalidAction, 'That queue item no longer exists.');
         }
+        _emit();
+      });
+
+  @override
+  Future<void> sortQueue(SongSort sort) => _serial(() async {
+        if (!queueSorts.contains(sort)) return;
+        RemoteSong as(PlayableSong s) => RemoteSong(
+            id: s.id,
+            title: s.title,
+            artist: s.artist,
+            album: s.album,
+            durationSeconds: s.durationSeconds,
+            trackNumber: s.trackNumber);
+        _queue.sort((a, b) => compareSongs(sort, as(a.song), as(b.song)));
         _emit();
       });
 

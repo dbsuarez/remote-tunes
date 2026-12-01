@@ -180,6 +180,19 @@ class QueueController {
     return true;
   }
 
+  /// Puts the entries in the order of [compare] (equal ones keep theirs). The song playing stays the
+  /// current one; a shuffled play order is left as it is.
+  void sort(int Function(QueueEntry a, QueueEntry b) compare) {
+    if (_entries.length < 2) return;
+    final came = {for (var i = 0; i < _entries.length; i++) _entries[i].id: i};
+    _entries.sort((a, b) {
+      final d = compare(a, b);
+      return d != 0 ? d : came[a.id]! - came[b.id]!;
+    });
+    if (!_shuffle) _order = [for (final e in _entries) e.id];
+    _bump();
+  }
+
   void clear() {
     _entries.clear();
     _order = [];

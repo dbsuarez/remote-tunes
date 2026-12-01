@@ -1,3 +1,4 @@
+import '../../core/song_sort.dart';
 import 'dart:typed_data';
 
 import '../../core/models/enums.dart';
@@ -20,6 +21,7 @@ abstract class MusicSource {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset,
     int limit,
   });
@@ -48,6 +50,7 @@ abstract class MusicSource {
   /// The folders the Player's music is in.
   Future<LibraryPage<RemoteFolder>> folders({
     String query,
+    String? sort,
     int offset,
     int limit,
   });
@@ -97,6 +100,9 @@ abstract class MusicSource {
   Future<QueueSnapshot> loadQueue();
   Future<void> removeQueueItem(int queueItemId);
   Future<void> moveQueueItem(int queueItemId, int newIndex);
+
+  /// Rewrites the queue in an order (one of the queue sorts).
+  Future<void> sortQueue(SongSort sort);
   Future<void> clearQueue();
   Future<void> playQueueItem(int queueItemId);
   Future<void> setShuffle(bool enabled);
@@ -127,6 +133,7 @@ class RemoteMusicSource implements MusicSource {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) =>
@@ -139,6 +146,7 @@ class RemoteMusicSource implements MusicSource {
           folderId: folderId,
           groupKind: groupKind,
           groupValue: groupValue,
+          sort: sort,
           offset: offset,
           limit: limit);
 
@@ -168,8 +176,8 @@ class RemoteMusicSource implements MusicSource {
 
   @override
   Future<LibraryPage<RemoteFolder>> folders(
-          {String query = '', int offset = 0, int limit = 50}) =>
-      _client.folders(query: query, offset: offset, limit: limit);
+          {String query = '', String? sort, int offset = 0, int limit = 50}) =>
+      _client.folders(query: query, sort: sort, offset: offset, limit: limit);
 
   @override
   Future<LibraryPage<RemotePlaylist>> playlists(
@@ -249,6 +257,9 @@ class RemoteMusicSource implements MusicSource {
   @override
   Future<void> removeQueueItem(int id) =>
       _client.sendCommand(RemoteActions.removeQueueItem, {'queueItemId': id});
+
+  @override
+  Future<void> sortQueue(SongSort sort) => _client.sendCommand(RemoteActions.sortQueue, {'sort': sort.name});
 
   @override
   Future<void> moveQueueItem(int id, int newIndex) => _client.sendCommand(

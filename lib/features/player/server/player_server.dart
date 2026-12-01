@@ -1,3 +1,4 @@
+import '../../../core/song_sort.dart';
 import 'dart:async';
 import '../../ambience/ambience_commands.dart';
 import '../../ambience/ambience_models.dart';
@@ -1536,6 +1537,12 @@ class PlayerServer {
         return {'queue': snapshot.toJson()};
       case RemoteActions.removeQueueItem:
         await _queueEngine.removeQueueItem(_requiredInt(p, 'queueItemId'));
+      case RemoteActions.sortQueue:
+        final sort = SongSortX.parse(p['sort'] is String ? p['sort'] as String : null);
+        if (!queueSorts.contains(sort)) {
+          throw PlaybackException(ErrorCodes.invalidAction, 'The queue cannot be sorted like that.');
+        }
+        await _queueEngine.sortQueue(sort);
       case RemoteActions.moveQueueItem:
         await _queueEngine.moveQueueItem(
           _requiredInt(p, 'queueItemId'),
@@ -1683,6 +1690,7 @@ class PlayerServer {
             folderId: p['folderId'] is num ? (p['folderId'] as num).toInt() : null,
             groupKind: text('groupKind'),
             groupValue: text('groupValue'),
+            sort: text('sort'),
             offset: offset,
             limit: limit,
           );
@@ -1705,7 +1713,7 @@ class PlayerServer {
               kind: text('kind') ?? '', query: query, offset: offset, limit: limit);
           body = _pageJson(page, (RemoteGroup e) => e.toJson());
         case LibraryScope.folders:
-          final page = await lib.folders(query: query, offset: offset, limit: limit);
+          final page = await lib.folders(query: query, sort: text('sort'), offset: offset, limit: limit);
           body = _pageJson(page, (RemoteFolder e) => e.toJson());
         case LibraryScope.playlists:
           final page = await lib.playlists(query: query, offset: offset, limit: limit);

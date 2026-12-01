@@ -1,3 +1,4 @@
+import '../../core/song_sort.dart';
 import 'package:drift/drift.dart';
 
 import '../../core/models/enums.dart';
@@ -835,6 +836,7 @@ class LibraryRepository {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) async {
@@ -853,7 +855,8 @@ class LibraryRepository {
         .getSingle();
     final total = totals.read<int>('c');
     final rows = await _db.customSelect(
-      'SELECT * FROM songs ${f.where} ${_songOrder(artist: artist, album: album, view: view, playlistId: playlistId, groupKind: groupKind)} '
+      'SELECT * FROM songs ${f.where} '
+      '${_chosenOrder(sort) ?? _songOrder(artist: artist, album: album, view: view, playlistId: playlistId, groupKind: groupKind)} '
       'LIMIT ? OFFSET ?',
       variables: [...f.vars, Variable<int>(limit), Variable<int>(offset)],
     ).get();
@@ -863,6 +866,25 @@ class LibraryRepository {
       offset: offset,
       totalSeconds: totals.read<int>('d'),
     );
+  }
+
+  /// The order the user chose, or null for the list's own.
+  static String? _chosenOrder(String? sort) {
+    const title = 'title COLLATE NOCASE, id';
+    // Songs with nothing to go by come last.
+    String named(String column) => "(IFNULL($column, '') = '' OR $column LIKE 'Unknown %'), $column COLLATE NOCASE";
+    const track = 'COALESCE(track_number, 9999)';
+    return switch (SongSortX.parse(sort)) {
+      SongSort.usual => null,
+      SongSort.title => 'ORDER BY $title',
+      SongSort.artist => 'ORDER BY ${named('artist')}, album COLLATE NOCASE, $track, $title',
+      SongSort.album => 'ORDER BY ${named('album')}, $track, $title',
+      SongSort.newest => 'ORDER BY added_at DESC, id DESC',
+      SongSort.oldest => 'ORDER BY added_at, id',
+      SongSort.longest => 'ORDER BY duration_seconds DESC, $title',
+      // Never played comes last.
+      SongSort.recent => 'ORDER BY (last_played_at IS NULL), last_played_at DESC, $title',
+    };
   }
 
   /// How many songs the "Top" and "New" lists hold at most.
@@ -988,6 +1010,7 @@ class LibraryRepository {
   /// The folders the music is in, with how many songs each holds.
   Future<LibraryPage<RemoteFolder>> folders({
     String query = '',
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) async {
@@ -1010,8 +1033,16 @@ class LibraryRepository {
             songCount: e.value,
           ),
     ]..sort((a, b) {
-        final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        return c != 0 ? c : a.parent.toLowerCase().compareTo(b.parent.toLowerCase());
+        int byName() {
+          final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return c != 0 ? c : a.parent.toLowerCase().compareTo(b.parent.toLowerCase());
+        }
+
+        return switch (FolderSortX.parse(sort)) {
+          FolderSort.name => byName(),
+          FolderSort.nameBack => -byName(),
+          FolderSort.songs => a.songCount == b.songCount ? byName() : b.songCount - a.songCount,
+        };
       });
     final end = (offset + limit) > all.length ? all.length : offset + limit;
     return LibraryPage(

@@ -23,7 +23,7 @@ class _Client extends ControllerClient {
       ]);
 
   @override
-  Future<LibraryPage<RemoteSong>> songs({
+  Future<LibraryPage<RemoteSong>> songs({String? sort, 
     String query = '',
     String? artist,
     String? album,

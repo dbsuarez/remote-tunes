@@ -9,7 +9,7 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 ## Not done
 
 ### The owner's list of 2026-12-01 (built ones are ticked; none tried on a phone yet)
-- [ ] **One sort feature for song lists, folders, queue** (next): the cloud list has *Title, Artist, Newest, Oldest, Longest, Recently played*; the local lists are read page by page from the database and from the other phone, so the order has to be passed through. Open question for the queue: sorting rewrites the play order, or only the view.
+- [x] **Sorting everywhere:** song lists (*Usual order, Title, Artist, Album, Newest, Oldest, Longest, Recently played*; remembered per kind of list), folders (*Name, Name Z to A, Most songs*) and the queue (*Title, Artist, Album, Longest*). Setting *Sorting the queue changes the play order* (on): off, only the view is sorted. Play all and tapping a song follow the order shown. From the other phone too (both need the update).
 - [x] Subtle page transitions: pages and tabs crossfade.
 - [ ] Cloud upload fails although address and keys test fine ("2 songs detected"): **skip until the owner is at home**.
 - [x] Backup management: *Backup and restore > Saved backups* lists, restores, renames and deletes.
@@ -23,8 +23,11 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 - [x] The player's song as a tile on Ambience's Ready page; menu > *Song and sounds*: *Always play together* (off) and *Stop pauses the song too* (on). **Whether Android lets both sound at once is not tried on a phone.**
 - [x] Shuffle checked: a proper random shuffle (Dart's, seeded unpredictably), every song once per round. Left as it is.
 - [x] After a reinstall: device name and online relay switch are in the backup; a restore offers to scan the backup's music and audiobook folders, left-out ones kept out; the release build passes its version to the app. The reason Diagnostics showed 0.1.0 is not confirmed.
-- [ ] **Cloud credentials in a restore** (needs the owner's choice): they are never in a backup; if wanted, only protected by a password.
-- [ ] **Home-screen shortcuts:** all five are registered; many home screens show only four. Needs the owner's choice of which to drop or combine.
+- [x] **Cloud settings in a restore:** switch *Include Cloud Library keys* on the Backup screen, **off** from the start; locked with a password (at least 8 characters, AES-256-GCM, PBKDF2 200,000 rounds). A restore asks for the password. Without the switch a backup holds nothing of the cloud, as before.
+- [x] **Home-screen shortcuts:** *Player* dropped (the icon opens it), leaving Ambience, Audio Books, Cloud Library, Online Library.
+
+### Sound therapy tones (`remotetunes-sound-therapy-tones.md`; read and analysed 2026-12-01, not built)
+It replaces the separate solfeggio and isochronic notes. Binaural is built. To do: Solfeggio presets, isochronic presets, then a custom tone. Waiting for the owner's answers.
 
 ### Asked for, not built yet (2026-11-27)
 - Vocals off on Now Playing (`remotetunes-realtime-vocal-removal.md`): **dropped** by the owner on 2026-11-27.

@@ -1,3 +1,4 @@
+import '../../core/song_sort.dart';
 import 'dart:typed_data';
 
 import '../../core/models/enums.dart';
@@ -38,6 +39,7 @@ class LocalMusicSource implements MusicSource {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) =>
@@ -50,6 +52,7 @@ class LocalMusicSource implements MusicSource {
           folderId: folderId,
           groupKind: groupKind,
           groupValue: groupValue,
+          sort: sort,
           offset: offset,
           limit: limit);
 
@@ -120,10 +123,11 @@ class LocalMusicSource implements MusicSource {
   @override
   Future<LibraryPage<RemoteFolder>> folders({
     String query = '',
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) =>
-      _library.folders(query: query, offset: offset, limit: limit);
+      _library.folders(query: query, sort: sort, offset: offset, limit: limit);
 
   @override
   Future<LibraryPage<RemoteArtist>> artists({
@@ -177,6 +181,9 @@ class LocalMusicSource implements MusicSource {
 
   @override
   Future<void> removeQueueItem(int id) => _engine.removeQueueItem(id);
+
+  @override
+  Future<void> sortQueue(SongSort sort) => _engine.sortQueue(sort);
 
   @override
   Future<void> moveQueueItem(int id, int newIndex) =>

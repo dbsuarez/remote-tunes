@@ -779,6 +779,7 @@ class ControllerClient {
     int? parentId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) async {
@@ -794,6 +795,7 @@ class ControllerClient {
       if (parentId != null) 'parentId': parentId,
       if (groupKind != null) 'groupKind': groupKind,
       if (groupValue != null) 'groupValue': groupValue,
+      if (sort != null) 'sort': sort,
       'offset': offset,
       'limit': limit,
     });
@@ -827,6 +829,7 @@ class ControllerClient {
     int? folderId,
     String? groupKind,
     String? groupValue,
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) async =>
@@ -840,6 +843,7 @@ class ControllerClient {
             folderId: folderId,
             groupKind: groupKind,
             groupValue: groupValue,
+            sort: sort,
             offset: offset,
             limit: limit),
         RemoteSong.fromJson,
@@ -962,12 +966,13 @@ class ControllerClient {
 
   Future<LibraryPage<RemoteFolder>> folders({
     String query = '',
+    String? sort,
     int offset = 0,
     int limit = 50,
   }) async =>
       _page(
         await _library(LibraryScope.folders,
-            query: query, offset: offset, limit: limit),
+            query: query, sort: sort, offset: offset, limit: limit),
         RemoteFolder.fromJson,
       );
 

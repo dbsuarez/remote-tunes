@@ -11,7 +11,10 @@ import '../ambience/ambience_controller.dart' show AmbienceException;
 import '../library/folder_browser.dart';
 import '../library/import_actions.dart';
 import '../../providers/providers.dart';
+import '../cloud/cloud_config_store.dart';
+import '../cloud/cloud_models.dart';
 import 'backup_files.dart';
+import 'cloud_lock.dart';
 import 'backup_models.dart';
 import 'backup_service.dart';
 import 'match_by_hand.dart';
@@ -141,6 +144,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   bool _restoreHistory = true;
   bool _restoreArt = true;
   bool _busy = false;
+  bool _cloud = false;
   int _copies = 0;
 
   BackupData? _loaded;
@@ -240,6 +244,15 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       final service = await ref.read(backupServiceProvider.future);
       final data = await service.create(
           lyrics: _lyrics, settings: _settings, art: _art, activity: _activity, history: _history);
+      if (_cloud) {
+        final config = await ref.read(cloudConfigStoreProvider).load();
+        if (!mounted) return;
+        final password = await _askNewPassword();
+        // Without a password nothing is saved, rather than a backup that quietly lacks them.
+        if (password == null) return _say('Nothing was saved.');
+        data.cloudLocked = await ref.read(cloudLockProvider).lock(config, password);
+        if (!mounted) return;
+      }
       final bytes = data.encode();
       final d = data.created;
       String two(int n) => n.toString().padLeft(2, '0');
@@ -267,6 +280,25 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<String?> _askNewPassword() => showDialog<String>(context: context, builder: (_) => const _NewPasswordDialog());
+
+  /// Offers to put back the Cloud Library settings a backup holds, behind their password.
+  Future<void> _restoreCloud(Map<String, dynamic> locked) async {
+    final now = await ref.read(cloudConfigStoreProvider).load();
+    if (!mounted) return;
+    final config = await showDialog<CloudConfig>(
+      context: context,
+      builder: (_) => _UnlockDialog(
+        replaces: now.publicUrl.isNotEmpty || now.accessKeyId.isNotEmpty,
+        unlock: (password) => ref.read(cloudLockProvider).unlock(locked, password),
+      ),
+    );
+    if (config == null || !mounted) return;
+    await ref.read(cloudConfigStoreProvider).save(config);
+    ref.invalidate(cloudConfigProvider);
+    _say('The Cloud Library settings are back.');
   }
 
   Future<void> _chooseFile([String? path]) async {
@@ -361,6 +393,8 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (chosen == null || chosen.isEmpty) break;
         picks.addAll(chosen);
       }
+      final locked = data.cloudLocked;
+      if (locked != null && mounted) await _restoreCloud(locked);
       if (mounted) setState(() => _loaded = null);
     } catch (_) {
       _say("The backup couldn't be put back.");
@@ -448,6 +482,16 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               value: _settings,
               onChanged: (v) => setState(() => _settings = v),
             ),
+            if (ref.watch(cloudConfigProvider).valueOrNull case final c? when c.accessKeyId.isNotEmpty || c.publicUrl.isNotEmpty)
+              SwitchListTile(
+                key: const Key('backup-cloud'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Include Cloud Library keys'),
+                subtitle: const Text('Locked with a password you choose now. Anyone with the file can try passwords, '
+                    'so make it a good one; without it they cannot be restored.'),
+                value: _cloud,
+                onChanged: (v) => setState(() => _cloud = v),
+              ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
@@ -736,3 +780,129 @@ class RestoreReportDialog extends StatelessWidget {
     );
   }
 }
+
+/// A new password, typed twice.
+class _NewPasswordDialog extends StatefulWidget {
+  const _NewPasswordDialog();
+
+  @override
+  State<_NewPasswordDialog> createState() => _NewPasswordDialogState();
+}
+
+class _NewPasswordDialogState extends State<_NewPasswordDialog> {
+  final _first = TextEditingController();
+  final _again = TextEditingController();
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  String? get _problem {
+    if (_first.text.length < cloudPasswordLeast) return 'At least $cloudPasswordLeast characters';
+    return _again.text == _first.text ? null : 'The two are not the same';
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Password for the cloud keys'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('cloud-password'),
+                controller: _first,
+                obscureText: true,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Password'),
+              ),
+              TextField(
+                key: const Key('cloud-password-again'),
+                controller: _again,
+                obscureText: true,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: 'Again', helperText: _problem),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(
+            key: const Key('cloud-password-ok'),
+            onPressed: _problem == null ? () => Navigator.pop(context, _first.text) : null,
+            child: const Text('Lock'),
+          ),
+        ],
+      );
+}
+
+/// Asks for the password until it opens the settings, or the owner skips.
+class _UnlockDialog extends StatefulWidget {
+  const _UnlockDialog({required this.replaces, required this.unlock});
+
+  /// This phone has cloud settings already.
+  final bool replaces;
+  final Future<CloudConfig> Function(String password) unlock;
+
+  @override
+  State<_UnlockDialog> createState() => _UnlockDialogState();
+}
+
+class _UnlockDialogState extends State<_UnlockDialog> {
+  final _password = TextEditingController();
+  String? _problem;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open() async {
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    try {
+      final config = await widget.unlock(_password.text);
+      if (mounted) Navigator.pop(context, config);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _problem = e is CloudLockException ? e.message : "They couldn't be opened.";
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Cloud Library keys'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('This backup holds Cloud Library settings. Enter their password to put them back'
+                  '${widget.replaces ? '; they replace the ones on this phone' : ''}.'),
+              TextField(
+                key: const Key('cloud-unlock'),
+                controller: _password,
+                obscureText: true,
+                decoration: InputDecoration(labelText: 'Password', errorText: _problem, errorMaxLines: 3),
+              ),
+              if (_busy) const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(key: const Key('cloud-unlock-skip'), onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Skip')),
+          FilledButton(key: const Key('cloud-unlock-ok'), onPressed: _busy ? null : _open, child: const Text('Restore')),
+        ],
+      );
+}
+

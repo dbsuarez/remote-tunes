@@ -47,7 +47,7 @@ class _Source extends FakeMusicSource {
 
   @override
   Future<LibraryPage<RemoteFolder>> folders(
-      {String query = '', int offset = 0, int limit = 50}) async {
+      {String? sort, String query = '', int offset = 0, int limit = 50}) async {
     final all = [const RemoteFolder(id: 7, name: 'Alpha Rock', parent: 'Music', songCount: 2)]
         .where((f) => f.name.toLowerCase().contains(query.toLowerCase()))
         .toList();

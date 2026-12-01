@@ -67,6 +67,7 @@ class RemoteActions {
   static const getQueue = 'getQueue';
   static const removeQueueItem = 'removeQueueItem';
   static const moveQueueItem = 'moveQueueItem';
+  static const sortQueue = 'sortQueue';
   static const clearQueue = 'clearQueue';
   static const playQueueItem = 'playQueueItem';
   static const setRepeatMode = 'setRepeatMode';

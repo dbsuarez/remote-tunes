@@ -1,3 +1,4 @@
+import 'package:remote_tunes/core/song_sort.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,10 @@ RemoteSong song(int id, String title,
 
 /// In-memory [MusicSource] that records what the UI asks it to do.
 class FakeMusicSource implements MusicSource {
+  final sorted = <SongSort>[];
+  @override
+  Future<void> sortQueue(SongSort sort) async => sorted.add(sort);
+
   FakeMusicSource({List<RemoteSong>? songs, List<RemoteQueueItem>? queue})
       : library = songs ?? [],
         queue = queue ?? [];
@@ -61,7 +66,7 @@ class FakeMusicSource implements MusicSource {
 
   @override
   Future<LibraryPage<RemoteSong>> songs(
-      {String query = '',
+      {String? sort, String query = '',
       String? artist,
       String? album,
       String? view,
@@ -118,7 +123,7 @@ class FakeMusicSource implements MusicSource {
 
   @override
   Future<LibraryPage<RemoteFolder>> folders(
-          {String query = '', int offset = 0, int limit = 50}) async =>
+          {String? sort, String query = '', int offset = 0, int limit = 50}) async =>
       _page(
           [
             for (final f in folderList)

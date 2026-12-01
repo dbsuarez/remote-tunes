@@ -220,6 +220,22 @@ final List<_Group> _groups = [
         ),
       ),
       _Entry(
+        id: 'queue-sort',
+        title: 'Sorting the queue changes the play order',
+        keywords: 'sort queue order view play',
+        build: (c) => SwitchListTile(
+          key: const Key('queue-sort-rewrites'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.sort_rounded),
+          title: const Text('Sorting the queue changes the play order'),
+          subtitle: Text(c.s.queueSortRewrites
+              ? 'The queue is put in that order, and plays in it (with shuffle on, play stays shuffled).'
+              : 'Only the list is shown in that order; songs still play in the order they were.'),
+          value: c.s.queueSortRewrites,
+          onChanged: c.repo.setQueueSortRewrites,
+        ),
+      ),
+      _Entry(
         id: 'swipe-now-playing',
         title: 'Allow swipe on Now Playing',
         keywords: 'swipe gesture next previous song now playing left right',

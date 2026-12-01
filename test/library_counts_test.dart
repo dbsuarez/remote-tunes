@@ -11,7 +11,7 @@ class _Source extends FakeMusicSource {
   _Source({super.songs});
 
   @override
-  Future<LibraryPage<RemoteSong>> songs({
+  Future<LibraryPage<RemoteSong>> songs({String? sort, 
     String query = '',
     String? artist,
     String? album,
