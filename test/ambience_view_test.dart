@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_fireflies.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_view.dart';
@@ -483,6 +484,69 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect((solid('pink-noise'), solid('white-noise')), (true, false));
+  });
+
+  group('fireflies', () {
+    Finder flies(String id) => find.descendant(of: find.byKey(ValueKey('amb-sound-$id')), matching: find.byType(Fireflies));
+
+    screenTest('two fireflies sit on the sounds you added, and not on the ones that come with the app', (tester) async {
+      await open(tester);
+      await c.addOwnSound('Box', '/d/box.wav');
+      await tester.pumpAndSettle();
+      final own = c.state.sounds.last.id;
+      expect(flies(own), findsOneWidget);
+      await category(tester, 'ready');
+      expect(find.byType(Fireflies), findsWidgets, reason: 'on the Ready page too');
+      expect(flies('white-noise'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    screenTest('the menu sets their size and brightness, and turns them off', (tester) async {
+      await open(tester);
+      await c.addOwnSound('Box', '/d/box.wav');
+      await tester.pumpAndSettle();
+      final own = c.state.sounds.last.id;
+      expect(tester.widget<Fireflies>(flies(own)).look.size, 1);
+      await tap(tester, 'amb-menu');
+      await tap(tester, 'amb-fireflies');
+      await tester.drag(find.byKey(const Key('amb-fireflies-size')), const Offset(300, 0));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byKey(const Key('amb-fireflies-light')), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      final look = tester.widget<Fireflies>(flies(own)).look;
+      expect(look.size, FireflyLook.maxSize);
+      expect(look.brightness, FireflyLook.minBrightness);
+      final kept = await SharedPreferences.getInstance();
+      expect(kept.getDouble('ambience_firefly_size'), FireflyLook.maxSize);
+      expect(kept.getDouble('ambience_firefly_light'), FireflyLook.minBrightness);
+      await tap(tester, 'amb-fireflies-on');
+      expect(flies(own), findsNothing);
+      expect(kept.getBool('ambience_fireflies'), isFalse);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(flies(own), findsNothing);
+    });
+
+    testWidgets('they drift while the app moves them, and hold still when it asks for no animation', (tester) async {
+      FireflyClock.motion = true;
+      addTearDown(() => FireflyClock.motion = false);
+      Future<void> show({bool still = false}) => tester.pumpWidget(MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: still),
+              child: const Scaffold(body: Center(child: Fireflies(side: 68, look: FireflyLook()))),
+            ),
+          ));
+      await show();
+      final moving = tester.binding.hasScheduledFrame;
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(moving || tester.binding.hasScheduledFrame, isTrue, reason: 'asks for frames while shown');
+      await show(still: true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: 'still: no frames asked for');
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('searching', () {

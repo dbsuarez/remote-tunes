@@ -271,6 +271,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 
 ## 18. The other phone (remote playback)
 - [ ] **Start remote playback:** the chip > Start remote playback; the pairing / QR page opens; the notification stays while nothing plays. On the other phone: chip > Control another phone > pick it. That phone's music shows in the same tabs and the buttons control it. Stop remote playback on the first phone: the other phone shows it disconnected and falls back to its own music.
+- [ ] **Fireflies:** Ambience > a sound you added: two small yellow fireflies drift at the lower right of its picture, glowing brighter and dimmer; the app's own sounds have none. Menu > *Fireflies on my sounds*: size and brightness change as you slide, the switch hides them, and they are kept after closing the app. Many own sounds on one page: still smooth, battery not noticeably worse.
 - [ ] **Open with:** in Files (or another app) tap an mp3, m4a or flac and pick RemoteTunes: it plays at once, with title and cover, both when RemoteTunes was closed and when it was open (also while controlling the other phone: it switches to this phone). It is not in the Library afterwards. An odd file shows "That file couldn't be played".
 - [ ] **Pairing request** pops up over whatever screen is open on the Player.
 - [ ] **Now Playing is the same** on both phones: cover, accent title, quick row, 10-second jumps, lyrics, queue sheet, edge swipes.

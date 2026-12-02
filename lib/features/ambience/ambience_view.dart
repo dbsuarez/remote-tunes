@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../music/pinch_zoom.dart';
 import 'ambience_banner.dart';
+import 'ambience_fireflies.dart';
 import 'ambience_beats.dart';
 import 'ambience_icons.dart';
 import 'ambience_online.dart';
@@ -269,15 +270,28 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// stays see-through with a white border.
   bool _solidEmoji = false, _solidIcons = false;
 
+  static const _firefliesKey = 'ambience_fireflies';
+  static const _fireflySizeKey = 'ambience_firefly_size';
+  static const _fireflyLightKey = 'ambience_firefly_light';
+
+  /// The fireflies on the owner's own sounds: on from the start.
+  FireflyLook _fireflies = const FireflyLook();
+
   Future<void> _loadLook() async {
     try {
       final kept = await SharedPreferences.getInstance();
       final emoji = kept.getBool(_solidEmojiKey) ?? false;
       final icons = kept.getBool(_solidIconsKey) ?? false;
+      final flies = FireflyLook(
+        on: kept.getBool(_firefliesKey) ?? true,
+        size: (kept.getDouble(_fireflySizeKey) ?? 1).clamp(FireflyLook.minSize, FireflyLook.maxSize),
+        brightness: (kept.getDouble(_fireflyLightKey) ?? 0.8).clamp(FireflyLook.minBrightness, FireflyLook.maxBrightness),
+      );
       if (mounted) {
         setState(() {
           _solidEmoji = emoji;
           _solidIcons = icons;
+          _fireflies = flies;
         });
       }
     } catch (_) {
@@ -294,6 +308,75 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       // Shown as asked; only not remembered.
     }
   }
+
+  Future<void> _setFireflies(FireflyLook look, {bool keep = true}) async {
+    if (!mounted) return;
+    setState(() => _fireflies = look);
+    if (!keep) return;
+    try {
+      final kept = await SharedPreferences.getInstance();
+      await kept.setBool(_firefliesKey, look.on);
+      await kept.setDouble(_fireflySizeKey, look.size);
+      await kept.setDouble(_fireflyLightKey, look.brightness);
+    } catch (_) {
+      // Shown as asked; only not remembered.
+    }
+  }
+
+  void _chooseFireflies() => showDialog<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, redraw) {
+            void change(FireflyLook look, {bool keep = true}) {
+              _setFireflies(look, keep: keep);
+              redraw(() {});
+            }
+
+            Widget slider(String name, String key, double value, double min, double max, FireflyLook Function(double) apply) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: Theme.of(ctx).textTheme.titleSmall),
+                    Slider(
+                      key: Key(key),
+                      value: value.clamp(min, max),
+                      min: min,
+                      max: max,
+                      divisions: 15,
+                      semanticFormatterCallback: (v) => '$name ${(v * 100).round()} percent',
+                      // Seen at once while sliding; kept when let go.
+                      onChanged: _fireflies.on ? (v) => change(apply(v), keep: false) : null,
+                      onChangeEnd: _fireflies.on ? (v) => change(apply(v)) : null,
+                    ),
+                  ],
+                );
+
+            return AlertDialog(
+              title: const Text('Fireflies'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Two small fireflies drift at the corner of the sounds you added.'),
+                    SwitchListTile(
+                      key: const Key('amb-fireflies-on'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Show fireflies'),
+                      value: _fireflies.on,
+                      onChanged: (v) => change(_fireflies.copyWith(on: v)),
+                    ),
+                    slider('Size', 'amb-fireflies-size', _fireflies.size, FireflyLook.minSize, FireflyLook.maxSize,
+                        (v) => _fireflies.copyWith(size: v)),
+                    slider('Brightness', 'amb-fireflies-light', _fireflies.brightness, FireflyLook.minBrightness, FireflyLook.maxBrightness,
+                        (v) => _fireflies.copyWith(brightness: v)),
+                  ],
+                ),
+              ),
+              actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+            );
+          },
+        ),
+      );
 
   void _chooseLook() => showDialog<void>(
         context: context,
@@ -1266,6 +1349,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       if (owner.organizer != null) item('amb-manage', Icons.tune_rounded, 'Categories and sounds'),
       item('amb-columns', Icons.grid_view_rounded, 'Sounds in a row'),
       item('amb-look', Icons.crop_square_rounded, 'Sounds that are on'),
+      item('amb-fireflies', Icons.auto_awesome_rounded, 'Fireflies on my sounds'),
       if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
       if (owner.online != null) item('amb-online', Icons.travel_explore_rounded, 'Find sounds online'),
       if (owner.creditOf != null) item('amb-credits', Icons.copyright_rounded, 'Sound credits'),
@@ -1290,6 +1374,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                 _chooseColumns();
               case 'amb-look':
                 _chooseLook();
+              case 'amb-fireflies':
+                _chooseFireflies();
               case 'amb-online':
                 _findOnline(page: page);
               case 'amb-credits':
@@ -1930,6 +2016,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                     child: AmbiencePicture(picture,
                         size: side * 32 / 68, color: solid ? page : Colors.white, faded: !s.available),
                   ),
+                  // The sounds the owner added carry two fireflies at the lower right of the picture.
+                  if (s.own && _fireflies.on)
+                    Positioned(
+                      right: 2,
+                      bottom: 0,
+                      child: Fireflies(key: ValueKey('amb-fireflies-${s.id}'), side: side, look: _fireflies, seed: s.id.hashCode),
+                    ),
                   if (on) Positioned(top: 0, right: 0, child: Text('${(volume * 100).round()}', style: theme.textTheme.labelMedium)),
                   if (s.headphones || s.once || s.alone)
                     Positioned(
