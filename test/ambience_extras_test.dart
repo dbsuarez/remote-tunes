@@ -117,6 +117,28 @@ void main() {
       old.dispose();
     });
 
+    test('the background picture comes across with the backup', () async {
+      final old = phone('old');
+      await old.setBanner(ambienceBackgroundKey, Uint8List.fromList([4, 4]), const BannerFraming(zoom: 3, aspect: 0.47),
+          newSource: await file('wall.jpg', [5]));
+      final backup = await writeAmbienceBackup(old, root.path, now: DateTime(2026, 12, 2));
+      final store = MemoryAmbienceStore();
+      final fresh = phone('new', store);
+      final r = await restoreAmbienceBackup(fresh, backup.path);
+      expect(r.banners, 1);
+      final again = phone('new', store);
+      await again.load();
+      for (final c in [fresh, again]) {
+        final b = c.banner(ambienceBackgroundKey)!;
+        expect(File(b.imagePath).readAsBytesSync(), [4, 4]);
+        expect(File(b.sourcePath!).readAsBytesSync(), [5]);
+        expect((b.framing.zoom, b.framing.aspect), (3, 0.47), reason: 'a tall frame is kept, not made a banner');
+      }
+      for (final c in [old, fresh, again]) {
+        c.dispose();
+      }
+    });
+
     test('every kind of picture comes across, and a sound that cannot is named', () async {
       final old = phone('old');
       await old.addFile('rain', await file('rain.mp3', [1]));

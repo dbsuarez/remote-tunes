@@ -65,4 +65,5 @@ flutter:
     - assets/art/
     # Every picture of the two icon packs, for the sound picture chooser.
     - assets/icons/
+    - assets/backgrounds/
 

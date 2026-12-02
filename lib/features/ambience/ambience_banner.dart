@@ -13,6 +13,12 @@ const ambienceBannerAspect = 2.4;
 const ambienceFlattestBanner = 4.5;
 const ambienceTallestBanner = 1.4;
 
+/// The name the page background is kept under, among the group banners (no group is called this).
+const ambienceBackgroundKey = '@background';
+
+/// The page background is tall: this is the tallest a frame may be (width over height) when read back.
+const ambienceTallestFrame = 0.3;
+
 /// How far a picture can be zoomed in.
 const ambienceMaxZoom = 6.0;
 
@@ -61,7 +67,7 @@ class BannerFraming {
         zoom: v('zoom', 1).clamp(1.0, ambienceMaxZoom),
         x: v('x', 0.5).clamp(0.0, 1.0),
         y: v('y', 0.5).clamp(0.0, 1.0),
-        aspect: v('aspect', ambienceBannerAspect).clamp(ambienceTallestBanner, ambienceFlattestBanner));
+        aspect: v('aspect', ambienceBannerAspect).clamp(ambienceTallestFrame, ambienceFlattestBanner));
   }
 }
 
@@ -193,7 +199,9 @@ class _BannerCropScreenState extends State<BannerCropScreen> {
               : LayoutBuilder(
                   builder: (context, box) {
                     final width = box.maxWidth;
-                    final dragWidth = widget.square ? min(width, box.maxHeight * 0.65) : width;
+                    // A square (or tall) frame is held small enough to leave room for the slider.
+                    final frame = widget.square ? min(width, box.maxHeight * 0.65 * min(1.0, _framing.aspect)) : width;
+                    final dragWidth = frame;
                     final size = Size(image.width.toDouble(), image.height.toDouble());
                     return GestureDetector(
                       // Anywhere on the screen moves the picture; two fingers zoom.
@@ -214,16 +222,12 @@ class _BannerCropScreenState extends State<BannerCropScreen> {
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.white70)),
                           ),
-                          // A square frame is held small enough to leave room for the slider.
-                          Builder(builder: (context) {
-                            final frame = widget.square ? min(width, box.maxHeight * 0.65) : width;
-                            return Container(
-                              width: frame,
-                              height: frame / _framing.aspect,
-                              foregroundDecoration: BoxDecoration(border: Border.all(color: Colors.white)),
-                              child: CustomPaint(painter: _BannerPainter(image, _framing)),
-                            );
-                          }),
+                          Container(
+                            width: frame,
+                            height: frame / _framing.aspect,
+                            foregroundDecoration: BoxDecoration(border: Border.all(color: Colors.white)),
+                            child: CustomPaint(painter: _BannerPainter(image, _framing)),
+                          ),
                           Padding(
                             padding: const EdgeInsets.all(16),
                             child: Row(

@@ -26,7 +26,8 @@ typedef AmbienceBannerView = ({ImageProvider image, String? sourcePath, BannerFr
 
 /// Reading and keeping the owner's banner pictures (by group name).
 class AmbienceBanners {
-  const AmbienceBanners({required this.of, required this.pick, required this.read, required this.set, required this.remove});
+  const AmbienceBanners(
+      {required this.of, required this.pick, required this.read, required this.set, required this.remove, this.preset});
 
   final AmbienceBannerView? Function(String group) of;
 
@@ -35,7 +36,16 @@ class AmbienceBanners {
   final Future<Uint8List> Function(String path) read;
   final Future<void> Function(String group, Uint8List png, BannerFraming framing, {String? newSource}) set;
   final Future<void> Function(String group) remove;
+
+  /// Gives the path of a copy of a picture that comes with the app (an asset), or null.
+  final Future<String?> Function(String asset)? preset;
 }
+
+/// The backgrounds that come with the app: the picture's asset, and its name.
+const ambienceBackgrounds = <(String, String)>[
+  ('assets/backgrounds/dusk.jpg', 'Dusk'),
+  ('assets/backgrounds/glow.jpg', 'Glow'),
+];
 
 /// What only the playing phone can do: give sounds their files and set the loudest allowed.
 class AmbienceOwner {
@@ -270,6 +280,11 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// stays see-through with a white border.
   bool _solidEmoji = false, _solidIcons = false;
 
+  static const _dimKey = 'ambience_background_dim';
+
+  /// How much of the page's colour lies over the background picture (0 none, 1 all of it).
+  double _dim = 0.45;
+
   static const _firefliesKey = 'ambience_fireflies';
   static const _fireflySizeKey = 'ambience_firefly_size';
   static const _fireflyLightKey = 'ambience_firefly_light';
@@ -287,11 +302,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         size: (kept.getDouble(_fireflySizeKey) ?? 1).clamp(FireflyLook.minSize, FireflyLook.maxSize),
         brightness: (kept.getDouble(_fireflyLightKey) ?? 0.8).clamp(FireflyLook.minBrightness, FireflyLook.maxBrightness),
       );
+      final dim = (kept.getDouble(_dimKey) ?? 0.45).clamp(0.0, 0.9);
       if (mounted) {
         setState(() {
           _solidEmoji = emoji;
           _solidIcons = icons;
           _fireflies = flies;
+          _dim = dim;
         });
       }
     } catch (_) {
@@ -1036,6 +1053,143 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     });
   }
 
+  /// Chooses, moves or takes away the picture behind every page, and how much the colour covers it.
+  Future<void> _editBackground() async {
+    final banners = widget.owner!.banners!;
+    final current = banners.of(ambienceBackgroundKey);
+    final stage = MediaQuery.sizeOf(context);
+    // The part of the screen under the top bar: the picture is cut to that shape.
+    final aspect = stage.width / max(1.0, stage.height - MediaQuery.paddingOf(context).top - kToolbarHeight);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, redraw) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (banners.preset != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Ready-made'),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            for (final (i, (asset, name)) in ambienceBackgrounds.indexed)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: Semantics(
+                                  button: true,
+                                  label: 'Use the $name background',
+                                  excludeSemantics: true,
+                                  child: InkWell(
+                                    key: Key('bg-preset-$i'),
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () => Navigator.pop(ctx, 'preset:$asset'),
+                                    child: Column(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Image.asset(asset, width: 64, height: 114, fit: BoxFit.cover, cacheWidth: 160),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(name, style: Theme.of(ctx).textTheme.bodySmall),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                if (current?.sourcePath != null)
+                  ListTile(
+                    key: const Key('bg-move'),
+                    leading: const Icon(Icons.crop_rounded),
+                    title: const Text('Move and zoom this picture'),
+                    onTap: () => Navigator.pop(ctx, 'move'),
+                  ),
+                ListTile(
+                  key: const Key('bg-new'),
+                  leading: const Icon(Icons.image_rounded),
+                  title: Text(current == null ? 'Choose a picture' : 'Choose another picture'),
+                  onTap: () => Navigator.pop(ctx, 'new'),
+                ),
+                if (current != null)
+                  ListTile(
+                    key: const Key('bg-remove'),
+                    leading: const Icon(Icons.delete_outline_rounded),
+                    title: const Text('Take the picture away'),
+                    onTap: () => Navigator.pop(ctx, 'remove'),
+                  ),
+                if (current != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Colour over the picture'),
+                        Slider(
+                          key: const Key('bg-dim'),
+                          value: _dim,
+                          max: 0.9,
+                          divisions: 18,
+                          semanticFormatterCallback: (v) => 'Colour over the picture ${(v * 100).round()} percent',
+                          // Seen behind this sheet while sliding; kept when let go.
+                          onChanged: (v) {
+                            setState(() => _dim = v);
+                            redraw(() {});
+                          },
+                          onChangeEnd: (v) async {
+                            try {
+                              await (await SharedPreferences.getInstance()).setDouble(_dimKey, v);
+                            } catch (_) {
+                              // Shown as asked; only not remembered.
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    await _run(() async {
+      if (choice == 'remove') return banners.remove(ambienceBackgroundKey);
+      final path = choice == 'move'
+          ? current!.sourcePath!
+          : choice.startsWith('preset:')
+              ? await banners.preset!(choice.substring(7))
+              : await banners.pick();
+      if (path == null) return;
+      final bytes = await banners.read(path);
+      if (!mounted) return;
+      final result = await Navigator.of(context).push<BannerResult>(MaterialPageRoute(
+        builder: (_) => BannerCropScreen(
+          bytes: bytes,
+          group: 'background',
+          title: 'Background picture',
+          square: true,
+          render: (image, framing) => renderBanner(image, framing, width: 900),
+          framing: choice == 'move' ? current!.framing : BannerFraming(aspect: aspect),
+        ),
+      ));
+      if (result == null) return;
+      await banners.set(ambienceBackgroundKey, result.png, result.framing, newSource: choice == 'move' ? null : path);
+    });
+  }
+
   /// Every page in one list, to jump to: with circles, or with each group's banner.
   Future<void> _groups(List<String?> pages) async {
     final owner = widget.owner;
@@ -1351,6 +1505,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       item('amb-look', Icons.crop_square_rounded, 'Sounds that are on'),
       item('amb-fireflies', Icons.auto_awesome_rounded, 'Fireflies on my sounds'),
       if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
+      if (owner.banners != null) item('amb-background', Icons.wallpaper_rounded, 'Background picture'),
       if (owner.online != null) item('amb-online', Icons.travel_explore_rounded, 'Find sounds online'),
       if (owner.creditOf != null) item('amb-credits', Icons.copyright_rounded, 'Sound credits'),
       if (owner.pickFolder != null) item('amb-import', Icons.drive_folder_upload_rounded, 'Import a folder'),
@@ -1372,6 +1527,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             switch (choice) {
               case 'amb-columns':
                 _chooseColumns();
+              case 'amb-background':
+                _editBackground();
               case 'amb-look':
                 _chooseLook();
               case 'amb-fireflies':
@@ -1435,6 +1592,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         }
         final color = _colorOf(chosen);
         final query = _query;
+        final background = widget.owner?.banners?.of(ambienceBackgroundKey);
         // Read above this screen's own Scaffold, which keeps it from what is inside.
         final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
         final screen = Scaffold(
@@ -1454,13 +1612,24 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                     ),
                   ],
           ),
-          body: AnimatedContainer(
+          body: Stack(
+          fit: StackFit.expand,
+          children: [
+          // The owner's picture behind every page, under a veil of the page's colour.
+          if (background != null)
+            Image(key: const Key('amb-background-picture'), image: background.image, fit: BoxFit.cover, gaplessPlayback: true),
+          AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [color, Color.lerp(color, Colors.black, 0.35)!],
+              colors: [
+                background == null ? color : color.withValues(alpha: _dim),
+                background == null
+                    ? Color.lerp(color, Colors.black, 0.35)!
+                    : Color.lerp(color, Colors.black, 0.35)!.withValues(alpha: min(1.0, _dim + 0.15)),
+              ],
             ),
           ),
           child: Theme(
@@ -1500,6 +1669,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
               ),
             ),
           ),
+          ),
+          ],
           ),
         );
         // The phone's Back button closes the search first.
@@ -1617,14 +1788,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: max(80, box.maxWidth - 88)),
+                                    constraints: BoxConstraints(maxWidth: max(80, box.maxWidth - 64)),
                                     child: Text(_titleOf(page, state),
                                         key: const Key('amb-title-text'),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: theme.textTheme.titleLarge),
                                   ),
-                                  const Icon(Icons.expand_more_rounded),
                                 ],
                               ),
                             ),

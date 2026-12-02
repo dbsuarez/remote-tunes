@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/ambience/ambience_banner.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_view.dart';
@@ -103,6 +104,7 @@ void main() {
     final saved = <String>[];
 
     setUp(() {
+      SharedPreferences.setMockInitialValues({});
       c = AmbienceController(engine: FakeEngine(), files: FakeFiles(), store: MemoryAmbienceStore());
       picked = '/p/photo.jpg';
       saved.clear();
@@ -126,6 +128,10 @@ void main() {
               await c.setBanner(group, png, framing, newSource: newSource);
             },
             remove: c.removeBanner,
+            preset: (asset) async {
+              picked = '/p/${asset.split('/').last}';
+              return picked;
+            },
           ),
         );
 
@@ -147,7 +153,7 @@ void main() {
     }
 
     Future<void> tap(WidgetTester tester, String key) async {
-      if (key == 'amb-banner-edit') {
+      if (key == 'amb-banner-edit' || key == 'amb-background') {
         await tester.tap(find.byKey(const Key('amb-menu')));
         await settle(tester);
       }
@@ -221,6 +227,63 @@ void main() {
       await tap(tester, 'amb-banner-edit');
       expect(find.byKey(const Key('banner-save')), findsNothing);
       expect(saved, isEmpty);
+    });
+
+    screenTest('a background picture is cut to the page, shows behind every page, and can be moved, dimmed or taken away', (tester) async {
+      await open(tester);
+      expect(find.byKey(const Key('amb-background-picture')), findsNothing);
+      await tap(tester, 'amb-background');
+      expect(find.byKey(const Key('bg-move')), findsNothing, reason: 'nothing to move yet');
+      expect(find.byKey(const Key('bg-dim')), findsNothing);
+      await tap(tester, 'bg-new');
+      expect(find.text('Background picture'), findsOneWidget);
+      expect(find.byKey(const Key('banner-height')), findsNothing, reason: 'the shape is the page');
+      await tester.drag(find.byKey(const Key('banner-zoom')), const Offset(400, 0));
+      await tester.pump();
+      await tap(tester, 'banner-save');
+      expect(saved, ['@background /p/photo.jpg 6']);
+      expect(find.byKey(const Key('amb-background-picture')), findsOneWidget);
+      // Tall like the page below the top bar, not like a banner.
+      expect(c.banner(ambienceBackgroundKey)!.framing.aspect, closeTo(400 / (900 - kToolbarHeight), 0.01));
+      expect(find.byKey(const Key('amb-banner-picture')), findsNothing, reason: 'it is not a group banner');
+      await tester.fling(find.byKey(const Key('amb-pages')), const Offset(-300, 0), 1000);
+      await settle(tester);
+      expect(find.byKey(const Key('amb-background-picture')), findsOneWidget, reason: 'also on the next page');
+
+      // Moved again: the same picture, the same shape.
+      await tap(tester, 'amb-background');
+      await tap(tester, 'bg-move');
+      await tester.drag(find.byKey(const Key('banner-drag')), const Offset(30, 10));
+      await tester.pump();
+      await tap(tester, 'banner-save');
+      expect(saved.last, '@background - 6');
+
+      // How much colour lies over it is seen at once, and kept.
+      await tap(tester, 'amb-background');
+      await tester.drag(find.byKey(const Key('bg-dim')), const Offset(-600, 0));
+      await settle(tester);
+      expect((await SharedPreferences.getInstance()).getDouble('ambience_background_dim'), 0);
+      await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
+
+      await tap(tester, 'amb-background');
+      await tap(tester, 'bg-remove');
+      expect(find.byKey(const Key('amb-background-picture')), findsNothing);
+      expect(c.banner(ambienceBackgroundKey), isNull);
+    });
+
+    screenTest('a ready-made background opens the same screen, to move and zoom before it is set', (tester) async {
+      await open(tester);
+      await tap(tester, 'amb-background');
+      await tap(tester, 'bg-preset-1');
+      expect(find.text('Background picture'), findsOneWidget);
+      await tester.drag(find.byKey(const Key('banner-zoom')), const Offset(400, 0));
+      await tester.pump();
+      await tap(tester, 'banner-save');
+      expect(saved, ['@background /p/glow.jpg 6']);
+      expect(find.byKey(const Key('amb-background-picture')), findsOneWidget);
+      await tap(tester, 'amb-background');
+      expect(find.byKey(const Key('bg-move')), findsOneWidget, reason: 'it can be adjusted again');
     });
 
     screenTest('fits a narrow, short phone', (tester) async {

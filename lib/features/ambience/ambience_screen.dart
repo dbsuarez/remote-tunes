@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
@@ -112,6 +113,19 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
         systemPicker: () async => (await FilePicker.platform.pickFiles(type: FileType.image))?.files.singleOrNull?.path,
       );
 
+  /// A picture that comes with the app, copied out so it is handled like any picture picked.
+  Future<String?> _presetPicture(String asset) async {
+    try {
+      final data = await rootBundle.load(asset);
+      final folder = await Directory.systemTemp.createTemp('rt_background_');
+      final file = File(p.join(folder.path, p.basename(asset)));
+      await file.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+      return file.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// A folder chosen in our own browser: the files in it (not those in folders inside it).
   Future<List<String>?> _pickFolder() async {
     if (!await _mayBrowse() || !mounted) return null;
@@ -175,6 +189,7 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
           read: (path) => File(path).readAsBytes(),
           set: ambience.setBanner,
           remove: ambience.removeBanner,
+          preset: _presetPicture,
         ),
         watchedFolder: () => ambience.watchedFolder,
         watchFolder: ambience.setWatchedFolder,
