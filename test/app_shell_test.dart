@@ -22,8 +22,11 @@ import 'package:remote_tunes/features/player/server/player_library.dart';
 import 'package:remote_tunes/features/player/sleep_timer.dart';
 import 'package:remote_tunes/features/ambience/ambience_screen.dart';
 import 'package:remote_tunes/features/shell/launcher_shortcuts.dart';
+import 'package:remote_tunes/features/shell/open_with.dart';
+import 'package:remote_tunes/features/library/metadata_extractor.dart';
 import 'package:remote_tunes/features/player/visualizer.dart';
 import 'package:remote_tunes/providers/connection_providers.dart';
+import 'package:remote_tunes/providers/library_providers.dart' show metadataExtractorProvider;
 import 'package:remote_tunes/providers/providers.dart';
 import 'package:remote_tunes/providers/shell_providers.dart';
 
@@ -103,6 +106,23 @@ class _FakeShortcuts implements LauncherShortcuts {
   Future<void> set(String ambienceName) async => names.add(ambienceName);
 }
 
+class _FakeOpenWith implements OpenWith {
+  void Function(String path)? opened;
+  String? first;
+  @override
+  Future<void> listen(void Function(String path) onOpened) async {
+    opened = onOpened;
+    if (first != null) onOpened(first!);
+  }
+}
+
+class _Tags implements MetadataExtractor {
+  _Tags(this.tags);
+  final ExtractedMetadata? tags;
+  @override
+  Future<ExtractedMetadata> extract(String path) async => tags ?? (throw const FormatException('no tags'));
+}
+
 /// The engine runs on real futures: give them a moment, then draw.
 Future<void> engineSettle(WidgetTester tester) async {
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
@@ -117,9 +137,11 @@ void main() {
   late PlayerCore core;
   late _FakeClient client;
   late _FakeShortcuts shortcuts;
+  late _FakeOpenWith openWith;
 
   setUp(() async {
     shortcuts = _FakeShortcuts();
+    openWith = _FakeOpenWith();
     db = AppDatabase.forTesting(NativeDatabase.memory());
     backend = FakeAudioBackend();
     final repo = LibraryRepository(db);
@@ -182,6 +204,9 @@ void main() {
       controllerClientProvider.overrideWithValue(client),
       trustedPlayersStoreProvider.overrideWithValue(_FakeTrusted(trusted)),
       launcherShortcutsProvider.overrideWithValue(shortcuts),
+      openWithProvider.overrideWithValue(openWith),
+      metadataExtractorProvider.overrideWithValue(
+          _Tags(const ExtractedMetadata(title: 'Opened Tune', artist: 'Zed', album: 'Far', durationSeconds: 90))),
     ]);
     addTearDown(container.dispose);
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -205,6 +230,26 @@ void main() {
     expect(find.text('Start as PLAYER'), findsNothing);
     expect(find.text('Alpha Song'), findsWidgets, reason: 'the song playing');
     expect(find.text('Ann · First'), findsOneWidget);
+  });
+
+  testWidgets('a file opened from another app plays now, on this phone, and stays out of the library', (tester) async {
+    await open(tester);
+    expect(find.text('Ann · First'), findsOneWidget);
+    openWith.opened!('/cache/opened/Some Tune.mp3');
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Zed · Far'), findsOneWidget);
+    expect(find.text('Opened Tune'), findsWidgets);
+    expect(core.localEngine.queueSnapshot().items, hasLength(1), reason: 'plays alone');
+    expect(await db.select(db.songs).get(), hasLength(2), reason: 'not added to the library');
+  });
+
+  test('a file with no tags is named after itself, and is not a library song', () async {
+    expect((await openedSong('/c/opened/Rain Song.mp3', _Tags(null))).title, 'Rain Song');
+    final song = await openedSong('/c/opened/x.flac', _Tags(const ExtractedMetadata(title: ' ')));
+    expect((song.id, song.libraryId, song.artist), (0, null, 'Unknown artist'));
   });
 
   testWidgets('the home-screen shortcuts open Ambience or the player, from wherever you were', (tester) async {

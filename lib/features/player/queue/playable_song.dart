@@ -57,7 +57,7 @@ class PlayableSong {
 
   bool get isUrl => url != null;
 
-  /// Id reported in playback state: null for streams, which are not in the
-  /// library.
-  int? get libraryId => isUrl ? null : id;
+  /// Id reported in playback state: null for streams and for a file opened from another app (id 0),
+  /// which are not in the library.
+  int? get libraryId => isUrl || id == 0 ? null : id;
 }

@@ -41,6 +41,9 @@ final recentUrlsRepositoryProvider = Provider<RecentUrlsRepository>((ref) {
   return RecentUrlsRepository(ref.watch(databaseProvider));
 });
 
+/// Reads the tags of a file.
+final metadataExtractorProvider = Provider<MetadataExtractor>((ref) => AudioMetadataExtractor());
+
 /// Imports into `<app documents>/library` (copies) and `<app documents>/art`.
 final importServiceProvider = FutureProvider<LibraryImportService>((ref) async {
   final docs = await getApplicationDocumentsDirectory();

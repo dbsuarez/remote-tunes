@@ -37,6 +37,7 @@ import '../group/group_card.dart';
 import '../library/import_actions.dart';
 import 'app_drawer.dart';
 import 'launcher_shortcuts.dart';
+import 'open_with.dart';
 import '../player/player_screen.dart' show showPairingDialog;
 import '../music/folder_tree.dart';
 import '../music/library_search.dart';
@@ -94,6 +95,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       if (!mounted) return;
       final shortcuts = ref.read(launcherShortcutsProvider);
       unawaited(shortcuts.listen(_openShortcut).then((_) => shortcuts.set(settings.ambienceName)));
+      unawaited(ref.read(openWithProvider).listen(_playOpened));
       if (settings.remoteAutoStart) {
         ref.read(remotePlaybackProvider.notifier).state = true;
       }
@@ -108,6 +110,27 @@ class _AppShellState extends ConsumerState<AppShell> {
         await ref.read(permissionsProvider).ensureNotifications();
       } catch (_) {}
     });
+  }
+
+  /// Another app opened an audio file with RemoteTunes: it plays on this phone, once, not added to the
+  /// library.
+  Future<void> _playOpened(String path) async {
+    if (!mounted) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    navigator.popUntil((route) => route.settings is Page || route.isFirst);
+    GoRouter.maybeOf(context)?.go(AppRoutes.home);
+    ref.read(controlRemoteProvider.notifier).state = false;
+    setState(() => _tab = 0);
+    try {
+      final core = await ref.read(playerCoreProvider.future);
+      final song = await openedSong(path, ref.read(metadataExtractorProvider));
+      await core.engine.playSongs([song]);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text("That file couldn't be played. ${friendlyError(e)}")));
+    }
   }
 
   /// The app was opened, or brought back, by holding its icon on the home screen.

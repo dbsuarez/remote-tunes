@@ -3,6 +3,7 @@ package com.remotetunes.remote_tunes
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +15,7 @@ class MainActivity : AudioServiceActivity() {
     private var visualizerSupport: VisualizerSupport? = null
     private var dynamicsSupport: DynamicsSupport? = null
     private var silenceSupport: SilenceSupport? = null
+    private var openWithSupport: OpenWithSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +63,12 @@ class MainActivity : AudioServiceActivity() {
         visualizerSupport = VisualizerSupport(flutterEngine.dartExecutor.binaryMessenger)
         dynamicsSupport = DynamicsSupport(flutterEngine.dartExecutor.binaryMessenger)
         silenceSupport = SilenceSupport(flutterEngine.dartExecutor.binaryMessenger)
+        openWithSupport = OpenWithSupport(this, flutterEngine.dartExecutor.binaryMessenger)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openWithSupport?.onNewIntent(intent)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -76,6 +84,8 @@ class MainActivity : AudioServiceActivity() {
         dynamicsSupport = null
         silenceSupport?.dispose()
         silenceSupport = null
+        openWithSupport?.dispose()
+        openWithSupport = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

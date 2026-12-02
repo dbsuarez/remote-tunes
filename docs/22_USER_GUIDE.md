@@ -29,6 +29,7 @@ Every phone is its own music player first. "Controlling another phone" is a mode
 **Library tab > the + button** (top bar).
 
 - **Add songs**: picks files and **copies** them into the app. Good for a few songs: they stay even if you delete the originals.
+- **Open with**: in a file manager or any app, tap an audio file and choose RemoteTunes. It plays at once on this phone, with its own tags and cover, and is **not** added to the library (it is a copy kept only until you open another file).
 - **Add a folder**: reads a whole folder **where it is** (nothing is copied) and needs the music permission. Good for your music folder; if you delete or move the files, the songs show as missing.
 
 ### Leaving things out (adding a folder)
