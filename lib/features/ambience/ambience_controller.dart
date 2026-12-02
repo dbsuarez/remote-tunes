@@ -84,8 +84,9 @@ class AmbienceException implements Exception {
   String toString() => message;
 }
 
-/// What a restored backup added.
-typedef AmbienceRestore = ({int sounds, int mixes, int banners});
+/// What a restored backup added: [pictures] are the sounds that got their picture, [skipped] the names of
+/// sounds the backup lists but could not be put back (no file in it, or no room to copy it).
+typedef AmbienceRestore = ({int sounds, int mixes, int banners, int pictures, List<String> skipped});
 
 /// A scheduled start still happens this long after its time (the phone may have been busy), not later.
 const ambienceLateStart = Duration(minutes: 10);
@@ -1159,7 +1160,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   // ------------------------------------------------------------- backup
 
   /// Everything to put in a backup: the choices, and the files they name (name to path).
-  Future<({Map<String, dynamic> data, Map<String, String> files})> exportData() async {
+  Future<({Map<String, dynamic> data, Map<String, String> files, List<String> missing})> exportData() async {
     await load();
     await _save();
     final data = Map<String, dynamic>.from(jsonDecode(await store.read() ?? '{}') as Map)
@@ -1167,26 +1168,30 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       ..remove('folder')
       ..remove('ranOn');
     final paths = <String, String>{};
-    Future<void> add(String id, String saved) async {
+    Future<bool> add(String id, String saved) async {
       final path = await files.pathFor(id, saved);
       if (path != null) paths[saved] = path;
+      return path != null;
     }
 
+    // Sounds whose file has gone from this phone: the backup cannot hold them.
+    final missing = <String>[];
     for (final e in _saved.entries) {
-      if (ToneSpec.parse(e.value) == null) await add(e.key, e.value);
+      if (ToneSpec.parse(e.value) == null && !await add(e.key, e.value)) missing.add(_nameOf(e.key));
     }
     for (final b in _banners.values) {
       await add('banner', b.file);
       if (b.source != null) await add('banner', b.source!);
     }
-    return (data: data, files: paths);
+    return (data: data, files: paths, missing: missing);
   }
 
   /// Adds what a backup holds that this phone lacks. Nothing here is replaced. [backup] maps the names the
   /// backup uses to where those files are now.
   Future<AmbienceRestore> importData(Map<String, dynamic> data, Map<String, String> backup) async {
     await load();
-    var sounds = 0, mixes = 0, banners = 0;
+    var sounds = 0, mixes = 0, banners = 0, pictures = 0;
+    final skipped = <String>[];
     final untouched = _saved.isEmpty && _mixes.isEmpty && _active.isEmpty;
     Map<String, dynamic> map(String key) => data[key] is Map ? Map<String, dynamic>.from(data[key] as Map) : const {};
     final theirOwn = map('own');
@@ -1217,16 +1222,22 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
             .firstOrNull;
         if (same != null) {
           renamed[id] = same;
+          if (map('credits')[e.key] case final String credit) _credits.putIfAbsent(same, () => credit);
           continue;
         }
       } else if (!ambienceCatalog.any((s) => s.id == id)) {
         continue;
       }
       final tone = e.value is String ? ToneSpec.parse(e.value as String) : null;
-      if (_saved.containsKey(id) || (path == null && tone == null)) continue;
+      if (_saved.containsKey(id)) continue;
+      if (path == null && tone == null) {
+        skipped.add(own is String ? own : _nameOf(id));
+        continue;
+      }
       try {
         _saved[id] = tone != null ? tone.encode() : await files.add(id, path!);
       } catch (_) {
+        skipped.add(own is String ? own : _nameOf(id));
         continue;
       }
       if (own is String) {
@@ -1261,7 +1272,11 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       _soundOrder.putIfAbsent(category(e.key), () => _list(e.value).map(ours).toList());
     }
     for (final e in map('icons').entries) {
-      if (e.value is String) _icons.putIfAbsent(ours(e.key), () => e.value as String);
+      if (e.value is! String || _icons.containsKey(ours(e.key))) continue;
+      // Only for a sound that is here: not for one that could not be put back.
+      if (!_own.containsKey(ours(e.key)) && !ambienceCatalog.any((s) => s.id == ours(e.key))) continue;
+      _icons[ours(e.key)] = e.value as String;
+      pictures++;
     }
     for (final e in map('boost').entries) {
       if (e.value is num) _boost.putIfAbsent(ours(e.key), () => (e.value as num).toDouble().clamp(0.25, 4.0));
@@ -1305,13 +1320,17 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       _left = (_timer ?? 0) * 60;
       _together = data['together'] == true;
       _stopSong = data['stopKeepsSong'] != true;
+      _listBanners = data['listBanners'] == true;
+      for (final id in _list(data['empty'])) {
+        if (ambienceCatalog.any((s) => s.id == id) && !_saved.containsKey(id)) _keptEmpty.add(id);
+      }
       if (!_schedule.enabled) await setSchedule(AmbienceSchedule.fromJson(data['schedule']));
     }
     _active.removeWhere((id, _) => !_hasAudio(id));
     _keepAlone();
     notifyListeners();
     await _save();
-    return (sounds: sounds, mixes: mixes, banners: banners);
+    return (sounds: sounds, mixes: mixes, banners: banners, pictures: pictures, skipped: skipped);
   }
 
   /// The owner's own banner of a group, or null.

@@ -117,6 +117,78 @@ void main() {
       old.dispose();
     });
 
+    test('every kind of picture comes across, and a sound that cannot is named', () async {
+      final old = phone('old');
+      await old.addFile('rain', await file('rain.mp3', [1]));
+      await old.addOwnSound('Music Box', await file('box.wav', [2]));
+      await old.addOwnSound('Swamp', await file('swamp.ogg', [3]), environment: true);
+      await old.addOwnSound('Gone', await file('gone.wav', [4]));
+      final id = {for (final s in old.state.sounds) s.name: s.id};
+      final pictures = {
+        'rain': 'game:3d-glasses', // from the full pack
+        'ocean': 'ph:acorn', // a sound with no file here
+        id['Music Box']!: 'emoji:🎁',
+        id['Swamp']!: 'game:3d-hammer',
+        id['Gone']!: 'drop', // an older line icon
+      };
+      for (final e in pictures.entries) {
+        await old.setIcon(e.key, e.value);
+      }
+      // Its file is lost from the phone.
+      final gone = (await old.exportData()).data['files'][id['Gone']] as String;
+      await File(p.join(root.path, 'old', gone)).delete();
+      final missing = <String>[];
+      final backup = await writeAmbienceBackup(old, root.path, missing: missing);
+      expect(missing, ['Gone']);
+      expect(describeBackup('x.rtambience', '1 KB', missing), contains('Gone'));
+
+      Future<void> expectPictures(AmbienceController c) async {
+        final by = {for (final s in c.state.sounds) s.name: s};
+        expect(by['Rain']?.icon ?? c.state.sound('rain')!.icon, 'game:3d-glasses');
+        expect(c.state.sound('ocean')!.icon, 'ph:acorn');
+        expect(by['Music Box']!.icon, 'emoji:🎁');
+        expect(by['Swamp']!.icon, 'game:3d-hammer');
+      }
+
+      final fresh = phone('new');
+      final r = await restoreAmbienceBackup(fresh, backup.path);
+      await expectPictures(fresh);
+      expect(r.skipped, ['Gone']);
+      expect(r.pictures, 4, reason: 'none for the sound that could not come');
+      expect(describeRestore(r), 'Added 3 sounds, 4 pictures. Could not put back 1 sound: Gone.');
+      expect(fresh.state.sounds.where((s) => s.name == 'Gone'), isEmpty);
+      // Kept for good.
+      final again = phone('new', MemoryAmbienceStore()..value = await fresh.store.read());
+      await again.load();
+      await expectPictures(again);
+
+      // A phone that already has the same sounds under the same names gets the pictures too.
+      final mine = phone('mine');
+      await mine.addFile('rain', await file('mine.mp3', [7]));
+      await mine.addOwnSound('music box', await file('mine box.wav', [6]));
+      await mine.addOwnSound('swamp', await file('mine swamp.wav', [5]), environment: true);
+      final second = await restoreAmbienceBackup(mine, backup.path);
+      expect(second.pictures, 4);
+      expect(mine.state.sounds.firstWhere((s) => s.name == 'music box').icon, 'emoji:🎁');
+      expect(mine.state.sounds.firstWhere((s) => s.name == 'swamp').icon, 'game:3d-hammer');
+      expect(mine.state.sound('rain')!.icon, 'game:3d-glasses');
+      // A picture already chosen here stays.
+      final third = await restoreAmbienceBackup(mine, backup.path);
+      expect((third.pictures, third.sounds), (0, 0));
+      for (final c in [old, fresh, again, mine]) {
+        c.dispose();
+      }
+    });
+
+    test('the messages say what was and was not carried over', () {
+      expect(describeRestore((sounds: 0, mixes: 0, banners: 0, pictures: 0, skipped: [])),
+          'Nothing new: this phone already has what the backup holds.');
+      expect(describeRestore((sounds: 1, mixes: 2, banners: 1, pictures: 1, skipped: [])), 'Added 1 sound, 2 mixes, 1 banner, 1 picture.');
+      expect(describeRestore((sounds: 0, mixes: 0, banners: 0, pictures: 0, skipped: ['a', 'b', 'c', 'd', 'e', 'f', 'g'])),
+          'Nothing new: this phone already has what the backup holds. Could not put back 7 sounds: a, b, c, d, e and 2 more.');
+      expect(describeBackup('x.rtambience', '2 MB', []), 'Saved x.rtambience (2 MB).');
+    });
+
     test('restoring twice adds nothing, and what the phone has stays', () async {
       final old = await setUpOld();
       final backup = await writeAmbienceBackup(old, root.path);

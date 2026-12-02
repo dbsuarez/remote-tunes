@@ -18,9 +18,11 @@ import 'ambience_controller.dart';
 
 const ambienceBackupExtension = 'rtambience';
 
-/// Writes [ambience] into a new file in [folder] (nothing is replaced). Gives the file.
-Future<File> writeAmbienceBackup(AmbienceController ambience, String folder, {DateTime? now}) async {
+/// Writes [ambience] into a new file in [folder] (nothing is replaced). Gives the file. The names of sounds
+/// whose file is gone from this phone, so the backup lacks them, are added to [missing].
+Future<File> writeAmbienceBackup(AmbienceController ambience, String folder, {DateTime? now, List<String>? missing}) async {
   final content = await ambience.exportData();
+  missing?.addAll(content.missing);
   final d = now ?? DateTime.now();
   String two(int n) => n.toString().padLeft(2, '0');
   final base = 'RemoteTunes-Ambience-${d.year}-${two(d.month)}-${two(d.day)}';
@@ -65,6 +67,32 @@ Future<File> writeAmbienceBackup(AmbienceController ambience, String folder, {Da
     await scratch.delete(recursive: true);
   }
 }
+
+/// What to tell the owner after a backup was written.
+String describeBackup(String name, String size, List<String> missing) => [
+      'Saved $name ($size).',
+      if (missing.isNotEmpty)
+        '${missing.length} sound${missing.length == 1 ? ' has' : 's have'} no file on this phone, so '
+            '${missing.length == 1 ? 'it is' : 'they are'} not in the backup: ${_names(missing)}.',
+    ].join(' ');
+
+/// What to tell the owner after a restore.
+String describeRestore(AmbienceRestore r) {
+  String n(int c, String one) => '$c $one${c == 1 ? '' : 's'}';
+  final added = [
+    if (r.sounds > 0) n(r.sounds, 'sound'),
+    if (r.mixes > 0) '${r.mixes} ${r.mixes == 1 ? 'mix' : 'mixes'}',
+    if (r.banners > 0) n(r.banners, 'banner'),
+    if (r.pictures > 0) n(r.pictures, 'picture'),
+  ];
+  return [
+    added.isEmpty ? 'Nothing new: this phone already has what the backup holds.' : 'Added ${added.join(', ')}.',
+    if (r.skipped.isNotEmpty) 'Could not put back ${n(r.skipped.length, 'sound')}: ${_names(r.skipped)}.',
+  ].join(' ');
+}
+
+String _names(List<String> names) =>
+    names.length <= 5 ? names.join(', ') : '${names.take(5).join(', ')} and ${names.length - 5} more';
 
 /// Reads the backup at [path] and adds what this phone lacks. Throws [AmbienceException] with a plain
 /// reason if it is not an Ambience backup.

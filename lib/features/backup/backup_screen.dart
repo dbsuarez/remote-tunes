@@ -191,10 +191,11 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     try {
       final ambience = await ref.read(ambienceForBackupProvider)();
       if (ambience == null) return _say("Ambience isn't available on this phone.");
-      final file = await writeAmbienceBackup(ambience, folder);
+      final missing = <String>[];
+      final file = await writeAmbienceBackup(ambience, folder, missing: missing);
       await ref.read(settingsRepositoryProvider).writeValue(backupFolderKey, folder);
       final size = await file.length();
-      _say('Saved ${file.uri.pathSegments.last} (${_size(size)}).');
+      _say(describeBackup(file.uri.pathSegments.last, _size(size), missing));
     } catch (_) {
       _say("Ambience couldn't be saved there. Try the Download folder.");
     } finally {
@@ -217,11 +218,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     try {
       final ambience = await ref.read(ambienceForBackupProvider)();
       if (ambience == null) return _say("Ambience isn't available on this phone.");
-      final r = await restoreAmbienceBackup(ambience, path);
-      String n(int c, String one) => '$c $one${c == 1 ? '' : 's'}';
-      _say(r.sounds + r.mixes + r.banners == 0
-          ? 'Nothing new: this phone already has what the backup holds.'
-          : 'Added ${n(r.sounds, 'sound')}, ${r.mixes} ${r.mixes == 1 ? 'mix' : 'mixes'} and ${n(r.banners, 'banner')}.');
+      _say(describeRestore(await restoreAmbienceBackup(ambience, path)));
     } on AmbienceException catch (e) {
       _say(e.message);
     } catch (_) {
