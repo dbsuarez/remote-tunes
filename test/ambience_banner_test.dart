@@ -231,10 +231,12 @@ void main() {
 
     screenTest('a background picture is cut to the page, shows behind every page, and can be moved, dimmed or taken away', (tester) async {
       await open(tester);
-      expect(find.byKey(const Key('amb-background-picture')), findsNothing);
+      Image shown() => tester.widget<Image>(find.byKey(const Key('amb-background-picture')));
+      expect((shown().image as AssetImage).assetName, 'assets/backgrounds/dusk.jpg', reason: 'the one that comes with the app');
       await tap(tester, 'amb-background');
-      expect(find.byKey(const Key('bg-move')), findsNothing, reason: 'nothing to move yet');
-      expect(find.byKey(const Key('bg-dim')), findsNothing);
+      expect(find.byKey(const Key('bg-move')), findsNothing, reason: 'nothing of the owner\'s to move yet');
+      expect(find.byKey(const Key('bg-remove')), findsNothing);
+      expect(find.byKey(const Key('bg-dim')), findsOneWidget, reason: 'the default can be dimmed too');
       await tap(tester, 'bg-new');
       expect(find.text('Background picture'), findsOneWidget);
       expect(find.byKey(const Key('banner-height')), findsNothing, reason: 'the shape is the page');
@@ -242,13 +244,13 @@ void main() {
       await tester.pump();
       await tap(tester, 'banner-save');
       expect(saved, ['@background /p/photo.jpg 6']);
-      expect(find.byKey(const Key('amb-background-picture')), findsOneWidget);
+      expect(shown().image, isA<MemoryImage>(), reason: 'the owner\'s own picture');
       // Tall like the page below the top bar, not like a banner.
       expect(c.banner(ambienceBackgroundKey)!.framing.aspect, closeTo(400 / (900 - kToolbarHeight), 0.01));
       expect(find.byKey(const Key('amb-banner-picture')), findsNothing, reason: 'it is not a group banner');
       await tester.fling(find.byKey(const Key('amb-pages')), const Offset(-300, 0), 1000);
       await settle(tester);
-      expect(find.byKey(const Key('amb-background-picture')), findsOneWidget, reason: 'also on the next page');
+      expect(shown().image, isA<MemoryImage>(), reason: 'also on the next page');
 
       // Moved again: the same picture, the same shape.
       await tap(tester, 'amb-background');
@@ -268,8 +270,18 @@ void main() {
 
       await tap(tester, 'amb-background');
       await tap(tester, 'bg-remove');
-      expect(find.byKey(const Key('amb-background-picture')), findsNothing);
       expect(c.banner(ambienceBackgroundKey), isNull);
+      expect(shown().image, isA<AssetImage>(), reason: 'back to the one that comes with the app');
+
+      // Plain colours: no picture at all, and kept.
+      await tap(tester, 'amb-background');
+      await tap(tester, 'bg-plain');
+      expect(find.byKey(const Key('amb-background-picture')), findsNothing);
+      expect((await SharedPreferences.getInstance()).getBool('ambience_background_plain'), isTrue);
+      await tap(tester, 'amb-background');
+      expect(find.byKey(const Key('bg-dim')), findsNothing);
+      await tap(tester, 'bg-default');
+      expect(find.byKey(const Key('amb-background-picture')), findsOneWidget);
     });
 
     screenTest('a ready-made background opens the same screen, to move and zoom before it is set', (tester) async {

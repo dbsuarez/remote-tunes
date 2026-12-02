@@ -47,6 +47,9 @@ const ambienceBackgrounds = <(String, String)>[
   ('assets/backgrounds/glow.jpg', 'Glow'),
 ];
 
+/// The background shown until the owner chooses another, or plain colours.
+const ambienceDefaultBackground = 'assets/backgrounds/dusk.jpg';
+
 /// What only the playing phone can do: give sounds their files and set the loudest allowed.
 class AmbienceOwner {
   const AmbienceOwner({
@@ -281,6 +284,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   bool _solidEmoji = false, _solidIcons = false;
 
   static const _dimKey = 'ambience_background_dim';
+  static const _plainKey = 'ambience_background_plain';
+
+  /// The owner chose plain colours: no picture, not even the one that comes with the app.
+  bool _plain = false;
 
   /// How much of the page's colour lies over the background picture (0 none, 1 all of it).
   double _dim = 0.45;
@@ -303,8 +310,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         brightness: (kept.getDouble(_fireflyLightKey) ?? 0.8).clamp(FireflyLook.minBrightness, FireflyLook.maxBrightness),
       );
       final dim = (kept.getDouble(_dimKey) ?? 0.45).clamp(0.0, 0.9);
+      final plain = kept.getBool(_plainKey) ?? false;
       if (mounted) {
         setState(() {
+          _plain = plain;
           _solidEmoji = emoji;
           _solidIcons = icons;
           _fireflies = flies;
@@ -1126,10 +1135,24 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                   ListTile(
                     key: const Key('bg-remove'),
                     leading: const Icon(Icons.delete_outline_rounded),
-                    title: const Text('Take the picture away'),
+                    title: Text(_plain ? 'Take my picture away' : 'Use the picture that comes with the app'),
                     onTap: () => Navigator.pop(ctx, 'remove'),
                   ),
-                if (current != null)
+                if (current == null && !_plain)
+                  ListTile(
+                    key: const Key('bg-plain'),
+                    leading: const Icon(Icons.format_color_fill_rounded),
+                    title: const Text('Plain colours, no picture'),
+                    onTap: () => Navigator.pop(ctx, 'plain'),
+                  ),
+                if (current == null && _plain)
+                  ListTile(
+                    key: const Key('bg-default'),
+                    leading: const Icon(Icons.wallpaper_rounded),
+                    title: const Text('Use the picture that comes with the app'),
+                    onTap: () => Navigator.pop(ctx, 'default'),
+                  ),
+                if (current != null || !_plain)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                     child: Column(
@@ -1165,6 +1188,15 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       ),
     );
     if (choice == null || !mounted) return;
+    if (choice == 'plain' || choice == 'default') {
+      setState(() => _plain = choice == 'plain');
+      try {
+        await (await SharedPreferences.getInstance()).setBool(_plainKey, _plain);
+      } catch (_) {
+        // Shown as asked; only not remembered.
+      }
+      return;
+    }
     await _run(() async {
       if (choice == 'remove') return banners.remove(ambienceBackgroundKey);
       final path = choice == 'move'
@@ -1592,7 +1624,9 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         }
         final color = _colorOf(chosen);
         final query = _query;
-        final background = widget.owner?.banners?.of(ambienceBackgroundKey);
+        // The owner's picture, else the one that comes with the app (unless plain colours were chosen).
+        final ImageProvider? background =
+            widget.owner?.banners?.of(ambienceBackgroundKey)?.image ?? (_plain ? null : const AssetImage(ambienceDefaultBackground));
         // Read above this screen's own Scaffold, which keeps it from what is inside.
         final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
         final screen = Scaffold(
@@ -1617,7 +1651,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           children: [
           // The owner's picture behind every page, under a veil of the page's colour.
           if (background != null)
-            Image(key: const Key('amb-background-picture'), image: background.image, fit: BoxFit.cover, gaplessPlayback: true),
+            Image(key: const Key('amb-background-picture'), image: background, fit: BoxFit.cover, gaplessPlayback: true),
           AnimatedContainer(
           duration: const Duration(milliseconds: 250),
           decoration: BoxDecoration(
