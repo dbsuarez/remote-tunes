@@ -1,7 +1,10 @@
 import 'package:drift/drift.dart' show Variable, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/data/repositories/settings_repository.dart';
+import 'package:remote_tunes/providers/providers.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
 import 'package:remote_tunes/data/repositories/library_repository.dart';
 import 'package:remote_tunes/features/insights/insights_data.dart';
@@ -108,6 +111,120 @@ void main() {
     });
   });
 
+  group('leaving things out', () {
+    setUp(() async {
+      await add('Rock One', 'Ann', 'Alpha', genre: 'Rock', plays: 3, skips: 1);
+      await add('Sermon', 'Pastor', 'Sunday', genre: 'Christian', plays: 9, skips: 2);
+      await add('Hymn', 'Choir', 'Praise', genre: 'gospel', plays: 4);
+      final book = await add('Book One', 'Author', 'Novel', genre: 'Fiction', plays: 5);
+      await db.customStatement('INSERT INTO audiobooks (song_id) VALUES ($book)');
+      for (final id in [1, 2, 3, 4]) {
+        await db.customStatement(
+            "INSERT INTO play_events (song_id, started_at, heard_seconds, outcome) VALUES ($id, ${now.subtract(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000}, 100, 'finished')");
+      }
+    });
+
+    test('nothing is left out unless asked', () async {
+      final d = await loadInsights(db, now: now);
+      expect(d.songs, 4);
+      expect({for (final g in d.genres) g.label.toLowerCase()}, {'rock', 'christian', 'gospel', 'fiction'});
+    });
+
+    test('Christian and Gospel songs, and audiobooks, are left out of the library numbers', () async {
+      final d = await loadInsights(db, now: now, filter: const InsightsFilter(audiobooks: true, genres: {'christian', 'gospel'}));
+      expect(d.songs, 1);
+      expect(d.genres.map((g) => g.label), ['Rock']);
+      expect(d.topArtists.map((a) => a.label), ['Ann']);
+      expect(d.mostPlayed.map((s) => s.label), ['Rock One']);
+      expect(d.seconds, 200);
+      // The tag cleanup counts music only, and does not follow the genre list.
+      expect(d.tags.songs, 3);
+    });
+
+    test('a genre can be left out without the audiobooks, and the other way round', () async {
+      final onlyGenres = await loadInsights(db, now: now, filter: const InsightsFilter(genres: {'christian'}));
+      expect(onlyGenres.genres.map((g) => g.label.toLowerCase()).toSet(), {'rock', 'gospel', 'fiction'});
+      final onlyBooks = await loadInsights(db, now: now, filter: const InsightsFilter(audiobooks: true));
+      expect(onlyBooks.genres.map((g) => g.label.toLowerCase()).toSet(), {'rock', 'christian', 'gospel'});
+    });
+
+    test('the listening numbers leave them out too', () async {
+      final all = await loadListening(db, ListenPeriod.week, now: now);
+      expect(all.plays, 4);
+      final some = await loadListening(db, ListenPeriod.week,
+          now: now, filter: const InsightsFilter(audiobooks: true, genres: {'christian', 'gospel'}));
+      expect(some.plays, 1);
+      expect(some.genres.map((g) => g.label), ['Rock']);
+    });
+
+    test('a genre with an apostrophe cannot break the question', () async {
+      final d = await loadInsights(db, now: now, filter: const InsightsFilter(genres: {"rock 'n' roll"}));
+      expect(d.songs, 4);
+    });
+  });
+
+  group('the leave-out dialog', () {
+    testWidgets('starts with Christian and Gospel and audiobooks, and what is chosen is kept', (tester) async {
+      await repo.addSong(title: 'Rock One', artist: 'Ann', album: 'Alpha', filePath: '/m/r.mp3');
+      await db.customUpdate("UPDATE songs SET genre = 'Christian'", updates: {db.songs});
+      tester.view.physicalSize = const Size(500, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(overrides: [databaseProvider.overrideWithValue(db)]);
+      addTearDown(container.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MaterialApp(home: InsightsScreen())));
+      await tester.pump();
+      final settings = SettingsRepository(db);
+      await tester.tap(find.byKey(const Key('insights-leave-out')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('insights-genre-Christian')), findsOneWidget);
+      expect(find.byKey(const ValueKey('insights-genre-Gospel')), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('insights-books'))).value, isTrue);
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('insights-genre-Gospel')), matching: find.byTooltip('Delete')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('insights-genre-field')), 'Sermons');
+      await tester.tap(find.byKey(const Key('insights-genre-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('insights-books')));
+      await tester.pumpAndSettle();
+      expect(await settings.readValue('insights.leaveGenres'), 'Christian|Sermons');
+      expect(await settings.readValue('insights.leaveAudiobooks'), '0');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      final filter = await container.read(insightsFilterProvider.future);
+      expect(filter.audiobooks, isFalse);
+      expect(filter.genres, {'christian', 'sermons'});
+    });
+  });
+
+  group('tag cleanup in Insights', () {
+    test('counts what is complete, updated, waiting and without a match', () async {
+      final a = await add('A', 'Ann', 'Alpha');
+      final b = await add('B', 'Unknown artist', 'Unknown album');
+      final c = await add('C', 'Unknown artist', 'Unknown album');
+      final d = await add('D', 'Unknown artist', 'Unknown album');
+      final e = await add('E', 'Unknown artist', 'Unknown album');
+      for (final (id, status) in [(b, 'new'), (c, 'nomatch'), (d, 'skipped'), (e, 'applied')]) {
+        await db.customStatement("INSERT INTO tag_suggestions (song_id, status) VALUES ($id, '$status')");
+      }
+      await db.customStatement("INSERT INTO tag_changes (batch, song_id, old_json) VALUES (1, $e, '{}')");
+      await db.customStatement("INSERT INTO tag_changes (batch, song_id, old_json) VALUES (1, $a, '{}')");
+      final t = (await loadInsights(db, now: now)).tags;
+      expect((t.songs, t.complete), (5, 1));
+      expect((t.updated, t.needsReview, t.noMatch, t.setAside), (2, 1, 1, 1));
+      expect(t.share, closeTo(0.2, 0.001));
+      expect(t.untouched, isFalse);
+    });
+
+    test('an audiobook is not part of it', () async {
+      final book = await add('Book', 'Unknown artist', 'Unknown album');
+      await add('Song', 'Ann', 'Alpha');
+      await db.customStatement('INSERT INTO audiobooks (song_id) VALUES ($book)');
+      final t = (await loadInsights(db, now: now)).tags;
+      expect((t.songs, t.complete, t.untouched), (1, 1, true));
+    });
+  });
+
   group('the library tab', () {
     final played = <(List<int>, int?)>[];
 
@@ -142,6 +259,24 @@ void main() {
       addedByMonth: [for (var i = 1; i <= 12; i++) InsightItem('2026-${i.toString().padLeft(2, '0')}', i == 3 ? 7 : 0)],
       mostPlayed: const [InsightItem('One', 5, detail: 'Ann', ids: [1]), InsightItem('Two', 4, ids: [2])],
     );
+
+    testWidgets('shows how far the tag cleanup has come, or that it was never run', (tester) async {
+      await show(tester, LibraryInsights(songs: 10, tags: const TagCleanupInsights(songs: 10, complete: 4)));
+      expect(tester.widget<LinearProgressIndicator>(find.byKey(const Key('tag-progress'))).value, 0.4);
+      expect(find.text('4 of 10 songs have an artist and an album (40%)'), findsOneWidget);
+      expect(find.textContaining('Nothing searched or changed yet'), findsOneWidget);
+      await show(
+          tester,
+          const LibraryInsights(
+              songs: 10, tags: TagCleanupInsights(songs: 10, complete: 8, updated: 5, needsReview: 3, noMatch: 2, setAside: 1)));
+      for (final (label, value) in [('Updated', '5'), ('Needs review', '3'), ('No match', '2')]) {
+        expect(find.descendant(of: find.byKey(ValueKey('stat-$label')), matching: find.text(value)), findsOneWidget, reason: label);
+      }
+      expect(find.text('1 set aside for good.'), findsOneWidget);
+      expect(find.textContaining('Nothing searched'), findsNothing);
+      await show(tester, const LibraryInsights(songs: 3));
+      expect(find.byKey(const Key('insights-tag-cleanup')), findsNothing, reason: 'no music to clean');
+    });
 
     testWidgets('says so when there is nothing yet', (tester) async {
       await show(tester, const LibraryInsights());

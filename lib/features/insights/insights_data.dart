@@ -15,6 +15,69 @@ class InsightItem {
   final List<int> ids;
 }
 
+/// What Insights leaves out: audiobooks, and songs of the genres named here (they are not music).
+class InsightsFilter {
+  const InsightsFilter({this.audiobooks = false, this.genres = const {}});
+
+  /// Songs that are audiobooks.
+  final bool audiobooks;
+
+  /// Genres in lower case.
+  final Set<String> genres;
+
+  static const none = InsightsFilter();
+
+  /// What is left out until the owner changes it.
+  static const usualGenres = ['Christian', 'Gospel'];
+
+  /// A condition on the `songs` table that holds for what is shown.
+  String get sql {
+    final parts = [
+      if (audiobooks) 'id NOT IN (SELECT song_id FROM audiobooks)',
+      if (genres.isNotEmpty)
+        "lower(IFNULL(genre, '')) NOT IN (${[for (final g in genres) "'${g.replaceAll("'", "''")}'"].join(', ')})",
+    ];
+    return parts.isEmpty ? '1 = 1' : parts.join(' AND ');
+  }
+
+  bool hides({required String genre, required bool book}) => (audiobooks && book) || genres.contains(genre.trim().toLowerCase());
+}
+
+/// How far the music's tags have been cleaned up (Settings > Library > Tag cleanup).
+class TagCleanupInsights {
+  const TagCleanupInsights({
+    this.songs = 0,
+    this.complete = 0,
+    this.updated = 0,
+    this.needsReview = 0,
+    this.noMatch = 0,
+    this.setAside = 0,
+  });
+
+  /// Music, not audiobooks.
+  final int songs;
+
+  /// Songs with both an artist and an album.
+  final int complete;
+
+  /// Songs changed by an applied batch (an undone batch no longer counts).
+  final int updated;
+
+  /// Online suggestions waiting to be looked at.
+  final int needsReview;
+
+  /// Songs the online search found nothing for.
+  final int noMatch;
+
+  /// Suggestions hidden for good.
+  final int setAside;
+
+  double get share => songs == 0 ? 0 : complete / songs;
+
+  /// Nothing was ever searched or changed.
+  bool get untouched => updated + needsReview + noMatch + setAside == 0;
+}
+
 /// What the library says about itself, worked out on the phone from its own database. Nothing is
 /// sent anywhere.
 class LibraryInsights {
@@ -35,7 +98,11 @@ class LibraryInsights {
     this.recentlyAdded = const [],
     this.favoriteIds = const [],
     this.neverPlayedIds = const [],
+    this.tags = const TagCleanupInsights(),
   });
+
+  /// How far the tags are cleaned up.
+  final TagCleanupInsights tags;
 
   final int songs;
   final int seconds;
@@ -149,8 +216,9 @@ class ListeningInsights {
 }
 
 /// Reads the numbers about the library. [now] is for tests.
-Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
+Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now, InsightsFilter filter = InsightsFilter.none}) async {
   final at = now ?? DateTime.now();
+  final vis = filter.sql;
 
   Future<int> one(String sql, [List<Variable> vars = const []]) async =>
       (await db.customSelect(sql, variables: vars).getSingle()).read<int>('c');
@@ -160,7 +228,7 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
         'SELECT COUNT(*) AS c, IFNULL(SUM(duration_seconds), 0) AS d, '
         'IFNULL(SUM(file_size_bytes), 0) AS b, '
         'SUM(CASE WHEN favorite = 1 THEN 1 ELSE 0 END) AS f, '
-        'SUM(CASE WHEN play_count = 0 THEN 1 ELSE 0 END) AS n FROM songs',
+        'SUM(CASE WHEN play_count = 0 THEN 1 ELSE 0 END) AS n FROM songs WHERE $vis',
       )
       .getSingle();
   final songs = totals.read<int>('c');
@@ -168,14 +236,14 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
 
   final weekAgo = at.subtract(const Duration(days: 7));
   final playedThisWeek = await one(
-    'SELECT COUNT(*) AS c FROM songs WHERE last_played_at IS NOT NULL AND last_played_at >= ?',
+    'SELECT COUNT(*) AS c FROM songs WHERE $vis AND last_played_at IS NOT NULL AND last_played_at >= ?',
     [Variable<DateTime>(weekAgo)],
   );
   final artists = await one(
-    "SELECT COUNT(DISTINCT lower(IFNULL(artist, ''))) AS c FROM songs",
+    "SELECT COUNT(DISTINCT lower(IFNULL(artist, ''))) AS c FROM songs WHERE $vis",
   );
   final albums = await one(
-    "SELECT COUNT(DISTINCT lower(IFNULL(artist, '')) || '|' || lower(IFNULL(album, ''))) AS c FROM songs",
+    "SELECT COUNT(DISTINCT lower(IFNULL(artist, '')) || '|' || lower(IFNULL(album, ''))) AS c FROM songs WHERE $vis",
   );
 
   List<InsightItem> items(Iterable<QueryRow> rows) => [
@@ -192,11 +260,11 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
 
   final genres = await query(
     'SELECT genre AS name, COUNT(*) AS n, GROUP_CONCAT(id) AS ids FROM songs '
-    "WHERE genre IS NOT NULL AND genre != '' GROUP BY lower(genre) ORDER BY n DESC, name",
+    "WHERE $vis AND genre IS NOT NULL AND genre != '' GROUP BY lower(genre) ORDER BY n DESC, name",
   );
   final topArtists = await query(
     'SELECT artist AS name, COUNT(*) AS n, GROUP_CONCAT(id) AS ids FROM songs '
-    "WHERE artist IS NOT NULL AND artist != '' AND lower(artist) NOT LIKE 'unknown%' "
+    "WHERE $vis AND artist IS NOT NULL AND artist != '' AND lower(artist) NOT LIKE 'unknown%' "
     'GROUP BY lower(artist) ORDER BY n DESC, name LIMIT 8',
   );
 
@@ -206,7 +274,7 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
     for (final r in await db
         .customSelect(
           "SELECT strftime('%Y-%m', added_at, 'unixepoch') AS m, COUNT(*) AS n FROM songs "
-          'WHERE added_at >= ? GROUP BY m',
+          'WHERE $vis AND added_at >= ? GROUP BY m',
           variables: [Variable<DateTime>(firstMonth)],
         )
         .get())
@@ -222,20 +290,20 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
   ];
 
   final mostPlayed = await query(
-    'SELECT title AS name, play_count AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE play_count > 0 '
+    'SELECT title AS name, play_count AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE $vis AND play_count > 0 '
     'ORDER BY play_count DESC, title LIMIT 5',
   );
   final mostSkipped = await query(
-    'SELECT title AS name, skip_count AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE skip_count > 0 '
+    'SELECT title AS name, skip_count AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE $vis AND skip_count > 0 '
     'ORDER BY skip_count DESC, title LIMIT 5',
   );
   final recentlyAdded = await query(
-    'SELECT title AS name, 0 AS n, artist, CAST(id AS TEXT) AS ids FROM songs ORDER BY added_at DESC, id DESC LIMIT 5',
+    'SELECT title AS name, 0 AS n, artist, CAST(id AS TEXT) AS ids FROM songs WHERE $vis ORDER BY added_at DESC, id DESC LIMIT 5',
   );
 
   Future<List<int>> ids(String where) async => [
         for (final r in await db
-            .customSelect('SELECT id FROM songs WHERE $where AND id NOT IN (SELECT song_id FROM audiobooks) '
+            .customSelect('SELECT id FROM songs WHERE $where AND id NOT IN (SELECT song_id FROM audiobooks) AND $vis '
                 'ORDER BY lower(title), id')
             .get())
           r.read<int>('id'),
@@ -256,8 +324,27 @@ Future<LibraryInsights> loadInsights(AppDatabase db, {DateTime? now}) async {
     mostPlayed: mostPlayed,
     mostSkipped: mostSkipped,
     recentlyAdded: recentlyAdded,
+    tags: await _tagCleanup(db),
     favoriteIds: await ids('favorite = 1'),
     neverPlayedIds: await ids('play_count = 0'),
+  );
+}
+
+/// How far the tag cleanup has come, counted as the Tag cleanup screen counts (music only).
+Future<TagCleanupInsights> _tagCleanup(AppDatabase db) async {
+  Future<int> one(String sql) async => (await db.customSelect(sql).getSingle()).read<int>('c');
+  const music = 'file_path IS NOT NULL AND id NOT IN (SELECT song_id FROM audiobooks)';
+  const unknownArtist = "(artist IS NULL OR artist = '' OR lower(artist) LIKE 'unknown%')";
+  const unknownAlbum = "(album IS NULL OR album = '' OR lower(album) LIKE 'unknown%')";
+  Future<int> suggestions(String status) => one(
+      "SELECT COUNT(*) AS c FROM tag_suggestions WHERE status = '$status' AND song_id IN (SELECT id FROM songs WHERE $music)");
+  return TagCleanupInsights(
+    songs: await one('SELECT COUNT(*) AS c FROM songs WHERE $music'),
+    complete: await one('SELECT COUNT(*) AS c FROM songs WHERE $music AND NOT $unknownArtist AND NOT $unknownAlbum'),
+    updated: await one('SELECT COUNT(DISTINCT song_id) AS c FROM tag_changes WHERE song_id IN (SELECT id FROM songs WHERE $music)'),
+    needsReview: await suggestions('new'),
+    noMatch: await suggestions('nomatch'),
+    setAside: await suggestions('skipped'),
   );
 }
 
@@ -271,15 +358,20 @@ class _Tally {
 }
 
 /// Reads what the play log says about [period], ending [now]. Days and hours are the phone's own.
-Future<ListeningInsights> loadListening(AppDatabase db, ListenPeriod period, {DateTime? now}) async {
+Future<ListeningInsights> loadListening(AppDatabase db, ListenPeriod period,
+    {DateTime? now, InsightsFilter filter = InsightsFilter.none}) async {
   final at = now ?? DateTime.now();
-  final rows = await db
-      .customSelect(
-        'SELECT e.started_at AS at, e.heard_seconds AS heard, e.outcome AS outcome, s.id AS id, '
-        's.title AS title, s.artist AS artist, s.genre AS genre '
-        'FROM play_events e LEFT JOIN songs s ON s.id = e.song_id ORDER BY e.started_at DESC, e.id DESC',
-      )
-      .get();
+  final rows = [
+    for (final r in await db
+        .customSelect(
+          'SELECT e.started_at AS at, e.heard_seconds AS heard, e.outcome AS outcome, s.id AS id, '
+          's.title AS title, s.artist AS artist, s.genre AS genre, '
+          'EXISTS (SELECT 1 FROM audiobooks a WHERE a.song_id = s.id) AS book '
+          'FROM play_events e LEFT JOIN songs s ON s.id = e.song_id ORDER BY e.started_at DESC, e.id DESC',
+        )
+        .get())
+      if (!filter.hides(genre: r.readNullable<String>('genre') ?? '', book: r.read<int>('book') == 1)) r,
+  ];
   if (rows.isEmpty) return const ListeningInsights();
 
   DateTime when(QueryRow r) => DateTime.fromMillisecondsSinceEpoch(r.read<int>('at') * 1000);

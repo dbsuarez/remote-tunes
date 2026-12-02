@@ -48,7 +48,7 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 ### 2. Small gaps in what is built
 **Tag cleanup**
 - [ ] **AcoustID fingerprints** (the owner does not need them for now): would need a native Chromaprint library for Android and an AcoustID key (kept out of git, like the Jamendo ID); it identifies a song by its sound, so it helps files with no tags, but only for known commercial recordings. Today the matching is by title, artist, album and length through MusicBrainz.
-- [ ] No *Tag cleanup* charts in Insights (progress bar, updates / needs review / no match).
+- [x] **Tag cleanup in Insights (2026-12-02; not tried on a phone):** Library tab: a bar of the songs with artist and album, and *Updated / Needs review / No match* (and *set aside*). **Leave out of Insights** (top right): audiobooks and genres (Christian and Gospel from the start, editable) are left out of every Insights number, library and listening; kept in the settings (`insights.leaveAudiobooks`, `insights.leaveGenres`).
 
 **Insights and play history**
 - [x] **Sounds from the web (2026-12-01; not tried with a real key or on a phone):** Freesound searched in the app with the owner's own key (kept in `SharedPreferences`, never in the APK, git or backups), previews played and saved with credits; *Find on Pixabay* opens the browser (Pixabay's API has no audio); credits editable, listed, and in backups.

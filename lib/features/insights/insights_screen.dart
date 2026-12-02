@@ -3,18 +3,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/playback_widgets.dart' show formatTotalTime;
 import '../../providers/connection_providers.dart' show playerCoreProvider;
+import '../../data/repositories/settings_repository.dart' show SettingsRepository;
 import '../../providers/providers.dart';
 import '../music/local_music_source.dart';
 import 'insights_charts.dart';
 import 'insights_data.dart';
 
+const insightsBooksKey = 'insights.leaveAudiobooks';
+const insightsGenresKey = 'insights.leaveGenres';
+
+/// The genres Insights leaves out, as the owner wrote them (Christian and Gospel until changed).
+Future<List<String>> leftOutGenres(SettingsRepository settings) async {
+  final kept = await settings.readValue(insightsGenresKey);
+  if (kept == null) return InsightsFilter.usualGenres;
+  return [for (final g in kept.split('|')) if (g.trim().isNotEmpty) g.trim()];
+}
+
+/// What Insights leaves out: audiobooks (until switched off) and some genres.
+final insightsFilterProvider = FutureProvider.autoDispose<InsightsFilter>((ref) async {
+  final books = await ref.read(settingsRepositoryProvider).readValue(insightsBooksKey);
+  return InsightsFilter(audiobooks: books != '0', genres: {for (final g in await leftOutGenres(ref.read(settingsRepositoryProvider))) g.toLowerCase()});
+});
+
 /// What the library says about itself (read on the phone, sent nowhere).
 final insightsProvider = FutureProvider.autoDispose<LibraryInsights>(
-  (ref) => loadInsights(ref.watch(databaseProvider)),
+  (ref) async => loadInsights(ref.watch(databaseProvider), filter: await ref.watch(insightsFilterProvider.future)),
 );
 
 final listeningProvider = FutureProvider.autoDispose.family<ListeningInsights, ListenPeriod>(
-  (ref, period) => loadListening(ref.watch(databaseProvider), period),
+  (ref, period) async => loadListening(ref.watch(databaseProvider), period, filter: await ref.watch(insightsFilterProvider.future)),
 );
 
 /// Plays these songs, starting at [start] (null: the first).
@@ -45,6 +62,28 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     }
   }
 
+  /// Which genres, and whether audiobooks, Insights leaves out.
+  Future<void> _leaveOut() async {
+    final settings = ref.read(settingsRepositoryProvider);
+    final books = await settings.readValue(insightsBooksKey) != '0';
+    final genres = await leftOutGenres(settings);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => _LeaveOutDialog(
+        books: books,
+        genres: genres,
+        onChanged: (books, genres) async {
+          await settings.writeValue(insightsBooksKey, books ? '1' : '0');
+          await settings.writeValue(insightsGenresKey, genres.join('|'));
+          ref.invalidate(insightsFilterProvider);
+        },
+      ),
+    );
+    ref.invalidate(insightsProvider);
+    ref.invalidate(listeningProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     const failed = Center(child: Text("Couldn't read the library."));
@@ -55,6 +94,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         appBar: AppBar(
           title: const Text('Insights'),
           actions: [
+            IconButton(
+              key: const Key('insights-leave-out'),
+              tooltip: 'Leave out of Insights',
+              icon: const Icon(Icons.filter_alt_off_rounded),
+              onPressed: _leaveOut,
+            ),
             IconButton(
               tooltip: 'Refresh',
               icon: const Icon(Icons.refresh_rounded),
@@ -86,6 +131,92 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What Insights leaves out: a switch for audiobooks and the genres, each kept as it is changed.
+class _LeaveOutDialog extends StatefulWidget {
+  const _LeaveOutDialog({required this.books, required this.genres, required this.onChanged});
+
+  final bool books;
+  final List<String> genres;
+  final Future<void> Function(bool books, List<String> genres) onChanged;
+
+  @override
+  State<_LeaveOutDialog> createState() => _LeaveOutDialogState();
+}
+
+class _LeaveOutDialogState extends State<_LeaveOutDialog> {
+  late bool _books = widget.books;
+  late final List<String> _genres = [...widget.genres];
+  final _words = TextEditingController();
+
+  @override
+  void dispose() {
+    _words.dispose();
+    super.dispose();
+  }
+
+  void _keep() => widget.onChanged(_books, List.of(_genres));
+
+  void _add() {
+    final g = _words.text.trim();
+    if (g.isEmpty || _genres.any((x) => x.toLowerCase() == g.toLowerCase())) return;
+    _words.clear();
+    setState(() => _genres.add(g));
+    _keep();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Leave out of Insights'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SwitchListTile(
+              key: const Key('insights-books'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Audiobooks'),
+              value: _books,
+              onChanged: (v) {
+                setState(() => _books = v);
+                _keep();
+              },
+            ),
+            const SizedBox(height: 8),
+            Text('Songs of these genres', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final g in _genres)
+                  InputChip(
+                    key: ValueKey('insights-genre-$g'),
+                    label: Text(g),
+                    onDeleted: () {
+                      setState(() => _genres.remove(g));
+                      _keep();
+                    },
+                  ),
+              ],
+            ),
+            TextField(
+              key: const Key('insights-genre-field'),
+              controller: _words,
+              decoration: InputDecoration(
+                hintText: 'Add a genre',
+                suffixIcon: IconButton(key: const Key('insights-genre-add'), icon: const Icon(Icons.add_rounded), onPressed: _add),
+              ),
+              onSubmitted: (_) => _add(),
+            ),
+          ],
+        ),
+      ),
+      actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done'))],
     );
   }
 }
@@ -385,6 +516,7 @@ class LibraryView extends StatelessWidget {
             slices: _genreSlices(d.genres, [for (final g in d.genres) g.label.toLowerCase()], (v) => '$v'),
             onTap: (s) => _offer(context, s.name, s.ids, onPlay),
           ),
+        _TagCleanup(d.tags),
         _title(context, 'Songs added, last 12 months', _count(added, 'song')),
         InsightBarChart(
           key: const Key('chart-added'),
@@ -402,6 +534,55 @@ class LibraryView extends StatelessWidget {
         _Songs('Most played ever', d.mostPlayed, empty: 'Nothing played yet.', unit: 'play', onPlay: onPlay),
         _Songs('Most skipped ever', d.mostSkipped, empty: 'Nothing skipped yet.', unit: 'skip', onPlay: onPlay),
         _Songs('Recently added', d.recentlyAdded, empty: 'No songs yet.', unit: '', onPlay: onPlay),
+      ],
+    );
+  }
+}
+
+/// How far the tag cleanup has come: a bar for the songs with artist and album, and the counts of what
+/// was updated, waits for a look and found no match.
+class _TagCleanup extends StatelessWidget {
+  const _TagCleanup(this.tags);
+  final TagCleanupInsights tags;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tags.songs == 0) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final percent = (tags.share * 100).floor();
+    final counts = [
+      _Stat('Updated', '${tags.updated}', note: 'by a cleanup'),
+      _Stat('Needs review', '${tags.needsReview}', note: 'suggestions waiting'),
+      _Stat('No match', '${tags.noMatch}', note: 'found online'),
+    ];
+    return Column(
+      key: const Key('insights-tag-cleanup'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _title(context, 'Tag cleanup', 'Settings > Library > Tag cleanup'),
+        Semantics(
+          label: '${tags.complete} of ${tags.songs} songs have an artist and an album, $percent percent',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(key: const Key('tag-progress'), value: tags.share, minHeight: 12),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text('${tags.complete} of ${tags.songs} songs have an artist and an album ($percent%)', style: theme.textTheme.bodySmall),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, box) {
+            final width = (box.maxWidth - 16) / 3;
+            return Wrap(spacing: 8, runSpacing: 8, children: [for (final s in counts) SizedBox(width: width, child: s)]);
+          },
+        ),
+        if (tags.untouched)
+          _quiet(context, 'Nothing searched or changed yet. Tag cleanup in Settings fills the missing tags.')
+        else if (tags.setAside > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('${tags.setAside} set aside for good.', style: theme.textTheme.bodySmall),
+          ),
       ],
     );
   }
