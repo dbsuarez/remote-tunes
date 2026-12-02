@@ -64,3 +64,7 @@ docs/freesound.txt
 
 # Screenshots of another app, kept for reference only
 docs/ambiance/
+
+# MemPalace per-project files (issue #185)
+mempalace.yaml
+entities.json

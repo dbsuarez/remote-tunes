@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "mempalace-light": {
+      "type": "stdio",
+      "command": "C:\Users\cha0s\.local\share\mempalace-venv\Scripts\mempalace-light-mcp.exe",
+      "args": ["--palace", "C:\Users\cha0s\.mempalace\remote_tunes"],
+      "env": {}
+    }
+  }
+}
