@@ -2244,13 +2244,6 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                         ],
                       ),
                     ),
-                  // The owner's own, where it sits among the app's sounds.
-                  if (s.own && s.category != ambienceOwnCategory && s.category != ambienceEnvironmentCategory)
-                    Positioned(
-                      left: 2,
-                      bottom: 2,
-                      child: Icon(Icons.star_rounded, key: ValueKey('amb-own-${s.id}'), size: 15, color: Colors.amberAccent),
-                    ),
                   if (!s.available)
                     Positioned(
                       right: 12,

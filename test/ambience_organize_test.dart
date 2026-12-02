@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:remote_tunes/features/ambience/ambience_backup.dart';
 import 'package:remote_tunes/features/ambience/ambience_beats.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_fireflies.dart';
 import 'package:remote_tunes/features/ambience/ambience_import.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_phone.dart' show PhoneAmbienceFiles;
@@ -434,7 +435,7 @@ void main() {
       await tap(tester, const ValueKey('amb-move-to-Rain'));
       expect(c.state.sound(box)!.category, 'Rain');
       await goTo(tester, 'Rain');
-      expect(find.byKey(ValueKey('amb-own-$box')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(ValueKey('amb-sound-$box')), matching: find.byType(Fireflies)), findsOneWidget, reason: 'yours, wherever it sits');
       expect(find.byKey(ValueKey('amb-once-$box')), findsOneWidget);
       expect(find.byKey(ValueKey('amb-alone-$box')), findsOneWidget);
       expect(find.byKey(ValueKey('amb-phones-$box')), findsNothing);
