@@ -99,7 +99,6 @@ void main() {
         'Whale.mp3': 'whale',
         'coffee_shop.wav': 'coffee-shop',
         'RAIN ON LEAVES.ogg': 'rain-on-leaves',
-        'Relaxation 2.5 Hz.mp3': 'relaxation-2-5-hz',
       });
     });
 

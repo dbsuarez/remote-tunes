@@ -1745,7 +1745,6 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           key: PageStorageKey('amb-list-${page ?? 'ready'}'),
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           children: [
-            if (page == null && state.music != null) _music(theme, state.music!, width),
             for (final c in categories) ...[
               // A group's own page is already named by the title above.
               if (page == null)
@@ -1777,7 +1776,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// Only what is switched on, each with its volume.
   Widget _selectedPage(ThemeData theme, AmbienceState state) {
     final on = [for (final id in state.active.keys) if (state.sound(id) case final s?) s];
-    if (on.isEmpty) {
+    if (on.isEmpty && state.music == null) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
@@ -1792,6 +1791,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           key: const PageStorageKey('amb-list-selected'),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           children: [
+            // The player's song is one more layer, kept with the others that are on.
+            if (state.music != null) _music(theme, state.music!, width),
+            if (on.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Nothing is switched on. Tap a sound on another page to add it here.', textAlign: TextAlign.center),
+              ),
             Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s, side))]),
           ],
         );

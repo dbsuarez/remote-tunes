@@ -657,7 +657,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             Text('Ambience', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              'Your sound files, mixes, volumes, pictures, banners and bedtime schedule, in one file of their own '
+              'Your sound files, mixes, volumes, pictures, credits, banners and bedtime schedule, in one file of their own '
               '(it can be large). Restoring adds what this phone lacks and replaces nothing.',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),

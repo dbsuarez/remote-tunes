@@ -210,7 +210,7 @@ void main() {
   });
 
   group('the tile', () {
-    Future<AmbienceController> open(WidgetTester tester, {Size size = const Size(400, 900)}) async {
+    Future<AmbienceController> open(WidgetTester tester, {Size size = const Size(400, 900), bool selected = true}) async {
       final c = make();
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -218,6 +218,10 @@ void main() {
       await c.load();
       await tester.pumpWidget(MaterialApp(home: AmbienceView(controls: c)));
       await tester.pump();
+      if (selected) {
+        await tester.tap(find.byKey(const Key('amb-selected')));
+        await tester.pumpAndSettle();
+      }
       return c;
     }
 
@@ -228,8 +232,11 @@ void main() {
       c.dispose();
     }
 
-    testWidgets('is on Ready, plays and pauses the song, and sets its volume', (tester) async {
-      final c = await open(tester);
+    testWidgets('is on Selected, plays and pauses the song, and sets its volume', (tester) async {
+      final c = await open(tester, selected: false);
+      expect(find.byKey(const Key('amb-music')), findsNothing, reason: 'not on Ready');
+      await tester.tap(find.byKey(const Key('amb-selected')));
+      await tester.pumpAndSettle();
       expect(find.text('Song · Band'), findsOneWidget);
       await tester.tap(find.byKey(const Key('amb-music')));
       await tester.pumpAndSettle();
@@ -241,9 +248,9 @@ void main() {
       await tester.tap(find.byKey(const Key('amb-music')));
       await tester.pumpAndSettle();
       expect(player.playing, isFalse);
-      await tester.fling(find.byKey(const Key('amb-pages')), const Offset(-300, 0), 1000);
+      await tester.fling(find.byKey(const Key('amb-pages')), const Offset(300, 0), 1000);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('amb-music')), findsNothing, reason: 'only on Ready');
+      expect(find.byKey(const Key('amb-music')), findsNothing, reason: 'only on Selected');
       await close(tester, c);
     });
 

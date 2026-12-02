@@ -20,7 +20,7 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 - [x] Sleep timer: 2 hours unless set higher (*Settings > Longest sleep timer*, 1 to 12 hours).
 - [x] Full-screen lyrics show the cover beside title and artist.
 - [x] Edit info shows the file's location.
-- [x] The player's song as a tile on Ambience's Ready page; menu > *Song and sounds*: *Always play together* (off) and *Stop pauses the song too* (on). **Whether Android lets both sound at once is not tried on a phone.**
+- [x] The player's song as a tile on Ambience's Selected page (moved from Ready 2026-12-02); menu > *Song and sounds*: *Always play together* (off) and *Stop pauses the song too* (on). **Whether Android lets both sound at once is not tried on a phone.**
 - [x] Shuffle checked: a proper random shuffle (Dart's, seeded unpredictably), every song once per round. Left as it is.
 - [x] After a reinstall: device name and online relay switch are in the backup; a restore offers to scan the backup's music and audiobook folders, left-out ones kept out; the release build passes its version to the app. The reason Diagnostics showed 0.1.0 is not confirmed.
 - [x] **Cloud settings in a restore:** switch *Include Cloud Library keys* on the Backup screen, **off** from the start; locked with a password (at least 8 characters, AES-256-GCM, PBKDF2 200,000 rounds). A restore asks for the password. Without the switch a backup holds nothing of the cloud, as before.

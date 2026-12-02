@@ -452,6 +452,17 @@ void main() {
       expect(ids.every(ambienceDefaultPictures.containsKey), isTrue);
     });
 
+    test('the six noises each have a picture of their own', () {
+      final pictures = {for (final id in ['white', 'pink', 'brown', 'green', 'blue', 'gray']) ambienceDefaultPictures['$id-noise']};
+      expect(pictures, hasLength(6));
+    });
+
+    test('no ready-made mix piles up so many layers that it is far louder than the rest', () {
+      for (final m in ambiencePresets) {
+        expect(m.layers.values.fold<double>(0, (a, b) => a + b), lessThanOrEqualTo(1.3), reason: m.id);
+      }
+    });
+
     test('there are plenty of ready-made mixes, with their own ids and names', () {
       expect(ambiencePresets.length, greaterThan(70));
       expect(ambiencePresets.every((m) => m.about.endsWith('.') && m.layers.isNotEmpty), isTrue);

@@ -624,15 +624,6 @@ const ambienceCatalog = [
   AmbienceSound(id: 'steps-in-the-snow', name: 'Steps in the Snow', category: 'ASMR'),
   AmbienceSound(id: 'cycling-on-gravel', name: 'Cycling on Gravel', category: 'ASMR'),
   AmbienceSound(id: 'boiling-water', name: 'Boiling Water', category: 'ASMR'),
-  AmbienceSound(id: 'headache-0-5-hz', name: 'Headache 0.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'insomnia-1-5-hz', name: 'Insomnia 1.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'relaxation-2-5-hz', name: 'Relaxation 2.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'anxiety-3-5-hz', name: 'Anxiety 3.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'meditation-4-5-hz', name: 'Meditation 4.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'intuition-5-5-hz', name: 'Intuition 5.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'creativity-7-5-hz', name: 'Creativity 7.5 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'energy-8-hz', name: 'Energy 8 Hz', category: 'Binaural Beats'),
-  AmbienceSound(id: 'love-10-5-hz', name: 'Love 10.5 Hz', category: 'Binaural Beats'),
 ];
 
 /// Other names a sound's file may have (what the sound was called before, or the obvious word).
@@ -700,7 +691,7 @@ const ambiencePresets = [
       name: 'Rainy Sleep',
       about: 'A rainy night full of crickets, owls and frogs.',
       builtIn: true,
-      layers: {'rain': 0.5, 'thunder': 0.35, 'crickets': 0.4, 'owls': 0.3, 'frogs': 0.3}),
+      layers: {'rain': 0.4, 'thunder': 0.2, 'crickets': 0.25, 'owls': 0.15, 'frogs': 0.15}),
   AmbienceMix(
       id: 'rain-on-roof',
       name: 'Rain on the Roof',

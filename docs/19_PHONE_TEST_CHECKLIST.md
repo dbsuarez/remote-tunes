@@ -173,7 +173,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Sounds in a row:** pinch apart and together on the Ambience sounds (no accidental taps or page turns); try 2 and 5; close the app and see that it is remembered.
 - [ ] **Insights:** both tabs; each period; touch bars (the numbers show and are readable); touch a song, a genre, an artist and *Never played* (it plays what it says). Note whether it opens quickly with your whole library.
 - [ ] **Equalizer after a cold start:** set a strong preset, close the app completely, open it and play: the sound must be changed at once, without opening the equalizer screen. Also after a crossfade.
-- [ ] **Song under the sounds:** Ambience > Ready > the Music tile while a sound plays: both are heard, also with the screen off; a call pauses both; *Stop* pauses both; try the two switches in menu > *Song and sounds*.
+- [ ] **Song under the sounds:** Ambience > Selected (eye button) > the Music tile while a sound plays: both are heard, also with the screen off; a call pauses both; *Stop* pauses both; try the two switches in menu > *Song and sounds*.
 - [ ] **Restore on a fresh install:** back up, reinstall, restore: it offers to scan the folders; audiobooks come back as audiobooks; left-out folders stay out; the device name and online relay are as before; Diagnostics shows the right version.
 - [ ] **Saved backups:** after a backup, *Saved backups* lists it; rename, delete one, restore one.
 - [ ] **Small things:** pages fade; swipe on Now Playing (switch it on in Settings) without disturbing the progress bar; a long artist line scrolls; sleep timer stops at 2 hours; lyrics full screen shows the cover; Edit info shows the file path.
