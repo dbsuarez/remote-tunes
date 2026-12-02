@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -889,8 +890,38 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         }
 
         final faint = Theme.of(ctx).textTheme.bodySmall;
+        // The first few sounds of a mix as small overlapping pictures, each in its group's colour.
+        Widget strip(AmbienceMix m) {
+          final shown = [for (final id in m.layers.keys) if (state.sound(id) case final sound?) sound].take(4).toList();
+          const size = 28.0, step = 17.0;
+          return SizedBox(
+            key: ValueKey('amb-mix-strip-${m.id}'),
+            width: shown.isEmpty ? size : size + step * (shown.length - 1),
+            height: size,
+            child: Stack(
+              children: [
+                for (final (i, sound) in shown.indexed)
+                  Positioned(
+                    left: i * step,
+                    child: Container(
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: ambienceColor(sound.category),
+                        border: Border.all(color: Colors.white70, width: 1.5),
+                      ),
+                      child: Center(child: AmbiencePicture(ambienceIconName(sound), size: 14, color: Colors.white)),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+
         Widget tile(AmbienceMix m) => ListTile(
               key: ValueKey('amb-mix-${m.id}'),
+              leading: strip(m),
               title: Text(m.name),
               // What it is like, then what is in it, then what is still missing.
               subtitle: Column(
@@ -1630,21 +1661,30 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         // Read above this screen's own Scaffold, which keeps it from what is inside.
         final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
         final screen = Scaffold(
-          appBar: AppBar(
-            title: query == null ? Text(widget.title) : _searchField(),
-            automaticallyImplyLeading: query == null,
-            backgroundColor: color,
-            foregroundColor: Colors.white,
-            actions: query == null
-                ? _actions(chosen)
-                : [
-                    IconButton(
-                      key: const Key('amb-search-close'),
-                      tooltip: 'Close the search',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: _closeSearch,
-                    ),
-                  ],
+          // The top bar changes colour along with the page, not before it.
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(kToolbarHeight),
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(end: color),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 650),
+              curve: Curves.easeInOut,
+              builder: (context, bar, _) => AppBar(
+                title: query == null ? Text(widget.title) : _searchField(),
+                automaticallyImplyLeading: query == null,
+                backgroundColor: bar ?? color,
+                foregroundColor: Colors.white,
+                actions: query == null
+                    ? _actions(chosen)
+                    : [
+                        IconButton(
+                          key: const Key('amb-search-close'),
+                          tooltip: 'Close the search',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: _closeSearch,
+                        ),
+                      ],
+              ),
+            ),
           ),
           body: Stack(
           fit: StackFit.expand,
@@ -1653,7 +1693,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           if (background != null)
             Image(key: const Key('amb-background-picture'), image: background, fit: BoxFit.cover, gaplessPlayback: true),
           AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 650),
+          curve: Curves.easeInOut,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
@@ -1781,6 +1822,12 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   }
 
   /// The picture across the top, with the group's name on it. Swiping it turns the page.
+  /// [child] with the picture behind it blurred, cut to a pill of [radius].
+  Widget _frosted(double radius, Widget child) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8), child: child),
+      );
+
   Widget _banner(ThemeData theme, AmbienceState state, List<String?> pages, String? page) {
     final screen = MediaQuery.sizeOf(context).height;
     final own = widget.owner?.banners?.of(_groupOf(page));
@@ -1809,27 +1856,29 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Material(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(20),
-                          child: InkWell(
-                            key: const Key('amb-title'),
-                            borderRadius: BorderRadius.circular(20),
-                            onTap: () => _groups(pages),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ConstrainedBox(
-                                    constraints: BoxConstraints(maxWidth: max(80, box.maxWidth - 64)),
-                                    child: Text(_titleOf(page, state),
-                                        key: const Key('amb-title-text'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.titleLarge),
-                                  ),
-                                ],
+                        // Frosted: the picture behind the name is blurred, so the name stays sharp.
+                        _frosted(
+                          20,
+                          Material(
+                            color: Colors.black.withValues(alpha: 0.4),
+                            child: InkWell(
+                              key: const Key('amb-title'),
+                              onTap: () => _groups(pages),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(maxWidth: max(80, box.maxWidth - 64)),
+                                      child: Text(_titleOf(page, state),
+                                          key: const Key('amb-title-text'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.titleLarge),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -2201,9 +2250,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           selected: on,
           label: '${s.name}${s.available ? '' : ', add a file'}',
           excludeSemantics: true,
-          child: InkWell(
+          child: _Pressable(
             key: ValueKey('amb-sound-${s.id}'),
-            borderRadius: BorderRadius.circular(20),
             onTap: widget.enabled ? () => _tap(s) : null,
             onLongPress: widget.enabled && widget.owner != null ? () => _fileMenu(s) : null,
             child: SizedBox(
@@ -2212,20 +2260,40 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  _square(
-                    theme,
-                    side: side,
-                    bordered: on && !solid,
-                    color: solid ? Colors.white : Colors.white.withValues(alpha: on ? 0.28 : (s.available ? 0.18 : 0.08)),
-                    child: AmbiencePicture(picture,
-                        size: side * 32 / 68, color: solid ? page : Colors.white, faded: !s.available),
+                  // A sound that is on has a soft glow around it, which fades in and out.
+                  AnimatedContainer(
+                    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+                    curve: Curves.easeOut,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(side * 0.3),
+                      boxShadow: [
+                        if (on)
+                          BoxShadow(
+                              color: Color.lerp(page, Colors.white, 0.75)!.withValues(alpha: 0.5), blurRadius: side * 0.28, spreadRadius: 1),
+                      ],
+                    ),
+                    child: _square(
+                      theme,
+                      side: side,
+                      bordered: on && !solid,
+                      color: solid ? Colors.white : Colors.white.withValues(alpha: on ? 0.28 : (s.available ? 0.18 : 0.08)),
+                      child: AmbiencePicture(picture,
+                          size: side * 32 / 68, color: solid ? page : Colors.white, faded: !s.available),
+                    ),
                   ),
                   // The sounds the owner added carry two fireflies at the lower right of the picture.
                   if (s.own && _fireflies.on)
                     Positioned(
                       right: 2,
                       bottom: 0,
-                      child: Fireflies(key: ValueKey('amb-fireflies-${s.id}'), side: side, look: _fireflies, seed: s.id.hashCode),
+                      // Full while anything plays, low while everything is off; shown either way.
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: (state.playing && state.active.isNotEmpty) || (state.music?.playing ?? false) ? 1.0 : 0.3),
+                        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 800),
+                        curve: Curves.easeInOut,
+                        builder: (context, energy, _) => Fireflies(
+                            key: ValueKey('amb-fireflies-${s.id}'), side: side, look: _fireflies, seed: s.id.hashCode, energy: energy),
+                      ),
                     ),
                   if (on) Positioned(top: 0, right: 0, child: Text('${(volume * 100).round()}', style: theme.textTheme.labelMedium)),
                   if (s.headphones || s.once || s.alone)
@@ -3015,6 +3083,44 @@ class _ScheduleDialogState extends State<_ScheduleDialog> {
           child: const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+/// A tile that shrinks a little under the finger, with the ripple of an InkWell.
+class _Pressable extends StatefulWidget {
+  const _Pressable({super.key, required this.child, this.onTap, this.onLongPress});
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (_down != down && mounted) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      onTapDown: widget.onTap == null && widget.onLongPress == null ? null : (_) => _set(true),
+      onTapUp: (_) => _set(false),
+      onTapCancel: () => _set(false),
+      child: AnimatedScale(
+        scale: _down ? 0.92 : 1,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
     );
   }
 }

@@ -57,7 +57,10 @@ class FireflyClock extends ChangeNotifier {
 
 /// The two fireflies, in a box about half the size of a picture's square. Put it at the lower right.
 class Fireflies extends StatefulWidget {
-  const Fireflies({super.key, required this.side, required this.look, this.seed = 0});
+  const Fireflies({super.key, required this.side, required this.look, this.seed = 0, this.energy = 1});
+
+  /// How lively they are now, 0 to 1: full while sounds play, low while everything is off.
+  final double energy;
 
   /// The side of the sound's picture.
   final double side;
@@ -111,6 +114,7 @@ class _FirefliesState extends State<Fireflies> {
               look: widget.look,
               scale: widget.side / 68,
               seed: widget.seed,
+              energy: widget.energy,
             ),
           ),
         ),
@@ -120,8 +124,16 @@ class _FirefliesState extends State<Fireflies> {
 }
 
 class _FireflyPainter extends CustomPainter {
-  _FireflyPainter({required this.clock, required this.moving, required this.look, required this.scale, required this.seed})
+  _FireflyPainter(
+      {required this.clock,
+      required this.moving,
+      required this.look,
+      required this.scale,
+      required this.seed,
+      required this.energy})
       : super(repaint: clock);
+
+  final double energy;
 
   final FireflyClock clock;
   final bool moving;
@@ -144,7 +156,7 @@ class _FireflyPainter extends CustomPainter {
       final y = size.height * (0.5 + f.wander * sin(t * f.speedY + f.phase * 1.7 + shift * 1.3));
       // It brightens and dims, as a firefly does, and never goes quite dark.
       final pulse = 0.55 + 0.45 * sin(t * f.glow + i * 1.9 + shift);
-      final light = (look.brightness * pulse).clamp(0.0, 1.0);
+      final light = (look.brightness * energy * pulse).clamp(0.0, 1.0);
       final r = f.radius * scale * look.size;
       final c = Offset(x, y);
       final halo = Paint()
@@ -153,10 +165,11 @@ class _FireflyPainter extends CustomPainter {
           const Color(0xFFFFEE58).withValues(alpha: 0),
         ]).createShader(Rect.fromCircle(center: c, radius: r * 4));
       canvas.drawCircle(c, r * 4, halo);
-      canvas.drawCircle(c, r, Paint()..color = const Color(0xFFFFF59D).withValues(alpha: (0.45 + 0.55 * light).clamp(0.0, 1.0)));
+      canvas.drawCircle(c, r, Paint()..color = const Color(0xFFFFF59D).withValues(alpha: (0.3 + 0.7 * light).clamp(0.0, 1.0)));
     }
   }
 
   @override
-  bool shouldRepaint(_FireflyPainter old) => old.look != look || old.moving != moving || old.scale != scale || old.seed != seed;
+  bool shouldRepaint(_FireflyPainter old) =>
+      old.look != look || old.moving != moving || old.scale != scale || old.seed != seed || old.energy != energy;
 }

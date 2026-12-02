@@ -501,6 +501,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    screenTest('they are lively while sounds play and low when everything is off, but shown either way', (tester) async {
+      await open(tester);
+      await c.addOwnSound('Box', '/d/box.wav');
+      await tester.pumpAndSettle();
+      final own = c.state.sounds.last.id;
+      double energy() => tester.widget<Fireflies>(flies(own)).energy;
+      expect(energy(), closeTo(0.3, 0.001), reason: 'nothing on: low, not gone');
+      await c.setActive(own, true);
+      await c.play();
+      await tester.pumpAndSettle();
+      expect(energy(), 1.0);
+      await c.pause();
+      await tester.pumpAndSettle();
+      expect(energy(), closeTo(0.3, 0.001));
+      expect(flies(own), findsOneWidget);
+    });
+
     screenTest('the menu sets their size and brightness, and turns them off', (tester) async {
       await open(tester);
       await c.addOwnSound('Box', '/d/box.wav');
@@ -546,6 +563,48 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse, reason: 'still: no frames asked for');
       await tester.pumpWidget(const SizedBox());
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('the look of the tiles', () {
+    screenTest('a sound that is on glows, and a tile shrinks a little while it is pressed', (tester) async {
+      await open(tester);
+      BoxDecoration glow(String id) => tester
+          .widget<AnimatedContainer>(find
+              .descendant(of: find.byKey(ValueKey('amb-sound-$id')), matching: find.byType(AnimatedContainer))
+              .first)
+          .decoration! as BoxDecoration;
+      expect(glow('white-noise').boxShadow ?? const [], isEmpty);
+      await sound(tester, 'white-noise');
+      expect(glow('white-noise').boxShadow, isNotEmpty);
+      expect(glow('pink-noise').boxShadow ?? const [], isEmpty, reason: 'only the one that is on');
+
+      double scale() => tester
+          .widget<AnimatedScale>(find.descendant(of: find.byKey(const ValueKey('amb-sound-pink-noise')), matching: find.byType(AnimatedScale)))
+          .scale;
+      expect(scale(), 1);
+      final press = await tester.startGesture(tester.getCenter(find.byKey(const ValueKey('amb-sound-pink-noise'))));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(scale(), lessThan(1));
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(scale(), 1);
+    });
+
+    screenTest('each mix shows a strip of pictures of its sounds, in their groups\' colours', (tester) async {
+      await open(tester);
+      await tap(tester, 'amb-mixes');
+      final strip = find.byKey(const ValueKey('amb-mix-strip-sleep'));
+      expect(strip, findsOneWidget);
+      final mix = ambiencePresets.firstWhere((m) => m.id == 'sleep');
+      expect(find.descendant(of: strip, matching: find.byType(AmbiencePicture)), findsNWidgets(mix.layers.length.clamp(1, 4)));
+      expect(tester.takeException(), isNull);
+    });
+
+    screenTest('the group name sits on a frosted pill, so it stays sharp over a picture', (tester) async {
+      await open(tester);
+      expect(find.descendant(of: find.byKey(const Key('amb-banner')), matching: find.byType(BackdropFilter)), findsWidgets);
+      expect(find.byKey(const Key('amb-title-text')), findsOneWidget);
     });
   });
 
