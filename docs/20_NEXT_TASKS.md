@@ -78,7 +78,8 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 - [ ] **Writing tags into files** works for MP3, M4A and FLAC only; the cover can be set from both *Edit info* windows.
 
 ### 3. Audio effects (the owner's choice to wait)
-- [ ] Our own effects beyond the 10-band equalizer and the compressor: stereo width, a real bass boost and reverb (these would need our own audio processing, which `just_audio` has no hook for).
+- [x] **Bass boost and stereo width (2026-12-02; not tried on a phone):** Android's own `BassBoost` and `Virtualizer`, on the Equalizer page (Sound effects, 0 to 100% each; `EffectsSupport.kt`, `sound_effects.dart`). Kept apart from the equalizer: nothing is attached to the sound while a strength is 0 (no native call at all until one is raised), a phone that lacks or refuses one says so, and the equalizer, compressor and preamp code is untouched. Applied again when music begins, on both crossfade players.
+- [ ] **Reverb** is not built: Android's reverb must be an auxiliary effect fed by the player's own output, which `just_audio` does not let us reach; it would need our own audio processing (replacing the player).
 - [ ] **Replay Gain** reads the tags only; *measuring* loudness for files that have none needs decoding every file.
 
 ### 4. Ideas not started

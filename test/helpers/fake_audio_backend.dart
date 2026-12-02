@@ -59,6 +59,19 @@ class FakeAudioBackend implements AudioBackend {
     return trueEqSupported;
   }
 
+  /// Which of bass boost and stereo width the pretend phone has, and every call to [setSoundEffects].
+  SoundEffectsWork effectsAvailable = (bass: true, width: true);
+  final List<({int bass, int width})> effectCalls = [];
+
+  @override
+  Future<SoundEffectsWork> soundEffectsAvailable() async => effectsAvailable;
+
+  @override
+  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width}) async {
+    effectCalls.add((bass: bass, width: width));
+    return (bass: bass == 0 || effectsAvailable.bass, width: width == 0 || effectsAvailable.width);
+  }
+
   @override
   Stream<String?> get advancedStream => _advanced.stream;
 

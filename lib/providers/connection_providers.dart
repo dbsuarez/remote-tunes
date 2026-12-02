@@ -36,6 +36,7 @@ import '../features/player/audio/crossfade_backend.dart';
 import '../features/player/silence_finder.dart';
 import '../features/player/audio/player_audio_handler.dart';
 import '../features/player/eq/equalizer_controller.dart';
+import '../features/player/eq/sound_effects.dart';
 import '../features/player/eq/settings_eq_store.dart';
 import '../features/player/play_modes_saver.dart';
 import '../features/player/player_core.dart';
@@ -158,6 +159,11 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
   // The phone offers its bands only once a song is loaded, and after a cold start may not answer in
   // time: applied again whenever music begins.
   applyEqualizerWhenMusicBegins(equalizer, localEngine);
+  // Bass boost and stereo width: apart from the equalizer, and nothing is attached to the sound until
+  // one of them is switched on.
+  final effects = SoundEffectsController(backend: backend, store: SettingsEqStore(settingsRepo));
+  unawaited(effects.init());
+  applyEffectsWhenMusicBegins(effects, localEngine);
 
   // Ambience Mode: nothing is loaded until it is used.
   final ambienceEngine = SoLoudAmbienceEngine();
@@ -185,6 +191,7 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
   final core = PlayerCore(
     ambience: ambience,
     equalizer: equalizer,
+    effects: effects,
     engine: engine,
     localEngine: localEngine,
     library: library,

@@ -239,6 +239,16 @@ class CrossfadeBackend implements AudioBackend {
   }
 
   @override
+  Future<SoundEffectsWork> soundEffectsAvailable() => _a.soundEffectsAvailable();
+
+  @override
+  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width}) async {
+    final a = await _a.setSoundEffects(bass: bass, width: width);
+    final b = await _b.setSoundEffects(bass: bass, width: width);
+    return (bass: a.bass && b.bass, width: a.width && b.width);
+  }
+
+  @override
   Future<bool> crossfadeTo(String filePath, Duration length, {bool immediate = false}) async {
     if (_fade != null || length <= Duration.zero) return false;
     final incoming = _other;

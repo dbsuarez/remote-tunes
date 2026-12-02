@@ -7,6 +7,7 @@ import '../../../core/haptics.dart';
 import '../../../providers/connection_providers.dart';
 import 'eq_model.dart';
 import 'equalizer_controller.dart';
+import 'sound_effects.dart';
 
 /// The equalizer page, for the music that plays on this phone.
 class EqualizerScreen extends ConsumerWidget {
@@ -22,7 +23,7 @@ class EqualizerScreen extends ConsumerWidget {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) =>
               const Center(child: Text('The player could not start. Try again.')),
-          data: (c) => EqualizerView(controller: c.equalizer),
+          data: (c) => EqualizerView(controller: c.equalizer, effects: c.effects),
         ),
       ),
     );
@@ -31,9 +32,12 @@ class EqualizerScreen extends ConsumerWidget {
 
 /// The controls themselves (separate from the page so they can be tested).
 class EqualizerView extends StatefulWidget {
-  const EqualizerView({super.key, required this.controller});
+  const EqualizerView({super.key, required this.controller, this.effects});
 
   final EqualizerController controller;
+
+  /// Bass boost and stereo width (null: not shown).
+  final SoundEffectsController? effects;
 
   @override
   State<EqualizerView> createState() => _EqualizerViewState();
@@ -346,6 +350,10 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
               padding: const EdgeInsets.only(top: 4),
               child: Text(s.compressorLevel.hint, style: theme.textTheme.bodySmall),
             ),
+            if (widget.effects != null) ...[
+              const Divider(),
+              SoundEffectsCard(controller: widget.effects!),
+            ],
             const Divider(),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -355,6 +363,108 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
               value: c.savedForOutput,
               onChanged: c.setSavedForOutput,
             ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Bass boost and stereo width: Android's own effects, apart from the equalizer. Each is off at 0.
+class SoundEffectsCard extends StatelessWidget {
+  const SoundEffectsCard({super.key, required this.controller});
+
+  final SoundEffectsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        Widget effect({
+          required String key,
+          required String title,
+          required String hint,
+          required int value,
+          required bool available,
+          required bool works,
+          required ValueChanged<int> onChanged,
+        }) {
+          final note = !available
+              ? "This phone doesn't have it."
+              : !works
+                  ? 'This phone refused it, so it is not working.'
+                  : value == 0
+                      ? 'Off'
+                      : '$value%';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+                  Text(note,
+                      key: Key('$key-note'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: available && works ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error)),
+                ],
+              ),
+              Slider(
+                key: Key(key),
+                value: value.toDouble(),
+                max: 100,
+                divisions: 20,
+                semanticFormatterCallback: (v) => '$title ${v.round()} percent',
+                onChanged: available ? (v) => onChanged(v.round()) : null,
+                onChangeEnd: available ? (_) => controller.commit() : null,
+              ),
+              Text(hint, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            ],
+          );
+        }
+
+        return Column(
+          key: const Key('sound-effects'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Sound effects', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              "Android's own effects, on top of the equalizer. At 0 they are off and nothing is added to the sound, "
+              'so the equalizer and compressor work as they did. How well they work depends on the phone, and some '
+              'refuse them; a strong setting can make loud music distort, so turn it down if it does.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            effect(
+              key: 'fx-bass',
+              title: 'Bass boost',
+              hint: 'Makes the low notes stronger.',
+              value: controller.bass,
+              available: controller.bassAvailable,
+              works: controller.bassWorks,
+              onChanged: controller.setBass,
+            ),
+            const SizedBox(height: 8),
+            effect(
+              key: 'fx-width',
+              title: 'Stereo width',
+              hint: 'Spreads the sound wider. Best with headphones; on the phone speaker it may do little.',
+              value: controller.width,
+              available: controller.widthAvailable,
+              works: controller.widthWorks,
+              onChanged: controller.setWidth,
+            ),
+            if (controller.bass > 0 || controller.width > 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('fx-reset'),
+                  onPressed: controller.reset,
+                  child: const Text('Turn both off'),
+                ),
+              ),
           ],
         );
       },

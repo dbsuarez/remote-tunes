@@ -149,6 +149,7 @@ The first time, add your music folder once with **Add folder**; it is remembered
 ## 6. Sound
 
 ### Equalizer (menu > Equalizer, play a song first)
+- **Sound effects** (at the bottom of the same page): **Bass boost** (stronger low notes) and **Stereo width** (a wider sound, best with headphones), each a slider from 0 to 100%. They are Android's own effects, kept apart from the equalizer: at **0 nothing is added to the sound**, so the equalizer, compressor and the rest work as they did. How well they work depends on the phone; one that does not have or refuses an effect says so beside its slider. A strong bass boost can make loud music distort: turn it down. They are not per output, and *Turn both off* clears them. There is no reverb: Android's reverb cannot be used on this player without replacing it.
 - Switch it on, pick a **preset** (Bass boost, Vocal, Rock...), or move the sliders (then it says *Custom*).
 - **Phone bands / 10 bands:** your phone's own equalizer has about 5 bands. The *10 bands* view gives ten sliders (31 Hz to 16 kHz). On Android 9 or newer they are **ten real filters**, each changing only its own part of the sound, and the note under the switch says *Ten real filters*. If your phone refuses that, the ten sliders are **blended onto** the phone's 5 bands instead, and the note says so.
 - **Preamp** (overall level), **Bass / Treble** (Tone), **Limit** (stops loud parts from distorting after a boost: with the ten real filters it is a true limiter; with the phone's bands it turns everything down by as much as you boosted).

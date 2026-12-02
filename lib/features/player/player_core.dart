@@ -3,6 +3,7 @@ import 'audiobook_tracker.dart';
 import '../external/control_mode_engine.dart';
 import 'audio/player_audio_handler.dart';
 import 'eq/equalizer_controller.dart';
+import 'eq/sound_effects.dart';
 import 'queue_playback_engine.dart';
 import 'server/player_library.dart';
 import 'sleep_timer.dart';
@@ -18,6 +19,7 @@ class PlayerCore {
     required this.library,
     required this.sleepTimer,
     required this.equalizer,
+    this.effects,
     this.audioHandler,
     this.audiobooks,
     this.ambience,
@@ -37,6 +39,9 @@ class PlayerCore {
 
   /// The equalizer of this phone's own player.
   final EqualizerController equalizer;
+
+  /// Bass boost and stereo width (null where they are not set up, as in some tests).
+  final SoundEffectsController? effects;
   final RemoteTunesAudioHandler? audioHandler;
 
   /// Ambience Mode (null where it is not set up, as in some tests).
@@ -46,6 +51,7 @@ class PlayerCore {
     audioHandler?.detach();
     sleepTimer.dispose();
     equalizer.dispose();
+    effects?.dispose();
     await engine.dispose();
   }
 }
