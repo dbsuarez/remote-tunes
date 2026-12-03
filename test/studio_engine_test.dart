@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/player/audio/soloud_backend.dart';
+import 'package:remote_tunes/features/player/eq/equalizer_controller.dart';
+import 'package:remote_tunes/features/player/eq/equalizer_screen.dart';
+
+import 'helpers/fake_audio_backend.dart';
+import 'helpers/memory_eq_store.dart';
 
 void main() {
   group('the room sounds of the studio engine', () {
@@ -67,7 +72,43 @@ void main() {
     });
   });
 
-  testWidgets('placeholder to keep the widget binding available', (tester) async {
-    await tester.pumpWidget(const SizedBox());
+  studioEqualizerSwitchTests();
+}
+
+class _Studio implements StudioEqualizerOption {
+  _Studio(this.on);
+  bool on;
+  @override
+  bool get studioEqualizer => on;
+  @override
+  Future<void> setStudioEqualizer(bool value) async => on = value;
+}
+
+void studioEqualizerSwitchTests() {
+  group('the equalizer switch of the studio engine', () {
+    Future<void> open(WidgetTester tester, StudioEqualizerOption? studio) async {
+      tester.view.physicalSize = const Size(420, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final backend = FakeAudioBackend();
+      final c = EqualizerController(backend: backend, store: MemoryEqStore(), outputRoute: () async => 'speaker');
+      await tester.runAsync(() => c.init());
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: EqualizerView(controller: c, studio: studio))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('is only on the page when the studio engine plays, and switches it', (tester) async {
+      await open(tester, null);
+      expect(find.byKey(const Key('studio-equalizer')), findsNothing);
+      final studio = _Studio(true);
+      await open(tester, studio);
+      await tester.ensureVisible(find.byKey(const Key('studio-equalizer')));
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('studio-equalizer'))).value, isTrue);
+      await tester.tap(find.byKey(const Key('studio-equalizer')));
+      await tester.pumpAndSettle();
+      expect(studio.on, isFalse);
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('studio-equalizer'))).value, isFalse);
+    });
   });
 }

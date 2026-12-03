@@ -68,8 +68,12 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
   );
   // Two players, so a song can fade into the next (Settings > Crossfade); or, when the owner chose it in
   // Settings, the experimental studio engine (chosen when the app starts).
-  final AudioBackend backend =
-      settings.studioEngine ? SoLoudBackend() : CrossfadeBackend(JustAudioBackend(), JustAudioBackend());
+  final AudioBackend backend = settings.studioEngine
+      ? SoLoudBackend(
+          equalizer: settings.studioEqualizer,
+          onEqualizerChanged: ref.read(settingsRepositoryProvider).setStudioEqualizer,
+        )
+      : CrossfadeBackend(JustAudioBackend(), JustAudioBackend());
   // The visualizer follows whichever of the two players is audible.
   VisualizerService.currentSessionId = () => backend.audioSessionId;
   // Audiobooks: which songs they are, and where each was left.
@@ -201,6 +205,7 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
     audioHandler: handler,
     audiobooks: audiobooks,
     sleepTimer: sleep,
+    backend: backend,
   );
   ref.onDispose(() => core.dispose());
   return core;

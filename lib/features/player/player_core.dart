@@ -23,7 +23,11 @@ class PlayerCore {
     this.audioHandler,
     this.audiobooks,
     this.ambience,
+    this.backend,
   });
+
+  /// What plays the sound (null in tests).
+  final Object? backend;
 
   /// Which songs are audiobooks and where they were left (null in tests).
   final AudiobookTracker? audiobooks;

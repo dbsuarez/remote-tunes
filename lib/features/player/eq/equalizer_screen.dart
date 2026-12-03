@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/haptics.dart';
 import '../../../providers/connection_providers.dart';
 import 'eq_model.dart';
+import '../audio/soloud_backend.dart' show StudioEqualizerOption;
 import 'equalizer_controller.dart';
 import 'sound_effects.dart';
 
@@ -23,7 +24,11 @@ class EqualizerScreen extends ConsumerWidget {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) =>
               const Center(child: Text('The player could not start. Try again.')),
-          data: (c) => EqualizerView(controller: c.equalizer, effects: c.effects),
+          data: (c) => EqualizerView(
+            controller: c.equalizer,
+            effects: c.effects,
+            studio: c.backend is StudioEqualizerOption ? c.backend as StudioEqualizerOption : null,
+          ),
         ),
       ),
     );
@@ -32,7 +37,10 @@ class EqualizerScreen extends ConsumerWidget {
 
 /// The controls themselves (separate from the page so they can be tested).
 class EqualizerView extends StatefulWidget {
-  const EqualizerView({super.key, required this.controller, this.effects});
+  const EqualizerView({super.key, required this.controller, this.effects, this.studio});
+
+  /// The studio engine's own equalizer switch (null on the usual engine).
+  final StudioEqualizerOption? studio;
 
   final EqualizerController controller;
 
@@ -350,6 +358,24 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
               padding: const EdgeInsets.only(top: 4),
               child: Text(s.compressorLevel.hint, style: theme.textTheme.bodySmall),
             ),
+            if (widget.studio != null) ...[
+              const Divider(),
+              SwitchListTile(
+                key: const Key('studio-equalizer'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Equalizer on the studio engine'),
+                subtitle: const Text(
+                  'The equalizer of the studio engine works on the whole sound and can colour it a little (swishy or '
+                  'watery). Off: the bands above do nothing, the sound stays clean, and the room sound and bass boost '
+                  'keep working. It only runs when a band is moved by more than 1 dB.',
+                ),
+                value: widget.studio!.studioEqualizer,
+                onChanged: (v) async {
+                  await widget.studio!.setStudioEqualizer(v);
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
             if (widget.effects != null) ...[
               const Divider(),
               SoundEffectsCard(controller: widget.effects!),

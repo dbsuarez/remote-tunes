@@ -50,11 +50,46 @@ List<double> studioEqCurve(List<({List<double> hz, List<double> db})?> curves) =
 /// A gain in dB as SoLoud's equalizer volume (a factor from 0 to 4).
 double studioEqVolume(double db) => math.pow(10, db / 20).toDouble().clamp(0.0, 4.0);
 
+/// A backend whose equalizer can be switched off on its own (the studio engine's is rougher than the usual one).
+abstract interface class StudioEqualizerOption {
+  bool get studioEqualizer;
+  Future<void> setStudioEqualizer(bool on);
+}
+
+/// The smallest change (dB) at any control point that is worth running the equalizer for.
+const studioEqMinimumDb = 1.0;
+
 /// The studio engine (experimental): plays with SoLoud instead of Android's media player, so the sound can
 /// go through its own effects (a real room reverb, bass boost). It plays files on this phone only, one
 /// after the other (no gapless, no crossfade), and has no equalizer or visualizer yet. The usual engine
 /// stays the default; this one is chosen in Settings.
-class SoLoudBackend implements AudioBackend {
+class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
+  SoLoudBackend({bool equalizer = true, Future<void> Function(bool on)? onEqualizerChanged})
+      : _equalizerOn = equalizer,
+        _onEqualizerChanged = onEqualizerChanged;
+
+  bool _equalizerOn;
+  final Future<void> Function(bool on)? _onEqualizerChanged;
+
+  @override
+  bool get studioEqualizer => _equalizerOn;
+
+  @override
+  Future<void> setStudioEqualizer(bool on) async {
+    if (on == _equalizerOn) return;
+    _equalizerOn = on;
+    try {
+      await _onEqualizerChanged?.call(on);
+    } catch (_) {
+      // Used as asked; only not remembered.
+    }
+    try {
+      await _refreshEffects();
+    } catch (_) {
+      // Applied when the next song starts.
+    }
+  }
+
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
   final _completed = StreamController<void>.broadcast();
@@ -93,17 +128,18 @@ class SoLoudBackend implements AudioBackend {
   Set<String> _voiceFilters = const {};
 
   /// The equalizer as a gain (dB) at each of SoLoud's control points, from both the five bands and the ten sliders.
-  List<double> _eqDb() => studioEqCurve([
-        if (_bandOn) (hz: _bandHz, db: _bandDb) else null,
-        if (_tenOn) (hz: _tenHz, db: _tenDb) else null,
-      ]);
-
-  bool _anyGain(bool on, List<double> db) => on && db.any((g) => g.abs() > 0.01);
+  List<double> _eqDb() => !_equalizerOn
+      ? List.filled(studioEqPoints.length, 0.0)
+      : studioEqCurve([
+          if (_bandOn) (hz: _bandHz, db: _bandDb) else null,
+          if (_tenOn) (hz: _tenHz, db: _tenDb) else null,
+        ]);
 
   Set<String> _wantedFilters() => {
         if (studioRoom(_room) != null) 'verb',
         if (_bass > 0) 'boost',
-        if (_anyGain(_bandOn, _bandDb) || _anyGain(_tenOn, _tenDb)) 'eq',
+        // The equalizer works on the whole sound (and colours it a little): only when it changes something.
+        if (_eqDb().any((g) => g.abs() > studioEqMinimumDb)) 'eq',
         if ((_tenOn && _limiter) || studioNeedsLimiter(_bass, _eqDb())) 'limiter',
         if (_compressor.on) 'comp',
       };
