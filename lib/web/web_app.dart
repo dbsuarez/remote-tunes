@@ -9,6 +9,8 @@ import '../core/online/room_code.dart';
 import '../core/online_defaults.dart';
 import '../core/pairing_qr.dart';
 import '../core/theme/app_theme.dart';
+import '../features/ambience/ambience_remote.dart';
+import '../features/ambience/ambience_view.dart';
 import '../features/controller/controller_client.dart';
 import '../features/controller/controller_views.dart';
 import '../features/online/online_transport.dart';
@@ -194,6 +196,15 @@ class _WebHomeState extends ConsumerState<WebHome> {
               MaterialPageRoute<void>(builder: (_) => WebCloudPage(client: _client)),
             ),
           ),
+          if (connected)
+            IconButton(
+              key: const Key('web-ambience'),
+              tooltip: 'Ambience',
+              icon: const Icon(Icons.spa_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => WebAmbiencePage(client: _client)),
+              ),
+            ),
           if (connected)
             TextButton.icon(
               onPressed: _disconnect,
@@ -459,6 +470,48 @@ class WebCloudPage extends ConsumerWidget {
                 return client.playUrl(url, title: s.title, artist: s.artist, album: s.album, imageUrl: image, queue: queue);
               },
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Player's Ambience on the web page: the same screen a second phone has (sounds, volumes, song,
+/// timer, mixes), with nothing that needs the Player's files.
+class WebAmbiencePage extends StatefulWidget {
+  const WebAmbiencePage({super.key, required this.client});
+
+  final ControllerClient client;
+
+  @override
+  State<WebAmbiencePage> createState() => _WebAmbiencePageState();
+}
+
+class _WebAmbiencePageState extends State<WebAmbiencePage> {
+  late final RemoteAmbience _remote = RemoteAmbience(widget.client);
+
+  @override
+  void initState() {
+    super.initState();
+    _remote.refresh().catchError((Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _remote.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Ambience on ${widget.client.current.playerName ?? 'the Player'}')),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: AmbienceView(controls: _remote),
           ),
         ),
       ),

@@ -82,6 +82,20 @@ class FakeWebClient extends ControllerClient {
     calls.add(action);
   }
 
+  /// What the Player says about its Ambience, and the asks that came to it.
+  var ambience = <String, dynamic>{};
+  final asked = <Map<String, dynamic>>[];
+
+  @override
+  Future<Map<String, dynamic>> sendCommandForResult(String action, [Map<String, dynamic> params = const {}, Duration? timeout]) async {
+    calls.add(action);
+    if (action == RemoteActions.getAmbience || action == RemoteActions.ambience) {
+      asked.add({'action': action, ...params});
+      return {'state': ambience};
+    }
+    return {};
+  }
+
   @override
   Future<void> dispose() async {}
 }
@@ -410,6 +424,32 @@ void main() {
         expect(find.text(t), findsWidgets, reason: t);
       }
       expect(find.textContaining('Online'), findsWidgets);
+    });
+
+    testWidgets('Ambience opens from the top bar and controls the sounds', (tester) async {
+      await openWeb(tester);
+      expect(find.byKey(const Key('web-ambience')), findsNothing, reason: 'nothing to control yet');
+      client.ambience = {
+        'sounds': [
+          {'id': 'white-noise', 'name': 'White noise', 'category': 'noise', 'available': true},
+        ],
+        'active': <String, dynamic>{},
+        'master': 0.7,
+      };
+      client.update(const ControllerClientState(
+          status: ControllerStatus.connected, playerName: 'Living Room', route: ConnectionType.online));
+      await settleUi(tester);
+      await tester.tap(find.byKey(const Key('web-ambience')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ambience on Living Room'), findsOneWidget);
+      expect(client.asked.first['action'], RemoteActions.getAmbience);
+      await tester.tap(find.byKey(const Key('amb-sound-white-noise')));
+      await tester.pumpAndSettle();
+      expect(client.asked.any((a) => a['op'] == 'toggle' && a['id'] == 'white-noise' && a['on'] == true), isTrue);
+      // Nothing that needs the Player's own files is offered.
+      expect(find.byKey(const Key('amb-menu')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('Disconnect forgets the saved session', (tester) async {
