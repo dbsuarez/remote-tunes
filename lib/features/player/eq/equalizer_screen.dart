@@ -370,7 +370,7 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
   }
 }
 
-/// Bass boost and stereo width: Android's own effects, apart from the equalizer. Each is off at 0.
+/// Bass boost, stereo width and a room sound: Android's own effects, apart from the equalizer. Each is off at 0.
 class SoundEffectsCard extends StatelessWidget {
   const SoundEffectsCard({super.key, required this.controller});
 
@@ -431,7 +431,7 @@ class SoundEffectsCard extends StatelessWidget {
             Text('Sound effects', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              "Android's own effects, on top of the equalizer. At 0 they are off and nothing is added to the sound, "
+              "Android's own effects, on top of the equalizer. At 0 (or *No room*) they are off and nothing is added to the sound, "
               'so the equalizer and compressor work as they did. How well they work depends on the phone, and some '
               'refuse them; a strong setting can make loud music distort, so turn it down if it does.',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -456,13 +456,50 @@ class SoundEffectsCard extends StatelessWidget {
               works: controller.widthWorks,
               onChanged: controller.setWidth,
             ),
-            if (controller.bass > 0 || controller.width > 0)
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(child: Text('Room sound', style: theme.textTheme.titleSmall)),
+                Text(
+                  !controller.roomAvailable
+                      ? "This phone doesn't have it."
+                      : !controller.roomWorks
+                          ? 'This phone refused it, so it is not working.'
+                          : SoundEffectsController.roomNames[controller.room],
+                  key: const Key('fx-room-note'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                      color: controller.roomAvailable && controller.roomWorks
+                          ? theme.colorScheme.onSurfaceVariant
+                          : theme.colorScheme.error),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (i, name) in SoundEffectsController.roomNames.indexed)
+                  ChoiceChip(
+                    key: Key('fx-room-$i'),
+                    label: Text(name),
+                    selected: controller.room == i,
+                    onSelected: controller.roomAvailable ? (_) => controller.setRoom(i) : null,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Makes the music sound as if it were played in a room or a hall. It depends on the phone: some take it and '
+              'change nothing, and the amount cannot be set.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+            if (controller.anyOn)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   key: const Key('fx-reset'),
                   onPressed: controller.reset,
-                  child: const Text('Turn both off'),
+                  child: const Text('Turn all off'),
                 ),
               ),
           ],

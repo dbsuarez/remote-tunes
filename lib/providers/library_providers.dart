@@ -9,6 +9,7 @@ import '../core/permissions.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/recent_urls_repository.dart';
 import '../features/library/import_service.dart';
+import '../features/library/loudness_meter.dart';
 import '../features/library/metadata_extractor.dart';
 import '../features/library/song_lookup.dart';
 import '../features/player/lyrics_service.dart';
@@ -43,6 +44,9 @@ final recentUrlsRepositoryProvider = Provider<RecentUrlsRepository>((ref) {
 
 /// Reads the tags of a file.
 final metadataExtractorProvider = Provider<MetadataExtractor>((ref) => AudioMetadataExtractor());
+
+/// Measures how loud a song is (for Replay Gain, where the file has no tag).
+final loudnessMeterProvider = Provider<LoudnessMeter>((ref) => AndroidLoudnessMeter());
 
 /// Imports into `<app documents>/library` (copies) and `<app documents>/art`.
 final importServiceProvider = FutureProvider<LibraryImportService>((ref) async {

@@ -51,6 +51,11 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.saveMix(text('name'));
       case 'deleteMix':
         await ambience.deleteMix(text('id'));
+      case 'max':
+        await ambience.setMaxVolume(volume());
+      case 'schedule':
+        if (p['schedule'] is! Map) bad('That ambience request needs a schedule.');
+        await ambience.setSchedule(AmbienceSchedule.fromJson(p['schedule']));
       default:
         bad('Unknown ambience request.');
     }

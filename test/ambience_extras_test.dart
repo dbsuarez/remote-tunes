@@ -521,12 +521,12 @@ void main() {
       quiet.dispose();
     });
 
-    screenTest('all the round buttons fit a narrow phone; the other phone has neither', (tester) async {
+    screenTest('all the round buttons fit a narrow phone; the other phone has no night mode but can set the bedtime', (tester) async {
       await open(tester, size: const Size(320, 600));
       expect(tester.takeException(), isNull);
       await open(tester, owned: false);
       expect(find.byKey(const Key('amb-night')), findsNothing);
-      expect(find.byKey(const Key('amb-schedule')), findsNothing);
+      expect(find.byKey(const Key('amb-schedule')), findsOneWidget);
     });
   });
 }

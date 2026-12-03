@@ -242,10 +242,10 @@ class CrossfadeBackend implements AudioBackend {
   Future<SoundEffectsWork> soundEffectsAvailable() => _a.soundEffectsAvailable();
 
   @override
-  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width}) async {
-    final a = await _a.setSoundEffects(bass: bass, width: width);
-    final b = await _b.setSoundEffects(bass: bass, width: width);
-    return (bass: a.bass && b.bass, width: a.width && b.width);
+  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width, int reverb = 0}) async {
+    final a = await _a.setSoundEffects(bass: bass, width: width, reverb: reverb);
+    final b = await _b.setSoundEffects(bass: bass, width: width, reverb: reverb);
+    return (bass: a.bass && b.bass, width: a.width && b.width, reverb: a.reverb && b.reverb);
   }
 
   @override

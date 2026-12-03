@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/core/transport/local_websocket_transport.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_models.dart' show AmbienceSchedule;
 import 'package:remote_tunes/features/ambience/ambience_remote.dart';
 import 'package:remote_tunes/features/ambience/ambience_session.dart';
 import 'package:remote_tunes/features/controller/controller_client.dart';
@@ -173,6 +174,23 @@ void main() {
       await remote.setVolume('white-noise', 1);
       expect(sound.voices['white-noise'], closeTo(0.2, 0.001));
       expect(remote.state.maxVolume, closeTo(0.2, 0.001));
+      remote.dispose();
+    });
+
+    test('sets the loudest allowed and the bedtime schedule', () async {
+      await connect();
+      final remote = RemoteAmbience(client);
+      await remote.refresh();
+      expect(remote.state.schedule?.enabled, isFalse);
+      await remote.setMaxVolume(0.4);
+      expect(ambience.state.maxVolume, closeTo(0.4, 0.001));
+      expect(remote.state.maxVolume, closeTo(0.4, 0.001));
+      await remote.setSchedule(const AmbienceSchedule(enabled: true, hour: 21, minute: 30, mixId: 'sleep', timerMinutes: 45));
+      expect(ambience.schedule.enabled, isTrue);
+      expect((ambience.schedule.hour, ambience.schedule.minute, ambience.schedule.timerMinutes), (21, 30, 45));
+      expect(remote.state.schedule?.hour, 21);
+      await expectLater(client.sendCommand(RemoteActions.ambience, {'op': 'schedule'}), throwsA(isA<ControllerException>()));
+      await expectLater(client.sendCommand(RemoteActions.ambience, {'op': 'max', 'volume': 'loud'}), throwsA(isA<ControllerException>()));
       remote.dispose();
     });
 

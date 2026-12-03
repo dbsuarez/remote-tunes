@@ -87,6 +87,15 @@ class LibraryRepository {
     return [for (final r in rows) (id: r.read<int>('id'), path: r.read<String>('file_path'))];
   }
 
+  /// Songs with a file, not audiobooks, that have no Replay Gain (no tag in the file, not measured yet).
+  Future<List<({int id, String path})>> songsWithoutGain() async {
+    final rows = await _db
+        .customSelect('SELECT id, file_path FROM songs WHERE file_path IS NOT NULL AND replay_gain_db IS NULL '
+            'AND $_notBook ORDER BY id')
+        .get();
+    return [for (final r in rows) (id: r.read<int>('id'), path: r.read<String>('file_path'))];
+  }
+
   /// Songs with a file whose edits are not flagged yet: what the library says now, to be compared
   /// with the file's own tags.
   Future<List<({int id, String title, String artist, String album, int? track, String path})>> songsToCheckForEdits() async {

@@ -269,7 +269,7 @@ final List<_Group> _groups = [
       _Entry(
         id: 'loudness',
         title: 'Even out loudness',
-        keywords: 'loudness replay gain volume normalise tags',
+        keywords: 'loudness replay gain volume normalise tags measure level equal',
         build: (c) {
           final context = c.context;
           final ref = c.ref;
@@ -285,7 +285,8 @@ final List<_Group> _groups = [
                 title: const Text('Even out loudness'),
                 subtitle: const Text(
                   'Turns loud songs down to the level in their Replay Gain tags, so songs sound '
-                  'about equally loud. Run "Update tags from files" once to read the tags. '
+                  'about equally loud. Run "Update tags from files" once to read the tags; for songs '
+                  'without a tag, use "Measure songs without tags" below. '
                   'It never turns a song up.',
                 ),
               ),
@@ -305,6 +306,17 @@ final List<_Group> _groups = [
                       ),
                   ],
                 ),
+              ),
+              ListTile(
+                key: const ValueKey('measure-loudness'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.speed_rounded),
+                title: const Text('Measure songs without tags'),
+                subtitle: const Text(
+                  'Listens to each song that has no Replay Gain tag (about a second each) and works out how '
+                  'loud it is. Nothing is changed in the files. You can stop and carry on later.',
+                ),
+                onTap: () => measureLibraryLoudness(context, ref),
               ),
             ],
           );

@@ -181,12 +181,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    screenTest('the bar has the name, and a menu only for the playing phone', (tester) async {
+    screenTest('the bar has the name, and a menu on both phones (the other one has only the settings)', (tester) async {
       await open(tester);
       expect(find.text('Quiet time'), findsOneWidget);
       expect(find.byKey(const Key('amb-menu')), findsOneWidget);
       await open(tester, owned: false);
-      expect(find.byKey(const Key('amb-menu')), findsNothing);
+      expect(find.byKey(const Key('amb-menu')), findsOneWidget);
       expect(find.byKey(const Key('amb-info')), findsNothing);
     });
 

@@ -10,7 +10,7 @@ import '../eq/eq_model.dart';
 
 /// Which of Android's own sound effects (bass boost, stereo width) work: for [SoundEffects] results, true
 /// when off or working, false when asked for and refused.
-typedef SoundEffectsWork = ({bool bass, bool width});
+typedef SoundEffectsWork = ({bool bass, bool width, bool reverb});
 
 /// Thrown when a file cannot be loaded or played.
 class AudioBackendException implements Exception {
@@ -110,10 +110,11 @@ abstract class AudioBackend {
   bool? get trueEqualizerActive;
 
   /// Android's own bass boost and stereo width, each from 0 (off, nothing attached to the sound) to
-  /// 1000. They are kept apart from the equalizer, which they do not touch. Says which work.
-  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width});
+  /// 1000, and a room sound ([reverb]: 0 off, 1 small room ... 6 plate). They are kept apart from the
+  /// equalizer, which they do not touch. Says which work.
+  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width, int reverb = 0});
 
-  /// Which of the two this phone has at all (both false where there are none).
+  /// Which of the three this phone has at all (all false where there are none).
   Future<SoundEffectsWork> soundEffectsAvailable();
 
   Future<void> dispose();
@@ -226,39 +227,39 @@ class JustAudioBackend implements AudioBackend {
   // ------------------------------------------------- bass boost and stereo width
 
   static const _effects = MethodChannel('remotetunes/effects');
-  ({int bass, int width})? _fxWanted;
+  ({int bass, int width, int reverb})? _fxWanted;
   int? _fxSession;
 
   @override
   Future<SoundEffectsWork> soundEffectsAvailable() async {
-    if (!Platform.isAndroid) return (bass: false, width: false);
+    if (!Platform.isAndroid) return (bass: false, width: false, reverb: false);
     try {
       final r = await _effects.invokeMapMethod<String, bool>('supported');
-      return (bass: r?['bass'] ?? false, width: r?['width'] ?? false);
+      return (bass: r?['bass'] ?? false, width: r?['width'] ?? false, reverb: r?['reverb'] ?? false);
     } catch (_) {
-      return (bass: false, width: false);
+      return (bass: false, width: false, reverb: false);
     }
   }
 
   @override
-  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width}) async {
-    if (!Platform.isAndroid) return (bass: bass == 0, width: width == 0);
-    _fxWanted = (bass: bass, width: width);
+  Future<SoundEffectsWork> setSoundEffects({required int bass, required int width, int reverb = 0}) async {
+    if (!Platform.isAndroid) return (bass: bass == 0, width: width == 0, reverb: reverb == 0);
+    _fxWanted = (bass: bass, width: width, reverb: reverb);
     return _applyEffects();
   }
 
   Future<SoundEffectsWork> _applyEffects() async {
     final want = _fxWanted;
-    if (want == null) return (bass: true, width: true);
+    if (want == null) return (bass: true, width: true, reverb: true);
     final id = audioSessionId;
     // No sound loaded yet: it is applied when one begins (the controller asks again then).
-    if (id == null || id <= 0) return (bass: true, width: true);
+    if (id == null || id <= 0) return (bass: true, width: true, reverb: true);
     try {
-      final r = await _effects.invokeMapMethod<String, bool>('set', {'session': id, 'bass': want.bass, 'width': want.width});
-      _fxSession = want.bass > 0 || want.width > 0 ? id : null;
-      return (bass: r?['bass'] ?? false, width: r?['width'] ?? false);
+      final r = await _effects.invokeMapMethod<String, bool>('set', {'session': id, 'bass': want.bass, 'width': want.width, 'reverb': want.reverb});
+      _fxSession = want.bass > 0 || want.width > 0 || want.reverb > 0 ? id : null;
+      return (bass: r?['bass'] ?? false, width: r?['width'] ?? false, reverb: r?['reverb'] ?? false);
     } catch (_) {
-      return (bass: want.bass == 0, width: want.width == 0);
+      return (bass: want.bass == 0, width: want.width == 0, reverb: want.reverb == 0);
     }
   }
 

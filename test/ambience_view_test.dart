@@ -947,9 +947,9 @@ void main() {
     expect(c.state.maxVolume, closeTo(1, 0.001));
   });
 
-  screenTest('from the other phone: no files or maximum, and it says where to add them', (tester) async {
+  screenTest('from the other phone: no files, and it says where to add them', (tester) async {
     await open(tester, owned: false);
-    expect(find.byKey(const Key('amb-max')), findsNothing);
+    expect(find.byKey(const Key('amb-max')), findsOneWidget, reason: 'the loudest allowed can be set from there');
     expect(find.byKey(const Key('amb-add-own')), findsNothing);
     await category(tester, 'Rain');
     await sound(tester, 'rain');

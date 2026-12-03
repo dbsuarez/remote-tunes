@@ -11,6 +11,7 @@ import '../music/music_source.dart';
 import 'folder_browser.dart';
 import 'folder_choice.dart';
 import 'import_service.dart';
+import 'loudness_meter.dart';
 import 'metadata_extractor.dart' show supportedAudioExtensions;
 
 /// Picks audio files and imports (copies) them. Returns true if anything was added.
@@ -206,6 +207,53 @@ Future<void> refreshLibraryTags(BuildContext context, WidgetRef ref) async {
         : filled == 0
             ? 'No new tags found in the files.'
             : 'Updated the tags of $filled song${filled == 1 ? '' : 's'}.',
+  );
+}
+
+/// Measures how loud the songs without a Replay Gain tag are and keeps the result as their gain (what a
+/// tag would say). Songs that have a gain are left alone. Can be stopped; what was measured is kept.
+Future<void> measureLibraryLoudness(BuildContext context, WidgetRef ref) async {
+  final library = ref.read(libraryRepositoryProvider);
+  final meter = ref.read(loudnessMeterProvider);
+  final songs = await library.songsWithoutGain();
+  if (!context.mounted) return;
+  if (songs.isEmpty) {
+    _snack(context, 'Every song already has its loudness.');
+    return;
+  }
+  final progress = ValueNotifier<ImportProgress?>(null);
+  var stop = false;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: _ProgressDialog(progress: progress, title: 'Measuring loudness', onStop: () => stop = true),
+    ),
+  );
+  LoudnessJobResult? result;
+  Object? error;
+  try {
+    result = await ScreenAwake.during(() => measureLoudness(
+          songs: songs,
+          meter: meter,
+          save: (id, db) => library.updateSongTags(id, replayGainDb: db),
+          onProgress: (p) => progress.value = p,
+          stopped: () => stop,
+        ));
+  } catch (e) {
+    error = e;
+  }
+  if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+  progress.dispose();
+  if (!context.mounted) return;
+  final r = result;
+  _snack(
+    context,
+    error != null || r == null
+        ? friendlyError(error ?? 'error')
+        : '${r.stopped ? 'Stopped. ' : ''}Measured ${r.measured} song${r.measured == 1 ? '' : 's'}'
+            '${r.failed > 0 ? ' (${r.failed} could not be read)' : ''}. Songs queued already use it the next time they are loaded.',
   );
 }
 
@@ -425,15 +473,19 @@ Future<String?> quietRescanWith(LibraryImportService service) async {
 }
 
 class _ProgressDialog extends StatelessWidget {
-  const _ProgressDialog({required this.progress, this.title = 'Adding music'});
+  const _ProgressDialog({required this.progress, this.title = 'Adding music', this.onStop});
 
   final ValueNotifier<ImportProgress?> progress;
   final String title;
+
+  /// A Stop button, for work that takes long and can be left half done.
+  final VoidCallback? onStop;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(title),
+      actions: [if (onStop != null) TextButton(key: const Key('progress-stop'), onPressed: onStop, child: const Text('Stop'))],
       content: ValueListenableBuilder<ImportProgress?>(
         valueListenable: progress,
         builder: (context, p, _) {

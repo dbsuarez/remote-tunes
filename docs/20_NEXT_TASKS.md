@@ -79,8 +79,9 @@ The first versions are built (see Done > *Cloud Library*). Left, from [remotetun
 
 ### 3. Audio effects (the owner's choice to wait)
 - [x] **Bass boost and stereo width (2026-12-02; not tried on a phone):** Android's own `BassBoost` and `Virtualizer`, on the Equalizer page (Sound effects, 0 to 100% each; `EffectsSupport.kt`, `sound_effects.dart`). Kept apart from the equalizer: nothing is attached to the sound while a strength is 0 (no native call at all until one is raised), a phone that lacks or refuses one says so, and the equalizer, compressor and preamp code is untouched. Applied again when music begins, on both crossfade players.
-- [ ] **Reverb** is not built: Android's reverb must be an auxiliary effect fed by the player's own output, which `just_audio` does not let us reach; it would need our own audio processing (replacing the player).
-- [ ] **Replay Gain** reads the tags only; *measuring* loudness for files that have none needs decoding every file.
+- [x] **Room sound (reverb, 2026-12-03; not tried on a phone; may do nothing on some phones):** `PresetReverb` attached to the player's audio session like the other two (`EffectsSupport.kt`; presets 1 to 6; the amount cannot be set), chips on the Equalizer page. Android designs it as an auxiliary effect, so a phone can accept it and still change nothing; that cannot be detected. The proper way (our own audio processing, replacing `just_audio`) is still not done.
+- [x] **Replay Gain measuring (2026-12-03; not tried on a phone):** `LoudnessSupport.kt` decodes a file with MediaCodec and works out its integrated loudness (ITU-R BS.1770: K-weighting, 400 ms blocks, gates; the maths was checked on a -20 dBFS sine: -20.0 LUFS), gain = -18 LUFS minus that; `loudness_meter.dart` (`measureLoudness`), Settings > Even out loudness > *Measure songs without tags* (progress, Stop). Songs with a tag, and audiobooks, are skipped; no album gain is computed (the player uses the song gain). Songs that fail are tried again next time.
+- [x] **Ambience: loudest allowed and bedtime schedule from the other phone and the web page (2026-12-03):** protocol ops `max` and `schedule`, `AmbienceState.schedule`; the menu of the other phone has Settings with Volume, Bedtime and How it looks.
 
 ### 4. Ideas not started
 - (none right now; see the lists above)

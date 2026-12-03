@@ -127,6 +127,41 @@ void main() {
     });
   });
 
+  group('from the other phone', () {
+    Future<void> openRemote(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await c.load();
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: AmbienceView(controls: c))));
+      await tester.pumpAndSettle();
+    }
+
+    screenTest('has the settings that work from there, and none that need the files', (tester) async {
+      await openRemote(tester);
+      await openAmbienceSettings(tester);
+      for (final group in ['Volume', 'Bedtime', 'How it looks']) {
+        expect(find.byKey(ValueKey('amb-settings-group-$group')), findsOneWidget, reason: group);
+      }
+      expect(find.byKey(const ValueKey('amb-settings-group-Your sounds')), findsNothing);
+      expect(find.byKey(const ValueKey('amb-settings-group-Song and sounds')), findsNothing);
+      for (final gone in ['amb-set-list', 'amb-background', 'amb-import', 'amb-credits', 'amb-manage']) {
+        expect(find.byKey(Key(gone)), findsNothing, reason: gone);
+      }
+    });
+
+    screenTest('the loudest allowed and the bedtime are changed on the playing phone', (tester) async {
+      await openRemote(tester);
+      await inAmbienceSettings(tester, 'amb-set-max');
+      await tester.drag(find.byKey(const Key('amb-max-slider')), const Offset(-400, 0));
+      await tester.tap(find.byKey(const Key('amb-max-save')));
+      await tester.pumpAndSettle();
+      expect(c.state.maxVolume, lessThan(0.5));
+      await tester.ensureVisible(find.byKey(const Key('amb-set-schedule')));
+      expect(find.byKey(const Key('amb-set-schedule')), findsOneWidget);
+    });
+  });
+
   group('volume steps', () {
     Slider slider(WidgetTester tester, String key) => tester.widget<Slider>(find.byKey(Key(key)));
 

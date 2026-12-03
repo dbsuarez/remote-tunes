@@ -32,9 +32,9 @@ void main() {
       final fx = make();
       await fx.init();
       await fx.setBass(40);
-      expect(backend.effectCalls.last, (bass: 400, width: 0));
+      expect(backend.effectCalls.last, (bass: 400, width: 0, reverb: 0));
       await fx.setWidth(100);
-      expect(backend.effectCalls.last, (bass: 400, width: 1000));
+      expect(backend.effectCalls.last, (bass: 400, width: 1000, reverb: 0));
       await fx.commit();
       expect(backend.trueCalls, isEmpty, reason: 'the equalizer is not asked anything');
 
@@ -42,7 +42,7 @@ void main() {
       backend.effectCalls.clear();
       await next.init();
       expect((next.bass, next.width), (40, 100));
-      expect(backend.effectCalls, [(bass: 400, width: 1000)]);
+      expect(backend.effectCalls, [(bass: 400, width: 1000, reverb: 0)]);
     });
 
     test('turning them off sends 0 once, and after that nothing more is asked', () async {
@@ -50,7 +50,7 @@ void main() {
       await fx.init();
       await fx.setBass(30);
       await fx.setBass(0);
-      expect(backend.effectCalls.last, (bass: 0, width: 0));
+      expect(backend.effectCalls.last, (bass: 0, width: 0, reverb: 0));
       final calls = backend.effectCalls.length;
       await fx.reapply();
       expect(backend.effectCalls, hasLength(calls), reason: 'all off again: left alone');
@@ -66,7 +66,7 @@ void main() {
     });
 
     test('a phone without one says so, and what it refuses shows as not working', () async {
-      backend.effectsAvailable = (bass: true, width: false);
+      backend.effectsAvailable = (bass: true, width: false, reverb: true);
       final fx = make();
       await fx.init();
       expect((fx.bassAvailable, fx.widthAvailable), (true, false));
@@ -76,6 +76,35 @@ void main() {
       await fx.reset();
       expect((fx.bass, fx.width), (0, 0));
       expect(fx.widthWorks, isTrue, reason: 'off is not a failure');
+    });
+
+    test('a room sound is sent as its number, kept, and off sends 0 once', () async {
+      final fx = make();
+      await fx.init();
+      await fx.setRoom(5);
+      expect(backend.effectCalls.last, (bass: 0, width: 0, reverb: 5));
+      expect(await store.read('sound_effects'), contains('"reverb":5'));
+      final next = make();
+      await next.init();
+      expect(next.room, 5);
+      await next.setRoom(0);
+      expect(backend.effectCalls.last, (bass: 0, width: 0, reverb: 0));
+      final calls = backend.effectCalls.length;
+      await next.reapply();
+      expect(backend.effectCalls, hasLength(calls), reason: 'all off again: left alone');
+    });
+
+    test('a phone without the room sound says so; a room number that does not exist is read as off', () async {
+      backend.effectsAvailable = (bass: true, width: true, reverb: false);
+      final fx = make();
+      await fx.init();
+      expect(fx.roomAvailable, isFalse);
+      await fx.setRoom(2);
+      expect(fx.roomWorks, isFalse);
+      await store.write('sound_effects', '{"reverb": 99}');
+      final other = make();
+      await other.init();
+      expect(other.room, 0);
     });
 
     test('damaged kept values are read as off', () async {
@@ -113,8 +142,24 @@ void main() {
       expect(find.byKey(const Key('fx-reset')), findsNothing);
     });
 
+    testWidgets('the room sound is chosen from the chips, and turning all off clears it', (tester) async {
+      final fx = make();
+      await fx.init();
+      await show(tester, fx);
+      expect(tester.widget<Text>(find.byKey(const Key('fx-room-note'))).data, 'No room');
+      await tester.ensureVisible(find.byKey(const Key('fx-room-4')));
+      await tester.tap(find.byKey(const Key('fx-room-4')));
+      await tester.pumpAndSettle();
+      expect(fx.room, 4);
+      expect(tester.widget<Text>(find.byKey(const Key('fx-room-note'))).data, 'Medium hall');
+      await tester.ensureVisible(find.byKey(const Key('fx-reset')));
+      await tester.tap(find.byKey(const Key('fx-reset')));
+      await tester.pumpAndSettle();
+      expect(fx.room, 0);
+    });
+
     testWidgets('an effect the phone lacks is switched off and says so', (tester) async {
-      backend.effectsAvailable = (bass: false, width: true);
+      backend.effectsAvailable = (bass: false, width: true, reverb: true);
       final fx = make();
       await fx.init();
       await show(tester, fx);

@@ -270,7 +270,11 @@ class AmbienceState {
     this.categories = const [],
     this.onceLeft,
     this.music,
+    this.schedule,
   });
+
+  /// The bedtime schedule (null: from a phone that does not send it).
+  final AmbienceSchedule? schedule;
 
   /// The player's song (null: not offered).
   final AmbienceMusic? music;
@@ -342,6 +346,7 @@ class AmbienceState {
         if (categories.isNotEmpty) 'cats': [for (final c in categories) c.toJson()],
         if (onceLeft != null) 'onceLeft': onceLeft,
         if (music != null) 'music': music!.toJson(),
+        if (schedule != null) 'schedule': schedule!.toJson(),
       };
 
   static AmbienceState fromJson(Object? j) {
@@ -375,6 +380,7 @@ class AmbienceState {
       ],
       onceLeft: whole(j['onceLeft']),
       music: AmbienceMusic.fromJson(j['music']),
+      schedule: j['schedule'] is Map ? AmbienceSchedule.fromJson(j['schedule']) : null,
     );
   }
 }
@@ -448,6 +454,12 @@ abstract class AmbienceControls implements Listenable {
   /// Saves the switched-on sounds under [name] (an own mix of that name is replaced).
   Future<void> saveMix(String name);
   Future<void> deleteMix(String mixId);
+
+  /// The loudest anything may be, 0 to 1.
+  Future<void> setMaxVolume(double volume);
+
+  /// Starting a mix by itself at a time of day.
+  Future<void> setSchedule(AmbienceSchedule schedule);
 }
 
 /// The timer choices, in minutes.

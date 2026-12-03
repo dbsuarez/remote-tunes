@@ -460,7 +460,6 @@ void main() {
       await c.createCategory('Empty');
       await c.moveSound('white-noise', mine);
       await open(tester, owned: false);
-      expect(find.byKey(const Key('amb-menu')), findsNothing);
       await tap(tester, 'amb-title');
       expect(find.text('Bedtime'), findsWidgets);
       expect(find.text('Empty'), findsNothing);

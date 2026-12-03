@@ -446,8 +446,13 @@ void main() {
       await tester.tap(find.byKey(const Key('amb-sound-white-noise')));
       await tester.pumpAndSettle();
       expect(client.asked.any((a) => a['op'] == 'toggle' && a['id'] == 'white-noise' && a['on'] == true), isTrue);
-      // Nothing that needs the Player's own files is offered.
-      expect(find.byKey(const Key('amb-menu')), findsNothing);
+      // Only what works from there: the settings (not the Player's files, pictures or banners).
+      await tester.tap(find.byKey(const Key('amb-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('amb-settings')), findsOneWidget);
+      expect(find.byKey(const Key('amb-banner-edit')), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     });

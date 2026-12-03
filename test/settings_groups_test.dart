@@ -91,6 +91,8 @@ void main() {
     expect(find.text('Even out loudness'), findsOneWidget);
     expect(find.text('Equalizer'), findsOneWidget);
     expect(find.text('Visualizer'), findsOneWidget);
+    expect(find.text('Measure songs without tags'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Queue opens at the song playing'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Queue opens at the song playing'), findsOneWidget);
   });
 

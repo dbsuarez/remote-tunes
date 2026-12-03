@@ -417,6 +417,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         categories: categories,
         onceLeft: _onceLeft,
         music: music?.now,
+        schedule: _schedule,
       );
 
   // ------------------------------------------------------------------ sound
@@ -724,7 +725,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         await _save();
       });
 
-  /// The loudest the ambience may ever be (only set on this phone).
+  /// The loudest the ambience may ever be.
+  @override
   Future<void> setMaxVolume(double volume) => _inTurn(() async {
         await load();
         _max = volume.clamp(0.0, 1.0);
@@ -1115,6 +1117,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   static String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
+  @override
   Future<void> setSchedule(AmbienceSchedule schedule) async {
     await load();
     // A new time may be later today: it is allowed to run again.

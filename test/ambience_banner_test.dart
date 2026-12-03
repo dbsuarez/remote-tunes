@@ -312,9 +312,12 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    screenTest('is not offered from the other phone', (tester) async {
+    screenTest('is not offered from the other phone (its menu has only the settings)', (tester) async {
       await open(tester, owned: false);
-      expect(find.byKey(const Key('amb-menu')), findsNothing);
+      await tester.tap(find.byKey(const Key('amb-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('amb-settings')), findsOneWidget);
+      expect(find.byKey(const Key('amb-banner-edit')), findsNothing);
     });
   });
 }

@@ -1030,9 +1030,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   }
 
   Future<void> _maxVolume() async {
-    final owner = widget.owner!;
     final value = await showDialog<double>(context: context, builder: (_) => _MaxDialog(initial: _c.state.maxVolume));
-    if (value != null) await _run(() => owner.setMaxVolume(value));
+    if (value != null) await _run(() => _c.setMaxVolume(value));
   }
 
   String _titleOf(String? page, AmbienceState state) => switch (page) {
@@ -1056,13 +1055,12 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   }
 
   Future<void> _editSchedule() async {
-    final owner = widget.owner!;
     final chosen = await showDialog<AmbienceSchedule>(
       context: context,
-      builder: (_) => _ScheduleDialog(initial: owner.schedule!(), state: _c.state),
+      builder: (_) => _ScheduleDialog(initial: widget.owner?.schedule?.call() ?? _c.state.schedule ?? const AmbienceSchedule(), state: _c.state),
     );
     if (chosen == null) return;
-    await _run(() => owner.setSchedule!(chosen));
+    await _run(() => _c.setSchedule(chosen));
     if (mounted) setState(() {});
   }
 
@@ -1592,7 +1590,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       );
 
   void _openSettings(String? page) => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => AmbienceSettingsScreen(groups: () => _settingsGroups(widget.owner!, page))),
+        MaterialPageRoute<void>(builder: (_) => AmbienceSettingsScreen(groups: () => _settingsGroups(widget.owner, page))),
       );
 
   Future<void> _chooseGroupList(AmbienceOwner owner) async {
@@ -1619,14 +1617,14 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   }
 
   /// What can be set for Ambience, in groups.
-  List<AmbienceSettingGroup> _settingsGroups(AmbienceOwner owner, String? page) {
+  List<AmbienceSettingGroup> _settingsGroups(AmbienceOwner? owner, String? page) {
     final state = _c.state;
-    final folder = owner.watchedFolder?.call();
+    final folder = owner?.watchedFolder?.call();
     String onOff(bool v) => v ? 'on' : 'off';
     String two(int n) => n.toString().padLeft(2, '0');
-    final music = owner.musicOptions?.call();
-    final schedule = owner.schedule?.call();
-    final own = owner.banners?.of(ambienceBackgroundKey);
+    final music = owner?.musicOptions?.call();
+    final schedule = owner?.schedule?.call() ?? state.schedule;
+    final own = owner?.banners?.of(ambienceBackgroundKey);
     return [
       AmbienceSettingGroup('Volume', [
         AmbienceSettingItem(
@@ -1646,7 +1644,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           onTap: _maxVolume,
         ),
       ]),
-      if (owner.setMusicOptions != null && music != null)
+      if (owner?.setMusicOptions != null && music != null)
         AmbienceSettingGroup('Song and sounds', [
           AmbienceSettingItem(
             key: 'amb-music-options',
@@ -1654,10 +1652,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             title: 'The song with the sounds',
             subtitle: 'Always play together: ${onOff(music.together)} · Stop also pauses the song: ${onOff(music.stopSong)}',
             keywords: 'music song player together stop pause layer',
-            onTap: () => _musicOptions(owner),
+            onTap: () => _musicOptions(owner!),
           ),
         ]),
-      if (owner.schedule != null && owner.setSchedule != null && schedule != null)
+      if (schedule != null)
         AmbienceSettingGroup('Bedtime', [
           AmbienceSettingItem(
             key: 'amb-set-schedule',
@@ -1688,16 +1686,16 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           keywords: 'bordered solid white border tile selected emoji icon',
           onTap: _chooseLook,
         ),
-        if (owner.setListBanners != null)
+        if (owner?.setListBanners != null)
           AmbienceSettingItem(
             key: 'amb-set-list',
             icon: Icons.view_carousel_rounded,
             title: 'Group list',
-            subtitle: (owner.listBanners?.call() ?? false) ? 'Banners' : 'Circles',
+            subtitle: (owner!.listBanners?.call() ?? false) ? 'Banners' : 'Circles',
             keywords: 'groups categories list circles banners',
             onTap: () => _chooseGroupList(owner),
           ),
-        if (owner.banners != null)
+        if (owner?.banners != null)
           AmbienceSettingItem(
             key: 'amb-background',
             icon: Icons.wallpaper_rounded,
@@ -1718,6 +1716,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           onTap: _chooseFireflies,
         ),
       ]),
+      if (owner != null)
       AmbienceSettingGroup('Your sounds', [
         if (owner.organizer != null)
           AmbienceSettingItem(
@@ -1794,9 +1793,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       icon: const Icon(Icons.search_rounded),
       onPressed: _openSearch,
     );
-    // The other phone has no menu; pinching there changes how many are in a row.
-    if (owner == null) return [search];
-    final folder = owner.watchedFolder?.call();
+    // The other phone's menu has the settings that work from there (what is left is in the playing phone).
+    final folder = owner?.watchedFolder?.call();
     PopupMenuItem<String> item(String key, IconData icon, String text) => PopupMenuItem(
           key: Key(key),
           value: key,
@@ -1804,7 +1802,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         );
     final items = [
       item('amb-settings', Icons.settings_rounded, 'Settings'),
-      if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture of this page'),
+      if (owner?.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture of this page'),
     ];
     return [
       search,
@@ -2298,12 +2296,12 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
               children: [
                 round('amb-home', 'Ready sounds', Icons.home_rounded, () => _goTo(pages, null)),
                 round('amb-timer', 'Sleep timer', Icons.timer_rounded, widget.enabled ? _timer : null, lit: timer != null),
-                if (widget.owner?.setSchedule != null)
+                if (widget.owner?.setSchedule != null || state.schedule != null)
                   round('amb-schedule', 'Bedtime schedule', Icons.alarm_rounded, _editSchedule,
-                      lit: widget.owner!.schedule!().enabled),
+                      lit: (widget.owner?.schedule?.call() ?? state.schedule)?.enabled ?? false),
                 if (widget.owner?.night ?? false) round('amb-night', 'Night mode', Icons.bedtime_rounded, _night),
                 round('amb-groups', 'All groups', Icons.dashboard_rounded, () => _groups(pages)),
-                if (widget.owner != null) round('amb-max', 'Maximum volume', Icons.hearing_rounded, _maxVolume),
+                round('amb-max', 'Maximum volume', Icons.hearing_rounded, _maxVolume),
               ],
             ),
           ],

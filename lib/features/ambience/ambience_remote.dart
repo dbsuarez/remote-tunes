@@ -98,6 +98,10 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls {
   Future<void> saveMix(String name) => _do('saveMix', {'name': name});
   @override
   Future<void> deleteMix(String mixId) => _do('deleteMix', {'id': mixId});
+  @override
+  Future<void> setMaxVolume(double volume) => _do('max', {'volume': volume});
+  @override
+  Future<void> setSchedule(AmbienceSchedule schedule) => _do('schedule', {'schedule': schedule.toJson()});
 
   @override
   void dispose() {
