@@ -1,4 +1,5 @@
 import '../library/lookup_models.dart';
+import '../../core/widgets/empty_state.dart';
 import 'group_menu.dart';
 import '../../core/widgets/default_art.dart';
 import 'dart:async';
@@ -2084,29 +2085,22 @@ class _PagedListState<T> extends State<_PagedList<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     if (!_initialDone && _loading) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_items.isEmpty) {
+      if (_error == null) return Center(child: EmptyStateAnimation(message: widget.emptyMessage));
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: _error != null
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(friendlyError(_error!), textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _retry, child: const Text('Try again')),
-                  ],
-                )
-              : Text(
-                  widget.emptyMessage,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(friendlyError(_error!), textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              OutlinedButton(onPressed: _retry, child: const Text('Try again')),
+            ],
+          ),
         ),
       );
     }

@@ -1,4 +1,5 @@
 import '../../core/widgets/default_art.dart';
+import '../../core/widgets/empty_state.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/protocol/library_models.dart';
@@ -203,17 +204,11 @@ class _OnlineHistoryViewState extends State<OnlineHistoryView> {
     }
     if (_items.isEmpty) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            _recording
-                ? 'Nothing here yet. Tracks you play from the Online Library '
-                    'will show up here.'
-                : 'History is off, so nothing is being remembered.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
+        child: EmptyStateAnimation(
+          message: _recording
+              ? 'Nothing here yet. Tracks you play from the Online Library '
+                  'will show up here.'
+              : 'History is off, so nothing is being remembered.',
         ),
       );
     }

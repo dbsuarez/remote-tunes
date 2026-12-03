@@ -134,6 +134,10 @@ The first time, add your music folder once with **Add folder**; it is remembered
 
 ---
 
+## 5. Empty lists
+
+A list with nothing in it shows its words with a small calm animation of resting bars (the Library lists, Playlists, the Queue, the Cloud Library pages, Online history, the folder view, the tag review, saved backups, releases, an empty Ambience category and the Ambience credits, and a search with no matches). It stands still when the phone's *remove animations* setting is on.
+
 ## 5. Now Playing
 
 - **Night screen** (the brightness button in the cover's bottom-right corner, or at the top of the sleep timer window; from there it also keeps the time if you turned the knob or changed the tick): nearly black and very dim, showing the time, the song and any sleep timer; it keeps the screen on. Tap for previous, play/pause, next and leave.

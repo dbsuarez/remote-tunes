@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/empty_state.dart';
 import '../library/lookup_models.dart';
 import 'tag_cleanup.dart';
 import 'tag_cleanup_service.dart';
@@ -114,12 +115,7 @@ class _TagReviewScreenState extends State<TagReviewScreen> {
         appBar: AppBar(title: Text(widget.title)),
         body: SafeArea(
           child: _left.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('Nothing left to review.', textAlign: TextAlign.center),
-                  ),
-                )
+              ? const Center(child: EmptyStateAnimation(message: 'Nothing left to review.'))
               : Column(
                   children: [
                     Padding(

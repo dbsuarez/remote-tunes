@@ -1,6 +1,7 @@
 /// Arranging the ambience: the categories and their order, and within each the sounds and theirs.
 library;
 
+import '../../core/widgets/empty_state.dart';
 import 'package:flutter/material.dart';
 
 import 'ambience_icons.dart';
@@ -421,10 +422,9 @@ class _CategorySoundsState extends State<_CategorySounds> {
                     ),
               body: sounds.isEmpty
                   ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Nothing here yet. Add a sound, or move some here: open another category, '
-                            'hold a sound to select, then the move button.', textAlign: TextAlign.center),
+                      child: EmptyStateAnimation(
+                        message: 'Nothing here yet. Add a sound, or move some here: open another category, '
+                            'hold a sound to select, then the move button.',
                       ),
                     )
                   : ReorderableListView.builder(

@@ -1,6 +1,7 @@
 /// The screens for getting sounds from the web: the Freesound search, and the list of credits.
 library;
 
+import '../../core/widgets/empty_state.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -385,10 +386,8 @@ class AmbienceCreditsScreen extends StatelessWidget {
         body: SafeArea(
           child: credits.isEmpty
               ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('No credits yet. A sound from Freesound gets one by itself; for others, hold the sound and tap Credit.',
-                        textAlign: TextAlign.center),
+                  child: EmptyStateAnimation(
+                    message: 'No credits yet. A sound from Freesound gets one by itself; for others, hold the sound and tap Credit.',
                   ),
                 )
               : ListView(

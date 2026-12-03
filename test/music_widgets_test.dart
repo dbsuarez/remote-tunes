@@ -500,6 +500,7 @@ void main() {
       await tester.pumpWidget(queue(FakeMusicSource()));
       await settleUi(tester);
       expect(find.textContaining('The queue is empty'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
     });
 
     testWidgets('tap jumps to the entry; a swipe to the left removes one', (tester) async {
@@ -527,6 +528,7 @@ void main() {
       await settleUi(tester);
       expect(s.calls, ['shuffle true', 'repeat queue', 'clear']);
       expect(find.textContaining('The queue is empty'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
     });
 
     testWidgets('repeat cycles off -> queue -> one -> off', (tester) async {
@@ -584,6 +586,7 @@ void main() {
       await tester.tap(find.text('Try again'));
       await settleUi(tester);
       expect(find.textContaining('The queue is empty'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
     });
   });
 }

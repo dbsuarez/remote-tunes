@@ -111,6 +111,7 @@ void main() {
       expect(writer.writes, ['/m/01 - Ann - Hello.mp3']);
       expect(find.textContaining('Changed 1 song'), findsOneWidget);
       expect(find.text('Nothing left to review.'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget);
     });
 
     testWidgets('with the files unticked only the library changes', (tester) async {

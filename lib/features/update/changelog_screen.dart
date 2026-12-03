@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/widgets/empty_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'update_controller.dart';
@@ -54,7 +55,7 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
             }
             final items = snap.data!;
             if (items.isEmpty) {
-              return const Center(child: Text('No releases yet.'));
+              return const Center(child: EmptyStateAnimation(message: 'No releases yet.'));
             }
             return ListView.separated(
               padding: const EdgeInsets.all(16),

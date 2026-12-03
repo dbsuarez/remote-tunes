@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../core/widgets/empty_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -505,9 +506,8 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
         ),
       );
 
-  Widget _message(String text, TextStyle? style) => Center(
-        child: Padding(padding: const EdgeInsets.all(24), child: Text(text, textAlign: TextAlign.center, style: style)),
-      );
+  /// A list with nothing in it: words and a small calm animation.
+  Widget _empty(String text) => Center(child: EmptyStateAnimation(message: text));
 
   Widget _body(ThemeData theme, TextStyle? muted, CloudConfig config, CloudCatalog? catalog) {
     if (_error != null && catalog == null) {
@@ -527,11 +527,10 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
     }
     if (catalog == null) return const SizedBox.shrink();
     if (catalog.isEmpty) {
-      return _message(
+      return _empty(
         widget.onUpload != null
             ? 'Nothing is in the cloud yet. Tap the upload button above to put songs up.'
             : 'Nothing is in the cloud yet. In your Library, long-press songs to select them, then tap Upload to cloud.',
-        muted,
       );
     }
     final page = _page;
@@ -729,7 +728,7 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
           ),
         Expanded(
           child: songs.isEmpty
-              ? _message(emptyText, muted)
+              ? _empty(emptyText)
               : ListView.builder(
                   itemCount: rows.length + (songs.length > rows.length ? 1 : 0),
                   itemBuilder: (context, i) {
@@ -965,7 +964,7 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
 
   Widget _artistsTab(TextStyle? muted, CloudCatalog catalog) {
     final artists = catalog.artists;
-    if (artists.isEmpty) return _message('No artists yet. Songs with an artist are listed here.', muted);
+    if (artists.isEmpty) return _empty('No artists yet. Songs with an artist are listed here.');
     return ListView.builder(
       itemCount: artists.length,
       itemBuilder: (context, i) {
@@ -985,7 +984,7 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
 
   Widget _albumsTab(TextStyle? muted, CloudConfig config, CloudCatalog catalog) {
     final albums = catalog.albums;
-    if (albums.isEmpty) return _message('No albums yet. Songs with an album are listed here.', muted);
+    if (albums.isEmpty) return _empty('No albums yet. Songs with an album are listed here.');
     return ListView.builder(
       itemCount: albums.length,
       itemBuilder: (context, i) {
@@ -1027,11 +1026,10 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
           ),
         Expanded(
           child: catalog.playlists.isEmpty
-              ? _message(
+              ? _empty(
                   config.canWrite
                       ? 'No playlists yet. Make one here, or open a song\'s menu and tap Add to playlist.'
                       : 'No playlists yet. They are made on a device that has the R2 keys.',
-                  muted,
                 )
               : ListView.builder(
                   itemCount: catalog.playlists.length,

@@ -61,7 +61,9 @@ class _EmptyStateAnimationState extends State<EmptyStateAnimation> with SingleTi
             ),
           ),
           SizedBox(height: widget.compact ? 8 : 16),
-          Text(widget.message, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+          Text(widget.message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.78))),
         ],
       ),
     );

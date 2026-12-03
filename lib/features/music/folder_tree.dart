@@ -1,4 +1,5 @@
 import 'group_menu.dart';
+import '../../core/widgets/empty_state.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/haptics.dart';
@@ -138,13 +139,7 @@ class _FolderTreeViewState extends State<FolderTreeView> {
       return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!)));
     }
     if (_root == null) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('No music from files yet.\nAdd songs or a folder first.',
-              textAlign: TextAlign.center),
-        ),
-      );
+      return const Center(child: EmptyStateAnimation(message: 'No music from files yet.\nAdd songs or a folder first.'));
     }
     final canGoUp = _path.length > 1;
     return Column(
@@ -185,7 +180,7 @@ class _FolderTreeViewState extends State<FolderTreeView> {
           child: _error != null
               ? Center(child: Text(_error!))
               : (_children.isEmpty && _songs.isEmpty && !_loading)
-                  ? const Center(child: Text('Nothing in this folder.'))
+                  ? const Center(child: EmptyStateAnimation(message: 'Nothing in this folder.', compact: true))
                   : ListView(
                       children: [
                         for (final f in _children)

@@ -1,4 +1,5 @@
 import '../../core/haptics.dart';
+import '../../core/widgets/empty_state.dart';
 import 'playlist_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -439,18 +440,7 @@ class _QueueViewState extends State<QueueView> {
       );
     }
     if (_items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'The queue is empty. Add songs from the Library.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
+      return const Center(child: EmptyStateAnimation(message: 'The queue is empty. Add songs from the Library.'));
     }
 
     final sorted = !widget.sortRewrites && _view != SongSort.usual;

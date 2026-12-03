@@ -104,6 +104,7 @@ void main() {
     await tester.tap(find.text('Playlists'));
     await settleUi(tester);
     expect(find.textContaining('No playlists yet'), findsOneWidget);
+    expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
 
     await tester.tap(find.text('New playlist'));
     await tester.pumpAndSettle();

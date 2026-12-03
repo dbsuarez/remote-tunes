@@ -1,4 +1,5 @@
 import 'group_menu.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/default_art.dart';
 import 'dart:async';
 
@@ -356,7 +357,7 @@ class _LibrarySearchScreenState extends ConsumerState<LibrarySearchScreen> {
       return Center(
         child: _loading
             ? const CircularProgressIndicator(strokeWidth: 2)
-            : Text('No matches for "$_query".', style: theme.textTheme.bodyMedium),
+            : EmptyStateAnimation(message: 'No matches for "$_query".', compact: true),
       );
     }
     final all = _where == _Where.all;

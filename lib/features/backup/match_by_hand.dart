@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/empty_state.dart';
 import '../../core/protocol/library_models.dart';
 import '../../data/repositories/library_repository.dart';
 import 'backup_models.dart';
@@ -176,7 +177,7 @@ class _SongPickerDialogState extends State<SongPickerDialog> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _songs.isEmpty
-                      ? const Center(child: Text('No songs found.'))
+                      ? const Center(child: EmptyStateAnimation(message: 'No songs found.', compact: true))
                       : ListView(
                           children: [
                             for (final s in _songs)

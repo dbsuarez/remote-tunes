@@ -2,6 +2,7 @@
 /// the app. Phone only.
 library;
 
+import '../../core/widgets/empty_state.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -212,10 +213,12 @@ class _BackupFilesScreenState extends ConsumerState<BackupFilesScreen> with Widg
                   )
                 : (files == null || files.isEmpty)
                     ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(_problem ?? 'No backups in this folder.', textAlign: TextAlign.center),
-                        ),
+                        child: _problem == null
+                            ? const EmptyStateAnimation(message: 'No backups in this folder.')
+                            : Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Text(_problem!, textAlign: TextAlign.center),
+                              ),
                       )
                     : ListView.builder(
                         itemCount: files.length,

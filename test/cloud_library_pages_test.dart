@@ -209,6 +209,7 @@ void main() {
       await open(tester);
       await tab(tester, 'playlists');
       expect(find.textContaining('No playlists yet'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
       await tap(tester, find.byKey(const Key('cloud-new-playlist')));
       await tap(tester, find.byKey(const Key('cloud-name-save')));
       expect(find.byKey(const Key('cloud-name-field')), findsOneWidget, reason: 'a name is needed');
@@ -291,6 +292,7 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('cloud-back')), findsNothing);
       expect(find.textContaining('No playlists yet'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
       expect(saved().playlists, isEmpty);
       expect(saved().songs, hasLength(4));
     });
