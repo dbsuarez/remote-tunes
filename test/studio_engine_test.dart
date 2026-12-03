@@ -24,6 +24,17 @@ void main() {
       expect(studioBass(500).boost, greaterThan(studioBass(100).boost));
       expect(studioBass(99999).boost, studioBass(1000).boost);
       expect(studioBass(-5).wet, 0);
+      expect(studioBass(1000).boost, lessThanOrEqualTo(4), reason: 'a full boost is not a factor of six any more');
+    });
+
+    test('the stronger the bass, the more the whole sound is turned down, and a limiter helps', () {
+      expect(studioBassHeadroomDb(0), 0);
+      expect(studioBassHeadroomDb(500), closeTo(2.25, 0.001));
+      expect(studioBassHeadroomDb(1000), 4.5);
+      expect(studioBassHeadroomDb(9999), 4.5);
+      expect(studioNeedsLimiter(0, const [0, 1, 2, 0, 0, 0, 0, 0]), isFalse);
+      expect(studioNeedsLimiter(100, const [0, 0, 0, 0, 0, 0, 0, 0]), isTrue);
+      expect(studioNeedsLimiter(0, const [0, 0, 4, 0, 0, 0, 0, 0]), isTrue, reason: 'a big boost in the equalizer');
     });
   });
 

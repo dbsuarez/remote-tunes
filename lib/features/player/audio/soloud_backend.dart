@@ -25,8 +25,16 @@ StudioRoom? studioRoom(int preset) => switch (preset) {
 /// The bass boost (0 to 1000) as SoLoud's bass boost: how much it is mixed in and how strong it is.
 ({double wet, double boost}) studioBass(int strength) {
   final s = strength.clamp(0, 1000) / 1000;
-  return (wet: s, boost: 1 + s * 5);
+  return (wet: s, boost: 1 + s * 3);
 }
+
+/// How much the whole sound is turned down (dB, 0 or more) while the bass boost is on, so the stronger low notes
+/// leave room before the sound clips.
+double studioBassHeadroomDb(int strength) => strength.clamp(0, 1000) / 1000 * 4.5;
+
+/// Whether a curve (dB at the control points) boosts enough to need the limiter's help.
+bool studioNeedsLimiter(int bassStrength, List<double> eqDb) =>
+    bassStrength > 0 || eqDb.any((g) => g > 3);
 
 /// Where SoLoud's equalizer has its eight control points (Hz at a 44.1 kHz rate): it works on a square-root
 /// frequency scale, so the first point is the lowest notes and the rest follow, wider and wider apart.
@@ -84,13 +92,19 @@ class SoLoudBackend implements AudioBackend {
   /// The filters the voice playing now was started with (they cannot be added to a voice that is playing).
   Set<String> _voiceFilters = const {};
 
+  /// The equalizer as a gain (dB) at each of SoLoud's control points, from both the five bands and the ten sliders.
+  List<double> _eqDb() => studioEqCurve([
+        if (_bandOn) (hz: _bandHz, db: _bandDb) else null,
+        if (_tenOn) (hz: _tenHz, db: _tenDb) else null,
+      ]);
+
   bool _anyGain(bool on, List<double> db) => on && db.any((g) => g.abs() > 0.01);
 
   Set<String> _wantedFilters() => {
         if (studioRoom(_room) != null) 'verb',
         if (_bass > 0) 'boost',
         if (_anyGain(_bandOn, _bandDb) || _anyGain(_tenOn, _tenDb)) 'eq',
-        if (_tenOn && _limiter) 'limiter',
+        if ((_tenOn && _limiter) || studioNeedsLimiter(_bass, _eqDb())) 'limiter',
         if (_compressor.on) 'comp',
       };
 
@@ -172,7 +186,7 @@ class SoLoudBackend implements AudioBackend {
     _setFilter(f.equalizerFilter.isActive, f.equalizerFilter.activate, f.equalizerFilter.deactivate, want.contains('eq'));
     _setFilter(f.limiterFilter.isActive, f.limiterFilter.activate, f.limiterFilter.deactivate, want.contains('limiter'));
     _setFilter(f.compressorFilter.isActive, f.compressorFilter.activate, f.compressorFilter.deactivate, want.contains('comp'));
-    final handle = await _so.play(source, volume: _volume * _preamp, paused: true);
+    final handle = await _so.play(source, volume: _volume * _preamp * _headroom, paused: true);
     _voiceFilters = want;
     _setParams(source, handle);
     if (_speed != 1) _so.setRelativePlaySpeed(handle, _speed);
@@ -201,10 +215,7 @@ class SoLoudBackend implements AudioBackend {
         f.bassBoostFilter.boost(soundHandle: handle).value = b.boost;
       }
       if (_voiceFilters.contains('eq')) {
-        final db = studioEqCurve([
-          if (_bandOn) (hz: _bandHz, db: _bandDb) else null,
-          if (_tenOn) (hz: _tenHz, db: _tenDb) else null,
-        ]);
+        final db = _eqDb();
         final eq = f.equalizerFilter;
         final params = [eq.band1, eq.band2, eq.band3, eq.band4, eq.band5, eq.band6, eq.band7, eq.band8];
         for (var i = 0; i < params.length; i++) {
@@ -235,7 +246,10 @@ class SoLoudBackend implements AudioBackend {
     if (source == null || handle == null) return;
     final want = _wantedFilters();
     if (want.length == _voiceFilters.length && want.containsAll(_voiceFilters)) {
-      if (_so.getIsValidVoiceHandle(handle)) _setParams(source, handle);
+      if (_so.getIsValidVoiceHandle(handle)) {
+        _setParams(source, handle);
+        _applyVolume();
+      }
       return;
     }
     final was = _isPlaying;
@@ -352,9 +366,11 @@ class SoLoudBackend implements AudioBackend {
     _applyVolume();
   }
 
+  double get _headroom => math.pow(10, -studioBassHeadroomDb(_bass) / 20).toDouble();
+
   void _applyVolume() {
     final h = _handle;
-    if (h != null && _so.getIsValidVoiceHandle(h)) _so.setVolume(h, _volume * _preamp);
+    if (h != null && _so.getIsValidVoiceHandle(h)) _so.setVolume(h, _volume * _preamp * _headroom);
   }
 
   @override
