@@ -110,7 +110,7 @@ class SoLoudBackend implements AudioBackend {
     } catch (e) {
       _source = null;
       _handle = null;
-      throw AudioBackendException('This song could not be played with the studio engine.');
+      throw AudioBackendException('The studio engine could not play this song ($e). Switch it off in Settings to go back.');
     }
   }
 
@@ -127,16 +127,11 @@ class SoLoudBackend implements AudioBackend {
     if (old != null && _so.getIsValidVoiceHandle(old)) await _so.stop(old);
     _ending = false;
     final room = studioRoom(_room);
-    if (room != null) {
-      source.filters.freeverbFilter.activate();
-    } else {
-      source.filters.freeverbFilter.deactivate();
-    }
-    if (_bass > 0) {
-      source.filters.bassBoostFilter.activate();
-    } else {
-      source.filters.bassBoostFilter.deactivate();
-    }
+    // A filter is only switched on or off when it is not already so (SoLoud refuses otherwise).
+    final verb = source.filters.freeverbFilter;
+    final boost = source.filters.bassBoostFilter;
+    _setFilter(verb.isActive, verb.activate, verb.deactivate, room != null);
+    _setFilter(boost.isActive, boost.activate, boost.deactivate, _bass > 0);
     final handle = await _so.play(source, volume: _volume * _preamp, paused: true);
     if (room != null) {
       source.filters.freeverbFilter.wet(soundHandle: handle).value = room.wet;
@@ -156,6 +151,15 @@ class SoLoudBackend implements AudioBackend {
       if (!_ending && _source == source && _handle == handle) _finished();
     }).catchError((Object _) {}));
     if (!paused) _so.setPause(handle, false);
+  }
+
+  static void _setFilter(bool active, void Function() activate, void Function() deactivate, bool on) {
+    try {
+      if (on && !active) activate();
+      if (!on && active) deactivate();
+    } catch (_) {
+      // A filter that cannot be changed leaves the song plain.
+    }
   }
 
   void _finished() {
