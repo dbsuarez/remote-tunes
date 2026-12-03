@@ -172,6 +172,9 @@ When a song ends in more than 5 seconds of silence, the next one starts a second
 ### Longest sleep timer, and swiping
 Settings > search *sleep*: how far the timer's dial turns (2 hours from the start). Settings > search *swipe*: **Allow swipe on Now Playing** (off from the start): left for the next song, right for the previous.
 
+### Studio engine (Settings > Playback and sound, experimental, off)
+A second way of playing the music, for when Android's own *Room sound* does nothing on your phone. Switch it on, **close the app completely and open it again**, and the music is played by SoLoud (the engine Ambience uses). Then **Equalizer > Sound effects > Room sound** gives a real reverb (the six rooms differ in size and amount), and *Bass boost* works too. Limits for now: songs on this phone only (no internet or cloud songs, they say so), one song after the other (no gapless, no crossfade), **no equalizer, no visualizer and no stereo width** while it is on. Switch it off and restart to go back to the usual engine; nothing else changes.
+
 ### Even out loudness (Settings)
 Off / By song / By album. Turns loud songs **down** to the level in their Replay Gain tags (it never turns a song up). Run *Update tags from files* first to read the tags. For songs with no tag, **Measure songs without tags** (right under the three choices) listens to each one (about a second a song), works out how loud it is and keeps the gain the same way a tag would. Nothing is changed in the files, audiobooks are left out, songs that already have a gain are skipped, and **Stop** keeps what is done so you can carry on later. A song that cannot be read stays without a gain.
 

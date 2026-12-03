@@ -34,6 +34,7 @@ class SettingKeys {
   static const replayGainMode = 'replay_gain_mode';
   static const crossfadeSeconds = 'crossfade_seconds';
   static const skipSilence = 'skip_silence';
+  static const studioEngine = 'studio_engine';
   static const sleepMinutes = 'sleep_minutes';
   static const sleepFinishSong = 'sleep_finish_song';
   static const sleepMost = 'sleep_most';
@@ -110,6 +111,7 @@ class AppSettings {
     this.replayGainMode = ReplayGainMode.off,
     this.crossfadeSeconds = 0,
     this.skipSilence = true,
+    this.studioEngine = false,
     this.sleepMinutes = 30,
     this.sleepFinishSong = false,
     this.sleepMost = 120,
@@ -176,6 +178,9 @@ class AppSettings {
 
   /// A long silent end of a song is skipped.
   final bool skipSilence;
+
+  /// The experimental studio engine plays the music (read when the app starts).
+  final bool studioEngine;
 
   /// What the sleep timer was set to last.
   final int sleepMinutes;
@@ -278,6 +283,7 @@ class AppSettings {
       replayGainMode: ReplayGainModeX.parse(m[SettingKeys.replayGainMode]),
       crossfadeSeconds: (int.tryParse(m[SettingKeys.crossfadeSeconds] ?? '') ?? 0).clamp(0, 12),
       skipSilence: m[SettingKeys.skipSilence] != 'false',
+      studioEngine: m[SettingKeys.studioEngine] == 'true',
       sleepMinutes: (int.tryParse(m[SettingKeys.sleepMinutes] ?? '') ?? 30).clamp(1, 720),
       sleepFinishSong: m[SettingKeys.sleepFinishSong] == 'true',
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
@@ -455,6 +461,7 @@ class SettingsRepository {
   Future<void> setSwipeNowPlaying(bool v) => _put(SettingKeys.swipeNowPlaying, v.toString());
 
   Future<void> setSkipSilence(bool v) => _put(SettingKeys.skipSilence, v.toString());
+  Future<void> setStudioEngine(bool v) => _put(SettingKeys.studioEngine, v.toString());
 
   Future<void> setCrossfadeSeconds(int v) =>
       _put(SettingKeys.crossfadeSeconds, v.clamp(0, 12).toString());

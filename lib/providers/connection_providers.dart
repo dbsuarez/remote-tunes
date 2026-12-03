@@ -33,6 +33,7 @@ import '../features/online/supabase_relay.dart';
 import '../features/player/audio/audio_backend.dart';
 import '../features/player/audio/audio_format.dart';
 import '../features/player/audio/crossfade_backend.dart';
+import '../features/player/audio/soloud_backend.dart';
 import '../features/player/silence_finder.dart';
 import '../features/player/audio/player_audio_handler.dart';
 import '../features/player/eq/equalizer_controller.dart';
@@ -65,8 +66,10 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
     history: OnlineHistoryRepository(ref.watch(databaseProvider)),
     lyrics: ref.watch(lyricsServiceProvider),
   );
-  // Two players, so a song can fade into the next (Settings > Crossfade).
-  final backend = CrossfadeBackend(JustAudioBackend(), JustAudioBackend());
+  // Two players, so a song can fade into the next (Settings > Crossfade); or, when the owner chose it in
+  // Settings, the experimental studio engine (chosen when the app starts).
+  final AudioBackend backend =
+      settings.studioEngine ? SoLoudBackend() : CrossfadeBackend(JustAudioBackend(), JustAudioBackend());
   // The visualizer follows whichever of the two players is audible.
   VisualizerService.currentSessionId = () => backend.audioSessionId;
   // Audiobooks: which songs they are, and where each was left.

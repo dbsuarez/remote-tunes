@@ -466,6 +466,24 @@ final List<_Group> _groups = [
           );
         },
       ),
+      _Entry(
+        id: 'studio-engine',
+        title: 'Studio engine (experimental)',
+        keywords: 'engine studio reverb room soloud sound experimental player',
+        build: (c) => SwitchListTile(
+          key: const Key('studio-engine'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.science_outlined),
+          title: const Text('Studio engine (experimental)'),
+          subtitle: const Text(
+            'Plays the music with a different engine that can give it a real room sound (Equalizer page > Sound '
+            'effects). It plays songs on this phone only, one after another (no crossfade or gapless), and has no '
+            'equalizer or visualizer yet. Takes effect the next time the app starts; switch it off to go back.',
+          ),
+          value: c.s.studioEngine,
+          onChanged: c.repo.setStudioEngine,
+        ),
+      ),
     ],
   ),
   _Group(
