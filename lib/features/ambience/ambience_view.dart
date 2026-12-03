@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/widgets/empty_state.dart';
 import '../music/pinch_zoom.dart';
 import 'ambience_banner.dart';
 import 'ambience_fireflies.dart';
@@ -1398,7 +1399,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
 
   /// A group's picture: the owner's own, or its color with some of its sounds. A faint pair of
   /// headphones lies over the groups that need them.
-  Widget _art(AmbienceState state, String? page) {
+  Widget _art(AmbienceState state, String? page, {bool keyed = true}) {
     final own = widget.owner?.banners?.of(_groupOf(page));
     final shown = [
       for (final s in state.sounds)
@@ -1410,7 +1411,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       children: [
         if (own != null)
           Image(
-            key: const Key('amb-banner-picture'),
+            key: keyed ? const Key('amb-banner-picture') : null,
             image: own.image,
             fit: BoxFit.cover,
             gaplessPlayback: true,
@@ -1444,7 +1445,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             child: FittedBox(
               child: Padding(
                 padding: const EdgeInsets.all(2),
-                child: Icon(Icons.headphones_rounded, key: const Key('amb-headphones-art'), color: Colors.white.withValues(alpha: 0.22)),
+                child: Icon(Icons.headphones_rounded, key: keyed ? const Key('amb-headphones-art') : null, color: Colors.white.withValues(alpha: 0.22)),
               ),
             ),
           ),
@@ -1828,9 +1829,16 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8), child: child),
       );
 
-  Widget _banner(ThemeData theme, AmbienceState state, List<String?> pages, String? page) {
+  /// How high a page's banner is: as the owner set it, but the sounds always keep most of the screen.
+  double _bannerHeight(String? page, double width) {
     final screen = MediaQuery.sizeOf(context).height;
     final own = widget.owner?.banners?.of(_groupOf(page));
+    return own != null ? max(72.0, min(width / own.framing.aspect, screen * 0.3)) : (screen >= 700 ? 120 : 76);
+  }
+
+  /// The picture across the top, with the group's name on it. Swiping it turns the page; swiping the
+  /// pages fades one banner into the next, following the finger, and changes the height with it.
+  Widget _banner(ThemeData theme, AmbienceState state, List<String?> pages, String? page) {
     return GestureDetector(
       key: const Key('amb-banner'),
       behavior: HitTestBehavior.opaque,
@@ -1838,83 +1846,110 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       onHorizontalDragUpdate: (d) => _swipe += d.delta.dx,
       onHorizontalDragEnd: (d) => _turn(pages, d.primaryVelocity ?? 0),
       child: LayoutBuilder(
-        builder: (context, box) => SizedBox(
-          width: double.infinity,
-          // As high as the owner set it, but the sounds always keep most of the screen.
-          height: own != null
-              ? max(72.0, min(box.maxWidth / own.framing.aspect, screen * 0.3))
-              : (screen >= 700 ? 120 : 76),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _art(state, page),
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Frosted: the picture behind the name is blurred, so the name stays sharp.
-                        _frosted(
-                          20,
-                          Material(
-                            color: Colors.black.withValues(alpha: 0.4),
-                            child: InkWell(
-                              key: const Key('amb-title'),
-                              onTap: () => _groups(pages),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(maxWidth: max(80, box.maxWidth - 64)),
-                                      child: Text(_titleOf(page, state),
-                                          key: const Key('amb-title-text'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.titleLarge),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_needsPhones(state, page)) ...[
-                          const SizedBox(height: 4),
-                          Material(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(14),
-                            child: InkWell(
-                              key: const Key('amb-headphones'),
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: _headphonesInfo,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.headphones_rounded, size: 16),
-                                    const SizedBox(width: 6),
-                                    Text('Use headphones', style: theme.textTheme.labelMedium),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+        builder: (context, box) => AnimatedBuilder(
+          animation: _pages,
+          builder: (context, _) {
+            var at = pages.indexOf(page).toDouble();
+            if (_pages.hasClients && _pages.position.hasPixels && _pages.position.hasContentDimensions) {
+              at = _pages.page ?? at;
+            }
+            at = at.clamp(0.0, (pages.length - 1).toDouble());
+            // At rest the banner is the page chosen (a page just added may not be measured yet); only
+            // while the pages are between two of them is there a second banner.
+            final resting = (at - at.roundToDouble()).abs() < 0.001;
+            final from = resting ? max(0, pages.indexOf(page)) : at.floor();
+            final to = resting ? from : min(from + 1, pages.length - 1);
+            final blend = to == from ? 0.0 : (at - from).clamp(0.0, 1.0);
+            final height = _bannerHeight(pages[from], box.maxWidth) +
+                (_bannerHeight(pages[to], box.maxWidth) - _bannerHeight(pages[from], box.maxWidth)) * blend;
+            return SizedBox(
+              width: double.infinity,
+              height: height,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _bannerFace(theme, state, pages, pages[from], box.maxWidth, keyed: true),
+                  if (blend > 0.001)
+                    Opacity(opacity: blend, child: _bannerFace(theme, state, pages, pages[to], box.maxWidth, keyed: false)),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
+    );
+  }
+
+  /// One page's banner: its picture and its name. [keyed] is false for the second one while two show.
+  Widget _bannerFace(ThemeData theme, AmbienceState state, List<String?> pages, String? page, double width, {required bool keyed}) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _art(state, page, keyed: keyed),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Frosted: the picture behind the name is blurred, so the name stays sharp.
+                  _frosted(
+                    20,
+                    Material(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      child: InkWell(
+                        key: keyed ? const Key('amb-title') : null,
+                        onTap: () => _groups(pages),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(maxWidth: max(80, width - 64)),
+                                child: Text(_titleOf(page, state),
+                                    key: keyed ? const Key('amb-title-text') : null,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_needsPhones(state, page)) ...[
+                    const SizedBox(height: 4),
+                    Material(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        key: keyed ? const Key('amb-headphones') : null,
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: _headphonesInfo,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.headphones_rounded, size: 16),
+                              const SizedBox(width: 6),
+                              Text('Use headphones', style: theme.textTheme.labelMedium),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -2090,11 +2125,6 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                 _Heading(state.categoryName(c), key: ValueKey('amb-group-$c'))
               else
                 SizedBox(key: ValueKey('amb-group-$c'), height: 4),
-              if (owner?.setIcon != null && (c == ambienceOwnCategory || c == ambienceEnvironmentCategory))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: Text('Hold a sound to change its picture.', style: theme.textTheme.bodySmall),
-                ),
               Wrap(
                 children: [
                   for (final s in state.sounds.where((s) => s.category == c && visible(s)))
@@ -2115,13 +2145,9 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// Only what is switched on, each with its volume.
   Widget _selectedPage(ThemeData theme, AmbienceState state) {
     final on = [for (final id in state.active.keys) if (state.sound(id) case final s?) s];
+    const emptyWords = 'Nothing is switched on. Tap a sound on another page to add it here.';
     if (on.isEmpty && state.music == null) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('Nothing is switched on. Tap a sound on another page to add it here.', textAlign: TextAlign.center),
-        ),
-      );
+      return const Center(child: EmptyStateAnimation(message: emptyWords));
     }
     return LayoutBuilder(
       builder: (context, box) {
@@ -2130,19 +2156,39 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           key: const PageStorageKey('amb-list-selected'),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           children: [
-            // The player's song is one more layer, kept with the others that are on.
-            if (state.music != null) _music(theme, state.music!, width),
+            // The player's song is one group, the sounds another, with a line between them.
+            if (state.music != null) ...[
+              _music(theme, state.music!, width),
+              const Divider(key: Key('amb-selected-divider'), height: 28),
+            ],
+            _Heading(
+              'Sounds',
+              key: const Key('amb-selected-sounds'),
+              trailing: on.isEmpty
+                  ? null
+                  : IconButton(
+                      key: const Key('amb-clear-all'),
+                      tooltip: 'Switch all sounds off',
+                      icon: const Icon(Icons.clear_all_rounded),
+                      onPressed: widget.enabled ? _clearSounds : null,
+                    ),
+            ),
             if (on.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text('Nothing is switched on. Tap a sound on another page to add it here.', textAlign: TextAlign.center),
-              ),
-            Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s, side))]),
+              const EmptyStateAnimation(message: emptyWords, compact: true)
+            else
+              Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s, side))]),
           ],
         );
       },
     );
   }
+
+  /// Switches every sound off (the song is left as it is).
+  Future<void> _clearSounds() => _run(() async {
+        for (final id in _c.state.active.keys.toList()) {
+          await _c.setActive(id, false);
+        }
+      });
 
   /// The player's song, as one more layer: tap to play or pause it, with its volume.
   Widget _music(ThemeData theme, AmbienceMusic music, double width) {
@@ -2387,13 +2433,21 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.text, {super.key});
+  const _Heading(this.text, {super.key, this.trailing});
   final String text;
+
+  /// A button at the end of the heading's line.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+        padding: trailing == null ? const EdgeInsets.fromLTRB(8, 16, 8, 8) : const EdgeInsets.fromLTRB(8, 4, 0, 0),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: Theme.of(context).textTheme.titleMedium)),
+            if (trailing != null) trailing!,
+          ],
+        ),
       );
 }
 

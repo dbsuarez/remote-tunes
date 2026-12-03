@@ -254,6 +254,16 @@ void main() {
       await close(tester, c);
     });
 
+    testWidgets('on Selected the song and the sounds are two groups with a line between them', (tester) async {
+      final c = await open(tester);
+      expect(find.byKey(const Key('amb-music')), findsOneWidget);
+      expect(find.byKey(const Key('amb-selected-divider')), findsOneWidget);
+      expect(find.byKey(const Key('amb-selected-sounds')), findsOneWidget);
+      expect(find.byKey(const Key('amb-clear-all')), findsNothing, reason: 'no sound is on');
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget);
+      await close(tester, c);
+    });
+
     testWidgets('the menu sets how the song and sounds behave', (tester) async {
       final c = make();
       await c.load();

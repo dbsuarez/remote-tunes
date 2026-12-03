@@ -296,7 +296,7 @@ void main() {
           of: find.byKey(ValueKey('amb-sound-$id')),
           matching: find.byWidgetPredicate((w) => w is AmbiencePicture && w.name == 'game:musical-notes'));
       expect(usual(), findsOneWidget);
-      expect(find.text('Hold a sound to change its picture.'), findsOneWidget);
+      expect(find.text('Hold a sound to change its picture.'), findsNothing, reason: 'no hint is needed');
       await hold(tester, id);
       await tap(tester, 'amb-icon');
       await tap(tester, 'amb-icon-tab-icons');
@@ -484,6 +484,50 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect((solid('pink-noise'), solid('white-noise')), (true, false));
+  });
+
+  group('the Selected page, groups and clearing', () {
+    screenTest('the sounds have a heading and a button that switches them all off', (tester) async {
+      await open(tester);
+      await category(tester, 'selected');
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'nothing on: the resting animation');
+      await category(tester, 'ready');
+      await sound(tester, 'white-noise');
+      await sound(tester, 'pink-noise');
+      await category(tester, 'selected');
+      expect(find.byKey(const Key('amb-selected-sounds')), findsOneWidget);
+      expect(find.text('Sounds'), findsOneWidget);
+      expect(find.byKey(const Key('empty-animation')), findsNothing);
+      await tester.tap(find.byKey(const Key('amb-clear-all')));
+      await tester.pumpAndSettle();
+      expect(c.state.active, isEmpty);
+      expect(find.byKey(const Key('empty-animation')), findsOneWidget);
+      expect(find.byKey(const Key('amb-clear-all')), findsNothing, reason: 'nothing left to clear');
+    });
+  });
+
+  group('the banner while swiping', () {
+    screenTest('two banners show between the pages, fading as the finger moves, and one when it settles', (tester) async {
+      await open(tester);
+      final inBanner = find.byKey(const Key('amb-banner'));
+      Finder name(String text) => find.descendant(of: inBanner, matching: find.text(text));
+      expect(name('Ready'), findsOneWidget);
+      expect(name('Selected'), findsNothing);
+      final drag = await tester.startGesture(tester.getCenter(find.byKey(const Key('amb-pages'))));
+      for (var i = 0; i < 5; i++) {
+        await drag.moveBy(const Offset(-80, 0));
+        await tester.pump();
+      }
+      expect(name('Ready'), findsOneWidget);
+      expect(name('Selected'), findsOneWidget, reason: 'the next banner is fading in');
+      final fading = find.descendant(of: inBanner, matching: find.byType(Opacity)).evaluate().map((e) => (e.widget as Opacity).opacity);
+      expect(fading.any((o) => o > 0 && o < 1), isTrue);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(name('Selected'), findsOneWidget);
+      expect(name('Ready'), findsNothing, reason: 'settled: only the page it stopped on');
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('fireflies', () {
