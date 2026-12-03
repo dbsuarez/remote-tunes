@@ -27,6 +27,35 @@ void main() {
     });
   });
 
+  group('the equalizer of the studio engine', () {
+    test('a flat curve, or none, is flat at all eight points', () {
+      expect(studioEqCurve([null, null]), everyElement(0));
+      expect(studioEqCurve([(hz: const [60.0, 230.0, 910.0, 3600.0, 14000.0], db: const [0.0, 0.0, 0.0, 0.0, 0.0]), null]), everyElement(0));
+      expect(studioEqCurve([]).length, studioEqPoints.length);
+    });
+
+    test('a bass boost lifts the lowest points and leaves the high ones', () {
+      final curve = studioEqCurve([(hz: const [60.0, 230.0, 910.0, 3600.0, 14000.0], db: const [8.0, 4.0, 0.0, 0.0, 0.0]), null]);
+      expect(curve.first, 8);
+      expect(curve[1], greaterThan(0));
+      expect(curve[1], lessThan(8));
+      expect(curve.last, 0);
+    });
+
+    test('two curves add up in dB', () {
+      final one = (hz: const [100.0, 10000.0], db: const [3.0, 3.0]);
+      final two = (hz: const [100.0, 10000.0], db: const [2.0, 2.0]);
+      expect(studioEqCurve([one, two]), everyElement(closeTo(5, 0.0001)));
+    });
+
+    test('dB become a volume from 0 to 4', () {
+      expect(studioEqVolume(0), 1);
+      expect(studioEqVolume(6), closeTo(1.995, 0.01));
+      expect(studioEqVolume(-60), lessThan(0.01));
+      expect(studioEqVolume(40), 4);
+    });
+  });
+
   testWidgets('placeholder to keep the widget binding available', (tester) async {
     await tester.pumpWidget(const SizedBox());
   });

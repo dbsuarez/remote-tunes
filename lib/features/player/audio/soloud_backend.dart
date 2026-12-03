@@ -28,6 +28,20 @@ StudioRoom? studioRoom(int preset) => switch (preset) {
   return (wet: s, boost: 1 + s * 5);
 }
 
+/// Where SoLoud's equalizer has its eight control points (Hz at a 44.1 kHz rate): it works on a square-root
+/// frequency scale, so the first point is the lowest notes and the rest follow, wider and wider apart.
+const studioEqPoints = <double>[60, 344, 1378, 3100, 5512, 8611, 12400, 16878];
+
+/// The gain (dB) the app's equalizer wants at each of [studioEqPoints], from up to two curves (the phone-style
+/// bands and the ten sliders), each given as dB at some frequencies. A curve that is off is [null].
+List<double> studioEqCurve(List<({List<double> hz, List<double> db})?> curves) => [
+      for (final point in studioEqPoints)
+        curves.fold<double>(0, (sum, c) => c == null || c.hz.isEmpty ? sum : sum + interpolateDb(c.hz, c.db, point)),
+    ];
+
+/// A gain in dB as SoLoud's equalizer volume (a factor from 0 to 4).
+double studioEqVolume(double db) => math.pow(10, db / 20).toDouble().clamp(0.0, 4.0);
+
 /// The studio engine (experimental): plays with SoLoud instead of Android's media player, so the sound can
 /// go through its own effects (a real room reverb, bass boost). It plays files on this phone only, one
 /// after the other (no gapless, no crossfade), and has no equalizer or visualizer yet. The usual engine
@@ -55,6 +69,30 @@ class SoLoudBackend implements AudioBackend {
 
   int _bass = 0;
   int _room = 0;
+
+  // The equalizer, as the app asks for it: the phone-style bands, and the ten sliders (with the limiter).
+  bool _bandOn = false;
+  List<double> _bandHz = const [];
+  List<double> _bandDb = const [];
+  bool _tenOn = false;
+  List<double> _tenHz = const [];
+  List<double> _tenDb = const [];
+  bool _limiter = false;
+  CompressorLevel _compressor = CompressorLevel.off;
+  bool? _trueActive;
+
+  /// The filters the voice playing now was started with (they cannot be added to a voice that is playing).
+  Set<String> _voiceFilters = const {};
+
+  bool _anyGain(bool on, List<double> db) => on && db.any((g) => g.abs() > 0.01);
+
+  Set<String> _wantedFilters() => {
+        if (studioRoom(_room) != null) 'verb',
+        if (_bass > 0) 'boost',
+        if (_anyGain(_bandOn, _bandDb) || _anyGain(_tenOn, _tenDb)) 'eq',
+        if (_tenOn && _limiter) 'limiter',
+        if (_compressor.on) 'comp',
+      };
 
   SoLoud get _so => SoLoud.instance;
 
@@ -126,23 +164,17 @@ class SoLoudBackend implements AudioBackend {
     _ending = true;
     if (old != null && _so.getIsValidVoiceHandle(old)) await _so.stop(old);
     _ending = false;
-    final room = studioRoom(_room);
+    final want = _wantedFilters();
+    final f = source.filters;
     // A filter is only switched on or off when it is not already so (SoLoud refuses otherwise).
-    final verb = source.filters.freeverbFilter;
-    final boost = source.filters.bassBoostFilter;
-    _setFilter(verb.isActive, verb.activate, verb.deactivate, room != null);
-    _setFilter(boost.isActive, boost.activate, boost.deactivate, _bass > 0);
+    _setFilter(f.freeverbFilter.isActive, f.freeverbFilter.activate, f.freeverbFilter.deactivate, want.contains('verb'));
+    _setFilter(f.bassBoostFilter.isActive, f.bassBoostFilter.activate, f.bassBoostFilter.deactivate, want.contains('boost'));
+    _setFilter(f.equalizerFilter.isActive, f.equalizerFilter.activate, f.equalizerFilter.deactivate, want.contains('eq'));
+    _setFilter(f.limiterFilter.isActive, f.limiterFilter.activate, f.limiterFilter.deactivate, want.contains('limiter'));
+    _setFilter(f.compressorFilter.isActive, f.compressorFilter.activate, f.compressorFilter.deactivate, want.contains('comp'));
     final handle = await _so.play(source, volume: _volume * _preamp, paused: true);
-    if (room != null) {
-      source.filters.freeverbFilter.wet(soundHandle: handle).value = room.wet;
-      source.filters.freeverbFilter.roomSize(soundHandle: handle).value = room.size;
-      source.filters.freeverbFilter.damp(soundHandle: handle).value = room.damp;
-    }
-    if (_bass > 0) {
-      final b = studioBass(_bass);
-      source.filters.bassBoostFilter.wet(soundHandle: handle).value = b.wet;
-      source.filters.bassBoostFilter.boost(soundHandle: handle).value = b.boost;
-    }
+    _voiceFilters = want;
+    _setParams(source, handle);
     if (_speed != 1) _so.setRelativePlaySpeed(handle, _speed);
     if (from > Duration.zero) _so.seek(handle, from);
     _handle = handle;
@@ -151,6 +183,64 @@ class SoLoudBackend implements AudioBackend {
       if (!_ending && _source == source && _handle == handle) _finished();
     }).catchError((Object _) {}));
     if (!paused) _so.setPause(handle, false);
+  }
+
+  /// Sets what each filter of the voice does (the filters are already on the voice).
+  void _setParams(AudioSource source, SoundHandle handle) {
+    final f = source.filters;
+    try {
+      final room = studioRoom(_room);
+      if (room != null) {
+        f.freeverbFilter.wet(soundHandle: handle).value = room.wet;
+        f.freeverbFilter.roomSize(soundHandle: handle).value = room.size;
+        f.freeverbFilter.damp(soundHandle: handle).value = room.damp;
+      }
+      if (_bass > 0) {
+        final b = studioBass(_bass);
+        f.bassBoostFilter.wet(soundHandle: handle).value = b.wet;
+        f.bassBoostFilter.boost(soundHandle: handle).value = b.boost;
+      }
+      if (_voiceFilters.contains('eq')) {
+        final db = studioEqCurve([
+          if (_bandOn) (hz: _bandHz, db: _bandDb) else null,
+          if (_tenOn) (hz: _tenHz, db: _tenDb) else null,
+        ]);
+        final eq = f.equalizerFilter;
+        final params = [eq.band1, eq.band2, eq.band3, eq.band4, eq.band5, eq.band6, eq.band7, eq.band8];
+        for (var i = 0; i < params.length; i++) {
+          params[i](soundHandle: handle).value = studioEqVolume(db[i]);
+        }
+      }
+      if (_voiceFilters.contains('limiter')) {
+        f.limiterFilter.threshold(soundHandle: handle).value = -3;
+        f.limiterFilter.outputCeiling(soundHandle: handle).value = -1;
+      }
+      if (_voiceFilters.contains('comp')) {
+        final c = f.compressorFilter;
+        c.threshold(soundHandle: handle).value = _compressor.thresholdDb.clamp(-80.0, 0.0);
+        c.ratio(soundHandle: handle).value = _compressor.ratio.clamp(1.0, 10.0);
+        c.attackTime(soundHandle: handle).value = _compressor.attackMs.clamp(0.0, 100.0);
+        c.releaseTime(soundHandle: handle).value = _compressor.releaseMs.clamp(0.0, 1000.0);
+        c.makeupGain(soundHandle: handle).value = _compressor.makeupDb.clamp(-40.0, 40.0);
+      }
+    } catch (_) {
+      // A setting that is refused leaves that effect as it was.
+    }
+  }
+
+  /// Applies the effects as they are now: a filter that is already on the voice is only set again; a
+  /// different set of filters means a new voice from the same place (a very short break).
+  Future<void> _refreshEffects() async {
+    final source = _source, handle = _handle;
+    if (source == null || handle == null) return;
+    final want = _wantedFilters();
+    if (want.length == _voiceFilters.length && want.containsAll(_voiceFilters)) {
+      if (_so.getIsValidVoiceHandle(handle)) _setParams(source, handle);
+      return;
+    }
+    final was = _isPlaying;
+    final at = position;
+    await _makeVoice(paused: !was, from: at);
   }
 
   static void _setFilter(bool active, void Function() activate, void Function() deactivate, bool on) {
@@ -280,12 +370,21 @@ class SoLoudBackend implements AudioBackend {
   @override
   Future<bool> crossfadeTo(String filePath, Duration length, {bool immediate = false}) async => false;
 
-  // No equalizer yet in this engine.
+  /// The five bands the equalizer page starts with (the same anchors as its presets).
   @override
-  Future<EqBands?> equalizerBands() async => null;
+  Future<EqBands?> equalizerBands() async => const EqBands(minDb: -12, maxDb: 12, centersHz: [60, 230, 910, 3600, 14000]);
 
   @override
-  Future<void> setEqualizer({required bool enabled, required List<double> gains}) async {}
+  Future<void> setEqualizer({required bool enabled, required List<double> gains}) async {
+    _bandOn = enabled;
+    _bandHz = const [60, 230, 910, 3600, 14000];
+    _bandDb = [...gains];
+    try {
+      await _refreshEffects();
+    } catch (_) {
+      // The equalizer is kept; it is applied when the next song starts.
+    }
+  }
 
   /// Turning the sound down lowers the volume; turning it up (up to +6 dB here) raises it past 1.
   @override
@@ -298,7 +397,7 @@ class SoLoudBackend implements AudioBackend {
   int? get audioSessionId => null;
 
   @override
-  bool? get trueEqualizerActive => false;
+  bool? get trueEqualizerActive => _trueActive;
 
   @override
   Future<bool> setTrueEqualizer({
@@ -307,8 +406,20 @@ class SoLoudBackend implements AudioBackend {
     required List<double> gains,
     required bool limiter,
     CompressorLevel compressor = CompressorLevel.off,
-  }) async =>
-      false;
+  }) async {
+    _tenOn = enabled;
+    _tenHz = [...centersHz];
+    _tenDb = [...gains];
+    _limiter = limiter;
+    _compressor = compressor;
+    try {
+      await _refreshEffects();
+      _trueActive = true;
+    } catch (_) {
+      _trueActive = false;
+    }
+    return _trueActive ?? false;
+  }
 
   @override
   Future<SoundEffectsWork> soundEffectsAvailable() async => (bass: true, width: false, reverb: true);
@@ -316,18 +427,12 @@ class SoLoudBackend implements AudioBackend {
   /// Bass boost and the room sound work here; the stereo width does not (it is refused when asked for).
   @override
   Future<SoundEffectsWork> setSoundEffects({required int bass, required int width, int reverb = 0}) async {
-    final changed = bass != _bass || reverb != _room;
     _bass = bass;
     _room = reverb;
-    if (changed && _source != null) {
-      // The effects are fixed when a voice starts: carry on from the same place with the new ones.
-      final was = _isPlaying;
-      final at = position;
-      try {
-        await _makeVoice(paused: !was, from: at);
-      } catch (_) {
-        return (bass: bass == 0, width: width == 0, reverb: reverb == 0);
-      }
+    try {
+      await _refreshEffects();
+    } catch (_) {
+      return (bass: bass == 0, width: width == 0, reverb: reverb == 0);
     }
     return (bass: true, width: width == 0, reverb: true);
   }
