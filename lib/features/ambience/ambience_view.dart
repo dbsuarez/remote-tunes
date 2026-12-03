@@ -18,6 +18,7 @@ import 'freesound.dart';
 import 'ambience_import.dart';
 import 'ambience_manage.dart';
 import 'ambience_models.dart';
+import 'ambience_settings.dart';
 import 'ambience_night.dart';
 import 'ambience_style.dart';
 import 'ambience_tone_editor.dart';
@@ -248,7 +249,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// Two fingers apart: bigger pictures, fewer in a row. Together: more of them.
   void _zoom(bool bigger) => _setColumns(((_columns ?? _fitting) + (bigger ? -1 : 1)).clamp(2, _mostColumns));
 
-  void _chooseColumns() => showDialog<void>(
+  Future<void> _chooseColumns() => showDialog<void>(
         context: context,
         builder: (ctx) => SimpleDialog(
           title: const Text('Sounds in a row'),
@@ -285,6 +286,17 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// stays see-through with a white border.
   bool _solidEmoji = false, _solidIcons = false;
 
+  static const _stepKey = 'ambience_volume_step';
+
+  /// The volume sliders snap to this many percent; 0 is smooth (no steps).
+  int _volumeStep = 5;
+
+  /// The choices for [_volumeStep].
+  static const _volumeSteps = [0, 1, 5, 10];
+
+  /// What the volume sliders are divided into (null: smooth).
+  int? get _stepDivisions => _volumeStep == 0 ? null : 100 ~/ _volumeStep;
+
   static const _dimKey = 'ambience_background_dim';
   static const _plainKey = 'ambience_background_plain';
 
@@ -313,8 +325,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       );
       final dim = (kept.getDouble(_dimKey) ?? 0.45).clamp(0.0, 0.9);
       final plain = kept.getBool(_plainKey) ?? false;
+      final step = kept.getInt(_stepKey) ?? 5;
       if (mounted) {
         setState(() {
+          _volumeStep = _volumeSteps.contains(step) ? step : 5;
           _plain = plain;
           _solidEmoji = emoji;
           _solidIcons = icons;
@@ -337,6 +351,38 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     }
   }
 
+  /// Chooses how the volume sliders snap.
+  Future<void> _chooseVolumeStep() async {
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Volume steps'),
+        children: [
+          for (final n in _volumeSteps)
+            ListTile(
+              key: Key('amb-step-$n'),
+              title: Text(n == 0 ? 'Smooth' : '$n%'),
+              subtitle: Text(switch (n) {
+                0 => 'The slider goes to any value.',
+                1 => 'Fine: one percent at a time.',
+                5 => 'The slider stops at 5, 10, 15... (the usual).',
+                _ => 'Coarse: it stops at 10, 20, 30...',
+              }),
+              trailing: n == _volumeStep ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(ctx, n),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    setState(() => _volumeStep = chosen);
+    try {
+      await (await SharedPreferences.getInstance()).setInt(_stepKey, chosen);
+    } catch (_) {
+      // Used as asked; only not remembered.
+    }
+  }
+
   Future<void> _setFireflies(FireflyLook look, {bool keep = true}) async {
     if (!mounted) return;
     setState(() => _fireflies = look);
@@ -351,7 +397,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     }
   }
 
-  void _chooseFireflies() => showDialog<void>(
+  Future<void> _chooseFireflies() => showDialog<void>(
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, redraw) {
@@ -406,7 +452,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         ),
       );
 
-  void _chooseLook() => showDialog<void>(
+  Future<void> _chooseLook() => showDialog<void>(
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, redraw) {
@@ -1500,7 +1546,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (mounted) _goTo(_pageList, _pageList.contains(at) ? at : null);
   }
 
-  void _musicOptions(AmbienceOwner owner) => showDialog<void>(
+  Future<void> _musicOptions(AmbienceOwner owner) => showDialog<void>(
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, redraw) {
@@ -1545,6 +1591,200 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         ),
       );
 
+  void _openSettings(String? page) => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => AmbienceSettingsScreen(groups: () => _settingsGroups(widget.owner!, page))),
+      );
+
+  Future<void> _chooseGroupList(AmbienceOwner owner) async {
+    final banners = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Group list'),
+        children: [
+          for (final (value, label, hint) in const [
+            (false, 'Circles', 'Each group as a round picture.'),
+            (true, 'Banners', 'Each group with its banner picture.'),
+          ])
+            ListTile(
+              key: Key('amb-set-list-${value ? 'banners' : 'circles'}'),
+              title: Text(label),
+              subtitle: Text(hint),
+              trailing: value == (owner.listBanners?.call() ?? false) ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(ctx, value),
+            ),
+        ],
+      ),
+    );
+    if (banners != null && mounted) await _run(() => owner.setListBanners!(banners));
+  }
+
+  /// What can be set for Ambience, in groups.
+  List<AmbienceSettingGroup> _settingsGroups(AmbienceOwner owner, String? page) {
+    final state = _c.state;
+    final folder = owner.watchedFolder?.call();
+    String onOff(bool v) => v ? 'on' : 'off';
+    String two(int n) => n.toString().padLeft(2, '0');
+    final music = owner.musicOptions?.call();
+    final schedule = owner.schedule?.call();
+    final own = owner.banners?.of(ambienceBackgroundKey);
+    return [
+      AmbienceSettingGroup('Volume', [
+        AmbienceSettingItem(
+          key: 'amb-set-step',
+          icon: Icons.linear_scale_rounded,
+          title: 'Volume steps',
+          subtitle: _volumeStep == 0 ? 'Smooth: the sliders go to any value' : 'The sliders snap to $_volumeStep%',
+          keywords: 'volume slider snap step smooth fine percent',
+          onTap: _chooseVolumeStep,
+        ),
+        AmbienceSettingItem(
+          key: 'amb-set-max',
+          icon: Icons.hearing_rounded,
+          title: 'Loudest allowed',
+          subtitle: '${(state.maxVolume * 100).round()}% (no volume goes above it)',
+          keywords: 'maximum volume limit loud ears safe',
+          onTap: _maxVolume,
+        ),
+      ]),
+      if (owner.setMusicOptions != null && music != null)
+        AmbienceSettingGroup('Song and sounds', [
+          AmbienceSettingItem(
+            key: 'amb-music-options',
+            icon: Icons.queue_music_rounded,
+            title: 'The song with the sounds',
+            subtitle: 'Always play together: ${onOff(music.together)} · Stop also pauses the song: ${onOff(music.stopSong)}',
+            keywords: 'music song player together stop pause layer',
+            onTap: () => _musicOptions(owner),
+          ),
+        ]),
+      if (owner.schedule != null && owner.setSchedule != null && schedule != null)
+        AmbienceSettingGroup('Bedtime', [
+          AmbienceSettingItem(
+            key: 'amb-set-schedule',
+            icon: Icons.alarm_rounded,
+            title: 'Bedtime schedule',
+            subtitle: schedule.enabled
+                ? 'Starts at ${two(schedule.hour)}:${two(schedule.minute)}'
+                    '${state.mixes.where((m) => m.id == schedule.mixId).map((m) => ' with ${m.name}').firstOrNull ?? ''}'
+                : 'Off',
+            keywords: 'sleep timer alarm bedtime night start automatically',
+            onTap: _editSchedule,
+          ),
+        ]),
+      AmbienceSettingGroup('How it looks', [
+        AmbienceSettingItem(
+          key: 'amb-columns',
+          icon: Icons.grid_view_rounded,
+          title: 'Sounds in a row',
+          subtitle: _columns == null ? 'Automatic: as many as fit' : '$_columns in a row (you can also pinch)',
+          keywords: 'columns grid size tiles pinch zoom',
+          onTap: _chooseColumns,
+        ),
+        AmbienceSettingItem(
+          key: 'amb-look',
+          icon: Icons.crop_square_rounded,
+          title: 'Sounds that are on',
+          subtitle: 'Emoji: ${_solidEmoji ? 'solid white' : 'bordered'} · Icons: ${_solidIcons ? 'solid white' : 'bordered'}',
+          keywords: 'bordered solid white border tile selected emoji icon',
+          onTap: _chooseLook,
+        ),
+        if (owner.setListBanners != null)
+          AmbienceSettingItem(
+            key: 'amb-set-list',
+            icon: Icons.view_carousel_rounded,
+            title: 'Group list',
+            subtitle: (owner.listBanners?.call() ?? false) ? 'Banners' : 'Circles',
+            keywords: 'groups categories list circles banners',
+            onTap: () => _chooseGroupList(owner),
+          ),
+        if (owner.banners != null)
+          AmbienceSettingItem(
+            key: 'amb-background',
+            icon: Icons.wallpaper_rounded,
+            title: 'Background picture',
+            subtitle: own != null ? 'Your picture' : (_plain ? 'Plain colours, no picture' : 'Dusk (comes with the app)'),
+            keywords: 'wallpaper image photo dusk glow plain colour dim',
+            closes: true,
+            onTap: _editBackground,
+          ),
+        AmbienceSettingItem(
+          key: 'amb-fireflies',
+          icon: Icons.auto_awesome_rounded,
+          title: 'Fireflies on my sounds',
+          subtitle: _fireflies.on
+              ? 'On · size ${(_fireflies.size * 100).round()}% · brightness ${(_fireflies.brightness * 100).round()}%'
+              : 'Off',
+          keywords: 'firefly glow animation custom own sounds size brightness',
+          onTap: _chooseFireflies,
+        ),
+      ]),
+      AmbienceSettingGroup('Your sounds', [
+        if (owner.organizer != null)
+          AmbienceSettingItem(
+            key: 'amb-manage',
+            icon: Icons.tune_rounded,
+            title: 'Categories and sounds',
+            subtitle: 'Make groups, put sounds in order, move or rename them',
+            keywords: 'organize category group move sort rename delete',
+            closes: true,
+            onTap: () async => _manage(owner),
+          ),
+        if (owner.online != null)
+          AmbienceSettingItem(
+            key: 'amb-online',
+            icon: Icons.travel_explore_rounded,
+            title: 'Find sounds online',
+            subtitle: 'Search Freesound, or open Pixabay',
+            keywords: 'freesound pixabay download internet search new',
+            closes: true,
+            onTap: () async => _findOnline(page: page),
+          ),
+        if (owner.creditOf != null)
+          AmbienceSettingItem(
+            key: 'amb-credits',
+            icon: Icons.copyright_rounded,
+            title: 'Sound credits',
+            subtitle: 'Who made the sounds you downloaded',
+            keywords: 'copyright author licence attribution freesound',
+            closes: true,
+            onTap: () async => _credits(),
+          ),
+        if (owner.pickFolder != null)
+          AmbienceSettingItem(
+            key: 'amb-import',
+            icon: Icons.drive_folder_upload_rounded,
+            title: 'Import a folder',
+            subtitle: 'Add all the sounds in a folder at once',
+            keywords: 'add files folder many bulk',
+            closes: true,
+            onTap: _importFolder,
+          ),
+        if (owner.pickFolder != null && owner.checkFolder != null)
+          AmbienceSettingItem(
+            key: 'amb-check',
+            icon: Icons.refresh_rounded,
+            title: 'Rescan the folder',
+            subtitle: 'Look for new files in the folder you imported',
+            keywords: 'scan refresh new files watch',
+            closes: true,
+            onTap: () async => folder == null
+                ? _snack('Import a folder first. Rescan then picks up its new files.')
+                : _checkFolder(asked: true),
+          ),
+        if (folder != null && owner.watchFolder != null)
+          AmbienceSettingItem(
+            key: 'amb-unwatch',
+            icon: Icons.link_off_rounded,
+            title: 'Stop watching the folder',
+            subtitle: 'New files in the folder are no longer picked up',
+            keywords: 'watch folder stop forget',
+            closes: true,
+            onTap: () => _run(() => owner.watchFolder!(null)),
+          ),
+      ]),
+    ];
+  }
+
   /// The buttons at the top right: about the watched folder, and a menu of what is not needed often.
   List<Widget> _actions(String? page) {
     final owner = widget.owner;
@@ -1563,18 +1803,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           child: Row(children: [Icon(icon, size: 22), const SizedBox(width: 12), Flexible(child: Text(text))]),
         );
     final items = [
-      if (owner.setMusicOptions != null) item('amb-music-options', Icons.queue_music_rounded, 'Song and sounds'),
-      if (owner.organizer != null) item('amb-manage', Icons.tune_rounded, 'Categories and sounds'),
-      item('amb-columns', Icons.grid_view_rounded, 'Sounds in a row'),
-      item('amb-look', Icons.crop_square_rounded, 'Sounds that are on'),
-      item('amb-fireflies', Icons.auto_awesome_rounded, 'Fireflies on my sounds'),
-      if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture'),
-      if (owner.banners != null) item('amb-background', Icons.wallpaper_rounded, 'Background picture'),
-      if (owner.online != null) item('amb-online', Icons.travel_explore_rounded, 'Find sounds online'),
-      if (owner.creditOf != null) item('amb-credits', Icons.copyright_rounded, 'Sound credits'),
-      if (owner.pickFolder != null) item('amb-import', Icons.drive_folder_upload_rounded, 'Import a folder'),
-      if (owner.pickFolder != null && owner.checkFolder != null) item('amb-check', Icons.refresh_rounded, 'Rescan the folder'),
-      if (folder != null && owner.watchFolder != null) item('amb-unwatch', Icons.link_off_rounded, 'Stop watching the folder'),
+      item('amb-settings', Icons.settings_rounded, 'Settings'),
+      if (owner.banners != null) item('amb-banner-edit', Icons.add_photo_alternate_outlined, 'Banner picture of this page'),
     ];
     return [
       search,
@@ -1589,30 +1819,10 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           key: const Key('amb-menu'),
           onSelected: (choice) {
             switch (choice) {
-              case 'amb-columns':
-                _chooseColumns();
-              case 'amb-background':
-                _editBackground();
-              case 'amb-look':
-                _chooseLook();
-              case 'amb-fireflies':
-                _chooseFireflies();
-              case 'amb-online':
-                _findOnline(page: page);
-              case 'amb-credits':
-                _credits();
-              case 'amb-music-options':
-                _musicOptions(owner);
-              case 'amb-manage':
-                _manage(owner);
+              case 'amb-settings':
+                _openSettings(page);
               case 'amb-banner-edit':
                 _editBanner(_groupOf(page));
-              case 'amb-import':
-                _importFolder();
-              case 'amb-check':
-                folder == null ? _snack('Import a folder first. Rescan then picks up its new files.') : _checkFolder(asked: true);
-              case 'amb-unwatch':
-                _run(() => owner.watchFolder!(null));
             }
           },
           itemBuilder: (_) => items,
@@ -2070,6 +2280,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                   child: Slider(
                     key: const Key('amb-master'),
                     value: master.clamp(0.0, 1.0),
+                    divisions: _stepDivisions,
                     semanticFormatterCallback: (v) => 'Volume of all sounds ${(v * 100).round()} percent',
                     // The slider stops at the loudest allowed.
                     onChanged: widget.enabled ? (v) => setState(() => _dragging['*'] = v.clamp(0.0, state.maxVolume)) : null,
@@ -2268,6 +2479,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                     Slider(
                       key: const Key('amb-music-volume'),
                       value: volume.clamp(0.0, 1.0),
+                      divisions: _stepDivisions,
                       semanticFormatterCallback: (v) => 'Music volume ${(v * 100).round()} percent',
                       onChanged: widget.enabled ? (v) => setState(() => _dragging['+music'] = v) : null,
                       onChangeEnd: (v) async {
@@ -2398,6 +2610,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                   child: Slider(
                     key: ValueKey('amb-volume-${s.id}'),
                     value: volume.clamp(0.0, 1.0),
+                    divisions: _stepDivisions,
                     semanticFormatterCallback: (v) => '${s.name} volume ${(v * 100).round()} percent',
                     onChanged: widget.enabled ? (v) => setState(() => _dragging[s.id] = v) : null,
                     onChangeEnd: (v) async {

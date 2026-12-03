@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'helpers/ambience_settings_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/ambience/ambience_banner.dart';
@@ -153,7 +154,12 @@ void main() {
     }
 
     Future<void> tap(WidgetTester tester, String key) async {
-      if (key == 'amb-banner-edit' || key == 'amb-background') {
+      if (key == 'amb-background') {
+        await inAmbienceSettings(tester, key);
+        await settle(tester);
+        return;
+      }
+      if (key == 'amb-banner-edit') {
         await tester.tap(find.byKey(const Key('amb-menu')));
         await settle(tester);
       }

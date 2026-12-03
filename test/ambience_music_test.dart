@@ -1,5 +1,6 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
+import 'helpers/ambience_settings_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/core/widgets/empty_state.dart';
 import 'package:remote_tunes/features/ambience/ambience_commands.dart';
@@ -293,10 +294,7 @@ void main() {
         ),
       ));
       await tester.pump();
-      await tester.tap(find.byKey(const Key('amb-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('amb-music-options')));
-      await tester.pumpAndSettle();
+      await inAmbienceSettings(tester, 'amb-music-options');
       expect(tester.widget<SwitchListTile>(find.byKey(const Key('amb-together'))).value, isFalse);
       expect(tester.widget<SwitchListTile>(find.byKey(const Key('amb-stop-song'))).value, isTrue);
       await tester.tap(find.byKey(const Key('amb-together')));

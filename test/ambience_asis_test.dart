@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'helpers/ambience_settings_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
@@ -103,8 +104,7 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await tap('amb-menu');
-      await tap('amb-import');
+      await inAmbienceSettings(t, 'amb-import');
       await body(tap);
       await c.stop();
       await t.pumpWidget(const SizedBox());

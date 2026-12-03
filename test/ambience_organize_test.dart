@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'helpers/ambience_settings_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -290,8 +291,7 @@ void main() {
     }
 
     Future<void> manage(WidgetTester tester) async {
-      await tap(tester, 'amb-menu');
-      await tap(tester, 'amb-manage');
+      await inAmbienceSettings(tester, 'amb-manage');
     }
 
     Future<void> goTo(WidgetTester tester, String page) async {

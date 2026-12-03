@@ -10,6 +10,7 @@ import 'package:remote_tunes/features/ambience/ambience_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ambience_controller_test.dart' show FakeEngine, FakeFiles, MemoryAmbienceStore;
+import 'helpers/ambience_settings_helpers.dart';
 
 void main() {
   late FakeEngine engine;
@@ -68,11 +69,8 @@ void main() {
   }
 
   Future<void> tap(WidgetTester tester, String key) async {
-    // Some are in the menu at the top right.
-    if (const {'amb-import', 'amb-check', 'amb-unwatch'}.contains(key)) {
-      await tester.tap(find.byKey(const Key('amb-menu')));
-      await tester.pumpAndSettle();
-    }
+    // Some are in the settings (menu at the top right, then Settings).
+    if (const {'amb-import', 'amb-check', 'amb-unwatch'}.contains(key)) return inAmbienceSettings(tester, key);
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
@@ -226,13 +224,14 @@ void main() {
       expect(c.state.sound('whale')!.available, isTrue);
     });
 
-    screenTest('Import and Rescan are in the menu; Rescan with no folder says what to do', (tester) async {
+    screenTest('Import and Rescan are in the settings; Rescan with no folder says what to do', (tester) async {
       await open(tester);
       expect(find.text('Import a folder'), findsNothing);
       expect(find.byKey(const Key('amb-info')), findsNothing, reason: 'nothing watched');
-      await tap(tester, 'amb-menu');
+      await openAmbienceSettings(tester);
       expect(find.text('Import a folder'), findsOneWidget);
       expect(find.byKey(const Key('amb-unwatch')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('amb-check')));
       await tester.tap(find.byKey(const Key('amb-check')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Import a folder first'), findsOneWidget);
@@ -442,9 +441,9 @@ void main() {
     expect((await SharedPreferences.getInstance()).getInt('ambience_columns'), 4);
     await pinch(60, 100);
     expect(inRow(), 3);
-    await tap(tester, 'amb-menu');
-    await tap(tester, 'amb-columns');
+    await inAmbienceSettings(tester, 'amb-columns');
     await tap(tester, 'amb-columns-2');
+    await backFromAmbienceSettings(tester);
     expect(inRow(), 2);
     expect(tester.takeException(), isNull);
     // Another visit shows it the same way.
@@ -470,20 +469,20 @@ void main() {
     expect((solid('white-noise'), bordered('white-noise')), (false, true));
     expect((solid('pink-noise'), bordered('pink-noise')), (false, true));
     expect((solid('brown-noise'), bordered('brown-noise')), (false, false), reason: 'off');
-    await tap(tester, 'amb-menu');
-    await tap(tester, 'amb-look');
+    await inAmbienceSettings(tester, 'amb-look');
     await tap(tester, 'amb-look-icons-solid');
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
+    await backFromAmbienceSettings(tester);
     expect((solid('white-noise'), bordered('white-noise')), (true, false));
     expect((solid('pink-noise'), bordered('pink-noise')), (false, true), reason: 'emoji have their own choice');
     expect((await SharedPreferences.getInstance()).getBool('ambience_solid_icons'), isTrue);
-    await tap(tester, 'amb-menu');
-    await tap(tester, 'amb-look');
+    await inAmbienceSettings(tester, 'amb-look');
     await tap(tester, 'amb-look-emoji-solid');
     await tap(tester, 'amb-look-icons-bordered');
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
+    await backFromAmbienceSettings(tester);
     expect((solid('pink-noise'), solid('white-noise')), (true, false));
   });
 
@@ -578,23 +577,22 @@ void main() {
       await tester.pumpAndSettle();
       final own = c.state.sounds.last.id;
       expect(tester.widget<Fireflies>(flies(own)).look.size, 1);
-      await tap(tester, 'amb-menu');
-      await tap(tester, 'amb-fireflies');
+      await inAmbienceSettings(tester, 'amb-fireflies');
       await tester.drag(find.byKey(const Key('amb-fireflies-size')), const Offset(300, 0));
       await tester.pumpAndSettle();
       await tester.drag(find.byKey(const Key('amb-fireflies-light')), const Offset(-300, 0));
       await tester.pumpAndSettle();
-      final look = tester.widget<Fireflies>(flies(own)).look;
-      expect(look.size, FireflyLook.maxSize);
-      expect(look.brightness, FireflyLook.minBrightness);
       final kept = await SharedPreferences.getInstance();
       expect(kept.getDouble('ambience_firefly_size'), FireflyLook.maxSize);
       expect(kept.getDouble('ambience_firefly_light'), FireflyLook.minBrightness);
-      await tap(tester, 'amb-fireflies-on');
-      expect(flies(own), findsNothing);
+      await tester.tap(find.byKey(const Key('amb-fireflies-on')));
+      await tester.pumpAndSettle();
       expect(kept.getBool('ambience_fireflies'), isFalse);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
+      // The window says how they are set now.
+      expect(find.text('Off'), findsWidgets);
+      await backFromAmbienceSettings(tester);
       expect(flies(own), findsNothing);
     });
 

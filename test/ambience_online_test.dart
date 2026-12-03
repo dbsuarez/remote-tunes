@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'helpers/ambience_settings_helpers.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -201,14 +202,12 @@ void main() {
       expect(c.state.active, contains('rain'));
       expect(c.creditOf('rain'), startsWith('"Rain on tin.wav" by maker'));
       // And it is listed.
-      await tap(tester, 'amb-menu');
-      await tap(tester, 'amb-credits');
+      await inAmbienceSettings(tester, 'amb-credits');
       expect(find.textContaining('by maker'), findsOneWidget);
     });
 
     screenTest('a new sound from the menu is named first', (tester) async {
-      await tap(tester, 'amb-menu');
-      await tap(tester, 'amb-online');
+      await inAmbienceSettings(tester, 'amb-online');
       expect(asked, isEmpty);
       await tester.enterText(find.byKey(const Key('amb-fs-words')), 'tin');
       await tap(tester, 'amb-fs-search');
