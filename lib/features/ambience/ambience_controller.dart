@@ -8,6 +8,7 @@ import 'ambience_banner.dart';
 import 'ambience_beats.dart';
 import 'ambience_import.dart';
 import 'ambience_models.dart';
+import 'ambience_picture.dart';
 import 'ambience_tones.dart';
 
 /// Plays looping sounds together (the phone uses SoLoud; tests use a pretend one).
@@ -66,6 +67,9 @@ abstract class AmbienceFiles {
 
   /// Keeps [bytes] under a new name that starts with [name], and gives what to remember it by.
   Future<String> write(String name, Uint8List bytes);
+
+  /// The bytes of the file at [path], or null if it is not there.
+  Future<Uint8List?> read(String path);
 }
 
 /// A group's own banner: the finished picture, the picture it was cut from, and how.
@@ -95,7 +99,7 @@ const ambienceLateStart = Duration(minutes: 10);
 const ambienceExtensions = {'mp3', 'ogg', 'wav', 'flac'};
 
 /// Ambience on the phone that plays it: which sounds are on and how loud, the mixes, the sleep timer.
-class AmbienceController extends ChangeNotifier implements AmbienceControls, AmbienceOrganizer {
+class AmbienceController extends ChangeNotifier implements AmbienceControls, AmbienceOrganizer, AmbiencePictureSource {
   AmbienceController({
     required this.engine,
     required this.files,
@@ -418,6 +422,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         onceLeft: _onceLeft,
         music: music?.now,
         schedule: _schedule,
+        pictures: {for (final e in _banners.entries) e.key: e.value.file},
       );
 
   // ------------------------------------------------------------------ sound
@@ -1338,6 +1343,20 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   /// The owner's own banner of a group, or null.
   AmbienceBanner? banner(String group) => _bannerPaths[group];
+
+  /// Makes pictures small to send them; replaced in tests.
+  Future<Uint8List> Function(Uint8List bytes) shrink = shrinkPicture;
+
+  /// A group's banner (or the background) small enough to send to a controller, or null if it has none.
+  @override
+  Future<AmbienceSentPicture?> picture(String key) async {
+    await load();
+    final b = _bannerPaths[key];
+    if (b == null) return null;
+    final raw = await files.read(b.imagePath);
+    if (raw == null) return null;
+    return (bytes: await shrink(raw), aspect: b.framing.aspect);
+  }
 
   Future<void> _findBanner(String group) async {
     final b = _banners[group];

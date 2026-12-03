@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart' as svc;
+import 'package:flutter/painting.dart' show MemoryImage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/core/transport/local_websocket_transport.dart';
+import 'package:remote_tunes/features/ambience/ambience_banner.dart' show BannerFraming;
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart' show AmbienceSchedule;
 import 'package:remote_tunes/features/ambience/ambience_remote.dart';
@@ -191,6 +194,55 @@ void main() {
       expect(remote.state.schedule?.hour, 21);
       await expectLater(client.sendCommand(RemoteActions.ambience, {'op': 'schedule'}), throwsA(isA<ControllerException>()));
       await expectLater(client.sendCommand(RemoteActions.ambience, {'op': 'max', 'volume': 'loud'}), throwsA(isA<ControllerException>()));
+      remote.dispose();
+    });
+
+    test('gets the Player\'s own banners, a new one when it changes, and none after it is removed', () async {
+      await connect();
+      ambience.shrink = (bytes) async => bytes;
+      await ambience.load();
+      await ambience.setBanner('Rain', Uint8List.fromList([1, 2, 3]), const BannerFraming(aspect: 3));
+      final remote = RemoteAmbience(client);
+      await remote.refresh();
+      expect(remote.state.pictures.keys, ['Rain']);
+      await waitFor(() => remote.pictureOf('Rain') != null);
+      final first = remote.pictureOf('Rain')!;
+      expect(first.aspect, 3);
+      expect((first.image as MemoryImage).bytes, [1, 2, 3]);
+      expect(remote.pictureOf('Night'), isNull);
+
+      await ambience.setBanner('Rain', Uint8List.fromList([9]), const BannerFraming(aspect: 2));
+      await remote.refresh();
+      await waitFor(() => remote.pictureOf('Rain')?.aspect == 2);
+      expect((remote.pictureOf('Rain')!.image as MemoryImage).bytes, [9]);
+
+      await ambience.removeBanner('Rain');
+      await remote.refresh();
+      expect(remote.pictureOf('Rain'), isNull);
+      expect(remote.state.pictures, isEmpty);
+      remote.dispose();
+    });
+
+    test('asks for a picture only once per version, and a request without a key is refused', () async {
+      await connect();
+      ambience.shrink = (bytes) async => bytes;
+      await ambience.setBanner('Rain', Uint8List.fromList([5]), const BannerFraming());
+      var asked = 0;
+      final counting = ambience.shrink;
+      ambience.shrink = (bytes) async {
+        asked++;
+        return counting(bytes);
+      };
+      final remote = RemoteAmbience(client);
+      await remote.refresh();
+      await waitFor(() => remote.pictureOf('Rain') != null);
+      await remote.refresh();
+      await remote.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(asked, 1);
+      await expectLater(client.sendCommand(RemoteActions.getAmbiencePicture, {}), throwsA(isA<ControllerException>()));
+      final none = await client.sendCommandForResult(RemoteActions.getAmbiencePicture, {'key': 'Nothing'});
+      expect(none['picture'], isNull);
       remote.dispose();
     });
 

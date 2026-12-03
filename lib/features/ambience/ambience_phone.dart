@@ -250,6 +250,12 @@ class PhoneAmbienceFiles implements AmbienceFiles {
     return null;
   }
 
+  @override
+  Future<Uint8List?> read(String path) async {
+    final f = File(path);
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
   static String _toneFile(ToneSpec spec) => 'tone_${spec.encode().substring(5).replaceAll(':', '_')}.wav';
 
   /// A file the app makes itself, on first use.

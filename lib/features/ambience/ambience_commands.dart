@@ -1,6 +1,21 @@
+import 'dart:convert';
+
 import '../../core/protocol/protocol.dart';
 import '../player/playback_engine.dart';
 import 'ambience_models.dart';
+
+/// A picture of the Player's own (a group's banner or the background) for a Controller: {picture: base64 JPEG,
+/// aspect}, or {} when there is none.
+Future<Map<String, dynamic>> runAmbiencePicture(Object ambience, Map<String, dynamic> p) async {
+  final key = p['key'];
+  if (key is! String || key.isEmpty || key.length > 100) {
+    throw PlaybackException(ErrorCodes.invalidAction, 'That picture request needs a key.');
+  }
+  if (ambience is! AmbiencePictureSource) return const {};
+  final picture = await ambience.picture(key);
+  if (picture == null) return const {};
+  return {'picture': base64Encode(picture.bytes), 'aspect': picture.aspect};
+}
 
 /// Does what a Controller asked of the Player's ambience ([p] with no `op`: only look), and answers
 /// with the state. Throws [PlaybackException] with a plain reason.

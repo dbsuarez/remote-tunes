@@ -14,6 +14,7 @@ import 'ambience_fireflies.dart';
 import 'ambience_beats.dart';
 import 'ambience_icons.dart';
 import 'ambience_online.dart';
+import 'ambience_remote.dart' show AmbiencePictures;
 import 'freesound.dart';
 import 'ambience_import.dart';
 import 'ambience_manage.dart';
@@ -1379,8 +1380,17 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
 
   Color _colorOf(String? page) => ambienceColor(page == _selected ? ambienceSelectedPage : page);
 
+  /// A group's (or the background's) own picture: the owner's, or the one the playing phone sent.
+  AmbienceBannerView? _picture(String key) {
+    final own = widget.owner?.banners?.of(key);
+    if (own != null) return own;
+    final c = _c;
+    final sent = c is AmbiencePictures ? (c as AmbiencePictures).pictureOf(key) : null;
+    return sent == null ? null : (image: sent.image, sourcePath: null, framing: BannerFraming(aspect: sent.aspect));
+  }
+
   Widget _groupRow(AmbienceState state, String? page, VoidCallback onTap) {
-    final own = widget.owner?.banners?.of(_groupOf(page));
+    final own = _picture(_groupOf(page));
     return ListTile(
       key: _groupKey(page),
       leading: CircleAvatar(backgroundColor: _colorOf(page), foregroundImage: own?.image, radius: 18),
@@ -1444,7 +1454,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// A group's picture: the owner's own, or its color with some of its sounds. A faint pair of
   /// headphones lies over the groups that need them.
   Widget _art(AmbienceState state, String? page, {bool keyed = true}) {
-    final own = widget.owner?.banners?.of(_groupOf(page));
+    final own = _picture(_groupOf(page));
     final shown = [
       for (final s in state.sounds)
         if (switch (page) { null => s.available, _selected => state.active.containsKey(s.id), final c => s.category == c }) s,
@@ -1866,7 +1876,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         final query = _query;
         // The owner's picture, else the one that comes with the app (unless plain colours were chosen).
         final ImageProvider? background =
-            widget.owner?.banners?.of(ambienceBackgroundKey)?.image ?? (_plain ? null : const AssetImage(ambienceDefaultBackground));
+            _picture(ambienceBackgroundKey)?.image ?? (_plain ? null : const AssetImage(ambienceDefaultBackground));
         // Read above this screen's own Scaffold, which keeps it from what is inside.
         final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
         final screen = Scaffold(
@@ -2040,7 +2050,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// How high a page's banner is: as the owner set it, but the sounds always keep most of the screen.
   double _bannerHeight(String? page, double width) {
     final screen = MediaQuery.sizeOf(context).height;
-    final own = widget.owner?.banners?.of(_groupOf(page));
+    final own = _picture(_groupOf(page));
     return own != null ? max(72.0, min(width / own.framing.aspect, screen * 0.3)) : (screen >= 700 ? 120 : 76);
   }
 

@@ -107,6 +107,10 @@ class RemoteActions {
   /// deleteMix {id}. The loudest allowed can only be set on the Player.
   static const ambience = 'ambience';
 
+  /// `{"action":"getAmbiencePicture","key":group}` -> {picture: base64 JPEG, aspect}: the Player's own banner
+  /// of a group (or of the page background, key `@background`), made small. {} if it has none.
+  static const getAmbiencePicture = 'getAmbiencePicture';
+
   /// `{"action":"getLyrics","songId":n}` -> {lyrics: RemoteLyrics json}.
   static const getLyrics = 'getLyrics';
 

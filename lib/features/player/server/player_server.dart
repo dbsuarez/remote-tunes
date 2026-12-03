@@ -1399,6 +1399,12 @@ class PlayerServer {
           throw PlaybackException(ErrorCodes.invalidAction, "This Player can't play ambience.");
         }
         return runAmbienceCommand(sounds, action == RemoteActions.ambience ? p : const {});
+      case RemoteActions.getAmbiencePicture:
+        final owned = ambience;
+        if (owned == null) {
+          throw PlaybackException(ErrorCodes.invalidAction, "This Player can't play ambience.");
+        }
+        return runAmbiencePicture(owned, p);
       case RemoteActions.toggle:
         await engine.toggle();
       case RemoteActions.next:

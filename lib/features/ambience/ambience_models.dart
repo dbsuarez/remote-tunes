@@ -271,7 +271,12 @@ class AmbienceState {
     this.onceLeft,
     this.music,
     this.schedule,
+    this.pictures = const {},
   });
+
+  /// The playing phone's own pictures (group banners and the background): the name each is kept under, which
+  /// changes when the picture does. A controller asks for the pictures it does not have.
+  final Map<String, String> pictures;
 
   /// The bedtime schedule (null: from a phone that does not send it).
   final AmbienceSchedule? schedule;
@@ -347,6 +352,7 @@ class AmbienceState {
         if (onceLeft != null) 'onceLeft': onceLeft,
         if (music != null) 'music': music!.toJson(),
         if (schedule != null) 'schedule': schedule!.toJson(),
+        if (pictures.isNotEmpty) 'pics': pictures,
       };
 
   static AmbienceState fromJson(Object? j) {
@@ -381,6 +387,11 @@ class AmbienceState {
       onceLeft: whole(j['onceLeft']),
       music: AmbienceMusic.fromJson(j['music']),
       schedule: j['schedule'] is Map ? AmbienceSchedule.fromJson(j['schedule']) : null,
+      pictures: {
+        if (j['pics'] is Map)
+          for (final e in (j['pics'] as Map).entries)
+            if (e.key is String && e.value is String) e.key as String: e.value as String,
+      },
     );
   }
 }
@@ -421,6 +432,14 @@ class AmbienceSchedule {
       timerMinutes: j['timer'] is num ? (j['timer'] as num).toInt().clamp(1, 720) : null,
     );
   }
+}
+
+/// A picture ready to send: a small JPEG and how many times as wide as high the banner is.
+typedef AmbienceSentPicture = ({Uint8List bytes, double aspect});
+
+/// What can give a controller the playing phone's own pictures.
+abstract interface class AmbiencePictureSource {
+  Future<AmbienceSentPicture?> picture(String key);
 }
 
 /// What the Ambience screen can do, on the playing phone or from the other one. Listen to it to hear of

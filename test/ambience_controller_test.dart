@@ -82,6 +82,9 @@ class FakeFiles implements AmbienceFiles {
     written[saved] = bytes;
     return saved;
   }
+
+  @override
+  Future<Uint8List?> read(String path) async => written[path];
 }
 
 class MemoryAmbienceStore implements AmbienceStore {

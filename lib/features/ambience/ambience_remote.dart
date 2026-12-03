@@ -1,14 +1,23 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 
 import '../../core/protocol/protocol.dart';
 import '../controller/controller_client.dart';
+import 'ambience_banner.dart';
 import 'ambience_models.dart';
+
+/// What shows the playing phone's own pictures (group banners and the background) on a controller.
+abstract interface class AmbiencePictures {
+  /// The picture kept under [key] (a group, or `@background`), once it has arrived; else null.
+  ({ImageProvider image, double aspect})? pictureOf(String key);
+}
 
 /// The other phone's ambience, as a Controller sees it: asked for every couple of seconds while the
 /// screen is open, and changed by commands.
-class RemoteAmbience extends ChangeNotifier implements AmbienceControls {
+class RemoteAmbience extends ChangeNotifier implements AmbienceControls, AmbiencePictures {
   RemoteAmbience(this._client, {this.every = const Duration(seconds: 2)});
 
   final ControllerClient _client;
@@ -18,6 +27,55 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls {
   int _asked = 0;
   int _shown = 0;
   bool _gone = false;
+
+  // The Player's own pictures, fetched one after the other when the state says there is a new one.
+  final _pictures = <String, ({String version, ImageProvider image, double aspect})>{};
+  final _failed = <String, String>{}; // key -> the version that could not be fetched
+  bool _fetching = false;
+
+  @override
+  ({ImageProvider image, double aspect})? pictureOf(String key) {
+    final p = _pictures[key];
+    return p == null ? null : (image: p.image, aspect: p.aspect);
+  }
+
+  void _syncPictures() {
+    final want = _state.pictures;
+    final gone = _pictures.keys.where((k) => !want.containsKey(k)).toList();
+    for (final k in gone) {
+      _pictures.remove(k);
+      _failed.remove(k);
+    }
+    if (_fetching) return;
+    final missing = [
+      for (final e in want.entries)
+        if (_pictures[e.key]?.version != e.value && _failed[e.key] != e.value) e,
+    ];
+    if (missing.isEmpty) return;
+    _fetching = true;
+    unawaited(_fetchPictures(missing));
+  }
+
+  Future<void> _fetchPictures(List<MapEntry<String, String>> missing) async {
+    try {
+      for (final e in missing) {
+        if (_gone) return;
+        try {
+          final r = await _client.sendCommandForResult(RemoteActions.getAmbiencePicture, {'key': e.key});
+          final data = r['picture'];
+          if (data is! String) throw const FormatException('no picture');
+          final aspect = r['aspect'] is num ? (r['aspect'] as num).toDouble() : ambienceBannerAspect;
+          if (_gone) return;
+          _pictures[e.key] = (version: e.value, image: MemoryImage(base64Decode(data)), aspect: aspect);
+          notifyListeners();
+        } catch (_) {
+          _failed[e.key] = e.value; // tried again only when the picture changes
+        }
+      }
+    } finally {
+      _fetching = false;
+    }
+  }
 
   @override
   AmbienceState get state => _state;
@@ -45,6 +103,7 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls {
     if (!_gone && number > _shown && reply['state'] != null) {
       _shown = number;
       _state = AmbienceState.fromJson(reply['state']);
+      _syncPictures();
       notifyListeners();
     }
     return reply;
