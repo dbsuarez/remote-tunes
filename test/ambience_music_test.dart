@@ -1,6 +1,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/core/widgets/empty_state.dart';
 import 'package:remote_tunes/features/ambience/ambience_commands.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
@@ -258,9 +259,16 @@ void main() {
       final c = await open(tester);
       expect(find.byKey(const Key('amb-music')), findsOneWidget);
       expect(find.byKey(const Key('amb-selected-divider')), findsOneWidget);
-      expect(find.byKey(const Key('amb-selected-sounds')), findsOneWidget);
+      expect(find.text('Sounds'), findsNothing);
+      expect(find.text('Music'), findsNothing);
       expect(find.byKey(const Key('amb-clear-all')), findsNothing, reason: 'no sound is on');
       expect(find.byKey(const Key('empty-animation')), findsOneWidget);
+      // In the middle of the room left under the line, not squeezed up against it.
+      final line = tester.getCenter(find.byKey(const Key('amb-selected-divider')));
+      final pages = tester.getRect(find.byKey(const Key('amb-pages')));
+      final block = tester.getCenter(find.byType(EmptyStateAnimation));
+      expect(block.dx, closeTo(pages.center.dx, 1));
+      expect(block.dy, closeTo((line.dy + pages.bottom) / 2, 6));
       await close(tester, c);
     });
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/core/widgets/empty_state.dart';
 import 'package:remote_tunes/features/ambience/ambience_fireflies.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
@@ -487,7 +488,16 @@ void main() {
   });
 
   group('the Selected page, groups and clearing', () {
-    screenTest('the sounds have a heading and a button that switches them all off', (tester) async {
+    screenTest('with nothing on, the animation is in the middle of the page', (tester) async {
+      await open(tester);
+      await category(tester, 'selected');
+      final page = tester.getRect(find.byKey(const Key('amb-pages')));
+      final block = tester.getCenter(find.byType(EmptyStateAnimation));
+      expect(block.dx, closeTo(page.center.dx, 1));
+      expect(block.dy, closeTo(page.center.dy, 1));
+    });
+
+    screenTest('the sounds have a button that switches them all off', (tester) async {
       await open(tester);
       await category(tester, 'selected');
       expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'nothing on: the resting animation');
@@ -495,8 +505,8 @@ void main() {
       await sound(tester, 'white-noise');
       await sound(tester, 'pink-noise');
       await category(tester, 'selected');
-      expect(find.byKey(const Key('amb-selected-sounds')), findsOneWidget);
-      expect(find.text('Sounds'), findsOneWidget);
+      expect(find.text('Sounds'), findsNothing, reason: 'the group needs no name');
+      expect(find.text('Music'), findsNothing);
       expect(find.byKey(const Key('empty-animation')), findsNothing);
       await tester.tap(find.byKey(const Key('amb-clear-all')));
       await tester.pumpAndSettle();

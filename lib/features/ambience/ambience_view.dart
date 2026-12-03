@@ -2152,31 +2152,45 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     return LayoutBuilder(
       builder: (context, box) {
         final (:width, :side) = _tileSize(box.maxWidth);
+        // The player's song is one group, the sounds another, with a line between them.
+        final song = state.music == null
+            ? const <Widget>[]
+            : [_music(theme, state.music!, width), const Divider(key: Key('amb-selected-divider'), height: 28)];
+        if (on.isEmpty) {
+          // Nothing is on: the animation sits in the middle of the room left under the song.
+          // (It scrolls when the phone is too short for both.)
+          return SingleChildScrollView(
+            key: const PageStorageKey('amb-list-selected'),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: max(0.0, box.maxHeight - 20)),
+              child: IntrinsicHeight(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...song,
+                    const Expanded(child: Center(child: EmptyStateAnimation(message: emptyWords))),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         return ListView(
           key: const PageStorageKey('amb-list-selected'),
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
           children: [
-            // The player's song is one group, the sounds another, with a line between them.
-            if (state.music != null) ...[
-              _music(theme, state.music!, width),
-              const Divider(key: Key('amb-selected-divider'), height: 28),
-            ],
-            _Heading(
-              'Sounds',
-              key: const Key('amb-selected-sounds'),
-              trailing: on.isEmpty
-                  ? null
-                  : IconButton(
-                      key: const Key('amb-clear-all'),
-                      tooltip: 'Switch all sounds off',
-                      icon: const Icon(Icons.clear_all_rounded),
-                      onPressed: widget.enabled ? _clearSounds : null,
-                    ),
+            ...song,
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                key: const Key('amb-clear-all'),
+                tooltip: 'Switch all sounds off',
+                icon: const Icon(Icons.clear_all_rounded),
+                onPressed: widget.enabled ? _clearSounds : null,
+              ),
             ),
-            if (on.isEmpty)
-              const EmptyStateAnimation(message: emptyWords, compact: true)
-            else
-              Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s, side))]),
+            Wrap(children: [for (final s in on) SizedBox(width: width, child: _tile(theme, state, s, side))]),
           ],
         );
       },
@@ -2197,7 +2211,6 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _Heading('Music'),
         Row(
           children: [
             SizedBox(
@@ -2433,21 +2446,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.text, {super.key, this.trailing});
+  const _Heading(this.text, {super.key});
   final String text;
-
-  /// A button at the end of the heading's line.
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: trailing == null ? const EdgeInsets.fromLTRB(8, 16, 8, 8) : const EdgeInsets.fromLTRB(8, 4, 0, 0),
-        child: Row(
-          children: [
-            Expanded(child: Text(text, style: Theme.of(context).textTheme.titleMedium)),
-            if (trailing != null) trailing!,
-          ],
-        ),
+        padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
       );
 }
 
