@@ -134,7 +134,7 @@ The first time, add your music folder once with **Add folder**; it is remembered
 
 ---
 
-## 5. Empty lists
+### Empty lists
 
 A list with nothing in it shows its words with a small calm animation of resting bars (the Library lists, Playlists, the Queue, the Cloud Library pages, Online history, the folder view, the tag review, saved backups, releases, an empty Ambience category and the Ambience credits, and a search with no matches). It stands still when the phone's *remove animations* setting is on.
 
