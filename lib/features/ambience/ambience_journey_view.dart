@@ -10,6 +10,13 @@ import 'ambience_journey_builder.dart';
 import 'ambience_models.dart';
 import 'ambience_tones.dart' show isAmbienceTone;
 
+/// "Balance · 528 Hz".
+String journeyHzName(double hz) {
+  final id = 'solfeggio-${hz.round()}';
+  final name = ambienceCatalog.where((s) => s.id == id).map((s) => s.name).firstOrNull;
+  return name == null ? '${hz.round()} Hz' : '$name · ${hz.round()} Hz';
+}
+
 /// "0–2 min", "2–10 min", "12.5–15 min".
 String _range(double from, double to) {
   String n(double v) => v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
@@ -52,6 +59,7 @@ class JourneyPage extends StatelessWidget {
     required this.onPlay,
     required this.onStop,
     required this.onTone,
+    required this.onHz,
     required this.onSave,
     required this.onDelete,
     this.enabled = true,
@@ -61,6 +69,7 @@ class JourneyPage extends StatelessWidget {
   final Future<void> Function(String id) onPlay;
   final Future<void> Function(String id) onStop;
   final Future<void> Function(JourneyTone tone) onTone;
+  final Future<void> Function(double hz) onHz;
   final Future<void> Function(Journey journey) onSave;
   final Future<void> Function(String id) onDelete;
   final bool enabled;
@@ -109,7 +118,7 @@ class JourneyPage extends StatelessWidget {
             style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
           ),
         ),
-        _ToneSwitch(tone: state.journeyTone, onTone: enabled ? onTone : null),
+        _ToneSwitch(tone: state.journeyTone, hz: state.journeyHz, onTone: enabled ? onTone : null, onHz: enabled ? onHz : null),
         const SizedBox(height: 8),
         for (final j in journeys) _JourneyCard(journey: j, state: state, onPlay: onPlay, onStop: onStop, enabled: enabled),
         if (state.ownJourneys.isNotEmpty)
@@ -137,10 +146,12 @@ class JourneyPage extends StatelessWidget {
 }
 
 class _ToneSwitch extends StatelessWidget {
-  const _ToneSwitch({required this.tone, required this.onTone});
+  const _ToneSwitch({required this.tone, required this.hz, required this.onTone, required this.onHz});
 
   final JourneyTone tone;
+  final double hz;
   final Future<void> Function(JourneyTone tone)? onTone;
+  final Future<void> Function(double hz)? onHz;
 
   @override
   Widget build(BuildContext context) {
@@ -165,11 +176,27 @@ class _ToneSwitch extends StatelessWidget {
               selected: {tone},
               onSelectionChanged: onTone == null ? null : (s) => onTone!(s.first),
             ),
+            if (tone == JourneyTone.solfeggio)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: DropdownButton<double>(
+                  key: const Key('journey-hz'),
+                  value: hz,
+                  isExpanded: true,
+                  dropdownColor: const Color(0xFF2A3560),
+                  items: [
+                    for (final f in journeyHzChoices) DropdownMenuItem(value: f, child: Text(journeyHzName(f))),
+                  ],
+                  onChanged: onHz == null ? null : (v) => v == null ? null : onHz!(v),
+                ),
+              ),
             const SizedBox(height: 6),
             Text(
-              tone == JourneyTone.binaural
-                  ? 'Binaural needs stereo headphones: each ear gets its own tone, and the beat is the difference.'
-                  : 'Isochronic is one tone that pulses, so it also works on the speaker.',
+              switch (tone) {
+                JourneyTone.binaural => 'Binaural needs stereo headphones: each ear gets its own tone, and the beat is the difference.',
+                JourneyTone.isochronic => 'Isochronic is one tone that pulses, so it also works on the speaker.',
+                JourneyTone.solfeggio => 'One steady tone: only its loudness follows the journey (the beat is not used).',
+              },
               key: const Key('journey-tone-note'),
               style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
             ),
@@ -223,7 +250,7 @@ class _JourneyCard extends StatelessWidget {
                     children: [
                       Text(j.name, style: theme.textTheme.titleMedium),
                       Text(
-                        '${j.totalMinutes} min · ${j.arc}${j.ambientName == null ? '' : ' · ${j.ambientName}'}',
+                        '${j.totalMinutes} min · ${state.journeyTone == JourneyTone.solfeggio ? 'steady ${state.journeyHz.round()} Hz' : j.arc}${j.ambientName == null ? '' : ' · ${j.ambientName}'}',
                         key: Key('journey-summary-${j.id}'),
                         style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
                       ),
@@ -253,7 +280,7 @@ class _JourneyCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4, bottom: 10),
               child: Text(j.blurb, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
             ),
-            JourneyStepper(journey: j, current: here?.index),
+            JourneyStepper(journey: j, current: here?.index, tone: state.journeyTone),
             if (making != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -266,7 +293,7 @@ class _JourneyCard extends StatelessWidget {
                   ],
                 ),
               ),
-            if (elapsed != null && here != null) _Now(journey: j, elapsed: elapsed, index: here.index),
+            if (elapsed != null && here != null) _Now(journey: j, elapsed: elapsed, index: here.index, tone: state.journeyTone, hz: state.journeyHz),
           ],
         ),
       ),
@@ -277,9 +304,12 @@ class _JourneyCard extends StatelessWidget {
 /// The five stages as dots on a line; the one it is in is lit. Tap a stage for what happens in it (or, in the
 /// builder, to change it).
 class JourneyStepper extends StatelessWidget {
-  const JourneyStepper({super.key, required this.journey, this.current, this.onStage, this.light = true});
+  const JourneyStepper({super.key, required this.journey, this.current, this.onStage, this.light = true, this.tone = JourneyTone.binaural});
 
   final Journey journey;
+
+  /// The tone, for what the stage details say about the beat.
+  final JourneyTone tone;
   final int? current;
 
   /// What tapping a stage does (default: say what happens in it).
@@ -302,7 +332,7 @@ class JourneyStepper extends StatelessWidget {
             child: InkWell(
               key: Key('journey-phase-${journey.id}-$i'),
               borderRadius: BorderRadius.circular(8),
-              onTap: () => onStage != null ? onStage!(i) : showJourneyStage(context, journey, i),
+              onTap: () => onStage != null ? onStage!(i) : showJourneyStage(context, journey, i, tone: tone),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Column(
@@ -344,8 +374,10 @@ class JourneyStepper extends StatelessWidget {
 
 /// What it is doing now.
 class _Now extends StatelessWidget {
-  const _Now({required this.journey, required this.elapsed, required this.index});
+  const _Now({required this.journey, required this.elapsed, required this.index, required this.tone, required this.hz});
 
+  final JourneyTone tone;
+  final double hz;
   final Journey journey;
   final double elapsed;
   final int index;
@@ -378,7 +410,10 @@ class _Now extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Text('Beat: ${hertz(double.parse(beat.toStringAsFixed(1)))}${ramping ? ' (ramping)' : ''}', key: const Key('journey-beat')),
+          if (tone == JourneyTone.solfeggio)
+            Text('Tone: ${hz.round()} Hz (steady)', key: const Key('journey-beat'))
+          else
+            Text('Beat: ${hertz(double.parse(beat.toStringAsFixed(1)))}${ramping ? ' (ramping)' : ''}', key: const Key('journey-beat')),
           Text('Volume: ${volume.toStringAsFixed(2)}${stage.volume.$1 != stage.volume.$2 ? ' (ramping)' : ''}', key: const Key('journey-volume')),
           if (j.ambientName != null)
             Text(
@@ -392,7 +427,7 @@ class _Now extends StatelessWidget {
 }
 
 /// What happens in one stage, and why.
-Future<void> showJourneyStage(BuildContext context, Journey journey, int index) {
+Future<void> showJourneyStage(BuildContext context, Journey journey, int index, {JourneyTone tone = JourneyTone.binaural}) {
   final s = journey.stages[index];
   final start = stageStarts(journey)[index];
   return showDialog<void>(
@@ -404,7 +439,7 @@ Future<void> showJourneyStage(BuildContext context, Journey journey, int index) 
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_ramp('Beat', s.beat, hertz)),
+          if (tone == JourneyTone.solfeggio) const Text('One steady tone: the beat is not used.') else Text(_ramp('Beat', s.beat, hertz)),
           Text(_ramp('Volume', s.volume, (v) => v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), ''))),
           if (journey.ambientName != null) Text(_ambientWords(s, journey.ambientName!)),
           const SizedBox(height: 12),
@@ -447,7 +482,7 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
       final list = [
         for (final m in await widget.storage.list())
           if (madeJourneyOf(m.file, widget.own) case final known?)
-            MadeJourney(file: m.file, name: known.journey.name, tone: known.tone, bytes: m.bytes, used: m.used)
+            MadeJourney(file: m.file, name: known.journey.name, tone: known.tone, hz: known.hz, bytes: m.bytes, used: m.used)
           else if (m.file.startsWith('own-'))
             MadeJourney(file: m.file, name: 'A journey of yours that is gone', tone: null, bytes: m.bytes, used: m.used)
           else
@@ -556,7 +591,7 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
                                     key: Key('made-row-${m.file}'),
                                     value: _chosen.contains(m.file),
                                     onChanged: _busy ? null : (v) => setState(() => v == true ? _chosen.add(m.file) : _chosen.remove(m.file)),
-                                    title: Text(m.tone == null ? m.name : '${m.name} · ${m.tone!.short}'),
+                                    title: Text(m.tone == null ? m.name : '${m.name} · ${m.tone!.short}${m.hz == null ? '' : ' ${m.hz!.round()} Hz'}'),
                                     subtitle: Text('${_size(m.bytes)} · played ${_ago(m.used)}'),
                                   ),
                               ],

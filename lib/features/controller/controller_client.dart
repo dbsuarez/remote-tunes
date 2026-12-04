@@ -652,6 +652,15 @@ class ControllerClient {
   /// Switches what the Player controls: its own player, or another music app
   /// on the Player phone (External App Control, needs to be on at the Player).
   /// Pauses the Player after [minutes]; 0 cancels the timer.
+  /// Starts a journey on the Player (`build`, `deep-dive`, `quick-spark`, `wind-down`, or the id of one the owner made).
+  Future<void> startJourney(String journey) => sendCommand(RemoteActions.startJourney, {'journey': journey});
+
+  /// Stops the journey that is playing.
+  Future<void> stopJourney() => sendCommand(RemoteActions.stopJourney);
+
+  /// Pauses the ambience (and so the journey).
+  Future<void> pauseJourney() => sendCommand(RemoteActions.pauseJourney);
+
   Future<void> setSleepTimer(int minutes, {bool finishSong = false}) =>
       sendCommand(RemoteActions.setSleepTimer, {'minutes': minutes, if (finishSong) 'finishSong': true});
 

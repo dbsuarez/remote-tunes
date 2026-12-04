@@ -13,14 +13,22 @@ const journeyPrefix = 'journey-';
 
 bool isJourneyId(String soundId) => soundId.startsWith(journeyPrefix);
 
-/// What the tone of a journey is: two tones apart for each ear (headphones), or one tone that pulses
-/// (works on the speaker too).
-enum JourneyTone { binaural, isochronic }
+/// What the tone of a journey is: two tones apart for each ear (headphones), one tone that pulses (works on the
+/// speaker too), or one steady tone whose loudness is all that changes (a Solfeggio tone).
+enum JourneyTone { binaural, isochronic, solfeggio }
 
 extension JourneyToneX on JourneyTone {
-  String get label => this == JourneyTone.binaural ? 'Binaural (headphones)' : 'Isochronic (speaker or headphones)';
+  String get label => switch (this) {
+        JourneyTone.binaural => 'Binaural (headphones)',
+        JourneyTone.isochronic => 'Isochronic (speaker or headphones)',
+        JourneyTone.solfeggio => 'Solfeggio (one steady tone)',
+      };
 
-  String get short => this == JourneyTone.binaural ? 'Binaural' : 'Isochronic';
+  String get short => switch (this) {
+        JourneyTone.binaural => 'Binaural',
+        JourneyTone.isochronic => 'Isochronic',
+        JourneyTone.solfeggio => 'Solfeggio',
+      };
 
   static JourneyTone parse(Object? name) => JourneyTone.values.where((t) => t.name == name).firstOrNull ?? JourneyTone.binaural;
 }
@@ -206,8 +214,8 @@ class Journey {
 
   /// A key for the sound that is made from this journey and [tone]: it changes when anything that is heard
   /// does, so a kept file is used again only when it is still right.
-  String keyFor(JourneyTone tone) {
-    final b = StringBuffer('v$journeyRenderVersion|${tone.name}|$journeyCarrier');
+  String keyFor(JourneyTone tone, {double hz = journeyDefaultHz}) {
+    final b = StringBuffer('v$journeyRenderVersion|${tone.name}|${tone == JourneyTone.solfeggio ? hz : journeyCarrier}');
     for (final s in stages) {
       b.write('|${s.minutes},${s.beat.$1},${s.beat.$2},${s.volume.$1},${s.volume.$2}');
     }
@@ -224,6 +232,24 @@ const journeyRenderVersion = 1;
 
 /// The tone both ears are built around (binaural), or the tone that pulses (isochronic), in Hz.
 const journeyCarrier = 200.0;
+
+/// The steady tone of a Solfeggio journey: the frequencies to choose from, and the one used unless another is chosen.
+const journeyHzChoices = <double>[174, 285, 396, 417, 528, 639, 741, 852, 963];
+const journeyDefaultHz = 528.0;
+
+/// [hz] if it is one of the choices, else the usual one.
+double journeyHzOr(Object? hz) => hz is num && journeyHzChoices.contains(hz.toDouble()) ? hz.toDouble() : journeyDefaultHz;
+
+/// What is asked of the files for a journey's sound: the tone, the frequency for Solfeggio, and for one of the
+/// owner's own the definition to make it from (`journey:binaural:528:<definition>`).
+String journeyRequest(JourneyTone tone, double hz, [Journey? own]) =>
+    'journey:${tone.name}:${hz.round()}${own == null ? '' : ':${own.encoded}'}';
+
+({JourneyTone tone, double hz, String? definition})? parseJourneyRequest(String? text) {
+  final p = text?.split(':');
+  if (p == null || p.length < 3 || p.length > 4 || p[0] != 'journey') return null;
+  return (tone: JourneyToneX.parse(p[1]), hz: journeyHzOr(double.tryParse(p[2])), definition: p.length == 4 ? p[3] : null);
+}
 
 /// Smooth in and out (no corners where a stage starts or ends).
 double _smooth(double t) {
@@ -297,7 +323,10 @@ const journeys = <Journey>[
 
 /// A made sound of a journey, as the list of made journeys shows it.
 class MadeJourney {
-  const MadeJourney({required this.file, required this.name, required this.tone, required this.bytes, required this.used});
+  const MadeJourney({required this.file, required this.name, required this.tone, required this.bytes, required this.used, this.hz});
+
+  /// The tone of a Solfeggio journey.
+  final double? hz;
 
   /// The file's name (what to ask to delete).
   final String file;
@@ -320,11 +349,17 @@ abstract class JourneyStorage {
 }
 
 /// The journey and tone a file name is for ("build-1a2b3c4d.wav"), or null if this version would not make it.
-({Journey journey, JourneyTone tone})? madeJourneyOf(String fileName, [Iterable<Journey> own = const []]) {
+({Journey journey, JourneyTone tone, double? hz})? madeJourneyOf(String fileName, [Iterable<Journey> own = const []]) {
   final stem = fileName.endsWith('.wav') ? fileName.substring(0, fileName.length - 4) : fileName;
   for (final j in [...journeys, ...own]) {
     for (final t in JourneyTone.values) {
-      if (j.keyFor(t) == stem) return (journey: j, tone: t);
+      if (t == JourneyTone.solfeggio) {
+        for (final hz in journeyHzChoices) {
+          if (j.keyFor(t, hz: hz) == stem) return (journey: j, tone: t, hz: hz);
+        }
+      } else if (j.keyFor(t) == stem) {
+        return (journey: j, tone: t, hz: null);
+      }
     }
   }
   return null;

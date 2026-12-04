@@ -107,6 +107,12 @@ class RemoteActions {
   /// deleteMix {id}. The loudest allowed can only be set on the Player.
   static const ambience = 'ambience';
 
+  /// `{"action":"startJourney","journey":"build"}` starts a journey (the id with or without `journey-`; or one the owner made);
+  /// `stopJourney` stops the one playing; `pauseJourney` pauses the ambience. All answer with the ambience state.
+  static const startJourney = 'startJourney';
+  static const stopJourney = 'stopJourney';
+  static const pauseJourney = 'pauseJourney';
+
   /// `{"action":"getAmbiencePicture","key":group}` -> {picture: base64 JPEG, aspect}: the Player's own banner
   /// of a group (or of the page background, key `@background`), made small. {} if it has none.
   static const getAmbiencePicture = 'getAmbiencePicture';

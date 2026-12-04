@@ -85,6 +85,29 @@ void main() {
       expect(other.keyFor(JourneyTone.binaural), isNot(j.keyFor(JourneyTone.binaural)));
     });
 
+    test('the steady tone is part of the key, only for Solfeggio', () {
+      final j = journey('journey-build');
+      expect(j.keyFor(JourneyTone.solfeggio, hz: 528), isNot(j.keyFor(JourneyTone.solfeggio, hz: 396)));
+      expect(j.keyFor(JourneyTone.binaural, hz: 528), j.keyFor(JourneyTone.binaural, hz: 396), reason: 'binaural does not use it');
+      expect(j.keyFor(JourneyTone.binaural), startsWith('build-'));
+      expect(madeJourneyOf('${j.keyFor(JourneyTone.solfeggio, hz: 417)}.wav')!.hz, 417);
+      expect(madeJourneyOf('${j.keyFor(JourneyTone.isochronic)}.wav')!.hz, isNull);
+    });
+
+    test('what is asked of the files is written and read back; a steady tone outside the choices is the usual one', () {
+      final own = newJourney('journey-own-3');
+      final text = journeyRequest(JourneyTone.solfeggio, 639, own);
+      final back = parseJourneyRequest(text)!;
+      expect((back.tone, back.hz), (JourneyTone.solfeggio, 639));
+      expect(Journey.decode(back.definition!)!.id, 'journey-own-3');
+      expect(parseJourneyRequest(journeyRequest(JourneyTone.binaural, 200))!.definition, isNull);
+      expect(parseJourneyRequest('journey:binaural:12345')!.hz, journeyDefaultHz);
+      expect(parseJourneyRequest('rain.mp3'), isNull);
+      expect(parseJourneyRequest(null), isNull);
+      expect(journeyHzOr(528), 528);
+      expect(journeyHzOr('x'), journeyDefaultHz);
+    });
+
     test('the tone is read back; nonsense is binaural', () {
       expect(JourneyToneX.parse('isochronic'), JourneyTone.isochronic);
       expect(JourneyToneX.parse('x'), JourneyTone.binaural);
@@ -269,6 +292,19 @@ void main() {
       expect(File(path).readAsBytesSync(), [1, 2, 3]);
     });
 
+    test('solfeggio: a steady tone in mono, only the loudness changes', () async {
+      final path = '${dir.path}/s.wav';
+      await renderJourney(short, JourneyTone.solfeggio, path, hz: 396);
+      expect(File(path).lengthSync(), journeyFileBytes(short, JourneyTone.solfeggio));
+      final w = read(path);
+      expect(w.channels, 1);
+      // The same pitch at the start (beat 4) and the end (beat 8): the beat is not used.
+      expect(hertzOf(w.samples[0], w.rate, 0.2, 1.8), closeTo(396, 3));
+      expect(hertzOf(w.samples[0], w.rate, 6.2, 7.8), closeTo(396, 3));
+      final s = w.samples[0];
+      expect(s.sublist(0, journeyRate).map((v) => v.abs()).reduce(max), greaterThan(0.15 * 32767), reason: 'a volume of 0.4 is made at 0.2');
+    });
+
     test('a journey of the real size has the file size the cache expects', () {
       expect(journeyFileBytes(journeys[0], JourneyTone.binaural), 44 + 30 * 60 * journeyRate * 4);
       expect(journeyFileBytes(journeys[0], JourneyTone.isochronic), 44 + 30 * 60 * journeyRate * 2);
@@ -392,7 +428,7 @@ void main() {
       expect(engine.voices, isEmpty, reason: 'nothing plays while it is being made');
       gate.complete();
       await on;
-      expect(files.prepared, ['journey-build|journey:binaural']);
+      expect(files.prepared, ['journey-build|journey:binaural:528']);
       expect(seen, contains(0.5));
       expect(c.state.preparing, isEmpty);
       expect(engine.voices.keys, contains('journey-build'));
@@ -400,10 +436,21 @@ void main() {
       expect(c.state.playing, isTrue);
     });
 
+    test('the steady tone of a Solfeggio journey is chosen, kept and sent', () async {
+      await c.setJourneyTone(JourneyTone.solfeggio);
+      await c.setJourneyFrequency(741);
+      await c.setJourneyFrequency(12345);
+      expect(c.state.journeyHz, 741, reason: 'one that is not offered is ignored');
+      await c.setActive('journey-quick-spark', true);
+      expect(files.prepared.single, 'journey-quick-spark|journey:solfeggio:741');
+      final sent = AmbienceState.fromJson(c.state.toJson());
+      expect((sent.journeyTone, sent.journeyHz), (JourneyTone.solfeggio, 741));
+    });
+
     test('the tone chosen is what is made, and is kept', () async {
       await c.setJourneyTone(JourneyTone.isochronic);
       await c.setActive('journey-quick-spark', true);
-      expect(files.prepared.single, 'journey-quick-spark|journey:isochronic');
+      expect(files.prepared.single, 'journey-quick-spark|journey:isochronic:528');
       expect(c.state.journeyTone, JourneyTone.isochronic);
       final json = c.state.toJson();
       expect(AmbienceStateTone.read(json), JourneyTone.isochronic);

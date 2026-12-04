@@ -1619,7 +1619,11 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             ListTile(
               key: Key('amb-set-journey-${t.name}'),
               title: Text(t.short),
-              subtitle: Text(t == JourneyTone.binaural ? 'Each ear gets its own tone. Stereo headphones.' : 'One tone that pulses. Also on the speaker.'),
+              subtitle: Text(switch (t) {
+                JourneyTone.binaural => 'Each ear gets its own tone. Stereo headphones.',
+                JourneyTone.isochronic => 'One tone that pulses. Also on the speaker.',
+                JourneyTone.solfeggio => 'One steady tone; only its loudness changes.',
+              }),
               trailing: t == _c.state.journeyTone ? const Icon(Icons.check_rounded) : null,
               onTap: () => Navigator.pop(ctx, t),
             ),
@@ -2399,6 +2403,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onPlay: (id) => _run(() => _c.setActive(id, true)),
         onStop: (id) => _run(() => _c.setActive(id, false)),
         onTone: (tone) => _run(() => _c.setJourneyTone(tone)),
+        onHz: (hz) => _run(() => _c.setJourneyFrequency(hz)),
         onSave: (journey) => _run(() => _c.saveJourney(journey)),
         onDelete: (id) => _run(() => _c.deleteJourney(id)),
       );

@@ -144,7 +144,34 @@ void main() {
       expect(find.textContaining('also works on the speaker'), findsOneWidget);
       await tester.tap(find.byKey(const Key('journey-play-journey-quick-spark')));
       await tester.pumpAndSettle();
-      expect(files.prepared.single, 'journey-quick-spark|journey:isochronic');
+      expect(files.prepared.single, 'journey-quick-spark|journey:isochronic:528');
+    });
+
+    screenTest('Solfeggio: the steady tone is chosen on the page, and the card says it is steady', (tester) async {
+      await open(tester);
+      expect(find.byKey(const Key('journey-hz')), findsNothing);
+      await tester.tap(find.byKey(const Key('journey-tone-solfeggio')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('journey-hz')), findsOneWidget);
+      expect(find.text('Balance · 528 Hz'), findsOneWidget);
+      expect(text(tester, 'journey-summary-journey-build'), '30 min · steady 528 Hz · Rain');
+      await tester.tap(find.byKey(const Key('journey-hz')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change · 417 Hz').last);
+      await tester.pumpAndSettle();
+      expect(c.state.journeyHz, 417);
+      await tester.tap(find.byKey(const Key('journey-play-journey-quick-spark')));
+      await tester.pumpAndSettle();
+      expect(files.prepared.single, 'journey-quick-spark|journey:solfeggio:417');
+      engine.remaining = const Duration(minutes: 10);
+      c.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(text(tester, 'journey-beat'), 'Tone: 417 Hz (steady)');
+      await tester.tap(find.byKey(const Key('journey-phase-journey-quick-spark-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('One steady tone: the beat is not used.'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
     });
 
     screenTest('on the other phone it is the same page', (tester) async {

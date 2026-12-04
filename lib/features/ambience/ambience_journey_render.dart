@@ -19,7 +19,8 @@ int journeyFileBytes(Journey journey, JourneyTone tone) =>
 
 /// Writes the journey as a WAV file at [path] (through a part file that is renamed when it is whole), and
 /// tells how far it is, 0 to 1. A file that is there already is left as it is.
-Future<void> renderJourney(Journey journey, JourneyTone tone, String path, {void Function(double progress)? onProgress}) async {
+Future<void> renderJourney(Journey journey, JourneyTone tone, String path,
+    {double hz = journeyDefaultHz, void Function(double progress)? onProgress}) async {
   if (await File(path).exists()) {
     onProgress?.call(1);
     return;
@@ -27,7 +28,7 @@ Future<void> renderJourney(Journey journey, JourneyTone tone, String path, {void
   final part = '$path.part';
   final port = ReceivePort();
   final failed = ReceivePort();
-  final isolate = await Isolate.spawn(_work, _Job(journey, tone, part, port.sendPort),
+  final isolate = await Isolate.spawn(_work, _Job(journey, tone, hz, part, port.sendPort),
       onError: failed.sendPort, onExit: port.sendPort);
   Object? error;
   var finished = false;
@@ -61,9 +62,10 @@ Future<void> renderJourney(Journey journey, JourneyTone tone, String path, {void
 }
 
 class _Job {
-  const _Job(this.journey, this.tone, this.path, this.port);
+  const _Job(this.journey, this.tone, this.hz, this.path, this.port);
   final Journey journey;
   final JourneyTone tone;
+  final double hz;
   final String path;
   final SendPort port;
 }
@@ -92,6 +94,10 @@ void _work(_Job job) {
           right += twoPi * (journeyCarrier + beat / 2) / journeyRate;
           out.setInt16(i * 4, (sin(left) * gain * 32767).round(), Endian.little);
           out.setInt16(i * 4 + 2, (sin(right) * gain * 32767).round(), Endian.little);
+        } else if (job.tone == JourneyTone.solfeggio) {
+          // One steady tone: only the loudness changes.
+          left += twoPi * job.hz / journeyRate;
+          out.setInt16(i * 2, (sin(left) * gain * 32767).round(), Endian.little);
         } else {
           left += twoPi * journeyCarrier / journeyRate;
           pulse += twoPi * beat / journeyRate;

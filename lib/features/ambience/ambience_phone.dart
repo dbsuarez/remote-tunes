@@ -237,7 +237,8 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
   @override
   Future<String?> pathFor(String soundId, String? saved) async {
     final journey = _journeyOf(soundId, saved);
-    if (journey != null) return _journeyFile(journey, _journeyToneOf(saved));
+    final make = parseJourneyRequest(saved);
+    if (journey != null) return _journeyFile(journey, make?.tone ?? JourneyTone.binaural, make?.hz ?? journeyDefaultHz);
     final dir = await _dir();
     final own = ToneSpec.parse(saved);
     if (own != null) return _made(dir, _toneFile(own), () => toneWav(own));
@@ -265,18 +266,13 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
   /// The most the made journeys may take together; the one unused longest goes first.
   static const journeyCapBytes = 800 * 1024 * 1024;
 
-  /// The tone in what the controller asks for a journey with (`journey:binaural`, or with the definition of one
-  /// of the owner's after it: `journey:binaural:<text>`).
-  static JourneyTone _journeyToneOf(String? saved) =>
-      JourneyToneX.parse(saved != null && saved.startsWith('journey:') ? saved.split(':')[1] : null);
-
-  /// The journey being asked for: one that comes with the app, or one of the owner's from its definition.
+  /// The journey being asked for: one that comes with the app, or one of the owner's from its definition
+  /// (the request is `journey:<tone>:<hz>[:<definition>]`).
   static Journey? _journeyOf(String soundId, String? saved) {
     final preset = journeyById(soundId);
     if (preset != null) return preset;
-    final parts = saved?.split(':');
-    if (parts == null || parts.length != 3 || parts[0] != 'journey') return null;
-    final own = Journey.decode(parts[2]);
+    final definition = parseJourneyRequest(saved)?.definition;
+    final own = definition == null ? null : Journey.decode(definition);
     return own != null && own.id == soundId ? own : null;
   }
 
@@ -287,9 +283,9 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
   }
 
   /// The file of a journey for a tone, made if it is not there.
-  Future<String> _journeyFile(Journey journey, JourneyTone tone, {void Function(double progress)? onProgress}) async {
-    final path = p.join((await _journeyDir()).path, '${journey.keyFor(tone)}.wav');
-    await renderJourney(journey, tone, path, onProgress: onProgress);
+  Future<String> _journeyFile(Journey journey, JourneyTone tone, double hz, {void Function(double progress)? onProgress}) async {
+    final path = p.join((await _journeyDir()).path, '${journey.keyFor(tone, hz: hz)}.wav');
+    await renderJourney(journey, tone, path, hz: hz, onProgress: onProgress);
     try {
       await File(path).setLastModified(DateTime.now()); // used just now
     } catch (_) {}
@@ -301,7 +297,8 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
   Future<void> prepare(String soundId, String? saved, void Function(double progress) onProgress) async {
     final journey = _journeyOf(soundId, saved);
     if (journey == null) return;
-    await _journeyFile(journey, _journeyToneOf(saved), onProgress: onProgress);
+    final make = parseJourneyRequest(saved);
+    await _journeyFile(journey, make?.tone ?? JourneyTone.binaural, make?.hz ?? journeyDefaultHz, onProgress: onProgress);
   }
 
   Future<List<File>> _journeyFiles() async {
@@ -323,6 +320,7 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
         file: name,
         name: known?.journey.name ?? 'Made by an older version',
         tone: known?.tone,
+        hz: known?.hz,
         bytes: await f.length(),
         used: await f.lastModified(),
       ));

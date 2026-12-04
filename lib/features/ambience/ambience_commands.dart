@@ -34,6 +34,15 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
     return v.toDouble().clamp(0.0, 1.0);
   }
 
+  /// The journey a request names: `build`, `journey-build` or the id of one of the owner's.
+  String journeyOf() {
+    final name = text('journey');
+    final id = name.startsWith(journeyPrefix) ? name : '$journeyPrefix$name';
+    final known = journeyById(id) != null || ambience.state.ownJourneys.any((j) => j.id == id);
+    if (!known) bad('There is no journey called $name.');
+    return id;
+  }
+
   var missing = const <String>[];
   try {
     await ambience.refresh();
@@ -71,6 +80,17 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.setMaxVolume(volume());
       case 'jtone':
         await ambience.setJourneyTone(JourneyToneX.parse(p['tone']));
+      case 'jhz':
+        if (p['hz'] is! num) bad('That ambience request needs a frequency.');
+        await ambience.setJourneyFrequency((p['hz'] as num).toDouble());
+      case 'journeyStart':
+        await ambience.setActive(journeyOf(), true);
+      case 'journeyStop':
+        for (final id in [...ambience.state.active.keys]) {
+          if (isJourneyId(id)) await ambience.setActive(id, false);
+        }
+      case 'journeyPause':
+        await ambience.pause();
       case 'saveJourney':
         final journey = Journey.fromJson(p['journey']);
         if (journey == null) bad('That journey cannot be made: it needs five stages and at most an hour.');

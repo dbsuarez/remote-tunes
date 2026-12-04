@@ -188,6 +188,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   String? _mixName;
   String? _error;
   JourneyTone _journeyTone = JourneyTone.binaural;
+  double _journeyHz = journeyDefaultHz;
   final Map<String, double> _preparing = {};
   final List<Journey> _ownJourneys = [];
 
@@ -264,6 +265,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       if (j['timer'] is num) _timer = (j['timer'] as num).toInt();
       if (j['mix'] is String) _mixName = j['mix'] as String;
       _journeyTone = JourneyToneX.parse(j['journeyTone']);
+      _journeyHz = journeyHzOr(j['journeyHz']);
       if (j['journeys'] is List) {
         for (final e in j['journeys'] as List) {
           if (Journey.fromJson(e) case final journey? when _ownJourneys.length < maxOwnJourneys && !_ownJourneys.any((x) => x.id == journey.id)) {
@@ -318,6 +320,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         if (_timer != null) 'timer': _timer,
         if (_mixName != null) 'mix': _mixName,
         if (_journeyTone != JourneyTone.binaural) 'journeyTone': _journeyTone.name,
+        if (_journeyHz != journeyDefaultHz) 'journeyHz': _journeyHz,
         if (_ownJourneys.isNotEmpty) 'journeys': [for (final j in _ownJourneys) j.toJson()],
       }));
     } catch (_) {}
@@ -454,6 +457,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         schedule: _schedule,
         pictures: {for (final e in _banners.entries) e.key: e.value.file},
         journeyTone: _journeyTone,
+        journeyHz: _journeyHz,
         preparing: Map.unmodifiable(_preparing),
         ownJourneys: List.unmodifiable(_ownJourneys),
       );
@@ -541,7 +545,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     if (!isJourneyId(id)) return _saved[id];
     final own = _ownJourneys.where((j) => j.id == id).firstOrNull;
     // One of the owner's is made from its definition, which goes along.
-    return own == null ? 'journey:${_journeyTone.name}' : 'journey:${_journeyTone.name}:${own.encoded}';
+    return journeyRequest(_journeyTone, _journeyHz, own);
   }
 
   /// Switches on the rain, ocean or wind of a journey, quietly (unless it is on already): it fades in by itself.
@@ -590,6 +594,16 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         await load();
         if (tone == _journeyTone) return;
         _journeyTone = tone;
+        notifyListeners();
+        await _save();
+      });
+
+  @override
+  Future<void> setJourneyFrequency(double hz) => _inTurn(() async {
+        await load();
+        // One that is not offered is ignored.
+        if (!journeyHzChoices.contains(hz) || hz == _journeyHz) return;
+        _journeyHz = hz;
         notifyListeners();
         await _save();
       });

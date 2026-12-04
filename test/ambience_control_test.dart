@@ -8,6 +8,8 @@ import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/core/transport/local_websocket_transport.dart';
 import 'package:remote_tunes/features/ambience/ambience_banner.dart' show BannerFraming;
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart' show newJourney;
 import 'package:remote_tunes/features/ambience/ambience_models.dart' show AmbienceSchedule;
 import 'package:remote_tunes/features/ambience/ambience_remote.dart';
 import 'package:remote_tunes/features/ambience/ambience_session.dart';
@@ -243,6 +245,33 @@ void main() {
       await expectLater(client.sendCommand(RemoteActions.getAmbiencePicture, {}), throwsA(isA<ControllerException>()));
       final none = await client.sendCommandForResult(RemoteActions.getAmbiencePicture, {'key': 'Nothing'});
       expect(none['picture'], isNull);
+      remote.dispose();
+    });
+
+    test('starts, pauses and stops a journey by name, also one the owner made', () async {
+      await connect();
+      final remote = RemoteAmbience(client);
+      await client.startJourney('quick-spark');
+      expect(ambience.state.active.keys, ['journey-quick-spark']);
+      expect(sound.voices.keys, contains('journey-quick-spark'));
+      await client.pauseJourney();
+      expect(ambience.state.playing, isFalse);
+      await client.stopJourney();
+      expect(ambience.state.active, isEmpty);
+      // The id may be written whole, and one the owner made is found too.
+      await remote.saveJourney(newJourney('journey-own-4', minutes: 10));
+      await client.startJourney('journey-own-4');
+      expect(ambience.state.active.keys, ['journey-own-4']);
+      await client.stopJourney();
+      await expectLater(client.startJourney('nowhere'), throwsA(isA<ControllerException>()));
+      await expectLater(client.sendCommand(RemoteActions.startJourney, {}), throwsA(isA<ControllerException>()));
+      // The tone and the steady tone, and the journeys, from the other phone.
+      await remote.setJourneyTone(JourneyTone.solfeggio);
+      await remote.setJourneyFrequency(852);
+      expect((ambience.state.journeyTone, ambience.state.journeyHz), (JourneyTone.solfeggio, 852));
+      expect(remote.state.ownJourneys.single.id, 'journey-own-4');
+      await remote.deleteJourney('journey-own-4');
+      expect(ambience.state.ownJourneys, isEmpty);
       remote.dispose();
     });
 

@@ -1399,6 +1399,21 @@ class PlayerServer {
           throw PlaybackException(ErrorCodes.invalidAction, "This Player can't play ambience.");
         }
         return runAmbienceCommand(sounds, action == RemoteActions.ambience ? p : const {});
+      case RemoteActions.startJourney:
+      case RemoteActions.stopJourney:
+      case RemoteActions.pauseJourney:
+        final sounds = ambience;
+        if (sounds == null) {
+          throw PlaybackException(ErrorCodes.invalidAction, "This Player can't play ambience.");
+        }
+        return runAmbienceCommand(sounds, {
+          'op': switch (action) {
+            RemoteActions.startJourney => 'journeyStart',
+            RemoteActions.stopJourney => 'journeyStop',
+            _ => 'journeyPause',
+          },
+          if (p['journey'] != null) 'journey': p['journey'],
+        });
       case RemoteActions.getAmbiencePicture:
         final owned = ambience;
         if (owned == null) {
