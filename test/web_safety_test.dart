@@ -10,11 +10,11 @@ import 'package:path/path.dart' as p;
 /// test catches the mistake in seconds, before anyone builds.
 void main() {
   const forbidden = <String>[
+    // (just_audio is allowed: it has a web version, and the studio plays the Cloud Library through it.)
     'dart:ffi',
     'package:drift/',
     'package:sqlite3',
     'package:bonsoir',
-    'package:just_audio',
     'package:audio_service',
     'package:file_picker',
     'package:permission_handler',

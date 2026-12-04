@@ -33,7 +33,7 @@ String _long(int seconds) {
 }
 
 class StudioShell extends StatefulWidget {
-  const StudioShell({super.key, required this.session, this.sizes, this.actions = const [], this.brand = 'RemoteTunes'});
+  const StudioShell({super.key, required this.session, this.sizes, this.actions = const [], this.brand = 'RemoteTunes', this.modeSwitch});
 
   /// The player as it is now (the page builds a new one whenever it changes).
   final PlaybackSession session;
@@ -44,6 +44,9 @@ class StudioShell extends StatefulWidget {
   /// Buttons at the right of the top bar (cloud, disconnect...).
   final List<Widget> actions;
   final String brand;
+
+  /// The switch between playing here and controlling the phone (null: none).
+  final Widget? modeSwitch;
 
   @override
   State<StudioShell> createState() => _StudioShellState();
@@ -101,7 +104,7 @@ class _StudioShellState extends State<StudioShell> {
       body: SafeArea(
         child: Column(
           children: [
-            _TopBar(brand: widget.brand, search: _search, onTyped: _typed, onHome: _home, actions: widget.actions, sizes: sizes),
+            _TopBar(brand: widget.brand, search: _search, onTyped: _typed, onHome: _home, actions: widget.actions, sizes: sizes, modeSwitch: widget.modeSwitch),
             Expanded(
               child: sizes == null
                   ? const SizedBox.shrink()
@@ -140,7 +143,9 @@ class _Panel extends StatelessWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.brand, required this.search, required this.onTyped, required this.onHome, required this.actions, required this.sizes});
+  const _TopBar({required this.brand, required this.search, required this.onTyped, required this.onHome, required this.actions, required this.sizes, this.modeSwitch});
+
+  final Widget? modeSwitch;
 
   final String brand;
   final TextEditingController search;
@@ -156,51 +161,44 @@ class _TopBar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
         children: [
-          Expanded(
-            child: Row(
-              children: [
-                Icon(Icons.graphic_eq_rounded, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Flexible(child: Text(brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
-              ],
-            ),
-          ),
+          Icon(Icons.graphic_eq_rounded, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Text(brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          if (modeSwitch != null) ...[const SizedBox(width: 16), modeSwitch!],
+          const Spacer(),
           IconButton.filledTonal(key: const Key('studio-home'), tooltip: 'All songs', icon: const Icon(Icons.home_rounded), onPressed: onHome),
           const SizedBox(width: 8),
-          SizedBox(
-            width: 420,
-            child: TextField(
-              key: const Key('studio-search'),
-              controller: search,
-              onChanged: onTyped,
-              decoration: InputDecoration(
-                hintText: 'What do you want to play?',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                filled: true,
-                fillColor: const Color(0xFF242424),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+          Flexible(
+            flex: 3,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: TextField(
+                key: const Key('studio-search'),
+                controller: search,
+                onChanged: onTyped,
+                decoration: InputDecoration(
+                  hintText: 'What do you want to play?',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFF242424),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                ),
               ),
             ),
           ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                ...actions,
-                if (sizes != null)
-                  ListenableBuilder(
-                    listenable: sizes!,
-                    builder: (context, _) => IconButton(
-                      key: const Key('studio-right-toggle'),
-                      tooltip: sizes!.rightOpen ? 'Hide the song panel' : 'Show the song panel',
-                      icon: Icon(Icons.view_sidebar_rounded, color: sizes!.rightOpen ? theme.colorScheme.primary : null),
-                      onPressed: sizes!.toggleRight,
-                    ),
-                  ),
-              ],
+          const Spacer(),
+          ...actions,
+          if (sizes != null)
+            ListenableBuilder(
+              listenable: sizes!,
+              builder: (context, _) => IconButton(
+                key: const Key('studio-right-toggle'),
+                tooltip: sizes!.rightOpen ? 'Hide the song panel' : 'Show the song panel',
+                icon: Icon(Icons.view_sidebar_rounded, color: sizes!.rightOpen ? theme.colorScheme.primary : null),
+                onPressed: sizes!.toggleRight,
+              ),
             ),
-          ),
         ],
       ),
     );

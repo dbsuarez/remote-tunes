@@ -20,6 +20,7 @@ import '../features/cloud/cloud_library_view.dart';
 import '../features/cloud/cloud_pickers.dart';
 import '../features/cloud/cloud_settings_screen.dart';
 import '../features/cloud/cloud_web_upload.dart';
+import 'studio/cloud_studio.dart';
 import 'studio/studio_shell.dart';
 import 'web_storage.dart';
 
@@ -134,6 +135,14 @@ class _WebHomeState extends ConsumerState<WebHome> {
   /// Why a scanned link could not be used (shown on the connect screen).
   String? _linkProblem;
 
+  /// Play the Cloud Library in this browser (true), or control the Player.
+  late bool _here = _storage.playHere;
+
+  void _setHere(bool here) {
+    setState(() => _here = here);
+    _storage.setPlayHere(here);
+  }
+
   @override
   void dispose() {
     _sub?.cancel();
@@ -173,10 +182,27 @@ class _WebHomeState extends ConsumerState<WebHome> {
         state.status == ControllerStatus.reconnecting;
 
     // A wide window shows the studio: library, songs and the song playing side by side.
-    if (connected && MediaQuery.sizeOf(context).width >= studioMinWidth) {
+    final wide = MediaQuery.sizeOf(context).width >= studioMinWidth;
+    final modeSwitch = StudioModeSwitch(here: _here, onChanged: _setHere, phoneAvailable: connected);
+    if (wide && _here) {
+      // The browser plays the songs of the Cloud Library itself.
+      return CloudStudio(
+        modeSwitch: modeSwitch,
+        actions: [
+          IconButton(
+            key: const Key('web-cloud'),
+            tooltip: 'Manage the Cloud Library',
+            icon: const Icon(Icons.cloud_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebCloudPage(client: _client))),
+          ),
+        ],
+      );
+    }
+    if (connected && wide) {
       return StudioShell(
         session: RemoteSession(client: _client, connection: state),
         brand: state.playerName != null ? 'RemoteTunes · ${state.playerName}' : 'RemoteTunes Web',
+        modeSwitch: modeSwitch,
         actions: [
           IconButton(
             key: const Key('web-cloud'),
@@ -213,6 +239,14 @@ class _WebHomeState extends ConsumerState<WebHome> {
           ],
         ),
         actions: [
+          // Not connected, in a wide window: the cloud songs can be played here.
+          if (wide && !connected)
+            TextButton.icon(
+              key: const Key('web-play-here'),
+              onPressed: () => _setHere(true),
+              icon: const Icon(Icons.cloud_rounded),
+              label: const Text('Play my cloud songs here'),
+            ),
           IconButton(
             key: const Key('web-cloud'),
             tooltip: 'Cloud Library',

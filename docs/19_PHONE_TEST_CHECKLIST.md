@@ -327,5 +327,15 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 
 ---
 
+## 22. Web studio (the web page, in a wide browser window; not tried with the real Cloud Library yet)
+- [ ] Open the web page in a window at least 960 px wide. Connected to a Player: three panels (library, songs, now playing) and the bar along the bottom. Drag the handles between the panels; reload the page: the widths are remembered. The button at the top right hides and shows the right panel.
+- [ ] The switch at the top: **Control phone** shows the Player's library and controls it. **Play here** reads your Cloud Library (set the public address first: *Set up the Cloud Library*) and plays the songs in the browser: click a song, seek, change the volume, shuffle, repeat, next, previous. Does the sound start, and does it keep playing when you switch to another tab?
+- [ ] The lyrics preview follows the line being sung (when LRCLIB has the song).
+- [ ] Search at the top finds songs; the home button goes back to all songs. Playlists, Artists and Albums on the left open their songs.
+- [ ] If the covers do not show for the cloud songs, the bucket's CORS settings need the page's address (the same setting the web upload needs).
+- [ ] Make the window narrower than 960 px: the old narrow page comes back.
+
+---
+
 ## How to report
 For each failure send: the **step number**, **which phone**, what you expected, what happened, and a screenshot if you can. For anything that looks like a crash, tell me roughly when it happened so I can read the phone's log.

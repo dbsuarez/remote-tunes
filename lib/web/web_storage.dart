@@ -48,6 +48,12 @@ class WebStorage {
   static const _kLinkSeq = 'rt.web.recent_links_seq';
 
   static const defaultDeviceName = 'Web Controller';
+  static const _kPlayHere = 'rt.web.play_here';
+
+  /// Whether the studio plays the Cloud Library in this browser (true) or controls the Player (false).
+  bool get playHere => _prefs.getBool(_kPlayHere) ?? false;
+
+  Future<void> setPlayHere(bool v) => _prefs.setBool(_kPlayHere, v);
 
   // ------------------------------------------------------------------- name
 
