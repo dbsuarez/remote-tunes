@@ -9,6 +9,8 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'tar_extract.dart';
+
 /// The soundfont inside the app (GeneralUser GS, free to use in programs; see its licence file beside it).
 const bundledSoundfontAsset = 'assets/soundfonts/GeneralUser-GS.sf2';
 
@@ -23,7 +25,16 @@ const museScoreSha256 = '5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafb
 
 /// A soundfont that is downloaded when the owner asks.
 class DownloadableFont {
-  const DownloadableFont({required this.kind, required this.name, required this.blurb, required this.url, required this.fileName, required this.sha256, this.plainFallback = false});
+  const DownloadableFont({
+    required this.kind,
+    required this.name,
+    required this.blurb,
+    required this.url,
+    required this.fileName,
+    required this.sha256,
+    this.plainFallback = false,
+    this.archiveEntry,
+  });
 
   final SoundfontKind kind;
   final String name;
@@ -36,6 +47,9 @@ class DownloadableFont {
 
   /// Fetched by the plain address when the phone refuses the secure one.
   final bool plainFallback;
+
+  /// The address is a `.tar.gz`, and the font is the file in it with this name (the fingerprint is the font's).
+  final String? archiveEntry;
 }
 
 /// FluidR3 GM (the classic General MIDI bank, in the compact mono `.sf3` that MuseScore ships; a free licence that allows
@@ -60,9 +74,21 @@ const museScoreFont = DownloadableFont(
   plainFallback: true,
 );
 
-const downloadableFonts = [fluidR3Font, museScoreFont];
+/// FluidR3 GM, the full stereo bank (about 140 MB). It is only offered inside Debian's source archive of the font (a
+/// `.tar.gz` of about 135 MB, kept for as long as Debian uses it), so the font is taken out of it as it is read.
+const fluidR3StereoFont = DownloadableFont(
+  kind: SoundfontKind.fluidR3Stereo,
+  name: 'FluidR3 GM (full, stereo)',
+  blurb: 'The full stereo bank. A download of about 135 MB, which then takes about 140 MB on the phone.',
+  url: 'https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz',
+  fileName: 'FluidR3_GM.sf2',
+  sha256: '74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0',
+  archiveEntry: 'FluidR3_GM.sf2',
+);
 
-enum SoundfontKind { bundled, fluidR3, museScore, own }
+const downloadableFonts = [fluidR3Font, fluidR3StereoFont, museScoreFont];
+
+enum SoundfontKind { bundled, fluidR3, fluidR3Stereo, museScore, own }
 
 /// Which sounds the player uses.
 class SoundfontChoice {
@@ -80,6 +106,7 @@ class SoundfontChoice {
   String get label => switch (kind) {
         SoundfontKind.bundled => 'GeneralUser GS (comes with the app)',
         SoundfontKind.fluidR3 => 'FluidR3 GM (downloaded)',
+        SoundfontKind.fluidR3Stereo => 'FluidR3 GM, full (downloaded)',
         SoundfontKind.museScore => 'MuseScore General (downloaded)',
         SoundfontKind.own => path == null ? 'Your own file' : path!.split(RegExp(r'[\\/]')).last,
       };
@@ -144,16 +171,33 @@ class SoundfontStore {
   Future<SoundfontChoice> downloadFont(DownloadableFont font, void Function(double? done) progress) async {
     final target = await fontFile(font);
     final part = File('${target.path}.part');
+    final archive = File('${target.path}.archive');
     // A test passes its own fingerprint for the font it downloads.
     final expected = sha256Of ?? font.sha256;
+    final inArchive = font.archiveEntry != null;
     try {
-      if (part.existsSync()) part.deleteSync();
+      for (final f in [part, archive]) {
+        if (f.existsSync()) f.deleteSync();
+      }
+      // An archive is the long part; taking the font out of it is the last fifth.
+      void shown(double? d) => progress(d == null ? null : (inArchive ? d * 0.8 : d));
       try {
-        await download(font.url, part, progress);
+        await download(font.url, inArchive ? archive : part, shown);
       } on TlsException {
         // HandshakeException is one of these: the secure connection was refused.
         if (!font.plainFallback) rethrow;
-        await download(font.url.replaceFirst('https://', 'http://'), part, progress);
+        await download(font.url.replaceFirst('https://', 'http://'), inArchive ? archive : part, shown);
+      }
+      if (inArchive) {
+        if (archive.lengthSync() < 1000) throw const SoundfontException('The download did not come through.');
+        try {
+          await extractTarGzEntry(archive, font.archiveEntry!, part, progress: (d) => progress(0.8 + d * 0.2));
+        } on TarException catch (e) {
+          throw SoundfontException(e.message);
+        } on FormatException {
+          throw const SoundfontException('The file that came is not an archive. Try again.');
+        }
+        archive.deleteSync();
       }
       if (part.lengthSync() < 1000000) throw const SoundfontException('The download did not come through.');
       final fingerprint = (await sha256.bind(part.openRead()).first).toString();
@@ -162,7 +206,9 @@ class SoundfontStore {
       part.renameSync(target.path);
     } catch (e) {
       try {
-        if (part.existsSync()) part.deleteSync();
+        for (final f in [part, archive]) {
+          if (f.existsSync()) f.deleteSync();
+        }
       } catch (_) {}
       throw e is SoundfontException ? e : SoundfontException('The download failed ($e).');
     }
