@@ -186,6 +186,28 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
 
   @override
   Future<Duration?> load(String filePath) async {
+    try {
+      return await _load(filePath);
+    } catch (_) {
+      // The sound device may have been taken by something else since the engine started (the karaoke synthesizer opens
+      // its own): the engine is started afresh, and the song tried once more.
+      await _restart();
+      return _load(filePath);
+    }
+  }
+
+  /// Lets the engine go and starts it again (a song that is loaded is dropped).
+  Future<void> _restart() async {
+    await _drop();
+    try {
+      if (_so.isInitialized) _so.deinit();
+    } catch (_) {
+      // Already gone.
+    }
+    _starting = null;
+  }
+
+  Future<Duration?> _load(String filePath) async {
     await _ready();
     await _drop();
     try {
