@@ -22,6 +22,15 @@ String _clock(int seconds) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// The buttons at the top are small, so they leave the screen to the list.
+final _small = ButtonStyle(
+  visualDensity: VisualDensity.compact,
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10, vertical: 0)),
+  minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
+  textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 12)),
+);
+
 class SbgPage extends StatefulWidget {
   const SbgPage({
     super.key,
@@ -177,45 +186,60 @@ class _SbgPageState extends State<SbgPage> {
       key: const PageStorageKey('amb-list-sbg'),
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text(
-            'Sessions imported from SBG files (the sessions of SBaGen). Each plays as it is made, from the tones and the pink noise its file describes.',
-            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
-          ),
-        ),
-        if (widget.onImport != null)
-          Card(
-            color: Colors.white.withValues(alpha: 0.12),
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilledButton.icon(
-                    key: const Key('sbg-import-folder'),
-                    onPressed: widget.enabled ? () => _import(true) : null,
-                    icon: const Icon(Icons.folder_open_rounded),
-                    label: const Text('Import a folder'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('sbg-import-files'),
-                    onPressed: widget.enabled ? () => _import(false) : null,
-                    icon: const Icon(Icons.file_open_rounded),
-                    label: const Text('Import files'),
-                  ),
-                  if (all.isNotEmpty && widget.onDelete != null)
-                    TextButton.icon(
-                      key: const Key('sbg-delete-all'),
-                      onPressed: widget.enabled ? () => _delete(all, what: 'all ${all.length} imported sessions') : null,
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      label: const Text('Delete all'),
-                    ),
+        Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
+                child: Text(
+                  'From SBG files (SBaGen sessions). Each plays as it is made.',
+                  key: const Key('sbg-intro'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70, fontSize: 12),
+                ),
+              ),
+            ),
+            // With sessions in the list, importing and deleting are in a menu, so the list has the screen.
+            if (widget.onImport != null && all.isNotEmpty)
+              PopupMenuButton<String>(
+                key: const Key('sbg-menu'),
+                tooltip: 'Import and delete',
+                enabled: widget.enabled,
+                onSelected: (v) => switch (v) {
+                  'folder' => _import(true),
+                  'files' => _import(false),
+                  _ => _delete(all, what: 'all ${all.length} imported sessions'),
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(key: Key('sbg-import-folder'), value: 'folder', child: Text('Import a folder')),
+                  const PopupMenuItem(key: Key('sbg-import-files'), value: 'files', child: Text('Import files')),
+                  if (widget.onDelete != null) const PopupMenuItem(key: Key('sbg-delete-all'), value: 'delete', child: Text('Delete all')),
                 ],
               ),
+          ],
+        ),
+        // With nothing yet, the two ways to import are in plain sight.
+        if (widget.onImport != null && all.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              key: const Key('sbg-buttons'),
+              spacing: 6,
+              children: [
+                FilledButton.icon(
+                  key: const Key('sbg-import-folder'),
+                  style: _small,
+                  onPressed: widget.enabled ? () => _import(true) : null,
+                  icon: const Icon(Icons.folder_open_rounded, size: 16),
+                  label: const Text('Import a folder'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('sbg-import-files'),
+                  style: _small,
+                  onPressed: widget.enabled ? () => _import(false) : null,
+                  icon: const Icon(Icons.file_open_rounded, size: 16),
+                  label: const Text('Import files'),
+                ),
+              ],
             ),
           ),
         if (all.isEmpty)
@@ -229,7 +253,7 @@ class _SbgPageState extends State<SbgPage> {
           )
         else ...[
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: 6),
             child: TextField(
               key: const Key('sbg-search'),
               controller: _search,

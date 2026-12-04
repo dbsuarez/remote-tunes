@@ -97,6 +97,14 @@ void main() {
 
   String text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
 
+  /// Opens the three dots at the top and chooses one of what is in it.
+  Future<void> fromMenu(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(const Key('sbg-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
   String idOf(String name) => c.state.sbg.firstWhere((s) => s.name == name).id;
 
   Future<void> openGroup(WidgetTester tester, String group) async {
@@ -106,6 +114,31 @@ void main() {
   }
 
   group('the page', () {
+    screenTest('with sessions listed, importing and deleting are in a three-dots menu and the note is small', (tester) async {
+      await fill();
+      await open(tester);
+      expect(find.byKey(const Key('sbg-import-folder')), findsNothing, reason: 'no big buttons over the list');
+      expect(find.byKey(const Key('sbg-delete-all')), findsNothing);
+      expect(find.byKey(const Key('sbg-menu')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('sbg-intro'))).style!.fontSize, lessThanOrEqualTo(12));
+      expect(text(tester, 'sbg-intro').length, lessThan(70), reason: 'a short note');
+      await tester.tap(find.byKey(const Key('sbg-menu')));
+      await tester.pumpAndSettle();
+      for (final k in ['sbg-import-folder', 'sbg-import-files', 'sbg-delete-all']) {
+        expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+      }
+      expect(find.text('Import a folder'), findsOneWidget);
+      expect(find.text('Import files'), findsOneWidget);
+      expect(find.text('Delete all'), findsOneWidget);
+    });
+
+    screenTest('with nothing listed the two ways to import are small buttons in plain sight, and there is no menu', (tester) async {
+      await open(tester);
+      expect(find.byKey(const Key('sbg-menu')), findsNothing);
+      expect(tester.getSize(find.byKey(const Key('sbg-import-folder'))).height, lessThanOrEqualTo(34));
+      expect(tester.getSize(find.byKey(const Key('sbg-import-files'))).height, lessThanOrEqualTo(34));
+    });
+
     screenTest('with nothing imported it says how, and offers the two ways', (tester) async {
       await open(tester);
       expect(find.textContaining('No sessions yet. Import a folder'), findsOneWidget);
@@ -129,8 +162,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(c.state.sbg.single.name, 'Okay');
-      await tester.tap(find.byKey(const Key('sbg-import-files')));
-      await tester.pumpAndSettle();
+      await fromMenu(tester, 'sbg-import-files');
       expect(pickedFolder, [true, false]);
       expect(find.text('Imported 1 session'), findsOneWidget, reason: 'the same again is an update');
       expect(find.text('1 updated (the same name in the same place).'), findsOneWidget);
@@ -138,8 +170,7 @@ void main() {
       await tester.pumpAndSettle();
       // Nothing picked: nothing happens.
       picked = null;
-      await tester.tap(find.byKey(const Key('sbg-import-files')));
-      await tester.pumpAndSettle();
+      await fromMenu(tester, 'sbg-import-files');
       expect(find.byKey(const Key('sbg-import-result')), findsNothing);
     });
 
@@ -314,13 +345,30 @@ void main() {
     screenTest('Delete all takes every one away after asking', (tester) async {
       await fill();
       await open(tester);
-      await tester.tap(find.byKey(const Key('sbg-delete-all')));
-      await tester.pumpAndSettle();
+      await fromMenu(tester, 'sbg-delete-all');
       expect(find.text('Delete all 4 imported sessions?'), findsOneWidget);
       await tester.tap(find.byKey(const Key('sbg-delete-yes')));
       await tester.pumpAndSettle();
       expect(c.state.sbg, isEmpty);
       expect(find.byKey(const Key('sbg-search')), findsNothing);
+    });
+
+    screenTest('Delete all asks first: Cancel keeps every session, and nothing is deleted until it is confirmed', (tester) async {
+      await fill();
+      await open(tester);
+      await fromMenu(tester, 'sbg-delete-all');
+      expect(find.text('Delete all 4 imported sessions?'), findsOneWidget);
+      expect(c.state.sbg, hasLength(4), reason: 'asked, not done');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(c.state.sbg, hasLength(4));
+      expect(find.byKey(const Key('sbg-search')), findsOneWidget);
+      // Tapping outside the question does not delete either.
+      await fromMenu(tester, 'sbg-delete-all');
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(c.state.sbg, hasLength(4));
+      expect(find.text('Delete all 4 imported sessions?'), findsNothing);
     });
 
     screenTest('the sessions are not tiles on the Ready page', (tester) async {
@@ -341,7 +389,7 @@ void main() {
       await fill();
       await open(tester, owned: false);
       expect(find.byKey(const Key('sbg-import-folder')), findsNothing);
-      expect(find.byKey(const Key('sbg-delete-all')), findsNothing);
+      expect(find.byKey(const Key('sbg-menu')), findsNothing, reason: 'importing and deleting are done on the phone that plays');
       await openGroup(tester, 'Sleep');
       await tester.tap(find.byKey(Key('sbg-menu-${idOf('Alpha')}')));
       await tester.pumpAndSettle();
