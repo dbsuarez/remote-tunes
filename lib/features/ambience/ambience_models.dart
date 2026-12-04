@@ -278,7 +278,12 @@ class AmbienceState {
     this.ownJourneys = const [],
     this.journeyHz = journeyDefaultHz,
     this.journeyLive = false,
+    this.journeyUnder = const {},
   });
+
+  /// The sound the owner put under a journey that comes with the app, instead of its own: the sound's id, or
+  /// [journeyMusicId], or empty for nothing. A journey that is not here has its usual sound.
+  final Map<String, String> journeyUnder;
 
   /// Journeys are made as they play (nothing is kept), instead of being made once and kept.
   final bool journeyLive;
@@ -377,6 +382,7 @@ class AmbienceState {
         if (journeyTone != JourneyTone.binaural) 'jtone': journeyTone.name,
         if (journeyHz != journeyDefaultHz) 'jhz': journeyHz,
         if (journeyLive) 'jlive': true,
+        if (journeyUnder.isNotEmpty) 'jun': journeyUnder,
         if (preparing.isNotEmpty) 'prep': preparing,
         if (ownJourneys.isNotEmpty) 'cj': [for (final j in ownJourneys) j.toJson()],
       };
@@ -416,6 +422,11 @@ class AmbienceState {
       journeyTone: JourneyToneX.parse(j['jtone']),
       journeyHz: journeyHzOr(j['jhz']),
       journeyLive: j['jlive'] == true,
+      journeyUnder: {
+        if (j['jun'] is Map)
+          for (final e in (j['jun'] as Map).entries)
+            if (e.key is String && isJourneyId(e.key as String) && e.value is String && (e.value as String).length <= 60) e.key as String: e.value as String,
+      },
       ownJourneys: [
         if (j['cj'] is List)
           for (final e in j['cj'] as List)
@@ -527,6 +538,17 @@ abstract class AmbienceControls implements Listenable {
 
   /// Journeys are made as they play (true) or made once and kept (false).
   Future<void> setJourneyLive(bool live);
+
+  /// Puts another sound (null: none; [journeyMusicId]: the song in the player) under a journey that comes with the app.
+  Future<void> setJourneyUnderneath(String journeyId, String? soundId);
+
+  /// Gives a journey that comes with the app its usual sound underneath again.
+  Future<void> resetJourneyUnderneath(String journeyId);
+
+  /// Plays a squeezed version of [journey] (about 90 seconds), made as it plays and not kept, to try it. Another preview or
+  /// journey playing is stopped first.
+  Future<void> previewJourney(Journey journey);
+  Future<void> stopPreview();
 
   /// Keeps a journey of the owner's (a new one, or one changed: it has the same id).
   Future<void> saveJourney(Journey journey);

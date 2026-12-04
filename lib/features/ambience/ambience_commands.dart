@@ -80,6 +80,18 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.setMaxVolume(volume());
       case 'jtone':
         await ambience.setJourneyTone(JourneyToneX.parse(p['tone']));
+      case 'jun':
+        final sound = p['sound'];
+        if (sound is! String || sound.length > 60) bad('That ambience request needs a sound (or nothing).');
+        await ambience.setJourneyUnderneath(text('id'), sound.isEmpty ? null : sound);
+      case 'junReset':
+        await ambience.resetJourneyUnderneath(text('id'));
+      case 'preview':
+        final journey = Journey.fromJson({...(p['journey'] is Map ? Map<String, dynamic>.from(p['journey'] as Map) : const <String, dynamic>{}), 'id': journeyPreviewId});
+        if (journey == null) bad('That journey cannot be tried: it needs five stages and at most an hour.');
+        await ambience.previewJourney(journey);
+      case 'stopPreview':
+        await ambience.stopPreview();
       case 'jlive':
         if (p['on'] is! bool) bad('That ambience request needs on: true or false.');
         await ambience.setJourneyLive(p['on'] as bool);

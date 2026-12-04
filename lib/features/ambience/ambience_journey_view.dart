@@ -64,9 +64,19 @@ class JourneyPage extends StatelessWidget {
     required this.onLive,
     required this.onSave,
     required this.onDelete,
+    required this.onUnder,
+    required this.onUnderReset,
+    required this.controls,
     this.onIcon,
     this.enabled = true,
   });
+
+  /// What plays the preview in the builder.
+  final AmbienceControls controls;
+
+  /// Puts another sound (null: none) under one of the journeys that come with the app, or gives it its own again.
+  final Future<void> Function(String journeyId, String? soundId) onUnder;
+  final Future<void> Function(String journeyId) onUnderReset;
 
   /// Changes the picture of a journey (only where the sounds can be changed: the playing phone).
   final Future<void> Function(String id)? onIcon;
@@ -91,10 +101,73 @@ class JourneyPage extends StatelessWidget {
     final start = edit ?? newJourney('${journeyPrefix}own-${DateTime.now().millisecondsSinceEpoch}');
     final made = await Navigator.of(context).push<Journey>(
       MaterialPageRoute(
-        builder: (_) => JourneyBuilderScreen(start: start, ambientChoices: _underneath, isNew: edit == null, musicOffered: state.music != null),
+        builder: (_) => JourneyBuilderScreen(
+          start: start,
+          ambientChoices: _underneath,
+          isNew: edit == null,
+          musicOffered: state.music != null,
+          controls: controls,
+        ),
       ),
     );
     if (made != null) await onSave(made);
+  }
+
+  /// The journey as it plays: one that comes with the app has the sound the owner put under it, if they did.
+  Journey _effective(Journey j) {
+    final under = state.journeyUnder[j.id];
+    if (under == null) return j;
+    final name = under == journeyMusicId ? 'Music' : (state.sound(under)?.name ?? 'Sound');
+    return j.withUnderneath(under.isEmpty ? null : under, under.isEmpty ? null : name);
+  }
+
+  /// Chooses what is under a journey that comes with the app, with a way back to its usual one.
+  Future<void> _chooseUnderneath(BuildContext context, Journey original) async {
+    final changed = state.journeyUnder.containsKey(original.id);
+    final current = _effective(original).ambientSoundId;
+    final sounds = [..._underneath]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    String label(String? id, String name) => id == original.ambientSoundId ? '$name (usual)' : name;
+    final picked = await showDialog<({bool restore, String? sound})>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('Under ${original.name}'),
+        children: [
+          if (changed)
+            ListTile(
+              key: const Key('journey-under-restore'),
+              leading: const Icon(Icons.restore_rounded),
+              title: Text(original.ambientName == null ? 'Restore the usual: nothing' : 'Restore the usual: ${original.ambientName}'),
+              onTap: () => Navigator.pop(ctx, (restore: true, sound: null)),
+            ),
+          ListTile(
+            key: const Key('journey-under-nothing'),
+            title: Text(label(null, 'Nothing')),
+            trailing: current == null ? const Icon(Icons.check_rounded) : null,
+            onTap: () => Navigator.pop(ctx, (restore: false, sound: null)),
+          ),
+          if (state.music != null || current == journeyMusicId)
+            ListTile(
+              key: const Key('journey-under-music'),
+              title: Text(label(journeyMusicId, 'Music (the song in the player)')),
+              trailing: current == journeyMusicId ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(ctx, (restore: false, sound: journeyMusicId)),
+            ),
+          for (final s in sounds)
+            ListTile(
+              key: Key('journey-under-${s.id}'),
+              title: Text(label(s.id, s.name)),
+              trailing: current == s.id ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(ctx, (restore: false, sound: s.id)),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    if (picked.restore) {
+      await onUnderReset(original.id);
+    } else {
+      await onUnder(original.id, picked.sound);
+    }
   }
 
   Future<void> _ask(BuildContext context, Journey j) async {
@@ -139,22 +212,26 @@ class JourneyPage extends StatelessWidget {
         const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Sessions', key: Key('journey-sessions'))),
         for (final j in journeys)
           _JourneyCard(
-            journey: j,
+            journey: _effective(j),
             state: state,
             onPlay: onPlay,
             onStop: onStop,
             enabled: enabled,
             onPicture: onIcon == null ? null : () => onIcon!(j.id),
+            onUnder: () => _chooseUnderneath(context, j),
+            changed: state.journeyUnder.containsKey(j.id),
           ),
         const Padding(padding: EdgeInsets.fromLTRB(4, 18, 4, 0), child: Text('By feeling', key: Key('journey-feelings'))),
         for (final j in feelingJourneys)
           _JourneyCard(
-            journey: j,
+            journey: _effective(j),
             state: state,
             onPlay: onPlay,
             onStop: onStop,
             enabled: enabled,
             onPicture: onIcon == null ? null : () => onIcon!(j.id),
+            onUnder: () => _chooseUnderneath(context, j),
+            changed: state.journeyUnder.containsKey(j.id),
           ),
         if (state.ownJourneys.isNotEmpty)
           const Padding(padding: EdgeInsets.fromLTRB(4, 18, 4, 0), child: Text('Yours', key: Key('journey-yours'))),
@@ -261,7 +338,13 @@ class _ToneSwitch extends StatelessWidget {
 
 class _JourneyCard extends StatelessWidget {
   const _JourneyCard(
-      {required this.journey, required this.state, required this.onPlay, required this.onStop, required this.enabled, this.onEdit, this.onDelete, this.onPicture});
+      {required this.journey, required this.state, required this.onPlay, required this.onStop, required this.enabled, this.onEdit, this.onDelete, this.onPicture, this.onUnder, this.changed = false});
+
+  /// For a journey that comes with the app: choose the sound under it.
+  final VoidCallback? onUnder;
+
+  /// The sound under it is not the usual one.
+  final bool changed;
 
   /// Change the picture of this journey.
   final VoidCallback? onPicture;
@@ -305,23 +388,26 @@ class _JourneyCard extends StatelessWidget {
                     children: [
                       Text(j.name, style: theme.textTheme.titleMedium),
                       Text(
-                        '${j.totalMinutes} min · ${state.journeyTone == JourneyTone.solfeggio ? 'steady ${state.journeyHz.round()} Hz' : j.arc}${j.ambientName == null ? '' : ' · ${j.ambientName}'}',
+                        '${j.totalMinutes} min · ${state.journeyTone == JourneyTone.solfeggio ? 'steady ${state.journeyHz.round()} Hz' : j.arc}${j.ambientName == null ? '' : ' · ${j.ambientName}'}${changed ? ' (changed)' : ''}',
                         key: Key('journey-summary-${j.id}'),
                         style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
                       ),
                     ],
                   ),
                 ),
-                if (onEdit != null || onPicture != null)
+                if (onEdit != null || onPicture != null || onUnder != null)
                   PopupMenuButton<String>(
                     key: Key('journey-menu-${j.id}'),
                     onSelected: (v) => switch (v) {
                       'edit' => onEdit!(),
                       'picture' => onPicture!(),
+                      'under' => onUnder!(),
                       _ => onDelete!(),
                     },
                     itemBuilder: (_) => [
                       if (onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      if (onUnder != null)
+                        PopupMenuItem(value: 'under', child: Text(changed ? 'Change or restore the sound underneath' : 'Change the sound underneath')),
                       if (onPicture != null) const PopupMenuItem(value: 'picture', child: Text('Change the picture')),
                       if (onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],

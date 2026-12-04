@@ -167,6 +167,14 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls, Ambienc
   @override
   Future<void> setJourneyLive(bool live) => _do('jlive', {'on': live});
   @override
+  Future<void> setJourneyUnderneath(String journeyId, String? soundId) => _do('jun', {'id': journeyId, 'sound': soundId ?? ''});
+  @override
+  Future<void> resetJourneyUnderneath(String journeyId) => _do('junReset', {'id': journeyId});
+  @override
+  Future<void> previewJourney(Journey journey) => _do('preview', {'journey': journey.toJson()});
+  @override
+  Future<void> stopPreview() => _do('stopPreview');
+  @override
   Future<void> saveJourney(Journey journey) => _do('saveJourney', {'journey': journey.toJson()});
   @override
   Future<void> deleteJourney(String journeyId) => _do('deleteJourney', {'id': journeyId});

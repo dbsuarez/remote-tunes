@@ -2430,6 +2430,9 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onSave: (journey) => _run(() => _c.saveJourney(journey)),
         onDelete: (id) => _run(() => _c.deleteJourney(id)),
         onIcon: widget.owner?.setIcon == null ? null : _changeJourneyPicture,
+        onUnder: (id, sound) => _run(() => _c.setJourneyUnderneath(id, sound)),
+        onUnderReset: (id) => _run(() => _c.resetJourneyUnderneath(id)),
+        controls: _c,
       );
     }
     final owner = widget.owner;

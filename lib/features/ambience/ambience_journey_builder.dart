@@ -69,7 +69,11 @@ Journey withStage(Journey j, int index, JourneyStage stage) {
 }
 
 class JourneyBuilderScreen extends StatefulWidget {
-  const JourneyBuilderScreen({super.key, required this.start, required this.ambientChoices, this.isNew = true, this.musicOffered = false});
+  const JourneyBuilderScreen(
+      {super.key, required this.start, required this.ambientChoices, this.isNew = true, this.musicOffered = false, this.controls});
+
+  /// What plays the preview (null: no preview button).
+  final AmbienceControls? controls;
 
   /// The player has a song, so *Music* can be put under the journey.
   final bool musicOffered;
@@ -92,7 +96,24 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
   @override
   void dispose() {
     _name.dispose();
+    // A preview that is still playing stops with the builder.
+    final controls = widget.controls;
+    if (controls != null && controls.state.active.containsKey(journeyPreviewId)) {
+      controls.stopPreview().catchError((Object _) {});
+    }
     super.dispose();
+  }
+
+  Future<void> _preview(AmbienceControls controls) async {
+    try {
+      if (controls.state.active.containsKey(journeyPreviewId)) {
+        await controls.stopPreview();
+      } else {
+        await controls.previewJourney(withMinutes(_result, journeyPreviewMinutes));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   /// What can be put under the tone: nothing, the song in the player, and the sounds A to Z.
@@ -244,8 +265,47 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
               'Where one stage ends the next begins, so the sound never jumps.',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
+            if (widget.controls case final controls?) ...[
+              const SizedBox(height: 16),
+              ListenableBuilder(
+                listenable: controls,
+                builder: (context, _) {
+                  final playing = controls.state.active.containsKey(journeyPreviewId);
+                  final making = controls.state.preparing.containsKey(journeyPreviewId);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('jb-preview'),
+                        onPressed: making ? null : () => _preview(controls),
+                        icon: Icon(playing ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                        label: Text(playing ? 'Stop the preview' : 'Preview'),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        playing
+                            ? 'Playing the five stages squeezed into about a minute and a half.'
+                            : 'Plays a short version, the five stages squeezed into about a minute and a half, with the tone and the sound underneath you chose.',
+                        key: const Key('jb-preview-note'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 20),
-            FilledButton(key: const Key('jb-save'), onPressed: () => Navigator.pop(context, _result), child: const Text('Save journey')),
+            FilledButton(
+              key: const Key('jb-save'),
+              onPressed: () async {
+                final controls = widget.controls;
+                if (controls != null && controls.state.active.containsKey(journeyPreviewId)) {
+                  await controls.stopPreview().catchError((Object _) {});
+                }
+                if (context.mounted) Navigator.pop(context, _result);
+              },
+              child: const Text('Save journey'),
+            ),
           ],
         ),
       ),

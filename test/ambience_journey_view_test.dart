@@ -413,6 +413,105 @@ void main() {
       expect(find.byType(BottomSheet), findsOneWidget, reason: 'the pictures to choose from');
     });
 
+    screenTest('Preview plays a short version while you build, and stops when you save', (tester) async {
+      await open(tester);
+      await reveal(tester, find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('jb-preview')));
+      expect(find.text('Preview'), findsOneWidget);
+      expect(text(tester, 'jb-preview-note'), contains('squeezed into about a minute and a half'));
+      await tester.tap(find.byKey(const Key('jb-preview')));
+      await tester.pumpAndSettle();
+      expect(engine.streams.keys, [journeyPreviewId]);
+      expect(engine.streams.values.single.journey.totalSeconds, closeTo(90, 1e-6));
+      expect(files.prepared, isEmpty);
+      expect(find.text('Stop the preview'), findsOneWidget);
+      expect(text(tester, 'jb-preview-note'), startsWith('Playing the five stages'));
+      await tester.tap(find.byKey(const Key('jb-preview')));
+      await tester.pumpAndSettle();
+      expect(c.state.active, isEmpty);
+      expect(find.text('Preview'), findsOneWidget);
+      // Saving while it plays stops it.
+      await tester.tap(find.byKey(const Key('jb-preview')));
+      await tester.pumpAndSettle();
+      expect(c.state.active.keys, [journeyPreviewId]);
+      await tester.ensureVisible(find.byKey(const Key('jb-save')));
+      await tester.tap(find.byKey(const Key('jb-save')));
+      await tester.pumpAndSettle();
+      expect(c.state.active, isEmpty);
+      expect(c.state.ownJourneys, hasLength(1));
+    });
+
+    screenTest('a preview that is left by going back stops too', (tester) async {
+      await open(tester);
+      await reveal(tester, find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('jb-preview')));
+      await tester.tap(find.byKey(const Key('jb-preview')));
+      await tester.pumpAndSettle();
+      expect(c.state.active.keys, [journeyPreviewId]);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(c.state.active, isEmpty);
+      expect(c.state.ownJourneys, isEmpty);
+    });
+
+    screenTest('the sound under a journey that comes with the app: change it, see it said, restore the usual', (tester) async {
+      await c.addFile('rain', '/down/rain.mp3');
+      await open(tester);
+      expect(text(tester, 'journey-summary-journey-quick-spark'), '15 min · 6 → 12 → 6 Hz');
+      await reveal(tester, find.byKey(const Key('journey-menu-journey-quick-spark')));
+      await tester.tap(find.byKey(const Key('journey-menu-journey-quick-spark')));
+      await tester.pumpAndSettle();
+      expect(find.text('Restore'), findsNothing);
+      await tester.tap(find.text('Change the sound underneath'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('journey-under-restore')), findsNothing, reason: 'nothing changed yet');
+      expect(find.text('Nothing (usual)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('journey-under-rain')));
+      await tester.pumpAndSettle();
+      expect(c.state.journeyUnder, {'journey-quick-spark': 'rain'});
+      expect(text(tester, 'journey-summary-journey-quick-spark'), '15 min · 6 → 12 → 6 Hz · Morning Rain (changed)');
+      await tester.tap(find.byKey(const Key('journey-menu-journey-quick-spark')));
+      await tester.pumpAndSettle();
+      expect(find.text('Change or restore the sound underneath'), findsOneWidget);
+      await tester.tap(find.text('Change or restore the sound underneath'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('journey-under-restore')), findsOneWidget);
+      expect(find.text('Restore the usual: nothing'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('journey-under-restore')));
+      await tester.pumpAndSettle();
+      expect(c.state.journeyUnder, isEmpty);
+      expect(text(tester, 'journey-summary-journey-quick-spark'), '15 min · 6 → 12 → 6 Hz');
+    });
+
+    screenTest('a preset can have nothing under it, and a feeling can have the song', (tester) async {
+      final player = _Song();
+      c.dispose();
+      c = AmbienceController(engine: engine, files: files, store: MemoryAmbienceStore(), music: player);
+      player.ambience = c;
+      await open(tester);
+      await reveal(tester, find.byKey(const Key('journey-menu-journey-build')));
+      await tester.tap(find.byKey(const Key('journey-menu-journey-build')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change the sound underneath'));
+      await tester.pumpAndSettle();
+      expect(find.text('Morning Rain (usual)'), findsNothing, reason: 'no rain file here: not offered');
+      await tester.tap(find.byKey(const Key('journey-under-nothing')));
+      await tester.pumpAndSettle();
+      expect(text(tester, 'journey-summary-journey-build'), '30 min · 4 → 10 → 4 Hz (changed)');
+      await reveal(tester, find.byKey(const Key('journey-menu-journey-feel-warm')));
+      await tester.tap(find.byKey(const Key('journey-menu-journey-feel-warm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change the sound underneath'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('journey-under-music')));
+      await tester.pumpAndSettle();
+      expect(text(tester, 'journey-summary-journey-feel-warm'), '20 min · 7 → 9 → 6 Hz · Music (changed)');
+    });
+
     screenTest('one can be changed and deleted from its menu', (tester) async {
       await c.load();
       await c.saveJourney(newJourney('journey-own-9'));

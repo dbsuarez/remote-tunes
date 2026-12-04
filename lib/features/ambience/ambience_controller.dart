@@ -197,6 +197,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   double _journeyHz = journeyDefaultHz;
   final Map<String, double> _preparing = {};
   final List<Journey> _ownJourneys = [];
+  final Map<String, String> _under = {}; // journey id -> the sound put under it ('' none)
+  Journey? _preview; // the journey being tried in the builder
 
   /// The most journeys of the owner's own.
   static const maxOwnJourneys = 12;
@@ -280,6 +282,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       _journeyTone = JourneyToneX.parse(j['journeyTone']);
       _journeyHz = journeyHzOr(j['journeyHz']);
       _journeyLive = j['journeyLive'] == true;
+      for (final e in (j['journeyUnder'] is Map ? j['journeyUnder'] as Map : const {}).entries) {
+        if (e.key is String && e.value is String && journeyById(e.key as String) != null) _under[e.key as String] = e.value as String;
+      }
       if (j['journeys'] is List) {
         for (final e in j['journeys'] as List) {
           if (Journey.fromJson(e) case final journey? when _ownJourneys.length < maxOwnJourneys && !_ownJourneys.any((x) => x.id == journey.id)) {
@@ -336,16 +341,27 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         if (_journeyTone != JourneyTone.binaural) 'journeyTone': _journeyTone.name,
         if (_journeyHz != journeyDefaultHz) 'journeyHz': _journeyHz,
         if (_journeyLive) 'journeyLive': true,
+        if (_under.isNotEmpty) 'journeyUnder': _under,
         if (_ownJourneys.isNotEmpty) 'journeys': [for (final j in _ownJourneys) j.toJson()],
       }));
     } catch (_) {}
   }
 
   bool _isBuiltIn(String id) => ambienceCatalog.any((s) => s.id == id && s.available);
-  bool _hasAudio(String id) => _saved.containsKey(id) || _isBuiltIn(id) || _ownJourneys.any((j) => j.id == id);
+  bool _hasAudio(String id) =>
+      _saved.containsKey(id) || _isBuiltIn(id) || _ownJourneys.any((j) => j.id == id) || (_preview != null && id == journeyPreviewId);
 
-  /// A journey that comes with the app, or one of the owner's.
-  Journey? _journeyOf(String id) => journeyById(id) ?? _ownJourneys.where((j) => j.id == id).firstOrNull;
+  /// A journey that comes with the app (with the sound the owner put under it, if they did), one of the owner's, or the
+  /// one being tried.
+  Journey? _journeyOf(String id) {
+    if (id == journeyPreviewId) return _preview;
+    final own = _ownJourneys.where((j) => j.id == id).firstOrNull;
+    if (own != null) return own;
+    final preset = journeyById(id);
+    final under = _under[id];
+    if (preset == null || under == null) return preset;
+    return preset.withUnderneath(under.isEmpty ? null : under, under.isEmpty ? null : (under == journeyMusicId ? 'Music' : _nameOf(under)));
+  }
 
   static Map<String, String> _words(Object? j) => {
         if (j is Map)
@@ -389,7 +405,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// Where a sound sits unless it was moved.
   String _homeOf(String id) =>
       ambienceCatalog.where((s) => s.id == id).map((s) => s.category).firstOrNull ??
-      (_ownJourneys.any((j) => j.id == id) ? ambienceJourneyCategory : null) ??
+      (_ownJourneys.any((j) => j.id == id) || id == journeyPreviewId ? ambienceJourneyCategory : null) ??
       (id.startsWith(ownTonePrefix) ? ambienceCustomToneCategory : null) ??
       (_environments.contains(id) ? ambienceEnvironmentCategory : ambienceOwnCategory);
 
@@ -400,6 +416,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       for (final s in ambienceCatalog) s,
       for (final j in _ownJourneys)
         AmbienceSound(id: j.id, name: j.name, category: ambienceJourneyCategory, available: true, once: true),
+      if (_preview != null) const AmbienceSound(id: journeyPreviewId, name: 'Preview', category: ambienceJourneyCategory, available: true, once: true),
       // Environments first, then the owner's other sounds.
       for (final environment in [true, false])
         for (final e in _own.entries)
@@ -474,6 +491,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         journeyTone: _journeyTone,
         journeyHz: _journeyHz,
         journeyLive: _journeyLive,
+        journeyUnder: Map.unmodifiable(_under),
         preparing: Map.unmodifiable(_preparing),
         ownJourneys: List.unmodifiable(_ownJourneys),
       );
@@ -545,7 +563,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   Future<void> _startVoice(String id) async {
     try {
       // A journey played live is made as it plays, a piece at a time.
-      final journey = isJourneyId(id) && _journeyLive ? _journeyOf(id) : null;
+      final journey = isJourneyId(id) && (_journeyLive || id == journeyPreviewId) ? _journeyOf(id) : null;
       if (journey != null) {
         await engine.startStream(id, JourneySynth(journey, _journeyTone, hz: _journeyHz), _volumeOf(id));
         _voices.add(id);
@@ -629,6 +647,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   /// A journey is off: its background layer goes with it.
   Future<void> _dropJourneyLayer() async {
+    if (!_active.containsKey(journeyPreviewId)) _preview = null;
     if (_journeyOn == null) await _endJourneyMusic();
     final id = _journeyAmbient;
     if (id == null || _journeyOn != null) return;
@@ -668,6 +687,44 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         notifyListeners();
         await _save();
       });
+
+  @override
+  Future<void> setJourneyUnderneath(String journeyId, String? soundId) => _inTurn(() async {
+        await load();
+        if (journeyById(journeyId) == null) throw const AmbienceException('That journey has no usual sound to change.');
+        _under[journeyId] = soundId ?? '';
+        notifyListeners();
+        await _save();
+      });
+
+  @override
+  Future<void> resetJourneyUnderneath(String journeyId) => _inTurn(() async {
+        await load();
+        if (_under.remove(journeyId) == null) return;
+        notifyListeners();
+        await _save();
+      });
+
+  @override
+  Future<void> previewJourney(Journey journey) async {
+    await load();
+    final copy = Journey.fromJson({...journey.toJson(), 'id': journeyPreviewId});
+    if (copy == null) throw const AmbienceException('That journey cannot be tried: it needs five stages.');
+    // Another journey, or an earlier preview, makes way.
+    for (final id in [..._active.keys]) {
+      if (isJourneyId(id)) await _setActive(id, false);
+    }
+    _preview = copy;
+    await _setActive(journeyPreviewId, true);
+  }
+
+  @override
+  Future<void> stopPreview() async {
+    if (_preview == null && !_active.containsKey(journeyPreviewId)) return;
+    await _setActive(journeyPreviewId, false);
+    _preview = null;
+    notifyListeners();
+  }
 
   @override
   Future<void> setJourneyLive(bool live) => _inTurn(() async {
@@ -854,6 +911,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   @override
   Future<void> stop() => _inTurn(() async {
         _asked = false;
+        // A journey being tried is gone with Stop.
+        if (_active.remove(journeyPreviewId) != null) _preview = null;
         // Stop (and the sleep timer) silence the song too, unless the owner chose sounds only.
         if (_stopSong) _layered = false;
         await _stopNow();
@@ -932,7 +991,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   @override
   Future<void> setActive(String soundId, bool on) {
-    if (on && isJourneyId(soundId) && !_active.containsKey(soundId) && !_journeyLive) return _startJourney(soundId);
+    if (on && isJourneyId(soundId) && !_active.containsKey(soundId) && !_journeyLive && soundId != journeyPreviewId) return _startJourney(soundId);
     return _setActive(soundId, on);
   }
 

@@ -629,6 +629,86 @@ void main() {
       expect(engine.voices, isEmpty);
     });
 
+    test('a preview plays the squeezed journey live, is not kept, and makes way for and is replaced by others', () async {
+      await c.load();
+      await c.addFile('rain', '/down/rain.mp3');
+      final squeezed = withMinutes(newJourney('journey-own-1').copyWithAmbient('rain', 'Rain'), journeyPreviewMinutes);
+      await c.previewJourney(squeezed);
+      final synth = engine.streams[journeyPreviewId]!;
+      expect(synth.journey.totalSeconds, closeTo(90, 1e-6));
+      expect(synth.journey.id, journeyPreviewId);
+      expect(files.prepared, isEmpty, reason: 'it is made as it plays, nothing is kept');
+      expect(c.state.sounds.where((s) => s.id == journeyPreviewId).single.name, 'Preview');
+      expect(c.state.active.keys, containsAll([journeyPreviewId, 'rain']), reason: 'its sound underneath comes in');
+      // Another journey makes way for it, and it for another.
+      await c.setActive('journey-quick-spark', true);
+      await c.previewJourney(squeezed);
+      expect(c.state.active.keys, isNot(contains('journey-quick-spark')));
+      await c.stopPreview();
+      expect(c.state.active, isEmpty);
+      expect(c.state.sounds.any((s) => s.id == journeyPreviewId), isFalse, reason: 'it is gone');
+      expect(engine.voices, isEmpty);
+      await c.stopPreview(); // nothing to stop: fine
+    });
+
+    test('Stop ends a preview and it is not in the list afterwards; one that cannot be made is refused', () async {
+      await c.load();
+      await c.previewJourney(withMinutes(newJourney('journey-own-1'), 1.5));
+      expect(c.state.playing, isTrue);
+      await c.stop();
+      expect(c.state.active, isEmpty);
+      expect(c.state.sounds.any((s) => s.id == journeyPreviewId), isFalse);
+      final broken = newJourney('journey-own-1');
+      await expectLater(
+          c.previewJourney(Journey(id: broken.id, name: 'x', blurb: '', stages: broken.stages.take(3).toList())), throwsA(isA<AmbienceException>()));
+    });
+
+    test('the sound under a journey that comes with the app can be changed, and restored', () async {
+      await c.load();
+      await c.addFile('rain', '/down/rain.mp3');
+      await c.addFile('ocean', '/down/ocean.mp3');
+      // Quick Spark has nothing under it; Build has rain.
+      await c.setJourneyUnderneath('journey-quick-spark', 'ocean');
+      expect(c.state.journeyUnder, {'journey-quick-spark': 'ocean'});
+      await c.setActive('journey-quick-spark', true);
+      expect(c.state.active.keys, containsAll(['journey-quick-spark', 'ocean']), reason: 'the new sound comes in');
+      engine.remaining = const Duration(minutes: 7);
+      await c.setMaster(1);
+      expect(engine.voices['ocean'], greaterThan(0.1), reason: 'with the usual shape: in during the peak');
+      await c.setActive('journey-quick-spark', false);
+      expect(c.state.active.keys, isNot(contains('ocean')));
+      // Nothing under Build, although its rain is there.
+      await c.setJourneyUnderneath('journey-build', null);
+      await c.setActive('journey-build', true);
+      expect(c.state.active.keys, isNot(contains('rain')));
+      await c.setActive('journey-build', false);
+      // Back to the usual.
+      await c.resetJourneyUnderneath('journey-build');
+      await c.resetJourneyUnderneath('journey-quick-spark');
+      expect(c.state.journeyUnder, isEmpty);
+      await c.setActive('journey-build', true);
+      expect(c.state.active.keys, contains('rain'));
+      await c.setActive('journey-quick-spark', true);
+      expect(c.state.active.keys, isNot(contains('ocean')));
+    });
+
+    test('the choice is kept, travels to the other phone, and only a journey that comes with the app has one', () async {
+      final store = MemoryAmbienceStore();
+      final a = AmbienceController(engine: engine, files: files, store: store);
+      await a.load();
+      await a.setJourneyUnderneath('journey-wind-down', journeyMusicId);
+      await a.setJourneyUnderneath('journey-feel-focus', null);
+      await a.stop();
+      final b = AmbienceController(engine: FakeEngine(), files: FakeFiles(), store: store);
+      await b.load();
+      expect(b.state.journeyUnder, {'journey-wind-down': journeyMusicId, 'journey-feel-focus': ''});
+      expect(AmbienceState.fromJson(b.state.toJson()).journeyUnder, b.state.journeyUnder);
+      await expectLater(b.setJourneyUnderneath('journey-own-1', 'rain'), throwsA(isA<AmbienceException>()));
+      await expectLater(b.setJourneyUnderneath('rain', 'ocean'), throwsA(isA<AmbienceException>()));
+      a.dispose();
+      b.dispose();
+    });
+
     test('a journey of your own is kept, listed, made from its definition, and deleted', () async {
       await c.load();
       final j = newJourney('journey-own-77');

@@ -9,7 +9,7 @@ import 'package:remote_tunes/core/transport/local_websocket_transport.dart';
 import 'package:remote_tunes/features/ambience/ambience_banner.dart' show BannerFraming;
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
-import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart' show newJourney;
+import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart' show newJourney, withMinutes;
 import 'package:remote_tunes/features/ambience/ambience_models.dart' show AmbienceSchedule;
 import 'package:remote_tunes/features/ambience/ambience_remote.dart';
 import 'package:remote_tunes/features/ambience/ambience_session.dart';
@@ -245,6 +245,23 @@ void main() {
       await expectLater(client.sendCommand(RemoteActions.getAmbiencePicture, {}), throwsA(isA<ControllerException>()));
       final none = await client.sendCommandForResult(RemoteActions.getAmbiencePicture, {'key': 'Nothing'});
       expect(none['picture'], isNull);
+      remote.dispose();
+    });
+
+    test('previews a journey and changes what is under one, from the other phone', () async {
+      await connect();
+      final remote = RemoteAmbience(client);
+      await remote.previewJourney(withMinutes(newJourney('journey-own-1'), journeyPreviewMinutes));
+      expect(ambience.state.active.keys, [journeyPreviewId]);
+      await remote.stopPreview();
+      expect(ambience.state.active, isEmpty);
+      await remote.setJourneyUnderneath('journey-build', null);
+      expect(ambience.state.journeyUnder, {'journey-build': ''});
+      expect(remote.state.journeyUnder, {'journey-build': ''});
+      await remote.resetJourneyUnderneath('journey-build');
+      expect(ambience.state.journeyUnder, isEmpty);
+      await expectLater(client.sendCommand(RemoteActions.ambience, {'op': 'preview', 'journey': 'x'}), throwsA(isA<ControllerException>()));
+      await expectLater(client.sendCommand(RemoteActions.ambience, {'op': 'jun', 'id': 'journey-build'}), throwsA(isA<ControllerException>()));
       remote.dispose();
     });
 

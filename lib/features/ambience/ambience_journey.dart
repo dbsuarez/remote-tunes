@@ -13,6 +13,12 @@ const ambienceJourneyCategory = 'Journeys';
 /// What a journey's "sound underneath" is when it is the song in the player: it fades in and out like the others and stops with the journey.
 const journeyMusicId = '@music';
 
+/// The journey being tried in the builder: it is not kept, and plays a squeezed version of what is being made.
+const journeyPreviewId = '${journeyPrefix}own-preview';
+
+/// How long the preview of a journey is.
+const journeyPreviewMinutes = 1.5;
+
 /// Journey sound ids start with this.
 const journeyPrefix = 'journey-';
 
@@ -125,6 +131,26 @@ class Journey {
   /// The ambience sound that fades in and out under the tone (null: none).
   final String? ambientSoundId;
   final String? ambientName;
+
+  /// The same journey with another sound underneath (null: nothing). One that had no sound underneath gets the usual
+  /// shape for it: it comes in during the Build stage and goes out in the last.
+  Journey withUnderneath(String? soundId, String? soundName) {
+    const usual = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 1.0), (1.0, 0.0)];
+    final shaped = stages.any((s) => s.ambient.$1 > 0 || s.ambient.$2 > 0) || stages.length != usual.length
+        ? stages
+        : [
+            for (final (i, s) in stages.indexed)
+              JourneyStage(name: s.name, minutes: s.minutes, beat: s.beat, volume: s.volume, ambient: usual[i], purpose: s.purpose),
+          ];
+    return Journey(
+      id: id,
+      name: name,
+      blurb: blurb,
+      stages: soundId == null ? stages : shaped,
+      ambientSoundId: soundId,
+      ambientName: soundId == null ? null : soundName,
+    );
+  }
 
   /// One of the owner's own (not one that comes with the app).
   bool get own => id.startsWith('${journeyPrefix}own-');
