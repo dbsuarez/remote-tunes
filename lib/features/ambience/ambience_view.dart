@@ -17,6 +17,8 @@ import 'ambience_journey.dart';
 import 'ambience_journey_view.dart';
 import 'ambience_online.dart';
 import 'ambience_remote.dart' show AmbiencePictures;
+import 'ambience_sbg.dart';
+import 'ambience_sbg_view.dart';
 import 'freesound.dart';
 import 'ambience_import.dart';
 import 'ambience_manage.dart';
@@ -60,6 +62,10 @@ const ambienceDefaultBackground = 'assets/backgrounds/dusk.jpg';
 class AmbienceOwner {
   const AmbienceOwner({
     this.journeyStorage,
+    this.pickSbg,
+    this.importSbg,
+    this.deleteSbg,
+    this.sbgNotes,
     required this.pickFile,
     required this.addFile,
     required this.addOwnSound,
@@ -148,6 +154,15 @@ class AmbienceOwner {
 
   /// How much room the made journeys take and taking them away (null: not offered).
   final JourneyStorage? journeyStorage;
+
+  /// Lets the owner choose a folder of SBG files (true) or some files (false) and gives them with where each was filed, or
+  /// null. With [importSbg] and [deleteSbg] it is what imports and takes away SBG sessions (null: not offered).
+  final Future<List<SbgSource>?> Function(bool folder)? pickSbg;
+  final Future<SbgImportResult> Function(List<SbgSource> files)? importSbg;
+  final Future<void> Function(Iterable<String> ids)? deleteSbg;
+
+  /// What a session's file says about itself.
+  final Future<List<String>> Function(String id)? sbgNotes;
 
   /// Lets the owner choose a folder and gives the files in it, or null. Null: importing is not offered.
   final Future<List<String>?> Function()? pickFolder;
@@ -1633,6 +1648,18 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (tone != null && mounted) await _run(() => _c.setJourneyTone(tone));
   }
 
+  /// Picks SBG files (a folder, or some files) and imports them.
+  Future<SbgImportResult?> _importSbg(bool folder) async {
+    final owner = widget.owner!;
+    SbgImportResult? result;
+    await _run(() async {
+      final picked = await owner.pickSbg!(folder);
+      if (picked == null || picked.isEmpty) return;
+      result = await owner.importSbg!(picked);
+    });
+    return result;
+  }
+
   /// The picture of a journey, chosen from the same pictures as for any sound.
   Future<void> _changeJourneyPicture(String id) async {
     final sound = _c.state.sound(id);
@@ -1956,7 +1983,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           for (final c in state.categoryList)
             if (used.contains(c.id) ||
                 (widget.owner != null && (c.custom || c.id == ambienceOwnCategory)) ||
-                (widget.owner?.addTone != null && c.id == ambienceCustomToneCategory))
+                (widget.owner?.addTone != null && c.id == ambienceCustomToneCategory) ||
+                (widget.owner?.pickSbg != null && c.id == ambienceSbgCategory))
               c.id,
         };
         final pages = <String?>[null, _selected, ...all];
@@ -2418,6 +2446,19 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// One page: the sounds ready to play (by category), or every place of one category.
   Widget _page(ThemeData theme, AmbienceState state, Set<String> all, String? page) {
     if (page == _selected) return _selectedPage(theme, state);
+    if (page == ambienceSbgCategory) {
+      final o = widget.owner;
+      return SbgPage(
+        state: state,
+        enabled: widget.enabled,
+        onPlay: (id) => _run(() => _c.setActive(id, true)),
+        onStop: (id) => _run(() => _c.setActive(id, false)),
+        onPreview: (id) => _run(() => _c.previewSbg(id)),
+        onImport: o?.pickSbg == null || o?.importSbg == null ? null : _importSbg,
+        onNotes: o?.sbgNotes,
+        onDelete: o?.deleteSbg == null ? null : (ids) => _run(() => o!.deleteSbg!(ids)),
+      );
+    }
     if (page == ambienceJourneyCategory) {
       return JourneyPage(
         state: state,
@@ -2436,11 +2477,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       );
     }
     final owner = widget.owner;
-    bool visible(AmbienceSound s) => page == null ? s.available : s.category == page;
+    bool visible(AmbienceSound s) => page == null ? s.available && s.category != ambienceSbgCategory : s.category == page;
     final categories = [
       for (final c in all)
         if (page == c ||
-            (page == null && (state.sounds.any((s) => s.category == c && s.available) || (c == ambienceOwnCategory && owner != null))))
+            (page == null &&
+                c != ambienceSbgCategory &&
+                (state.sounds.any((s) => s.category == c && s.available) || (c == ambienceOwnCategory && owner != null))))
           c,
     ];
     return LayoutBuilder(

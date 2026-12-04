@@ -1,0 +1,326 @@
+/// The SBG sessions page: the sessions imported from SBaGen files, filed in the groups of the folders they came from,
+/// with a search box, Play, Stop and a short Preview for each, and (on the phone that plays) importing and deleting.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../core/widgets/empty_state.dart';
+import 'ambience_models.dart';
+import 'ambience_sbg.dart';
+
+/// How strong a folder says its sessions are, from the mildest, so the list is in that order (others come after, A to Z).
+const _strengthOrder = ['weak', 'mild', 'semi-moderate', 'moderate', 'semi-strong', 'strong', 'very strong', 'strongest', 'extreme'];
+
+int _rank(String strength) {
+  final at = _strengthOrder.indexOf(strength.toLowerCase());
+  return at < 0 ? _strengthOrder.length : at;
+}
+
+String _clock(int seconds) {
+  final s = seconds.clamp(0, 1 << 30);
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+}
+
+class SbgPage extends StatefulWidget {
+  const SbgPage({
+    super.key,
+    required this.state,
+    required this.onPlay,
+    required this.onStop,
+    required this.onPreview,
+    this.onImport,
+    this.onNotes,
+    this.onDelete,
+    this.enabled = true,
+  });
+
+  final AmbienceState state;
+  final Future<void> Function(String id) onPlay;
+  final Future<void> Function(String id) onStop;
+  final Future<void> Function(String id) onPreview;
+
+  /// Imports sessions from a folder (true) or from chosen files (false); null where it cannot be done (the other phone).
+  final Future<SbgImportResult?> Function(bool folder)? onImport;
+  final Future<List<String>> Function(String id)? onNotes;
+  final Future<void> Function(List<String> ids)? onDelete;
+  final bool enabled;
+
+  @override
+  State<SbgPage> createState() => _SbgPageState();
+}
+
+class _SbgPageState extends State<SbgPage> {
+  final _search = TextEditingController();
+  String _words = '';
+
+  /// The most there was left of each session that plays, to show how far it has got (a preview is shorter).
+  final _total = <String, int>{};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _import(bool folder) async {
+    final result = await widget.onImport!(folder);
+    if (result == null || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('sbg-import-result'),
+        title: Text(result.added + result.updated == 0 ? 'Nothing was imported' : 'Imported ${result.added + result.updated} session${result.added + result.updated == 1 ? '' : 's'}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (result.added > 0) Text('${result.added} added.'),
+              if (result.updated > 0) Text('${result.updated} updated (the same name in the same place).'),
+              if (result.ignoredParts > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${result.ignoredParts} part${result.ignoredParts == 1 ? '' : 's'} of the files cannot be played here (such as bells or other noises) and are left out.'),
+                ),
+              if (result.failed.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('${result.failed.length} file${result.failed.length == 1 ? '' : 's'} could not be read:', style: Theme.of(ctx).textTheme.labelLarge),
+                for (final f in result.failed.take(8)) Text('${f.file}: ${f.reason}', maxLines: 3, overflow: TextOverflow.ellipsis),
+                if (result.failed.length > 8) Text('and ${result.failed.length - 8} more.'),
+              ],
+            ],
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+  }
+
+  Future<void> _notes(SbgInfo s) async {
+    final notes = await widget.onNotes!(s.id);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('sbg-notes'),
+        title: Text(s.name),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('What the file says about itself:', style: Theme.of(ctx).textTheme.labelLarge),
+              const SizedBox(height: 6),
+              Text(notes.isEmpty ? 'Nothing.' : notes.join('\n')),
+            ],
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+  }
+
+  Future<void> _delete(List<SbgInfo> sessions, {required String what}) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete $what?'),
+        content: const Text('They are taken out of the app (the original files are not touched). You can import them again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('sbg-delete-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok == true) await widget.onDelete!([for (final s in sessions) s.id]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final all = widget.state.sbg;
+    final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    bool matches(SbgInfo s) => words.every((w) => '${s.name} ${s.group} ${s.strength}'.toLowerCase().contains(w));
+    final shown = [for (final s in all) if (matches(s)) s];
+    final groups = <String, List<SbgInfo>>{};
+    for (final s in shown) {
+      groups.putIfAbsent(s.group, () => []).add(s);
+    }
+    final names = groups.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    for (final list in groups.values) {
+      list.sort((a, b) {
+        final r = _rank(a.strength).compareTo(_rank(b.strength));
+        return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    }
+    return ListView(
+      key: const PageStorageKey('amb-list-sbg'),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text(
+            'Sessions imported from SBG files (the sessions of SBaGen). Each plays as it is made, from the tones and the pink noise its file describes.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+          ),
+        ),
+        if (widget.onImport != null)
+          Card(
+            color: Colors.white.withValues(alpha: 0.12),
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    key: const Key('sbg-import-folder'),
+                    onPressed: widget.enabled ? () => _import(true) : null,
+                    icon: const Icon(Icons.folder_open_rounded),
+                    label: const Text('Import a folder'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('sbg-import-files'),
+                    onPressed: widget.enabled ? () => _import(false) : null,
+                    icon: const Icon(Icons.file_open_rounded),
+                    label: const Text('Import files'),
+                  ),
+                  if (all.isNotEmpty && widget.onDelete != null)
+                    TextButton.icon(
+                      key: const Key('sbg-delete-all'),
+                      onPressed: widget.enabled ? () => _delete(all, what: 'all ${all.length} imported sessions') : null,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete all'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (all.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: EmptyStateAnimation(
+              message: widget.onImport != null
+                  ? 'No sessions yet. Import a folder of .sbg files: each subfolder becomes a group.'
+                  : 'No sessions yet. They are imported on the phone that plays.',
+            ),
+          )
+        else ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: TextField(
+              key: const Key('sbg-search'),
+              controller: _search,
+              decoration: InputDecoration(
+                hintText: 'Search ${all.length} sessions',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _words.isEmpty
+                    ? null
+                    : IconButton(
+                        key: const Key('sbg-search-clear'),
+                        icon: const Icon(Icons.close_rounded),
+                        tooltip: 'Clear',
+                        onPressed: () => setState(() {
+                          _search.clear();
+                          _words = '';
+                        }),
+                      ),
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
+              ),
+              onChanged: (v) => setState(() => _words = v),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+            child: Text(
+              words.isEmpty ? '${all.length} sessions in ${names.length} group${names.length == 1 ? '' : 's'}' : '${shown.length} found',
+              key: const Key('sbg-count'),
+              style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+            ),
+          ),
+          if (shown.isEmpty)
+            Padding(padding: const EdgeInsets.only(top: 12), child: EmptyStateAnimation(message: 'No session matches "${_words.trim()}".', compact: true)),
+          for (final g in names)
+            Theme(
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                key: PageStorageKey('sbg-group-$g-${words.isEmpty}'),
+                initiallyExpanded: words.isNotEmpty || names.length == 1,
+                tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                title: Text(g, key: Key('sbg-group-$g')),
+                subtitle: Text('${groups[g]!.length} session${groups[g]!.length == 1 ? '' : 's'}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                children: [for (final s in groups[g]!) _row(context, s)],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, SbgInfo s) {
+    final theme = Theme.of(context);
+    final on = widget.state.active.containsKey(s.id);
+    final left = on ? widget.state.onceLeft : null;
+    if (!on) {
+      _total.remove(s.id);
+    } else if (left != null && left > (_total[s.id] ?? 0)) {
+      _total[s.id] = left;
+    }
+    return Card(
+      key: Key('sbg-row-${s.id}'),
+      color: Colors.white.withValues(alpha: on ? 0.22 : 0.1),
+      margin: const EdgeInsets.only(bottom: 6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+        child: Column(
+          children: [
+            ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.only(left: 4, right: 0),
+              leading: on
+                  ? IconButton.filledTonal(key: Key('sbg-stop-${s.id}'), onPressed: widget.enabled ? () => widget.onStop(s.id) : null, icon: const Icon(Icons.stop_rounded))
+                  : IconButton.filled(key: Key('sbg-play-${s.id}'), onPressed: widget.enabled ? () => widget.onPlay(s.id) : null, icon: const Icon(Icons.play_arrow_rounded)),
+              title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                '${s.minutes} min${s.strength.isEmpty ? '' : ' · ${s.strength}'} · ${s.stages} step${s.stages == 1 ? '' : 's'}',
+                key: Key('sbg-info-${s.id}'),
+                style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+              ),
+              trailing: PopupMenuButton<String>(
+                key: Key('sbg-menu-${s.id}'),
+                onSelected: (v) => switch (v) {
+                  'preview' => widget.onPreview(s.id),
+                  'notes' => _notes(s),
+                  _ => _delete([s], what: '"${s.name}"'),
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'preview', child: Text('Preview (a short version)')),
+                  if (widget.onNotes != null) const PopupMenuItem(value: 'notes', child: Text('About this file')),
+                  if (widget.onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                ],
+              ),
+            ),
+            if (on)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LinearProgressIndicator(
+                      key: Key('sbg-progress-${s.id}'),
+                      value: left == null || (_total[s.id] ?? 0) == 0 ? null : (1 - left / _total[s.id]!).clamp(0.0, 1.0),
+                    ),
+                    if (left != null)
+                      Text('${_clock(left)} left', key: Key('sbg-left-${s.id}'), style: theme.textTheme.labelSmall),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

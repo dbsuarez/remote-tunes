@@ -15,7 +15,8 @@ import '../../providers/providers.dart' show settingsProvider;
 import '../../providers/connection_providers.dart';
 import '../../providers/library_providers.dart' show permissionsProvider;
 import '../library/folder_browser.dart';
-import 'ambience_controller.dart' show AmbienceException, ambienceExtensions;
+import 'ambience_controller.dart' show AmbienceController, AmbienceException, ambienceExtensions;
+import 'ambience_sbg.dart' show SbgSource;
 import 'ambience_online.dart';
 import 'ambience_phone.dart' show PhoneAmbienceFiles;
 import 'ambience_remote.dart';
@@ -135,6 +136,57 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
     return (await ref.read(folderSourceProvider).list(folder)).files;
   }
 
+  /// SBG files chosen in our own browser: a folder (every .sbg file in it and in the folders inside it, filed by the
+  /// folders: the first folder is the group, the one inside it how strong) or some files (filed under *Imported*).
+  Future<List<SbgSource>?> _pickSbg(bool folder) async {
+    if (!await _mayBrowse() || !mounted) return null;
+    if (!folder) {
+      final paths = await showFilesBrowser(
+        context,
+        title: 'Choose SBG files',
+        extensions: const {'sbg'},
+        needsAllFiles: true,
+        systemPicker: () async {
+          final r = await FilePicker.platform.pickFiles(type: FileType.any, allowMultiple: true);
+          return [for (final f in r?.files ?? const <PlatformFile>[]) if (f.path != null && f.path!.toLowerCase().endsWith('.sbg')) f.path!];
+        },
+      );
+      return paths == null ? null : [for (final path in paths) (path: path, group: 'Imported', strength: '')];
+    }
+    final root = await showFolderBrowser(
+      context,
+      title: 'Import SBG sessions',
+      action: 'Import from this folder',
+      showTypes: const {'sbg'},
+      needsAllFiles: true,
+    );
+    if (root == null) return null;
+    final source = ref.read(folderSourceProvider);
+    final found = <SbgSource>[];
+    Future<void> walk(String folder, int depth) async {
+      if (found.length >= AmbienceController.maxSbg + 100 || depth > 6) return;
+      final contents = await source.list(folder);
+      for (final file in contents.files) {
+        if (!file.toLowerCase().endsWith('.sbg')) continue;
+        // The folders between the chosen one and the file: the group, then how strong.
+        final rel = p.relative(p.dirname(file), from: root);
+        final parts = rel == '.' ? const <String>[] : p.split(rel);
+        found.add((
+          path: file,
+          group: parts.isEmpty ? p.basename(root) : parts[0],
+          strength: parts.length >= 2 ? parts[1] : '',
+        ));
+      }
+      for (final sub in contents.folders) {
+        await walk(sub, depth + 1);
+      }
+    }
+
+    await walk(root, 0);
+    if (found.isEmpty) throw const AmbienceException('There are no .sbg files in that folder.');
+    return found;
+  }
+
   /// What the owner calls this screen (Settings).
   String get _name => ref.watch(settingsProvider).valueOrNull?.ambienceName ?? AppSettings.defaultAmbienceName;
 
@@ -158,6 +210,10 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
       owner: AmbienceOwner(
         rename: ambience.renameSound,
         organizer: ambience,
+        pickSbg: _pickSbg,
+        importSbg: ambience.importSbg,
+        deleteSbg: ambience.deleteSbg,
+        sbgNotes: ambience.sbgNotes,
         journeyStorage: switch (ambience.files) {
           final PhoneAmbienceFiles f => f,
           _ => null,

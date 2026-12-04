@@ -17,7 +17,7 @@ import 'ambience_beats.dart';
 import 'ambience_controller.dart';
 import 'ambience_journey.dart';
 import 'ambience_journey_render.dart';
-import 'ambience_journey_synth.dart';
+import 'ambience_pcm.dart';
 import 'ambience_noise.dart';
 import 'ambience_tones.dart';
 
@@ -56,7 +56,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
   static const _lead = Duration(seconds: 12);
 
   @override
-  Future<void> startStream(String id, JourneySynth synth, double volume) async {
+  Future<void> startStream(String id, PcmSynth synth, double volume) async {
     _release?.cancel();
     _release = null;
     await _ready();
@@ -280,7 +280,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
 class _Feed {
   _Feed(this.synth, this.source);
 
-  final JourneySynth synth;
+  final PcmSynth synth;
   final AudioSource source;
 
   /// Runs while it is heard (paused: stands still), so it says how far the journey has got.

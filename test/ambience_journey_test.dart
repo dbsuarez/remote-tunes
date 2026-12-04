@@ -596,7 +596,7 @@ void main() {
       expect(c.state.journeyLive, isTrue);
       await c.setActive('journey-quick-spark', true);
       expect(files.prepared, isEmpty, reason: 'no file is made');
-      final synth = engine.streams['journey-quick-spark']!;
+      final synth = engine.streams['journey-quick-spark']! as JourneySynth;
       expect((synth.journey.id, synth.tone, synth.hz), ('journey-quick-spark', JourneyTone.solfeggio, 417));
       expect(engine.onceOnly, contains('journey-quick-spark'));
       expect(c.state.playing, isTrue);
@@ -616,7 +616,7 @@ void main() {
       await c.setJourneyLive(true);
       await c.saveJourney(withMinutes(newJourney('journey-own-8').copyWithAmbient('rain', 'Rain'), 10));
       await c.setActive('journey-own-8', true);
-      expect(engine.streams['journey-own-8']!.journey.totalMinutes, 10);
+      expect((engine.streams['journey-own-8']! as JourneySynth).journey.totalMinutes, 10);
       expect(c.state.active.keys, containsAll(['journey-own-8', 'rain']));
     });
 
@@ -634,7 +634,7 @@ void main() {
       await c.addFile('rain', '/down/rain.mp3');
       final squeezed = withMinutes(newJourney('journey-own-1').copyWithAmbient('rain', 'Rain'), journeyPreviewMinutes);
       await c.previewJourney(squeezed);
-      final synth = engine.streams[journeyPreviewId]!;
+      final synth = engine.streams[journeyPreviewId]! as JourneySynth;
       expect(synth.journey.totalSeconds, closeTo(90, 1e-6));
       expect(synth.journey.id, journeyPreviewId);
       expect(files.prepared, isEmpty, reason: 'it is made as it plays, nothing is kept');

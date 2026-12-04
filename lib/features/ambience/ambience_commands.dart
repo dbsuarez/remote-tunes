@@ -90,6 +90,8 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         final journey = Journey.fromJson({...(p['journey'] is Map ? Map<String, dynamic>.from(p['journey'] as Map) : const <String, dynamic>{}), 'id': journeyPreviewId});
         if (journey == null) bad('That journey cannot be tried: it needs five stages and at most an hour.');
         await ambience.previewJourney(journey);
+      case 'sbgPreview':
+        await ambience.previewSbg(text('id'));
       case 'stopPreview':
         await ambience.stopPreview();
       case 'jlive':

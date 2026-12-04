@@ -8,6 +8,7 @@ import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_goals.dart' show feelingJourneys;
+import 'package:remote_tunes/features/ambience/ambience_journey_synth.dart' show JourneySynth;
 import 'package:remote_tunes/features/ambience/ambience_journey_view.dart';
 import 'package:remote_tunes/features/ambience/ambience_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -424,7 +425,7 @@ void main() {
       await tester.tap(find.byKey(const Key('jb-preview')));
       await tester.pumpAndSettle();
       expect(engine.streams.keys, [journeyPreviewId]);
-      expect(engine.streams.values.single.journey.totalSeconds, closeTo(90, 1e-6));
+      expect((engine.streams.values.single as JourneySynth).journey.totalSeconds, closeTo(90, 1e-6));
       expect(files.prepared, isEmpty);
       expect(find.text('Stop the preview'), findsOneWidget);
       expect(text(tester, 'jb-preview-note'), startsWith('Playing the five stages'));

@@ -7,23 +7,28 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'ambience_journey.dart';
+import 'ambience_pcm.dart';
 
 /// The sound is made at this rate: the tones are low, so there is no use for more.
 const journeyRate = 22050;
 
 /// A journey's sound, as 16-bit samples (stereo for binaural, otherwise mono), to be read from the start in pieces.
-class JourneySynth {
+class JourneySynth implements PcmSynth {
   JourneySynth(this.journey, this.tone, {this.hz = journeyDefaultHz});
 
   final Journey journey;
   final JourneyTone tone;
   final double hz;
 
+  @override
   int get channels => tone == JourneyTone.binaural ? 2 : 1;
+  @override
   int get rate => journeyRate;
+  @override
   double get totalSeconds => journey.totalSeconds;
 
   /// How many frames the whole sound has.
+  @override
   int get totalFrames => (journey.totalSeconds * journeyRate).round();
 
   int _at = 0;
@@ -31,10 +36,13 @@ class JourneySynth {
   static const _twoPi = 2 * pi;
 
   /// How many frames have been made.
+  @override
   int get made => _at;
+  @override
   bool get done => _at >= totalFrames;
 
   /// The next [frames] frames (fewer at the end), as little-endian 16-bit samples.
+  @override
   Uint8List next(int frames) {
     final n = min(frames, totalFrames - _at);
     if (n <= 0) return Uint8List(0);

@@ -9,6 +9,9 @@ import 'ambience_beats.dart';
 import 'ambience_import.dart';
 import 'ambience_journey.dart';
 import 'ambience_journey_synth.dart';
+import 'ambience_pcm.dart';
+import 'ambience_sbg.dart';
+import 'ambience_sbg_synth.dart';
 import 'ambience_models.dart';
 import 'ambience_picture.dart';
 import 'ambience_tones.dart';
@@ -22,7 +25,7 @@ abstract class AmbienceEngine {
 
   /// Plays the sound of a journey as it is made, a piece at a time (nothing is kept in a file), as the voice [id]. It
   /// plays once. What [left] says for it is what is left of the journey.
-  Future<void> startStream(String id, JourneySynth synth, double volume);
+  Future<void> startStream(String id, PcmSynth synth, double volume);
 
   /// What is left of a voice that does not loop, or null if it cannot be told.
   Duration? left(String id);
@@ -199,6 +202,12 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   final List<Journey> _ownJourneys = [];
   final Map<String, String> _under = {}; // journey id -> the sound put under it ('' none)
   Journey? _preview; // the journey being tried in the builder
+  final Map<String, SbgInfo> _sbg = {}; // the imported SBG sessions
+  final Map<String, SbgSession> _sbgRead = {}; // the ones read from their file (kept while playing)
+  String? _sbgTrial; // the session that plays squeezed, to be tried
+
+  /// The most sessions that can be imported.
+  static const maxSbg = 300;
 
   /// The most journeys of the owner's own.
   static const maxOwnJourneys = 12;
@@ -282,6 +291,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       _journeyTone = JourneyToneX.parse(j['journeyTone']);
       _journeyHz = journeyHzOr(j['journeyHz']);
       _journeyLive = j['journeyLive'] == true;
+      for (final e in (j['sbg'] is List ? j['sbg'] as List : const []).whereType<Object>()) {
+        if (SbgInfo.fromJson(e) case final info? when _sbg.length < maxSbg) _sbg[info.id] = info;
+      }
       for (final e in (j['journeyUnder'] is Map ? j['journeyUnder'] as Map : const {}).entries) {
         if (e.key is String && e.value is String && journeyById(e.key as String) != null) _under[e.key as String] = e.value as String;
       }
@@ -342,6 +354,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         if (_journeyHz != journeyDefaultHz) 'journeyHz': _journeyHz,
         if (_journeyLive) 'journeyLive': true,
         if (_under.isNotEmpty) 'journeyUnder': _under,
+        if (_sbg.isNotEmpty) 'sbg': [for (final s in _sbg.values) s.toJson()],
         if (_ownJourneys.isNotEmpty) 'journeys': [for (final j in _ownJourneys) j.toJson()],
       }));
     } catch (_) {}
@@ -375,6 +388,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   static final List<String> _builtInCategories = [
     ...{for (final s in ambienceCatalog) s.category},
     ambienceCustomToneCategory,
+    ambienceSbgCategory,
     ambienceEnvironmentCategory,
     ambienceOwnCategory,
   ];
@@ -406,6 +420,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   String _homeOf(String id) =>
       ambienceCatalog.where((s) => s.id == id).map((s) => s.category).firstOrNull ??
       (_ownJourneys.any((j) => j.id == id) || id == journeyPreviewId ? ambienceJourneyCategory : null) ??
+      (_sbg.containsKey(id) ? ambienceSbgCategory : null) ??
       (id.startsWith(ownTonePrefix) ? ambienceCustomToneCategory : null) ??
       (_environments.contains(id) ? ambienceEnvironmentCategory : ambienceOwnCategory);
 
@@ -416,6 +431,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       for (final s in ambienceCatalog) s,
       for (final j in _ownJourneys)
         AmbienceSound(id: j.id, name: j.name, category: ambienceJourneyCategory, available: true, once: true),
+      for (final s in _sbg.values) AmbienceSound(id: s.id, name: s.name, category: ambienceSbgCategory, available: true, once: true),
       if (_preview != null) const AmbienceSound(id: journeyPreviewId, name: 'Preview', category: ambienceJourneyCategory, available: true, once: true),
       // Environments first, then the owner's other sounds.
       for (final environment in [true, false])
@@ -492,6 +508,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         journeyHz: _journeyHz,
         journeyLive: _journeyLive,
         journeyUnder: Map.unmodifiable(_under),
+        sbg: List.unmodifiable(_sbg.values),
         preparing: Map.unmodifiable(_preparing),
         ownJourneys: List.unmodifiable(_ownJourneys),
       );
@@ -562,6 +579,14 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   Future<void> _startVoice(String id) async {
     try {
+      // An imported session is made as it plays, from its file.
+      if (isSbgId(id)) {
+        final session = await _readSbg(id);
+        if (session == null) throw const AmbienceException('no file');
+        await engine.startStream(id, SbgSynth(_sbgTrial == id ? session.squeezed(sbgTrialSeconds) : session), _volumeOf(id));
+        _voices.add(id);
+        return;
+      }
       // A journey played live is made as it plays, a piece at a time.
       final journey = isJourneyId(id) && (_journeyLive || id == journeyPreviewId) ? _journeyOf(id) : null;
       if (journey != null) {
@@ -648,6 +673,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// A journey is off: its background layer goes with it.
   Future<void> _dropJourneyLayer() async {
     if (!_active.containsKey(journeyPreviewId)) _preview = null;
+    final trial = _sbgTrial;
+    if (trial != null && !_active.containsKey(trial)) _sbgTrial = null;
     if (_journeyOn == null) await _endJourneyMusic();
     final id = _journeyAmbient;
     if (id == null || _journeyOn != null) return;
@@ -704,6 +731,100 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         notifyListeners();
         await _save();
       });
+
+  // --------------------------------------------------------------- imported SBG sessions
+
+  /// The session of a file, read from where it was kept (and remembered while it plays); null if it cannot be read.
+  Future<SbgSession?> _readSbg(String id) async {
+    final known = _sbgRead[id];
+    if (known != null) return known;
+    try {
+      final path = await files.pathFor(id, _saved[id]);
+      final bytes = path == null ? null : await files.read(path);
+      if (bytes == null) return null;
+      final session = SbgSession.parse(utf8.decode(bytes, allowMalformed: true), fallbackName: _sbg[id]?.name ?? 'Session');
+      if (_sbgRead.length >= 3) _sbgRead.remove(_sbgRead.keys.first);
+      return _sbgRead[id] = session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _clip(String s, int most) => s.length <= most ? s : s.substring(0, most);
+
+  var _sbgSeq = 0;
+
+  /// Imports SBG files: each is read (a file that cannot be is listed with why, and the others carry on), kept, and filed
+  /// under its group. The same name in the same group and strength is updated, not added twice.
+  Future<SbgImportResult> importSbg(List<SbgSource> sources) async {
+    await load();
+    var added = 0, updated = 0, ignoredParts = 0;
+    final failed = <({String file, String reason})>[];
+    await _inTurn(() async {
+      for (final src in sources) {
+        final fileName = src.path.split(RegExp(r'[\\/]')).last;
+        try {
+          final bytes = await files.read(src.path);
+          if (bytes == null) throw const SbgFormatException('The file could not be read.');
+          final session = SbgSession.parse(utf8.decode(bytes, allowMalformed: true),
+              fallbackName: fileName.replaceFirst(RegExp(r'\.sbg$', caseSensitive: false), ''));
+          final group = src.group.trim().isEmpty ? 'Imported' : _clip(src.group.trim(), 60);
+          final strength = _clip(src.strength.trim(), 40);
+          final name = _clip(session.name, 80);
+          final existing = _sbg.values.where((i) => i.name == name && i.group == group && i.strength == strength).firstOrNull;
+          if (existing == null && _sbg.length >= maxSbg) {
+            failed.add((file: fileName, reason: 'There is room for $maxSbg imported sessions.'));
+            continue;
+          }
+          final id = existing?.id ?? '$sbgPrefix${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}-${_sbgSeq++}';
+          final old = _saved[id];
+          final saved = await files.add(id, src.path);
+          _saved[id] = saved;
+          if (old != null && old != saved) await files.remove(old);
+          _sbgRead.remove(id);
+          _sbg[id] = SbgInfo(id: id, name: name, group: group, strength: strength, minutes: session.totalMinutes, stages: session.stages);
+          existing == null ? added++ : updated++;
+          ignoredParts += session.ignored.length;
+        } on SbgFormatException catch (e) {
+          failed.add((file: fileName, reason: e.message));
+        } catch (_) {
+          failed.add((file: fileName, reason: 'The file could not be imported.'));
+        }
+      }
+      notifyListeners();
+      await _save();
+    });
+    return (added: added, updated: updated, failed: failed, ignoredParts: ignoredParts);
+  }
+
+  /// Takes imported sessions away (and their files).
+  Future<void> deleteSbg(Iterable<String> ids) => _inTurn(() async {
+        await load();
+        for (final id in ids.toList()) {
+          if (_sbg.remove(id) == null) continue;
+          _active.remove(id);
+          if (_voices.remove(id)) await engine.stop(id);
+          final saved = _saved.remove(id);
+          if (saved != null) await files.remove(saved);
+          _sbgRead.remove(id);
+          if (_sbgTrial == id) _sbgTrial = null;
+        }
+        if (_active.isEmpty && _playing) await _stopNow();
+        notifyListeners();
+        await _save();
+      });
+
+  /// What a session's file says about itself, or an empty list.
+  Future<List<String>> sbgNotes(String id) async => (await _readSbg(id))?.notes ?? const [];
+
+  @override
+  Future<void> previewSbg(String sessionId) async {
+    await load();
+    if (!_sbg.containsKey(sessionId)) throw const AmbienceException('That session is not imported.');
+    if (_active.containsKey(sessionId)) await _setActive(sessionId, false);
+    _sbgTrial = sessionId;
+    await _setActive(sessionId, true);
+  }
 
   @override
   Future<void> previewJourney(Journey journey) async {
@@ -913,6 +1034,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         _asked = false;
         // A journey being tried is gone with Stop.
         if (_active.remove(journeyPreviewId) != null) _preview = null;
+        if (_sbgTrial != null && _active.remove(_sbgTrial) != null) _sbgTrial = null;
         // Stop (and the sleep timer) silence the song too, unless the owner chose sounds only.
         if (_stopSong) _layered = false;
         await _stopNow();
@@ -1014,7 +1136,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           final alone = {for (final s in _sounds) if (s.alone) s.id};
           final off = [
             for (final id in _active.keys)
-              if (id != soundId && (alone.contains(soundId) || alone.contains(id))) id,
+              // An imported session plays alone among the others of its kind.
+              if (id != soundId && (alone.contains(soundId) || alone.contains(id) || (isSbgId(soundId) && isSbgId(id)))) id,
           ];
           off.forEach(_active.remove);
           await _silence(off);

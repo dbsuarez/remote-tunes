@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'ambience_beats.dart';
 import 'ambience_journey.dart';
+import 'ambience_sbg.dart';
 import 'ambience_tones.dart';
 
 /// A sound that can be layered. It can be played once it has audio: built-in noise always has, the
@@ -279,7 +280,11 @@ class AmbienceState {
     this.journeyHz = journeyDefaultHz,
     this.journeyLive = false,
     this.journeyUnder = const {},
+    this.sbg = const [],
   });
+
+  /// The imported SBG sessions (what each is called, where it was filed, how long it is).
+  final List<SbgInfo> sbg;
 
   /// The sound the owner put under a journey that comes with the app, instead of its own: the sound's id, or
   /// [journeyMusicId], or empty for nothing. A journey that is not here has its usual sound.
@@ -383,6 +388,7 @@ class AmbienceState {
         if (journeyHz != journeyDefaultHz) 'jhz': journeyHz,
         if (journeyLive) 'jlive': true,
         if (journeyUnder.isNotEmpty) 'jun': journeyUnder,
+        if (sbg.isNotEmpty) 'sbg': [for (final s in sbg) s.toJson()],
         if (preparing.isNotEmpty) 'prep': preparing,
         if (ownJourneys.isNotEmpty) 'cj': [for (final j in ownJourneys) j.toJson()],
       };
@@ -422,6 +428,11 @@ class AmbienceState {
       journeyTone: JourneyToneX.parse(j['jtone']),
       journeyHz: journeyHzOr(j['jhz']),
       journeyLive: j['jlive'] == true,
+      sbg: [
+        if (j['sbg'] is List)
+          for (final e in j['sbg'] as List)
+            if (SbgInfo.fromJson(e) case final info?) info,
+      ],
       journeyUnder: {
         if (j['jun'] is Map)
           for (final e in (j['jun'] as Map).entries)
@@ -549,6 +560,9 @@ abstract class AmbienceControls implements Listenable {
   /// journey playing is stopped first.
   Future<void> previewJourney(Journey journey);
   Future<void> stopPreview();
+
+  /// Plays a squeezed version of an imported session (about 90 seconds) to try it.
+  Future<void> previewSbg(String sessionId);
 
   /// Keeps a journey of the owner's (a new one, or one changed: it has the same id).
   Future<void> saveJourney(Journey journey);

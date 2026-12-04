@@ -9,7 +9,7 @@ import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_goals.dart' show feelingJourneys;
-import 'package:remote_tunes/features/ambience/ambience_journey_synth.dart';
+import 'package:remote_tunes/features/ambience/ambience_pcm.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_noise.dart';
 import 'package:remote_tunes/features/ambience/ambience_tones.dart';
@@ -39,9 +39,9 @@ class FakeEngine implements AmbienceEngine {
   Future<void> setLooping(String id, bool loop) async => loop ? onceOnly.remove(id) : onceOnly.add(id);
 
   /// The journeys played live.
-  final streams = <String, JourneySynth>{};
+  final streams = <String, PcmSynth>{};
   @override
-  Future<void> startStream(String id, JourneySynth synth, double volume) async {
+  Future<void> startStream(String id, PcmSynth synth, double volume) async {
     if (broken.contains(id)) throw Exception('bad stream');
     voices[id] = volume;
     streams[id] = synth;
@@ -85,8 +85,15 @@ class FakeFiles implements AmbienceFiles {
   final removed = <String>[];
   @override
   Future<String?> pathFor(String soundId, String? saved) async => saved ?? '/noise/$soundId.wav';
+  /// Files the owner has: their content by path, for those that are read (SBG files).
+  final sources = <String, Uint8List>{};
   @override
-  Future<String> add(String soundId, String sourcePath) async => '/kept/$soundId.${sourcePath.split('.').last}';
+  Future<String> add(String soundId, String sourcePath) async {
+    final saved = '/kept/$soundId.${sourcePath.split('.').last}';
+    final bytes = sources[sourcePath];
+    if (bytes != null) written[saved] = bytes;
+    return saved;
+  }
   @override
   Future<void> remove(String saved) async => removed.add(saved);
   final written = <String, Uint8List>{};
@@ -98,7 +105,7 @@ class FakeFiles implements AmbienceFiles {
   }
 
   @override
-  Future<Uint8List?> read(String path) async => written[path];
+  Future<Uint8List?> read(String path) async => written[path] ?? sources[path];
 
   /// The journeys asked to be made, and what to answer: a gate to hold the making, and the steps to report.
   final prepared = <String>[];

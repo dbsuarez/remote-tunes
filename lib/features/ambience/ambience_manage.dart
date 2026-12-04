@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'ambience_icons.dart';
 import 'ambience_models.dart';
+import 'ambience_sbg.dart' show ambienceSbgCategory;
 import 'ambience_style.dart';
 
 /// "Play once · Play alone" of what is switched on.
@@ -150,7 +151,8 @@ Future<String?> pickAmbienceCategory(BuildContext context, AmbienceOrganizer org
                     if (id != null && ctx.mounted) Navigator.pop(ctx, id);
                   },
                 ),
-              for (final c in organizer.categories)
+              // The imported sessions have a page of their own; sounds are not moved into it.
+              for (final c in organizer.categories.where((c) => c.id != ambienceSbgCategory))
                 ListTile(
                   key: ValueKey('amb-move-to-${c.id}'),
                   leading: CircleAvatar(backgroundColor: ambienceColor(c.id), radius: 12),
@@ -255,7 +257,8 @@ class AmbienceManageScreen extends StatelessWidget {
         body: ListenableBuilder(
           listenable: controls,
           builder: (context, _) {
-            final categories = organizer.categories;
+            // The imported sessions are arranged on their own page, not here.
+            final categories = organizer.categories.where((c) => c.id != ambienceSbgCategory).toList();
             final sounds = controls.state.sounds;
             return ReorderableListView.builder(
               padding: const EdgeInsets.only(bottom: 96),

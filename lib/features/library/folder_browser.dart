@@ -104,10 +104,13 @@ Future<String?> showFolderBrowser(
   required String title,
   String action = 'Add this folder',
   Set<String>? showTypes,
+  bool needsAllFiles = false,
   Future<String?> Function()? systemPicker,
 }) =>
-    _push<String>(context,
-        FolderBrowser._(title: title, mode: _Mode.folder, action: action, types: showTypes, systemPicker: systemPicker));
+    _push<String>(
+        context,
+        FolderBrowser._(
+            title: title, mode: _Mode.folder, action: action, types: showTypes, needsAllFiles: needsAllFiles, systemPicker: systemPicker));
 
 /// The same browser, to choose one file: a tap on a file of one of [extensions] gives its path.
 /// [needsAllFiles]: Android hides these files without "All files access" (anything that is not audio).
@@ -126,10 +129,12 @@ Future<List<String>?> showFilesBrowser(
   BuildContext context, {
   required String title,
   required Set<String> extensions,
+  bool needsAllFiles = false,
   Future<List<String>?> Function()? systemPicker,
 }) =>
     _push<List<String>>(
-        context, FolderBrowser._(title: title, mode: _Mode.files, types: extensions, systemPicker: systemPicker));
+        context,
+        FolderBrowser._(title: title, mode: _Mode.files, types: extensions, needsAllFiles: needsAllFiles, systemPicker: systemPicker));
 
 class FolderBrowser extends ConsumerStatefulWidget {
   const FolderBrowser._({

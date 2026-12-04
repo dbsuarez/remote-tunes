@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -34,13 +35,15 @@ void main() {
   late FakeEngine sound;
   late QueuePlaybackEngine music;
   late AmbienceController ambience;
+  late FakeFiles ambienceFiles;
 
   setUp(() {
     sound = FakeEngine();
+    ambienceFiles = FakeFiles();
     music = QueuePlaybackEngine(backend: FakeAudioBackend(), fileExists: (_) => true, urlChecker: FakeUrlChecker());
     ambience = AmbienceController(
       engine: sound,
-      files: FakeFiles(),
+      files: ambienceFiles,
       store: MemoryAmbienceStore(),
       pauseMusic: () async {
         if (music.state.isPlaying) await music.pause();
@@ -245,6 +248,23 @@ void main() {
       await expectLater(client.sendCommand(RemoteActions.getAmbiencePicture, {}), throwsA(isA<ControllerException>()));
       final none = await client.sendCommandForResult(RemoteActions.getAmbiencePicture, {'key': 'Nothing'});
       expect(none['picture'], isNull);
+      remote.dispose();
+    });
+
+    test('the imported SBG sessions are seen from the other phone, which can play and preview them', () async {
+      await connect();
+      ambienceFiles.sources['/s/Nap.sbg'] = Uint8List.fromList(utf8.encode('## Nap\na: 200+4/20\nq: -\nNOW a\n+10:00 q\n'));
+      await ambience.importSbg([(path: '/s/Nap.sbg', group: 'Sleep', strength: 'Mild')]);
+      final remote = RemoteAmbience(client);
+      await remote.refresh();
+      final id = remote.state.sbg.single.id;
+      expect((remote.state.sbg.single.name, remote.state.sbg.single.group, remote.state.sbg.single.minutes), ('Nap', 'Sleep', 10));
+      await remote.setActive(id, true);
+      expect(sound.streams.keys, [id]);
+      await remote.setActive(id, false);
+      await remote.previewSbg(id);
+      expect(sound.streams[id]!.totalSeconds, closeTo(90, 1e-6));
+      await expectLater(remote.previewSbg('sbg-nothing'), throwsA(isA<ControllerException>()));
       remote.dispose();
     });
 

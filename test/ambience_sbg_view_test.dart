@@ -1,0 +1,289 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_icons.dart';
+import 'package:remote_tunes/features/ambience/ambience_sbg.dart';
+import 'package:remote_tunes/features/ambience/ambience_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'ambience_controller_test.dart' show FakeEngine, FakeFiles, MemoryAmbienceStore;
+
+String session(String name, int minutes) => '''
+## $name
+## $minutes Minutes
+a: pink/30 300+10/20
+q: -
+NOW a
++00:${minutes.toString().padLeft(2, '0')}:00 q
+''';
+
+void main() {
+  late FakeEngine engine;
+  late FakeFiles files;
+  late AmbienceController c;
+  List<SbgSource>? picked;
+  var pickedFolder = <bool>[];
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await loadAmbienceIcons();
+  });
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    engine = FakeEngine();
+    files = FakeFiles();
+    c = AmbienceController(engine: engine, files: files, store: MemoryAmbienceStore());
+    picked = null;
+    pickedFolder = [];
+  });
+
+  AmbienceOwner owner() => AmbienceOwner(
+        pickFile: () async => null,
+        addFile: c.addFile,
+        addOwnSound: c.addOwnSound,
+        removeFile: c.removeFile,
+        setMaxVolume: c.setMaxVolume,
+        pickSbg: (folder) async {
+          pickedFolder.add(folder);
+          return picked;
+        },
+        importSbg: c.importSbg,
+        deleteSbg: c.deleteSbg,
+        sbgNotes: c.sbgNotes,
+      );
+
+  Future<void> fill() async {
+    await c.load();
+    for (final (path, name, mins) in [('/a', 'Alpha', 20), ('/b', 'Bravo', 30), ('/c', 'Charlie', 15), ('/d', 'Delta', 45)]) {
+      files.sources[path] = Uint8List.fromList(utf8.encode(session(name, mins)));
+    }
+    await c.importSbg([
+      (path: '/a', group: 'Sleep', strength: 'Strong'),
+      (path: '/b', group: 'Sleep', strength: 'Moderate'),
+      (path: '/c', group: 'Focus', strength: 'Strong'),
+      (path: '/d', group: 'Focus', strength: 'Very Strong'),
+    ]);
+  }
+
+  Future<void> open(WidgetTester tester, {bool owned = true}) async {
+    tester.view.physicalSize = const Size(420, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await c.load();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AmbienceView(controls: c, owner: owned ? owner() : null))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('amb-title')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('amb-cat-SBG sessions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('amb-cat-SBG sessions')));
+    await tester.pumpAndSettle();
+  }
+
+  void screenTest(String name, Future<void> Function(WidgetTester tester) body) {
+    testWidgets(name, (tester) async {
+      await body(tester);
+      await c.stop();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      c.dispose();
+    });
+  }
+
+  String text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+
+  String idOf(String name) => c.state.sbg.firstWhere((s) => s.name == name).id;
+
+  Future<void> openGroup(WidgetTester tester, String group) async {
+    await tester.ensureVisible(find.byKey(Key('sbg-group-$group')));
+    await tester.tap(find.byKey(Key('sbg-group-$group')));
+    await tester.pumpAndSettle();
+  }
+
+  group('the page', () {
+    screenTest('with nothing imported it says how, and offers the two ways', (tester) async {
+      await open(tester);
+      expect(find.textContaining('No sessions yet. Import a folder'), findsOneWidget);
+      expect(find.byKey(const Key('sbg-import-folder')), findsOneWidget);
+      expect(find.byKey(const Key('sbg-import-files')), findsOneWidget);
+      expect(find.byKey(const Key('sbg-search')), findsNothing);
+    });
+
+    screenTest('the importing is asked for, and what it did is said', (tester) async {
+      await open(tester);
+      files.sources['/ok'] = Uint8List.fromList(utf8.encode(session('Okay', 10)));
+      files.sources['/bad'] = Uint8List.fromList(utf8.encode('nonsense'));
+      picked = [(path: '/ok', group: 'Sleep', strength: 'Mild'), (path: '/bad', group: 'Sleep', strength: 'Mild')];
+      await tester.tap(find.byKey(const Key('sbg-import-folder')));
+      await tester.pumpAndSettle();
+      expect(pickedFolder, [true]);
+      expect(find.text('Imported 1 session'), findsOneWidget);
+      expect(find.text('1 added.'), findsOneWidget);
+      expect(find.textContaining('1 file could not be read'), findsOneWidget);
+      expect(find.textContaining('bad: Cannot read the line'), findsOneWidget, reason: 'which file, and why');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(c.state.sbg.single.name, 'Okay');
+      await tester.tap(find.byKey(const Key('sbg-import-files')));
+      await tester.pumpAndSettle();
+      expect(pickedFolder, [true, false]);
+      expect(find.text('Imported 1 session'), findsOneWidget, reason: 'the same again is an update');
+      expect(find.text('1 updated (the same name in the same place).'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      // Nothing picked: nothing happens.
+      picked = null;
+      await tester.tap(find.byKey(const Key('sbg-import-files')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sbg-import-result')), findsNothing);
+    });
+
+    screenTest('sessions are in groups, with the milder first, and a count', (tester) async {
+      await fill();
+      await open(tester);
+      expect(text(tester, 'sbg-count'), '4 sessions in 2 groups');
+      expect(find.byKey(const Key('sbg-group-Focus')), findsOneWidget);
+      expect(find.byKey(const Key('sbg-group-Sleep')), findsOneWidget);
+      expect(find.byKey(Key('sbg-row-${idOf('Alpha')}')), findsNothing, reason: 'closed until opened');
+      await openGroup(tester, 'Sleep');
+      final bravo = tester.getTopLeft(find.byKey(Key('sbg-row-${idOf('Bravo')}'))).dy;
+      final alpha = tester.getTopLeft(find.byKey(Key('sbg-row-${idOf('Alpha')}'))).dy;
+      expect(bravo, lessThan(alpha), reason: 'Moderate comes before Strong');
+      expect(text(tester, 'sbg-info-${idOf('Alpha')}'), '20 min · Strong · 1 step');
+      await openGroup(tester, 'Focus');
+      final delta = tester.getTopLeft(find.byKey(Key('sbg-row-${idOf('Delta')}'))).dy;
+      final charlie = tester.getTopLeft(find.byKey(Key('sbg-row-${idOf('Charlie')}'))).dy;
+      expect(charlie, lessThan(delta), reason: 'Strong before Very Strong');
+    });
+
+    screenTest('the search finds by name, group or strength', (tester) async {
+      await fill();
+      await open(tester);
+      await tester.enterText(find.byKey(const Key('sbg-search')), 'very');
+      await tester.pumpAndSettle();
+      expect(text(tester, 'sbg-count'), '1 found');
+      expect(find.byKey(Key('sbg-row-${idOf('Delta')}')), findsOneWidget, reason: 'open while searching');
+      await tester.enterText(find.byKey(const Key('sbg-search')), 'sleep strong');
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('sbg-row-${idOf('Alpha')}')), findsOneWidget);
+      expect(find.byKey(Key('sbg-row-${idOf('Bravo')}')), findsNothing);
+      await tester.enterText(find.byKey(const Key('sbg-search')), 'zzzz');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No session matches'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sbg-search-clear')));
+      await tester.pumpAndSettle();
+      expect(text(tester, 'sbg-count'), '4 sessions in 2 groups');
+    });
+
+    screenTest('Play starts it and shows how far; Stop ends it; only one at a time', (tester) async {
+      await fill();
+      await open(tester);
+      await openGroup(tester, 'Sleep');
+      await tester.tap(find.byKey(Key('sbg-play-${idOf('Alpha')}')));
+      await tester.pumpAndSettle();
+      expect(engine.voices.keys, [idOf('Alpha')]);
+      engine.remaining = const Duration(minutes: 15);
+      c.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(text(tester, 'sbg-left-${idOf('Alpha')}'), '15:00 left');
+      expect(find.byKey(Key('sbg-progress-${idOf('Alpha')}')), findsOneWidget);
+      await tester.tap(find.byKey(Key('sbg-play-${idOf('Bravo')}')));
+      await tester.pumpAndSettle();
+      expect(engine.voices.keys, [idOf('Bravo')]);
+      expect(find.byKey(Key('sbg-play-${idOf('Alpha')}')), findsOneWidget, reason: 'the first is stopped');
+      await tester.tap(find.byKey(Key('sbg-stop-${idOf('Bravo')}')));
+      await tester.pumpAndSettle();
+      expect(c.state.active, isEmpty);
+    });
+
+    screenTest('the menu: a short preview, what the file says, and delete', (tester) async {
+      await fill();
+      await open(tester);
+      await openGroup(tester, 'Sleep');
+      final id = idOf('Alpha');
+      await tester.tap(find.byKey(Key('sbg-menu-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Preview (a short version)'));
+      await tester.pumpAndSettle();
+      expect(engine.streams[id]!.totalSeconds, closeTo(sbgTrialSeconds, 1e-6));
+      await tester.tap(find.byKey(Key('sbg-stop-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('sbg-menu-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About this file'));
+      await tester.pumpAndSettle();
+      expect(find.text('What the file says about itself:'), findsOneWidget);
+      expect(find.textContaining('20 Minutes'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('sbg-menu-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('original files are not touched'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sbg-delete-yes')));
+      await tester.pumpAndSettle();
+      expect(c.state.sbg.map((s) => s.name), isNot(contains('Alpha')));
+      expect(find.byKey(Key('sbg-row-$id')), findsNothing);
+    });
+
+    screenTest('Delete all takes every one away after asking', (tester) async {
+      await fill();
+      await open(tester);
+      await tester.tap(find.byKey(const Key('sbg-delete-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete all 4 imported sessions?'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sbg-delete-yes')));
+      await tester.pumpAndSettle();
+      expect(c.state.sbg, isEmpty);
+      expect(find.byKey(const Key('sbg-search')), findsNothing);
+    });
+
+    screenTest('the sessions are not tiles on the Ready page', (tester) async {
+      await fill();
+      await c.load();
+      tester.view.physicalSize = const Size(420, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: AmbienceView(controls: c, owner: owner()))));
+      await tester.pumpAndSettle();
+      for (final s in c.state.sbg) {
+        expect(find.byKey(Key('amb-sound-${s.id}')), findsNothing);
+      }
+      expect(find.byKey(const Key('amb-group-SBG sessions')), findsNothing);
+    });
+
+    screenTest('on the other phone: the same list and Play, but no importing and no delete', (tester) async {
+      await fill();
+      await open(tester, owned: false);
+      expect(find.byKey(const Key('sbg-import-folder')), findsNothing);
+      expect(find.byKey(const Key('sbg-delete-all')), findsNothing);
+      await openGroup(tester, 'Sleep');
+      await tester.tap(find.byKey(Key('sbg-menu-${idOf('Alpha')}')));
+      await tester.pumpAndSettle();
+      expect(find.text('Preview (a short version)'), findsOneWidget);
+      expect(find.text('About this file'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+      await tester.tap(find.text('Preview (a short version)'));
+      await tester.pumpAndSettle();
+      expect(engine.voices.keys, [idOf('Alpha')]);
+    });
+
+    screenTest('with none imported the other phone is told where they come from', (tester) async {
+      await c.load();
+      tester.view.physicalSize = const Size(420, 3200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: AmbienceView(controls: c))));
+      await tester.pumpAndSettle();
+      // Without sessions the page is not even listed on the other phone.
+      await tester.tap(find.byKey(const Key('amb-title')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('amb-cat-SBG sessions')), findsNothing);
+    });
+  });
+}
