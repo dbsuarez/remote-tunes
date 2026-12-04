@@ -1,0 +1,208 @@
+/// What is behind the words on the full-screen lyrics: a slow moving colour glow, a plain dark screen, one of the
+/// pictures of the app, a picture of the owner's, or a video of the owner's (played silently, over and over). A dark
+/// layer on top keeps the words readable; how dark is the owner's to set.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:video_player/video_player.dart';
+
+enum BackdropKind { aurora, plain, asset, picture, video }
+
+class StageBackdrop {
+  const StageBackdrop({this.kind = BackdropKind.aurora, this.path, this.dim = 0.45});
+
+  final BackdropKind kind;
+
+  /// The asset, picture file or video file.
+  final String? path;
+
+  /// How dark the layer over it is, 0 to 0.9.
+  final double dim;
+
+  static const defaultDim = 0.45;
+
+  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim}) =>
+      StageBackdrop(kind: kind ?? this.kind, path: path ?? this.path, dim: (dim ?? this.dim).clamp(0.0, 0.9));
+
+  Map<String, dynamic> toJson() => {'k': kind.name, if (path != null) 'p': path, 'd': dim};
+
+  static StageBackdrop fromJson(Object? j) {
+    if (j is! Map) return const StageBackdrop();
+    final kind = BackdropKind.values.where((k) => k.name == j['k']).firstOrNull ?? BackdropKind.aurora;
+    final path = j['p'] is String && (j['p'] as String).length < 1000 ? j['p'] as String : null;
+    final dim = j['d'] is num ? (j['d'] as num).toDouble().clamp(0.0, 0.9) : defaultDim;
+    // A picture or video needs its file.
+    if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
+      return StageBackdrop(dim: dim);
+    }
+    return StageBackdrop(kind: kind, path: path, dim: dim);
+  }
+
+  /// The pictures that come with the app.
+  static const presets = [
+    ('assets/backgrounds/dusk.jpg', 'Dusk'),
+    ('assets/backgrounds/glow.jpg', 'Glow'),
+  ];
+
+  static const pictureExtensions = {'jpg', 'jpeg', 'png', 'webp'};
+  static const videoExtensions = {'mp4', 'mkv', 'webm', 'mov', '3gp', 'm4v'};
+
+  static const _key = 'lyric_stage_backdrop';
+
+  static Future<StageBackdrop> load() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_key);
+      if (raw != null) return fromJson(jsonDecode(raw));
+    } catch (_) {}
+    return const StageBackdrop();
+  }
+
+  Future<void> save() async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(_key, jsonEncode(toJson()));
+    } catch (_) {}
+  }
+}
+
+/// Paints [backdrop] with its dark layer, filling its space.
+class StageBackdropView extends StatelessWidget {
+  const StageBackdropView({super.key, required this.backdrop});
+
+  final StageBackdrop backdrop;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget below = switch (backdrop.kind) {
+      BackdropKind.aurora => const _Aurora(),
+      BackdropKind.plain => const ColoredBox(color: Colors.black),
+      BackdropKind.asset => Image.asset(backdrop.path!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const _Aurora()),
+      BackdropKind.picture => Image.file(File(backdrop.path!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const _Aurora()),
+      BackdropKind.video => _LoopingVideo(key: ValueKey(backdrop.path), path: backdrop.path!),
+    };
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        below,
+        // The dark layer: more where the words are, so they read on a bright picture.
+        ColoredBox(key: const Key('stage-dim'), color: Colors.black.withValues(alpha: backdrop.dim)),
+      ],
+    );
+  }
+}
+
+/// A slow glow of colour, made in code, for when there is no picture or video: it moves, and costs almost nothing.
+class _Aurora extends StatefulWidget {
+  const _Aurora();
+
+  @override
+  State<_Aurora> createState() => _AuroraState();
+}
+
+class _AuroraState extends State<_Aurora> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 40));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Left still for people who turned animations off.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = still ? 0.0 : _c.value * 2 * math.pi;
+        Alignment at(double phase, double rx, double ry) => Alignment(math.cos(t + phase) * rx, math.sin(t * 1.3 + phase) * ry);
+        return DecoratedBox(
+          decoration: const BoxDecoration(color: Color(0xFF080A14)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final (phase, color) in const [(0.0, Color(0xFF2A5CFF)), (2.1, Color(0xFF9B30FF)), (4.2, Color(0xFF00C2A8))])
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: at(phase, 0.7, 0.6),
+                      radius: 0.9,
+                      colors: [color.withValues(alpha: 0.55), color.withValues(alpha: 0)],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A video file, silent and over and over, covering its space.
+class _LoopingVideo extends StatefulWidget {
+  const _LoopingVideo({super.key, required this.path});
+
+  final String path;
+
+  @override
+  State<_LoopingVideo> createState() => _LoopingVideoState();
+}
+
+class _LoopingVideoState extends State<_LoopingVideo> {
+  VideoPlayerController? _c;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      // Mixed with the other sound: the song must not stop because a video is behind the words.
+      final c = VideoPlayerController.file(File(widget.path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+      _c = c;
+      await c.initialize();
+      await c.setVolume(0);
+      await c.setLooping(true);
+      await c.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    if (_failed || c == null || !c.value.isInitialized) return const _Aurora();
+    return FittedBox(
+      fit: BoxFit.cover,
+      clipBehavior: Clip.hardEdge,
+      child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c)),
+    );
+  }
+}

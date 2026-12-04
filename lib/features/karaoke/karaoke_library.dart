@@ -127,7 +127,19 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     await widget.beforePlaying?.call();
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => KaraokePlayerScreen(path: path, engine: _engine, store: _store),
+      builder: (_) => KaraokePlayerScreen(
+        path: path,
+        engine: _engine,
+        store: _store,
+        songs: _songs,
+        pickFile: (extensions, title) => showFileBrowser(
+          context,
+          title: title,
+          extensions: extensions,
+          needsAllFiles: true,
+          systemPicker: () async => (await FilePicker.platform.pickFiles(type: FileType.any))?.files.singleOrNull?.path,
+        ),
+      ),
     ));
   }
 

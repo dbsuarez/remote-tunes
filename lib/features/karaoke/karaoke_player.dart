@@ -12,13 +12,21 @@ import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_session.dart';
+import 'lyric_stage.dart';
 import 'midi_file.dart';
+import 'stage_backdrop.dart';
 import 'soundfont_store.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
-  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes});
+  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.pickFile});
 
   final String path;
+
+  /// The songs of the library, for the list that slides in on the full screen (a tap on one plays it).
+  final List<String> songs;
+
+  /// Chooses a picture or video file for behind the words.
+  final Future<String?> Function(Set<String> extensions, String title)? pickFile;
   final KaraokeEngine engine;
   final SoundfontStore store;
 
@@ -31,7 +39,12 @@ class KaraokePlayerScreen extends StatefulWidget {
 
 class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
   KaraokeSession? _session;
+  late String _path = widget.path;
   String? _error;
+  final _position = ValueNotifier<int>(0);
+  List<StageLine> _stageLines = const [];
+  bool _full = false;
+  StageBackdrop _backdrop = const StageBackdrop();
   final _awake = Completer<void>();
   bool _dragging = false;
   double _dragValue = 0;
@@ -46,15 +59,24 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
       DeviceOrientation.landscapeRight,
     ]);
     unawaited(ScreenAwake.during(() => _awake.future));
+    StageBackdrop.load().then((b) {
+      if (mounted) setState(() => _backdrop = b);
+    });
     _open();
   }
 
   Future<void> _open() async {
     try {
-      final bytes = widget.bytes ?? await File(widget.path).readAsBytes();
-      final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: songNameOf(widget.path));
+      final bytes = (_path == widget.path ? widget.bytes : null) ?? await File(_path).readAsBytes();
+      final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: songNameOf(_path));
       if (!mounted) return;
       final session = KaraokeSession(engine: widget.engine, file: file);
+      // The words with the time each is sung in the song (not in ticks, which follow the speed).
+      _stageLines = [
+        for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
+      ];
+      _position.value = 0;
+      session.addListener(() => _position.value = (file.secondsAt(session.tick) * 1000).round());
       setState(() => _session = session);
       await session.start(await widget.store.choice());
     } on MidiFormatException catch (e) {
@@ -64,8 +86,31 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
     }
   }
 
+  /// Plays another song of the list, here and now.
+  Future<void> _switchTo(String path) async {
+    if (path == _path) return;
+    final old = _session;
+    setState(() {
+      _session = null;
+      _path = path;
+      _error = null;
+    });
+    try {
+      await widget.engine.stop();
+    } catch (_) {}
+    old?.dispose();
+    await _open();
+  }
+
+  void _setFull(bool on) {
+    setState(() => _full = on);
+    SystemChrome.setEnabledSystemUIMode(on ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+  }
+
   @override
   void dispose() {
+    if (_full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _position.dispose();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     final s = _session;
     if (s != null) unawaited(widget.engine.stop().catchError((_) {}));
@@ -82,11 +127,103 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final session = _session;
+    return PopScope(
+      canPop: !_full,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _setFull(false);
+      },
+      child: _full ? _fullScreen(context, session) : _normal(context, session),
+    );
+  }
+
+  /// Only the words, over the background.
+  Widget _fullScreen(BuildContext context, KaraokeSession? session) {
+    final ready = session != null && !session.loading && session.error == null;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          LyricStage(
+            lines: ready ? _stageLines : const [],
+            position: _position,
+            backdrop: _backdrop,
+            onBackdrop: (b) {
+              setState(() => _backdrop = b);
+              b.save();
+            },
+            onClose: () => _setFull(false),
+            title: session?.file.title ?? songNameOf(_path),
+            emptyText: ready ? 'This song has no words in it.' : '',
+            pickFile: widget.pickFile,
+            songsPanel: widget.songs.isEmpty
+                ? null
+                : (ctx, close) => _SongsPanel(
+                      songs: widget.songs,
+                      current: _path,
+                      onPick: (path) {
+                        close();
+                        _switchTo(path);
+                      },
+                    ),
+            controls: ready ? _stageControls(context, session) : null,
+          ),
+          if (_error == null && (session == null || session.loading))
+            const IgnorePointer(child: Center(child: CircularProgressIndicator())),
+          if ((_error ?? session?.error) != null)
+            Center(child: Padding(padding: const EdgeInsets.all(24), child: Text((_error ?? session?.error)!, key: const Key('karaoke-error'), textAlign: TextAlign.center))),
+        ],
+      ),
+    );
+  }
+
+  /// What the bar of the full screen holds besides its buttons: play, speed and key.
+  Widget _stageControls(BuildContext context, KaraokeSession s) => ListenableBuilder(
+        listenable: s,
+        builder: (context, _) {
+          final play = IconButton.filled(
+            key: const Key('karaoke-play'),
+            tooltip: s.playing ? 'Pause' : 'Play',
+            onPressed: s.togglePlay,
+            icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+          );
+          final tempo = _LiveSlider(
+            label: 'Speed',
+            valueText: '${s.tempo.toStringAsFixed(2)}×',
+            sliderKey: const Key('karaoke-tempo'),
+            value: s.tempo,
+            min: KaraokeSession.tempoLow,
+            max: KaraokeSession.tempoHigh,
+            divisions: 30,
+            onEnd: s.setTempo,
+            reset: () => s.setTempo(1),
+            resetKey: const Key('karaoke-tempo-reset'),
+          );
+          final key = _LiveSlider(
+            label: 'Key',
+            valueText: s.key > 0 ? '+${s.key}' : '${s.key}',
+            sliderKey: const Key('karaoke-key'),
+            value: s.key.toDouble(),
+            min: -KaraokeSession.keyMost.toDouble(),
+            max: KaraokeSession.keyMost.toDouble(),
+            divisions: KaraokeSession.keyMost * 2,
+            onEnd: (v) => s.setKey(v.round()),
+            reset: () => s.setKey(0),
+            resetKey: const Key('karaoke-key-reset'),
+          );
+          return MediaQuery.sizeOf(context).width >= 600
+              ? Row(children: [play, Expanded(child: tempo), Expanded(child: key)])
+              : Column(children: [play, tempo, key]);
+        },
+      );
+
+  Widget _normal(BuildContext context, KaraokeSession? session) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 44,
-        title: Text(session?.file.title ?? songNameOf(widget.path), maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(session?.file.title ?? songNameOf(_path), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(key: const Key('karaoke-full'), tooltip: 'Full screen', icon: const Icon(Icons.fullscreen_rounded), onPressed: session == null ? null : () => _setFull(true)),
           if (session != null && session.file.artist.isNotEmpty)
             Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: Text(session.file.artist, style: Theme.of(context).textTheme.bodySmall))),
         ],
@@ -341,6 +478,62 @@ class _LiveSliderState extends State<_LiveSlider> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The list of songs that slides in on the full screen: a search box and the songs; a tap plays one.
+class _SongsPanel extends StatefulWidget {
+  const _SongsPanel({required this.songs, required this.current, required this.onPick});
+
+  final List<String> songs;
+  final String current;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<_SongsPanel> createState() => _SongsPanelState();
+}
+
+class _SongsPanelState extends State<_SongsPanel> {
+  String _words = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final shown = [for (final s in widget.songs) if (words.every((w) => songNameOf(s).toLowerCase().contains(w))) s];
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: TextField(
+            key: const Key('stage-search'),
+            decoration: InputDecoration(
+              hintText: 'Search ${widget.songs.length} songs',
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
+            ),
+            onChanged: (v) => setState(() => _words = v),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: shown.length,
+            itemBuilder: (context, i) {
+              final path = shown[i];
+              final on = path == widget.current;
+              return ListTile(
+                key: ValueKey('stage-song-$path'),
+                dense: true,
+                selected: on,
+                leading: Icon(on ? Icons.graphic_eq_rounded : Icons.music_note_rounded),
+                title: Text(songNameOf(path), maxLines: 1, overflow: TextOverflow.ellipsis),
+                onTap: () => widget.onPick(path),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
