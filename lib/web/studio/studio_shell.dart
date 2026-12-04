@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../../core/lyrics/lrc.dart';
 import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
+import '../../core/protocol/protocol.dart';
 import '../../core/session/playback_session.dart';
 import 'panel_layout.dart';
 import 'studio_library.dart';
@@ -598,6 +599,8 @@ class _SongRowState extends State<_SongRow> {
 
 // ------------------------------------------------------------------------------------------ now playing (right)
 
+enum _RightTab { now, lyrics, queue }
+
 class _NowPlayingPanel extends StatefulWidget {
   const _NowPlayingPanel({required this.session, required this.onHide});
 
@@ -609,10 +612,22 @@ class _NowPlayingPanel extends StatefulWidget {
 }
 
 class _NowPlayingPanelState extends State<_NowPlayingPanel> {
+  _RightTab _tab = _RightTab.now;
+
+  // The lyrics of the song playing (kept here, so the preview and the whole lyrics share them).
   int? _lyricsFor;
   List<LyricLine> _synced = const [];
   List<String> _plain = const [];
+  String _credit = '';
   bool _loading = false;
+
+  // The queue, read again when the song or the queue changes.
+  QueueSnapshot? _queue;
+  String? _queueFor;
+  bool _queueLoading = false;
+
+  final _lineKeys = <int, GlobalKey>{};
+  int _scrolledTo = -2;
 
   Future<void> _fetch(int id) async {
     _lyricsFor = id;
@@ -620,6 +635,9 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
       _loading = true;
       _synced = const [];
       _plain = const [];
+      _credit = '';
+      _lineKeys.clear();
+      _scrolledTo = -2;
     });
     try {
       final l = await widget.session.lyrics(id);
@@ -627,51 +645,111 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
       setState(() {
         _synced = l.synced.isNotEmpty ? [for (final x in parseLrc(l.synced)) if (x.text.isNotEmpty) x] : const [];
         _plain = l.plain.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        _credit = l.source;
       });
     } catch (_) {}
     if (mounted && _lyricsFor == id) setState(() => _loading = false);
   }
+
+  Future<void> _fetchQueue(String key) async {
+    _queueFor = key;
+    setState(() => _queueLoading = true);
+    try {
+      final q = await widget.session.source.loadQueue();
+      if (!mounted || _queueFor != key) return;
+      setState(() => _queue = q);
+    } catch (_) {}
+    if (mounted && _queueFor == key) setState(() => _queueLoading = false);
+  }
+
+  void _openLyrics() => setState(() => _tab = _RightTab.lyrics);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = widget.session.state;
     final id = p.songId;
-    if (id != null && id > 0 && id != _lyricsFor && !_loading) {
+    final hasSong = id != null && id > 0;
+    if (hasSong && id != _lyricsFor && !_loading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && id != _lyricsFor) _fetch(id);
       });
     }
-    final hasSong = id != null && id > 0;
+    final queueKey = '${p.queueRevision}-${p.songId}-${p.queueLength}';
+    if (_tab == _RightTab.queue && queueKey != _queueFor && !_queueLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && queueKey != _queueFor) _fetchQueue(queueKey);
+      });
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (tab, label) in const [(_RightTab.now, 'Now playing'), (_RightTab.lyrics, 'Lyrics'), (_RightTab.queue, 'Queue')])
+                      ChoiceChip(
+                        key: ValueKey('right-tab-${tab.name}'),
+                        label: Text(label),
+                        selected: _tab == tab,
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _tab = tab),
+                      ),
+                  ],
+                ),
+              ),
+              IconButton(key: const Key('studio-hide-right'), tooltip: 'Hide', icon: const Icon(Icons.close_rounded, size: 18), onPressed: widget.onHide),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: switch (_tab) {
+              _RightTab.now => _nowTab(theme, p, hasSong),
+              _RightTab.lyrics => _lyricsTab(theme, p, hasSong),
+              _RightTab.queue => _queueTab(theme, p),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- the song and a few lines of its words
+
+  Widget _nowTab(ThemeData theme, PlaybackState p, bool hasSong) {
+    final id = p.songId;
     // The lines around the one being sung.
     var at = _synced.isEmpty ? -1 : currentLyricLine(_synced, p.positionSeconds * 1000);
     final lines = _synced.isNotEmpty ? [for (final l in _synced) l.text] : _plain;
     if (at < 0) at = 0;
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: ListView(
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(hasSong ? 'Now playing' : 'Nothing playing', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
-              IconButton(key: const Key('studio-hide-right'), tooltip: 'Hide', icon: const Icon(Icons.close_rounded, size: 18), onPressed: widget.onHide),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (hasSong)
-            LayoutBuilder(
-              builder: (context, box) => ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: widget.session.art(id, size: box.maxWidth, radius: 10),
-              ),
+    return ListView(
+      children: [
+        if (hasSong)
+          LayoutBuilder(
+            builder: (context, box) => ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: widget.session.art(id, size: box.maxWidth, radius: 10),
             ),
-          const SizedBox(height: 14),
-          Text(p.title, key: const Key('np-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-          Text(p.artist, key: const Key('np-artist'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70)),
-          if (hasSong) ...[
-            const SizedBox(height: 20),
-            Container(
-              key: const Key('np-lyrics'),
+          )
+        else
+          const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Nothing playing'))),
+        const SizedBox(height: 14),
+        Text(p.title, key: const Key('np-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        Text(p.artist, key: const Key('np-artist'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70)),
+        if (hasSong) ...[
+          const SizedBox(height: 20),
+          InkWell(
+            key: const Key('np-lyrics'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: _openLyrics,
+            child: Container(
+              width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(12)),
               child: Column(
@@ -687,20 +765,103 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
                     for (var i = at; i < lines.length && i < at + 3; i++)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Text(
-                          lines[i],
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white.withValues(alpha: i == at ? 1 : 0.55),
-                          ),
-                        ),
+                        child: Text(lines[i], style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: Colors.white.withValues(alpha: i == at ? 1 : 0.55))),
                       ),
                 ],
               ),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- all the words
+
+  Widget _lyricsTab(ThemeData theme, PlaybackState p, bool hasSong) {
+    if (!hasSong) return const Center(child: Text('Nothing playing'));
+    if (_loading) return const Center(child: Text('Looking for the words…'));
+    if (_synced.isEmpty && _plain.isEmpty) return Center(child: Text('No lyrics found for this song.', key: const Key('lyrics-none'), style: theme.textTheme.bodyMedium));
+    final at = _synced.isEmpty ? -1 : currentLyricLine(_synced, p.positionSeconds * 1000);
+    // Keeps the line being sung in view.
+    if (at >= 0 && at != _scrolledTo) {
+      _scrolledTo = at;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _lineKeys[at]?.currentContext;
+        if (mounted && ctx != null) Scrollable.ensureVisible(ctx, alignment: 0.35, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+      });
+    }
+    final style = theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.3);
+    return ListView(
+      key: const Key('lyrics-list'),
+      padding: const EdgeInsets.only(top: 12, bottom: 80),
+      children: [
+        if (_synced.isNotEmpty)
+          for (var i = 0; i < _synced.length; i++)
+            InkWell(
+              key: _lineKeys.putIfAbsent(i, GlobalKey.new),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => widget.session.seek(_synced[i].ms ~/ 1000),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Text(
+                  _synced[i].text,
+                  key: ValueKey('lyric-$i'),
+                  style: style?.copyWith(color: i == at ? Colors.white : Colors.white.withValues(alpha: i < at ? 0.35 : 0.55)),
+                ),
+              ),
+            )
+        else
+          for (final line in _plain) Padding(padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4), child: Text(line, style: style?.copyWith(color: Colors.white70))),
+        if (_credit.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 16, left: 4), child: Text('Lyrics from $_credit', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54))),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- what plays next
+
+  Widget _queueTab(ThemeData theme, PlaybackState p) {
+    final q = _queue;
+    if (q == null) return Center(child: _queueLoading ? const CircularProgressIndicator() : const Text('The queue is empty.'));
+    if (q.items.isEmpty) return const Center(child: Text('The queue is empty.', key: Key('queue-empty')));
+    final current = q.items.indexWhere((i) => i.isCurrent);
+    return ListView.builder(
+      key: const Key('queue-list'),
+      itemCount: q.items.length,
+      itemBuilder: (context, i) {
+        final it = q.items[i];
+        final isNow = it.isCurrent;
+        return InkWell(
+          key: ValueKey('queue-${it.queueItemId}'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => widget.session.source.playQueueItem(it.queueItemId),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+            child: Row(
+              children: [
+                SizedBox(width: 24, child: isNow ? Icon(Icons.graphic_eq_rounded, size: 18, color: theme.colorScheme.primary) : Text('${i + 1}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white54))),
+                const SizedBox(width: 6),
+                widget.session.art(it.song.id, size: 40, radius: 4),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(it.song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: isNow ? theme.colorScheme.primary : null)),
+                      Text(
+                        i > current && current >= 0 && i == current + 1 ? 'Next up · ${it.song.artist}' : it.song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

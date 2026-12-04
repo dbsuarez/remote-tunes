@@ -204,7 +204,9 @@ void main() {
 
     test('the queue can be added to, read and played from', () async {
       await player.source.playSongs([1]);
+      final before = player.state.queueRevision;
       await player.source.queueSongs([3]);
+      expect(player.state.queueRevision, greaterThan(before), reason: 'a screen showing the queue reads it again');
       await player.source.queueSongs([4], playNext: true);
       final q = await player.source.loadQueue();
       expect(q.items.map((e) => e.song.title), ['Alpha', 'Delta', 'Charlie']);

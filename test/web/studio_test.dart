@@ -19,6 +19,7 @@ class _Source implements MusicSource {
     song(3, 'Charlie', 'Solo Act', 'Other Album'),
   ];
   final played = <(List<int>, int?)>[];
+  final queueItemsPlayed = <int>[];
   final asked = <String>[];
 
   @override
@@ -57,6 +58,19 @@ class _Source implements MusicSource {
 
   @override
   Future<void> playSongs(List<int> songIds, {int? startSongId, bool keepQueue = false}) async => played.add((songIds, startSongId));
+
+  @override
+  Future<QueueSnapshot> loadQueue() async => QueueSnapshot(
+        items: [
+          RemoteQueueItem(queueItemId: 1, song: all[0], isCurrent: true),
+          RemoteQueueItem(queueItemId: 2, song: all[1], isCurrent: false),
+          RemoteQueueItem(queueItemId: 3, song: all[2], isCurrent: false),
+        ],
+        currentIndex: 0,
+      );
+
+  @override
+  Future<void> playQueueItem(int id) async => queueItemsPlayed.add(id);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -217,6 +231,40 @@ void main() {
     expect(tester.widget<Text>(find.byKey(const Key('np-title'))).data, 'Alpha');
     expect(find.text('First line'), findsOneWidget);
     expect(find.text('Second line'), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the Lyrics tab shows all the words, lights the line being sung, and a tap on a line seeks to it', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('np-lyrics')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('lyrics-list')), findsOneWidget);
+    for (final i in [0, 1, 2]) {
+      expect(find.byKey(ValueKey('lyric-$i')), findsOneWidget);
+    }
+    expect(tester.widget<Text>(find.byKey(const ValueKey('lyric-0'))).style!.color, Colors.white, reason: 'the line being sung');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('lyric-2'))).style!.color!.a, lessThan(1));
+    await tester.tap(find.byKey(const ValueKey('lyric-1')));
+    await tester.pump();
+    expect(session.calls, contains('seek 10'));
+    await tester.tap(find.byKey(const ValueKey('right-tab-now')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('np-title')), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the Queue tab lists what is queued, marks the one playing, and a tap plays that one', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('right-tab-queue')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('queue-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('queue-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('queue-3')), findsOneWidget);
+    expect(find.text('Next up · The Band'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('queue-3')));
+    await tester.pump();
+    expect(session.source.queueItemsPlayed, [3]);
     await done(tester);
   });
 

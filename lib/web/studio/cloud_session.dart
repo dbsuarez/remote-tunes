@@ -76,6 +76,9 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
   int _durationSeconds = 0;
   String? _problem;
 
+  /// Counts the changes of the queue, so a screen that shows it knows to read it again.
+  int _revision = 0;
+
   /// The reason the last song could not be played (null: none).
   String? get problem => _problem;
 
@@ -115,6 +118,7 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
       durationSeconds: _durationSeconds > 0 ? _durationSeconds : (s?.durationSeconds ?? 0),
       queueIndex: _at < 0 ? 0 : _at,
       queueLength: _queue.length,
+      queueRevision: _revision,
       volume: _volume,
       repeatMode: _repeat,
       shuffleEnabled: _shuffle,
@@ -196,6 +200,7 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
         _queue = [..._queue]..sort();
         _at = _queue.indexOf(playing);
       }
+      _revision++;
     }
     notifyListeners();
   }
@@ -270,9 +275,11 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
       final rest = [...indexes]..remove(first);
       rest.shuffle(_random);
       _queue = [first, ...rest];
+      _revision++;
       await _start(0);
     } else {
       _queue = indexes;
+      _revision++;
       await _start(indexes.indexOf(first).clamp(0, indexes.length - 1));
     }
   }
@@ -286,6 +293,7 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
     } else {
       _queue = [..._queue, ...add];
     }
+    _revision++;
     notifyListeners();
     if (_at < 0) _start(0);
   }
