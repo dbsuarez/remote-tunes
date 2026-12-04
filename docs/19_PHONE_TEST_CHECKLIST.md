@@ -336,6 +336,10 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] The switch at the top: **Control phone** shows the Player's library and controls it. **Play here** reads your Cloud Library (set the public address first: *Set up the Cloud Library*) and plays the songs in the browser: click a song, seek, change the volume, shuffle, repeat, next, previous. Does the sound start, and does it keep playing when you switch to another tab?
 - [ ] The lyrics preview follows the line being sung (when LRCLIB has the song).
 - [ ] Search at the top finds songs; the home button goes back to all songs. Playlists, Artists and Albums on the left open their songs.
+- [ ] **The web page opens on its own player** (Play here) the first time; the switch at the top changes it and the choice is kept.
+- [ ] **Full-screen lyrics:** the lyrics button in the bar along the bottom (or the full-screen button on the Lyrics tab): only the words over a background; a tap shows play, previous, next, the queue, the background and the way out.
+- [ ] **Upload songs** (the cloud arrow at the top, when your keys are saved in this browser): pick songs from the computer, edit their details, upload; they appear in the lists afterwards.
+- [ ] **Clicking another song while one plays** switches to it (it used to stay on the first).
 - [ ] If the covers do not show for the cloud songs, the bucket's CORS settings need the page's address (the same setting the web upload needs).
 - [ ] Make the window narrower than 960 px: the old narrow page comes back.
 

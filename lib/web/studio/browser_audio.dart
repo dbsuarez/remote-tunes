@@ -55,6 +55,10 @@ class JustAudioBrowser implements BrowserAudio {
   Future<void> setSource(String url) async {
     _ended = false;
     try {
+      // The song before is stopped first, so the new one starts from a known state (not "still playing").
+      try {
+        await _player.stop();
+      } catch (_) {}
       await _player.setUrl(url);
     } catch (e) {
       _bad.add('That song could not be played. Check the public address of your bucket and its CORS settings.');

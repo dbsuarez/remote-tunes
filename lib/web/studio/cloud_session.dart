@@ -304,8 +304,12 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
 
   Future<void> playQueueAt(int index) => _start(index);
 
+  /// Which start is the latest: a song chosen while another is still loading takes over, and the slower one gives up.
+  int _startToken = 0;
+
   Future<void> _start(int index) async {
     if (index < 0 || index >= _queue.length) return;
+    final mine = ++_startToken;
     _at = index;
     _positionSeconds = 0;
     _durationSeconds = 0;
@@ -313,7 +317,9 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
     final s = _catalog.songs[_queue[index]];
     notifyListeners();
     await _audio.setSource(config.urlFor(s.audioKey));
+    if (mine != _startToken) return;
     await _audio.setVolume(_volume);
+    if (mine != _startToken) return;
     await _audio.play();
   }
 

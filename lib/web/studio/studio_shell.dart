@@ -15,6 +15,7 @@ import '../../core/protocol/protocol.dart';
 import '../../core/session/playback_session.dart';
 import 'panel_layout.dart';
 import 'studio_library.dart';
+import 'web_lyrics_stage.dart';
 
 /// Below this width the studio gives way to the narrow page.
 const studioMinWidth = 960.0;
@@ -66,6 +67,15 @@ class _StudioShellState extends State<StudioShell> {
   /// In a narrow window the three panels are pages: 0 library, 1 songs, 2 the song playing.
   int _page = 1;
 
+  /// The player as it is now, for the full-screen lyrics that lie over this page.
+  late final ValueNotifier<PlaybackSession> _live = ValueNotifier(widget.session);
+
+  /// The full-screen lyrics: only the words, over a background.
+  void _fullScreenLyrics() {
+    _live.value = widget.session;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebLyricsStage(live: _live)));
+  }
+
   PlaybackSession get session => widget.session;
 
   @override
@@ -84,6 +94,10 @@ class _StudioShellState extends State<StudioShell> {
   void didUpdateWidget(StudioShell old) {
     super.didUpdateWidget(old);
     _library.source = widget.session.source;
+    // After this frame: the full-screen lyrics may be asked to redraw by it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _live.value = widget.session;
+    });
   }
 
   @override
@@ -91,6 +105,7 @@ class _StudioShellState extends State<StudioShell> {
     _typing?.cancel();
     _search.dispose();
     _library.dispose();
+    _live.dispose();
     super.dispose();
   }
 
@@ -136,7 +151,7 @@ class _StudioShellState extends State<StudioShell> {
     final pages = [
       _Panel(child: _LibraryPanel(library: _library, onPicked: () => setState(() => _page = 1))),
       _Panel(child: _SongsPanel(library: _library, session: session, canEditPlaylists: widget.canEditPlaylists)),
-      _Panel(child: _NowPlayingPanel(session: session, onHide: () => setState(() => _page = 1))),
+      _Panel(child: _NowPlayingPanel(session: session, onHide: () => setState(() => _page = 1), onFullScreen: _fullScreenLyrics)),
     ];
     return Focus(
       autofocus: true,
@@ -158,7 +173,7 @@ class _StudioShellState extends State<StudioShell> {
                               sizes: sizes,
                               left: pages[0],
                               middle: pages[1],
-                              right: _Panel(child: _NowPlayingPanel(session: session, onHide: () => sizes.toggleRight(false))),
+                              right: _Panel(child: _NowPlayingPanel(session: session, onHide: () => sizes.toggleRight(false), onFullScreen: _fullScreenLyrics)),
                             ),
                           ),
               ),
@@ -174,7 +189,7 @@ class _StudioShellState extends State<StudioShell> {
                     NavigationDestination(icon: Icon(Icons.album_outlined), selectedIcon: Icon(Icons.album_rounded), label: 'Playing'),
                   ],
                 ),
-              _PlayerBar(session: session, compact: MediaQuery.sizeOf(context).width < 700),
+              _PlayerBar(session: session, compact: MediaQuery.sizeOf(context).width < 700, onLyrics: _fullScreenLyrics),
             ],
           ),
         ),
@@ -788,10 +803,11 @@ class _SongRowState extends State<_SongRow> {
 enum _RightTab { now, lyrics, queue }
 
 class _NowPlayingPanel extends StatefulWidget {
-  const _NowPlayingPanel({required this.session, required this.onHide});
+  const _NowPlayingPanel({required this.session, required this.onHide, required this.onFullScreen});
 
   final PlaybackSession session;
   final VoidCallback onHide;
+  final VoidCallback onFullScreen;
 
   @override
   State<_NowPlayingPanel> createState() => _NowPlayingPanelState();
@@ -978,6 +994,19 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
       });
     }
     final style = theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.3);
+    return Stack(
+      children: [
+        _lyricsList(theme, at, style),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: IconButton.filledTonal(key: const Key('lyrics-full'), tooltip: 'Full-screen lyrics', icon: const Icon(Icons.fullscreen_rounded), onPressed: widget.onFullScreen),
+        ),
+      ],
+    );
+  }
+
+  Widget _lyricsList(ThemeData theme, int at, TextStyle? style) {
     return ListView(
       key: const Key('lyrics-list'),
       padding: const EdgeInsets.only(top: 12, bottom: 80),
@@ -1055,9 +1084,12 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
 // ------------------------------------------------------------------------------------------ the bar along the bottom
 
 class _PlayerBar extends StatelessWidget {
-  const _PlayerBar({required this.session, this.compact = false});
+  const _PlayerBar({required this.session, this.compact = false, this.onLyrics});
 
   final PlaybackSession session;
+
+  /// Opens the full-screen lyrics.
+  final VoidCallback? onLyrics;
 
   /// A narrow window: the song, play and next, and a thin line for how far it has got.
   final bool compact;
@@ -1101,6 +1133,7 @@ class _PlayerBar extends StatelessWidget {
                     icon: Icon(p.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
                   ),
                   IconButton(key: const Key('bar-next'), tooltip: 'Next', onPressed: enabled ? session.next : null, icon: const Icon(Icons.skip_next_rounded)),
+                  IconButton(key: const Key('bar-lyrics-full'), tooltip: 'Full-screen lyrics', onPressed: p.songId == null ? null : onLyrics, icon: const Icon(Icons.lyrics_outlined)),
                 ],
               ),
             ),
@@ -1199,6 +1232,7 @@ class _PlayerBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                IconButton(key: const Key('bar-lyrics-full'), tooltip: 'Full-screen lyrics', onPressed: p.songId == null ? null : onLyrics, icon: const Icon(Icons.lyrics_outlined)),
                 const Icon(Icons.volume_up_rounded, size: 20),
                 SizedBox(
                   width: 120,

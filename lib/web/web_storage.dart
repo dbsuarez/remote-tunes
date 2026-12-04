@@ -50,8 +50,8 @@ class WebStorage {
   static const defaultDeviceName = 'Web Controller';
   static const _kPlayHere = 'rt.web.play_here';
 
-  /// Whether the studio plays the Cloud Library in this browser (true) or controls the Player (false).
-  bool get playHere => _prefs.getBool(_kPlayHere) ?? false;
+  /// Whether the studio plays the Cloud Library in this browser (true, the way it opens) or controls the Player (false).
+  bool get playHere => _prefs.getBool(_kPlayHere) ?? true;
 
   Future<void> setPlayHere(bool v) => _prefs.setBool(_kPlayHere, v);
 

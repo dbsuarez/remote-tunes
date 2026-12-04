@@ -108,7 +108,9 @@ const _session = ControllerSession(
   playerName: 'Living Room',
 );
 
-final withSession = <String, Object>{'rt.web.session': jsonEncode(_session.toJson())};
+/// These tests are about controlling a Player: the page opens on its own player unless it is told otherwise.
+const controlPhone = <String, Object>{'rt.web.play_here': false};
+final withSession = <String, Object>{'rt.web.session': jsonEncode(_session.toJson()), ...controlPhone};
 
 Future<void> settleUi(WidgetTester tester) async {
   await tester.pump();
@@ -128,7 +130,7 @@ void main() {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues(prefs);
+    SharedPreferences.setMockInitialValues({...controlPhone, ...prefs});
     storage = WebStorage(await SharedPreferences.getInstance());
     client = FakeWebClient();
     await tester.pumpWidget(ProviderScope(
@@ -522,7 +524,7 @@ void main() {
 
   group('WebStorage', () {
     Future<WebStorage> fresh([Map<String, Object> init = const {}]) async {
-      SharedPreferences.setMockInitialValues(init);
+      SharedPreferences.setMockInitialValues({...controlPhone, ...init});
       return WebStorage(await SharedPreferences.getInstance());
     }
 

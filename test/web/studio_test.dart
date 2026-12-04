@@ -133,7 +133,8 @@ void main() {
   late StudioSizes sizes;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // A plain background (the moving colours never stop moving, which a test waits for).
+    SharedPreferences.setMockInitialValues({'lyric_stage_backdrop': '{"k":"plain","d":0.45}'});
     session = _Session(const PlaybackState(title: 'Alpha', artist: 'The Band', songId: 1, isPlaying: true, positionSeconds: 5, durationSeconds: 200));
     sizes = StudioSizes();
   });
@@ -264,6 +265,39 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('right-tab-now')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('np-title')), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the full-screen lyrics: only the words over a background, from the bar or the Lyrics tab, with play, the queue and a way out', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.byKey(const Key('bar-lyrics-full')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stage-current')), findsOneWidget);
+    expect(find.byKey(const Key('studio-search')), findsNothing, reason: 'nothing but the words');
+    expect(find.text('First line', findRichText: true), findsWidgets);
+    // A tap shows the bar: play, previous, next, the queue, the background, and the way out.
+    await tester.tap(find.byKey(const Key('stage-tap')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('web-stage-play')));
+    await tester.tap(find.byKey(const Key('web-stage-next')));
+    expect(session.calls, containsAll(['toggle', 'next']));
+    await tester.tap(find.byKey(const Key('stage-songs')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('web-stage-queue-2')));
+    await tester.pumpAndSettle();
+    expect(session.source.queueItemsPlayed, [2]);
+    await tester.tap(find.byKey(const Key('stage-tap')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stage-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('studio-search')), findsOneWidget, reason: 'back on the studio');
+    // From the Lyrics tab too.
+    await tester.tap(find.byKey(const ValueKey('right-tab-lyrics')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('lyrics-full')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stage-current')), findsOneWidget);
     await done(tester);
   });
 

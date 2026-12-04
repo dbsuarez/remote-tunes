@@ -10,11 +10,13 @@ import 'package:http/testing.dart';
 import 'package:remote_tunes/core/models/enums.dart';
 import 'package:remote_tunes/features/cloud/cloud_config_store.dart';
 import 'package:remote_tunes/features/cloud/cloud_models.dart';
+import 'package:remote_tunes/features/cloud/cloud_pickers.dart';
 import 'package:remote_tunes/features/cloud/cloud_service.dart';
 import 'package:remote_tunes/web/studio/browser_audio.dart';
 import 'package:remote_tunes/web/studio/cloud_session.dart';
 import 'package:remote_tunes/web/studio/cloud_studio.dart';
 import 'package:remote_tunes/web/studio/panel_layout.dart';
+import 'package:remote_tunes/web/web_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAudio implements BrowserAudio {
@@ -283,6 +285,40 @@ void main() {
       await done(tester);
     });
 
+    testWidgets('the Upload button is only there where the browser can pick songs, and without keys it says what to set up first', (tester) async {
+      await open(tester);
+      expect(find.byKey(const Key('cloud-studio-upload')), findsNothing, reason: 'this browser cannot pick files');
+      await done(tester);
+      tester.view.physicalSize = const Size(1300, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var picked = 0;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          cloudConfigProvider.overrideWith((ref) async => config),
+          cloudSongPickerProvider.overrideWithValue(() async {
+            picked++;
+            return const [];
+          }),
+          cloudServiceFactoryProvider.overrideWithValue((c) => CloudLibraryService(c, client: MockClient((r) async => r.url.path.endsWith('catalog.json') ? http.Response(jsonEncode(catalog().toJson()), 200) : http.Response('', 404)))),
+        ],
+        child: MaterialApp(theme: ThemeData.dark(), home: CloudStudio(audio: () => audio, modeSwitch: const SizedBox())),
+      ));
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.byKey(const Key('cloud-studio-upload')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cloud-studio-upload')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Set up uploading first'), findsOneWidget, reason: 'the public address alone cannot upload: the keys are needed');
+      expect(picked, 0);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await done(tester);
+    });
+
     testWidgets('with no public address it says what to do', (tester) async {
       await open(tester, cfg: const CloudConfig());
       expect(find.byKey(const Key('cloud-studio-setup')), findsOneWidget);
@@ -296,6 +332,13 @@ void main() {
       expect(find.byKey(const Key('cloud-studio-retry')), findsOneWidget);
       expect(find.byKey(const Key('cloud-studio-message')), findsOneWidget);
       await done(tester);
+    });
+
+    test('the page opens on its own player unless the owner chose to control the phone', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(WebStorage(await SharedPreferences.getInstance()).playHere, isTrue);
+      SharedPreferences.setMockInitialValues({'rt.web.play_here': false});
+      expect(WebStorage(await SharedPreferences.getInstance()).playHere, isFalse);
     });
 
     test('panel sizes are only what the studio needs', () {

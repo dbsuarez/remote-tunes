@@ -8,7 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/cloud/cloud_config_store.dart';
 import '../../features/cloud/cloud_models.dart';
+import '../../features/cloud/cloud_pickers.dart';
 import '../../features/cloud/cloud_settings_screen.dart';
+import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
 import 'studio_shell.dart';
@@ -103,6 +105,13 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     super.dispose();
   }
 
+  /// Songs from the computer go up to the cloud (the same steps as the Cloud Library page: pick, check, edit the details, upload),
+  /// and the library is read again so they are in the lists.
+  Future<void> _upload() async {
+    await uploadPickedSongs(context, ref);
+    if (mounted) await _load();
+  }
+
   Future<void> _settings() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSettingsScreen()));
     if (mounted) _load();
@@ -168,6 +177,9 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
+          // Only where the browser can pick files from the computer.
+          if (ref.watch(cloudSongPickerProvider) != null)
+            IconButton.filledTonal(key: const Key('cloud-studio-upload'), tooltip: 'Upload songs', onPressed: _upload, icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(key: const Key('cloud-studio-refresh'), tooltip: 'Read the library again', icon: const Icon(Icons.refresh_rounded), onPressed: _load),
           ...widget.actions,
           IconButton(key: const Key('cloud-studio-settings'), tooltip: 'Cloud settings', icon: const Icon(Icons.settings_outlined), onPressed: _settings),
