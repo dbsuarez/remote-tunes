@@ -314,6 +314,16 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Sounds:** the piano button: *MuseScore General* downloads (a progress bar), then choose it and open a song: does it sound fuller? Delete it again. *A file of your own* with an `.sf2` you have. Does the *Sounds* choice survive closing the app?
 - [ ] **Other things still work** after using Karaoke: the music player, Ambience, a journey (the sound libraries share some files, so check that Ambience still plays after you have opened a song).
 - [ ] Tell me: any song that will not open or is out of time with its words, and whether the sound is as good as MidiClef.
+- [ ] **MuseScore download** (piano button > Download): it should now come through (a progress bar, then it is chosen). Before, the phone said *handshake error*.
+- [ ] **Full screen** (button at the top of a song): only the words. Tap: a bar (close, songs, background, play, speed, key). Swipe from the right edge: the list of songs; tap one: it plays. *Background*: moving colours, dark, Dusk, Glow, *My picture*, *My video* (pick an .mp4): are the words readable over the video? Does the *How dark* slider help? Does the video keep playing quietly while the song plays, and does the song's sound stay normal?
+
+## 21. Sideways Now Playing (not tried on a phone yet)
+- [ ] On **Now Playing** (a song playing), turn the phone on its side: after a moment the sideways player opens by itself (cover on the left, controls on the right). Stand it up: it closes. Try with auto-rotate off in the phone's quick settings too.
+- [ ] On another tab (Library), turn the phone: nothing opens.
+- [ ] The button with the turning arrow on the cover opens it with the phone upright; *Back to upright* (the arrow in the row of buttons) closes it.
+- [ ] The **lyrics button** puts the lyrics in place of the cover: they follow the song; *full screen* (the bar's first button) fills the screen; *Queue* shows the queue and a tap plays that song; back returns. Try a song with timed lyrics and one without (it should say the times are rough).
+- [ ] Favorite, shuffle, repeat, volume, seek bar, previous/next all work. It also works when you control the other phone.
+- [ ] Settings > *Sideways Now Playing* off: turning the phone does nothing, the button still opens it.
 
 ---
 

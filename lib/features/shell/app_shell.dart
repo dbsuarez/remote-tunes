@@ -275,6 +275,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           goLibrary: () => setState(() => _tab = 1),
           lyricsRequests: _lyricsRequests,
           swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
+          landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
           suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     } else {
       final core = ref.watch(playerCoreProvider);
@@ -289,6 +290,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ref.watch(settingsProvider).valueOrNull?.visualizerCoverPosition)
                   .alignment,
               swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
+              landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
               suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     }
 
@@ -498,6 +500,7 @@ class _Active {
     required VoidCallback goLibrary,
     Listenable? lyricsRequests,
     bool swipe = false,
+    bool landscape = false,
     bool suggestions = true,
   }) {
     final session = RemoteSession(client: client, connection: conn);
@@ -534,6 +537,7 @@ class _Active {
           // This phone can play the same song, in sync.
           extras: GroupCard(enabled: enabled),
           swipeSongs: swipe,
+          landscape: landscape,
           onOpenLibrary: goLibrary,
           lyricsRequests: lyricsRequests,
         ),
@@ -610,6 +614,7 @@ class _Active {
       bool visualizerOnCover = false,
       Alignment visualizerPosition = Alignment.bottomCenter,
       bool swipe = false,
+      bool landscape = false,
       bool suggestions = true}) {
     final playback = ref.watch(playerPlaybackProvider).valueOrNull ?? core.engine.state;
     final source = LocalMusicSource(core.library, core.engine);
@@ -630,6 +635,7 @@ class _Active {
         visualizerOnCover: visualizerOnCover,
         visualizerPosition: visualizerPosition,
         swipeSongs: swipe,
+        landscape: landscape,
         visualizerButton: Builder(
           builder: (context) => HapticButton(
             kind: HapticKind.selection,

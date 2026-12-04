@@ -26,7 +26,11 @@ class LocalNowPlaying extends StatefulWidget {
     this.visualizerOnCover = false,
     this.visualizerPosition = Alignment.bottomCenter,
     this.swipeSongs = false,
+    this.landscape = false,
   });
+
+  /// The phone turned on its side opens the sideways player.
+  final bool landscape;
 
   /// A sideways swipe changes the song.
   final bool swipeSongs;
@@ -114,6 +118,7 @@ class _LocalNowPlayingState extends State<LocalNowPlaying> {
       visualizerButton: widget.visualizerButton,
       visualizerOnCover: widget.visualizerOnCover,
       swipeSongs: widget.swipeSongs,
+      landscape: widget.landscape,
       visualizerPosition: widget.visualizerPosition,
     );
   }

@@ -105,6 +105,9 @@ void main() {
       // Image.file is only reached when an album-art path exists, and the
       // Controller never receives art paths.
       'lib/core/widgets/playback_widgets.dart',
+      // A picture or video file behind the lyrics is only chosen on the phone (the sideways player turns on only there:
+      // the web page never sets its `landscape` switch).
+      'lib/features/karaoke/stage_backdrop.dart',
     };
     final g = graph('lib/main_web.dart');
     final offenders = [

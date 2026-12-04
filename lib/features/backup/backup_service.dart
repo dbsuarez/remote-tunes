@@ -98,6 +98,7 @@ class BackupService {
     SettingKeys.sleepFinishSong,
     SettingKeys.sleepMost,
     SettingKeys.swipeNowPlaying,
+    SettingKeys.landscapeNowPlaying,
     SettingKeys.queueSortRewrites,
     // So a phone set up again from its backup is itself again.
     SettingKeys.deviceName,

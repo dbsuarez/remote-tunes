@@ -41,6 +41,7 @@ class SettingKeys {
   static const sleepMost = 'sleep_most';
   static const queueSortRewrites = 'queue_sort_rewrites';
   static const swipeNowPlaying = 'swipe_now_playing';
+  static const landscapeNowPlaying = 'landscape_now_playing';
   static const skinId = 'skin_id';
   static const queueScrollToCurrent = 'queue_scroll_to_current';
   static const visualizer = 'visualizer';
@@ -118,6 +119,7 @@ class AppSettings {
     this.sleepFinishSong = false,
     this.sleepMost = 120,
     this.swipeNowPlaying = false,
+    this.landscapeNowPlaying = true,
     this.queueSortRewrites = true,
     this.skinId = Skin.defaultId,
     this.queueScrollToCurrent = true,
@@ -196,6 +198,9 @@ class AppSettings {
 
   /// Swiping sideways on Now Playing changes the song.
   final bool swipeNowPlaying;
+
+  /// Turning the phone on its side opens the sideways Now Playing.
+  final bool landscapeNowPlaying;
 
   /// Sorting the queue changes the play order (else only the view).
   final bool queueSortRewrites;
@@ -294,6 +299,7 @@ class AppSettings {
       sleepFinishSong: m[SettingKeys.sleepFinishSong] == 'true',
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
       swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
+      landscapeNowPlaying: m[SettingKeys.landscapeNowPlaying] != 'false',
       queueSortRewrites: m[SettingKeys.queueSortRewrites] != 'false',
       skinId: m[SettingKeys.skinId] ?? Skin.defaultId,
       queueScrollToCurrent: m[SettingKeys.queueScrollToCurrent] != 'false',
@@ -465,6 +471,7 @@ class SettingsRepository {
   Future<void> setQueueSortRewrites(bool v) => _put(SettingKeys.queueSortRewrites, v.toString());
 
   Future<void> setSwipeNowPlaying(bool v) => _put(SettingKeys.swipeNowPlaying, v.toString());
+  Future<void> setLandscapeNowPlaying(bool v) => _put(SettingKeys.landscapeNowPlaying, v.toString());
 
   Future<void> setSkipSilence(bool v) => _put(SettingKeys.skipSilence, v.toString());
   Future<void> setStudioEngine(bool v) => _put(SettingKeys.studioEngine, v.toString());

@@ -49,6 +49,7 @@ dependencies:
   url_launcher: ^6.3.2
   flutter_midi_pro: ^4.0.17
   video_player: ^2.11.1
+  sensors_plus: ^7.1.1
 
 dev_dependencies:
   flutter_test:

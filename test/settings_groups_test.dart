@@ -104,10 +104,13 @@ void main() {
     await open(tester);
     await tester.tap(find.byKey(const ValueKey('group-playback')));
     await settle(tester);
-    await tester.ensureVisible(find.byKey(const ValueKey('viz-on-cover')));
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('viz-on-cover')), 300, scrollable: find.byType(Scrollable).first);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await tester.pump();
     expect(find.byKey(const ValueKey('viz-pos-top')), findsNothing, reason: 'not on the cover yet');
     await tester.tap(find.byKey(const ValueKey('viz-on-cover')));
     await settle(tester);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('viz-pos-bottom')), 200, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const ValueKey('viz-pos-bottom')), findsOneWidget);
     expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('viz-pos-bottom'))).selected, isTrue, reason: 'the default');
     await tester.tap(find.byKey(const ValueKey('viz-pos-top')));

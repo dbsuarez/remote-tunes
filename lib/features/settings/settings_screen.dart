@@ -250,6 +250,20 @@ final List<_Group> _groups = [
         ),
       ),
       _Entry(
+        id: 'landscape-now-playing',
+        title: 'Sideways Now Playing',
+        keywords: 'landscape sideways rotate turn phone now playing lyrics cover full screen',
+        build: (c) => SwitchListTile(
+          key: const Key('landscape-now-playing'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.screen_rotation_rounded),
+          title: const Text('Sideways Now Playing'),
+          subtitle: const Text('Turn the phone on its side on Now Playing: the cover on the left, the controls on the right, and the lyrics can replace the cover. The button on the cover opens it too.'),
+          value: c.s.landscapeNowPlaying,
+          onChanged: c.repo.setLandscapeNowPlaying,
+        ),
+      ),
+      _Entry(
         id: 'skip-silence',
         title: 'Skip silent endings',
         keywords: 'silence silent end quiet skip next song gap',

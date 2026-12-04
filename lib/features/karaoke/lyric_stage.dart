@@ -46,6 +46,8 @@ class LyricStage extends StatefulWidget {
     this.pickFile,
     this.emptyText = 'No words for this song.',
     this.lineLead = const Duration(milliseconds: 1200),
+    this.embedded = false,
+    this.onExpand,
   });
 
   final List<StageLine> lines;
@@ -70,6 +72,11 @@ class LyricStage extends StatefulWidget {
 
   /// A line shows this long before its first word, to be read in time.
   final Duration lineLead;
+
+  /// Shown in a part of the screen (beside other things): the button of the bar then makes it bigger ([onExpand])
+  /// instead of closing it, and there is no list of songs.
+  final bool embedded;
+  final VoidCallback? onExpand;
 
   @override
   State<LyricStage> createState() => _LyricStageState();
@@ -120,6 +127,7 @@ class _LyricStageState extends State<LyricStage> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final panelWidth = (size.width * 0.85).clamp(240.0, 360.0);
+    final songsPanel = widget.embedded ? null : widget.songsPanel;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -131,7 +139,7 @@ class _LyricStageState extends State<LyricStage> {
           child: SafeArea(child: _Words(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText)),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.
-        if (widget.songsPanel != null && !_songs)
+        if (songsPanel != null && !_songs)
           Positioned(
             right: 0,
             top: 0,
@@ -166,9 +174,14 @@ class _LyricStageState extends State<LyricStage> {
                       children: [
                         Row(
                           children: [
-                            IconButton(key: const Key('stage-close'), tooltip: 'Close', icon: const Icon(Icons.fullscreen_exit_rounded), onPressed: widget.onClose),
+                            IconButton(
+                              key: const Key('stage-close'),
+                              tooltip: widget.embedded ? 'Full screen' : 'Close',
+                              icon: Icon(widget.embedded ? Icons.fullscreen_rounded : Icons.fullscreen_exit_rounded),
+                              onPressed: widget.embedded ? widget.onExpand : widget.onClose,
+                            ),
                             Expanded(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center)),
-                            if (widget.songsPanel != null)
+                            if (songsPanel != null)
                               IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
                             IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
                           ],
@@ -183,7 +196,7 @@ class _LyricStageState extends State<LyricStage> {
           ),
         ),
         // The list of songs, sliding in from the right.
-        if (widget.songsPanel != null) ...[
+        if (songsPanel != null) ...[
           if (_songs) Positioned.fill(child: GestureDetector(key: const Key('stage-scrim'), onTap: () => _setSongs(false), child: const ColoredBox(color: Colors.black38))),
           AnimatedPositioned(
             duration: const Duration(milliseconds: 220),
@@ -199,7 +212,7 @@ class _LyricStageState extends State<LyricStage> {
               child: Material(
                 key: const Key('stage-panel'),
                 color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.96),
-                child: SafeArea(child: widget.songsPanel!(context, () => _setSongs(false))),
+                child: SafeArea(child: songsPanel(context, () => _setSongs(false))),
               ),
             ),
           ),
@@ -221,7 +234,8 @@ class _Words extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final big = (size.shortestSide * 0.085).clamp(26.0, 58.0);
+    // In a part of the screen the type is a little smaller.
+    final big = (size.shortestSide * 0.085).clamp(26.0, 58.0) * (MediaQuery.sizeOf(context).width < 700 ? 0.8 : 1.0);
     if (lines.isEmpty) {
       return Center(child: Text(empty, key: const Key('stage-empty'), style: TextStyle(fontSize: big * 0.6, color: Colors.white70)));
     }

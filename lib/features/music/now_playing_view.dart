@@ -9,6 +9,7 @@ import '../../core/widgets/edge_swipe.dart';
 import '../../core/widgets/haptic_button.dart';
 import '../../core/widgets/playback_widgets.dart';
 import '../../core/widgets/swipe_songs.dart';
+import 'landscape_player.dart';
 import 'lyrics_view.dart';
 import 'music_source.dart';
 import 'night_screen.dart';
@@ -34,7 +35,11 @@ class NowPlayingView extends StatefulWidget {
     this.visualizerOnCover = false,
     this.visualizerPosition = Alignment.bottomCenter,
     this.swipeSongs = false,
+    this.landscape = false,
   });
+
+  /// Turning the phone on its side opens the sideways player (and a button on the cover does too).
+  final bool landscape;
 
   /// A sideways swipe changes the song.
   final bool swipeSongs;
@@ -75,12 +80,56 @@ class NowPlayingViewState extends State<NowPlayingView> {
 
   PlaybackSession get session => widget.session;
 
+  TiltWatcher? _tilt;
+  bool _sidewaysOpen = false;
+  bool _openedByTilt = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchTilt();
+  }
+
+  void _watchTilt() {
+    if (widget.landscape && _tilt == null) {
+      _tilt = TiltWatcher(onChange: _tilted)..start();
+    } else if (!widget.landscape && _tilt != null) {
+      _tilt!.stop();
+      _tilt = null;
+    }
+  }
+
+  /// The phone was turned on its side (or stood up again). It only counts while this screen is the one in view.
+  void _tilted(bool sideways) {
+    if (!mounted || !widget.landscape) return;
+    if (sideways) {
+      final inView = TickerMode.of(context) && (ModalRoute.of(context)?.isCurrent ?? true);
+      if (inView && !_sidewaysOpen && !widget.session.state.isExternal) _openSideways(byTilt: true);
+    } else if (_sidewaysOpen && _openedByTilt) {
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
+  }
+
+  void _openSideways({bool byTilt = false}) {
+    if (_sidewaysOpen) return;
+    _sidewaysOpen = true;
+    _openedByTilt = byTilt;
+    _live.value = widget.session;
+    final nav = Navigator.of(context, rootNavigator: true);
+    nav
+        .push(MaterialPageRoute<void>(
+          builder: (ctx) => LandscapePlayer(live: _live, onClose: () => Navigator.of(ctx).maybePop()),
+        ))
+        .whenComplete(() => _sidewaysOpen = false);
+  }
+
   /// The player as it is now, for the night screen that lies over this one.
   late final ValueNotifier<PlaybackSession> _live = ValueNotifier(widget.session);
 
   @override
   void didUpdateWidget(NowPlayingView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _watchTilt();
     // After this frame: the night screen may not be told to redraw in the middle of one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _live.value = widget.session;
@@ -93,8 +142,32 @@ class NowPlayingViewState extends State<NowPlayingView> {
         .push(MaterialPageRoute<void>(builder: (_) => MusicNightScreen(session: _live)));
   }
 
-  /// The button on the cover's bottom-right corner.
-  Widget _nightButton() => Material(
+  /// The button on the cover's bottom-right corner (with the one for the sideways player beside it).
+  Widget _nightButton() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.landscape && !widget.session.state.isExternal)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Material(
+                color: Colors.black54,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  key: const Key('sideways-button'),
+                  tooltip: 'Sideways player',
+                  iconSize: 22,
+                  visualDensity: VisualDensity.compact,
+                  color: Colors.white,
+                  icon: const Icon(Icons.screen_rotation_rounded),
+                  onPressed: _openSideways,
+                ),
+              ),
+            ),
+          _nightMaterial(),
+        ],
+      );
+
+  Widget _nightMaterial() => Material(
         color: Colors.black54,
         shape: const CircleBorder(),
         child: IconButton(
@@ -110,6 +183,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
 
   @override
   void dispose() {
+    _tilt?.stop();
     _sheet.dispose();
     super.dispose();
   }
