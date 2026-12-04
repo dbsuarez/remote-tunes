@@ -121,7 +121,7 @@ class _Session implements PlaybackSession {
   @override
   Future<void> setSleepTimer(int minutes, {bool finishSong = false}) async {}
   @override
-  Future<void> setFavorite(int songId, bool favorite) async {}
+  Future<void> setFavorite(int songId, bool favorite) async => calls.add('favorite $favorite');
   @override
   Future<RemoteLyrics> lyrics(int songId) async => const RemoteLyrics(found: true, synced: '[00:00.00] First line\n[00:10.00] Second line\n[00:20.00] Third line');
   @override
@@ -135,7 +135,7 @@ void main() {
   setUp(() {
     // A plain background (the moving colours never stop moving, which a test waits for).
     SharedPreferences.setMockInitialValues({'lyric_stage_backdrop': '{"k":"plain","d":0.45}'});
-    session = _Session(const PlaybackState(title: 'Alpha', artist: 'The Band', songId: 1, isPlaying: true, positionSeconds: 5, durationSeconds: 200));
+    session = _Session(const PlaybackState(title: 'Alpha', artist: 'The Band', album: 'First Album', songId: 1, isPlaying: true, positionSeconds: 5, durationSeconds: 200));
     sizes = StudioSizes();
   });
 
@@ -298,6 +298,79 @@ void main() {
     await tester.tap(find.byKey(const Key('lyrics-full')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('stage-current')), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the song panel: where it plays from, the heart, the menu of the song, About the artist and Next in the queue', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('np-context'))).data, 'All songs');
+    await tester.tap(find.byKey(const Key('np-favorite')));
+    expect(session.calls, contains('favorite true'));
+    // The menu of the song.
+    await tester.tap(find.byKey(const Key('np-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to the queue'));
+    await tester.pumpAndSettle();
+    expect(session.source.queued.last.$1, [1]);
+    expect(session.source.queued.last.$2, isFalse);
+    await tester.tap(find.byKey(const Key('np-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to a playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('np-add-to-7')));
+    await tester.pumpAndSettle();
+    expect(session.source.addedToPlaylist.last.$2, [1]);
+    // About the artist, with how many songs there are in the library, goes to the artist (the panel is scrolled to it).
+    await tester.drag(find.byKey(const Key('np-title')), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('2 songs in your library'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('np-artist-card')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'The Band');
+    await tester.drag(find.byKey(const Key('np-artist-card')), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('np-context'))).data, 'The Band');
+    // And the album, from the menu.
+    await tester.tap(find.byKey(const Key('np-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go to the album'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'First Album');
+    // Next in the queue opens the queue.
+    await tester.drag(find.byKey(const Key('np-title')), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('np-next-card')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('queue-list')), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the full-screen lyrics move with the song when the player is the same object that changes (the cloud player)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late StateSetter rebuild;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark(),
+      home: StatefulBuilder(builder: (context, setState) {
+        rebuild = setState;
+        return StudioShell(session: session, sizes: sizes);
+      }),
+    ));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(find.byKey(const Key('bar-lyrics-full')));
+    await tester.pumpAndSettle();
+    String current() => tester.widget<Text>(find.descendant(of: find.byKey(const Key('stage-current')), matching: find.byType(Text)).last).textSpan!.toPlainText();
+    expect(current(), 'First line');
+    // The same player object, a later position.
+    session.state = const PlaybackState(title: 'Alpha', artist: 'The Band', songId: 1, isPlaying: true, positionSeconds: 12, durationSeconds: 200);
+    rebuild(() {});
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(current(), 'Second line');
     await done(tester);
   });
 

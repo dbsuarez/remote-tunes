@@ -136,7 +136,14 @@ class _LyricStageState extends State<LyricStage> {
           key: const Key('stage-tap'),
           behavior: HitTestBehavior.opaque,
           onTap: _songs ? () => _setSongs(false) : _toggleBar,
-          child: SafeArea(child: StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText)),
+          child: SafeArea(
+            child: widget.backdrop.layout == StageLayout.twoLines
+                // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
+                ? (widget.lines.isEmpty
+                    ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
+                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead)))
+                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText),
+          ),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.
         if (songsPanel != null && !_songs)
@@ -383,6 +390,77 @@ class _StageWordsState extends State<StageWords> {
   }
 }
 
+/// The words the way a karaoke screen shows them: two lines at the bottom, the one being sung lit word by word and the one
+/// after it under it; when the pair is sung the next pair comes. Only a band behind the lines is dark ([dim]), so the picture
+/// or video above can be watched.
+class StageTwoLines extends StatelessWidget {
+  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek});
+
+  final List<StageLine> lines;
+  final ValueListenable<int> position;
+
+  /// How dark the band behind the lines is, 0 to 0.9.
+  final double dim;
+  final Duration lead;
+  final double fontScale;
+  final ValueChanged<int>? onSeek;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final big = (size.shortestSide * 0.075).clamp(22.0, 50.0) * (size.width < 700 ? 0.85 : 1.0) * fontScale;
+    final accent = Theme.of(context).colorScheme.primary;
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return ValueListenableBuilder<int>(
+      valueListenable: position,
+      builder: (context, ms, _) {
+        var active = -1;
+        var focus = 0;
+        for (var i = 0; i < lines.length; i++) {
+          if (lines[i].startMs <= ms) active = i;
+          if (lines[i].startMs - lead.inMilliseconds <= ms) focus = i;
+        }
+        // The pair the lines belong to: 0 and 1, 2 and 3...
+        final pair = focus ~/ 2;
+        final first = pair * 2;
+        Widget line(int i) {
+          if (i >= lines.length) return SizedBox(height: big * 1.3);
+          final words = lines[i].words;
+          final lit = i < active ? words.length : (i == active ? words.where((w) => w.ms <= ms).length : 0);
+          final tap = onSeek;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: tap == null ? null : () => tap(lines[i].startMs ~/ 1000),
+            child: _Outlined(
+              key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null,
+              spans: [for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? accent : Colors.white))],
+              fontSize: big,
+              weight: FontWeight.w800,
+              maxLines: 2,
+            ),
+          );
+        }
+
+        return Container(
+          key: const Key('stage-two-lines'),
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          decoration: BoxDecoration(color: Colors.black.withValues(alpha: dim), borderRadius: BorderRadius.circular(20)),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: Column(
+              key: ValueKey(pair),
+              mainAxisSize: MainAxisSize.min,
+              children: [line(first), const SizedBox(height: 6), line(first + 1)],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Words with a thin dark outline and a shadow: readable on a bright picture or a busy video.
 class _Outlined extends StatelessWidget {
   const _Outlined({super.key, required this.spans, required this.fontSize, required this.weight, this.maxLines = 2});
@@ -474,14 +552,24 @@ class _BackdropSheetState extends State<BackdropSheet> {
               ],
             ),
             const SizedBox(height: 12),
-            Text('How dark', style: theme.textTheme.labelLarge),
+            Text('The words', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              children: [
+                tile('bd-layout-scroll', 'The whole song, scrolling', Icons.view_agenda_rounded, _b.layout == StageLayout.scroll, () => _use(_b.copyWith(layout: StageLayout.scroll))),
+                tile('bd-layout-two', 'Two lines at the bottom', Icons.subtitles_rounded, _b.layout == StageLayout.twoLines, () => _use(_b.copyWith(layout: StageLayout.twoLines))),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(_b.layout == StageLayout.twoLines ? 'How dark behind the words' : 'How dark', style: theme.textTheme.labelLarge),
             Slider(
               key: const Key('bd-dim'),
               value: _b.dim,
               max: 0.9,
               onChanged: (v) => _use(_b.copyWith(dim: v)),
             ),
-            Text('A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
+            Text(_b.layout == StageLayout.twoLines ? 'Only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,

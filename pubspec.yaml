@@ -62,6 +62,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    # What changed in each version, shown in the menu under What's new (and used for the release notes).
+    - assets/changelog.md
     # The owner's guide, shown in Help (the same file as in the docs folder).
     - docs/22_USER_GUIDE.md
     # Shown where a song has no cover and an artist has no photo.

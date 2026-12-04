@@ -157,6 +157,13 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
 
   /// Only the words, over the background.
   Widget _fullScreen(BuildContext context, KaraokeSession? session) {
+    // A song that is started (the first, or another one chosen on this screen) is loading for a moment, and the words are
+    // there when it is done: this redraws then, not only when the screen is told something.
+    if (session == null) return _fullBody(context, null);
+    return ListenableBuilder(listenable: session, builder: (context, _) => _fullBody(context, session));
+  }
+
+  Widget _fullBody(BuildContext context, KaraokeSession? session) {
     final ready = session != null && !session.loading && session.error == null;
     return Scaffold(
       backgroundColor: Colors.black,

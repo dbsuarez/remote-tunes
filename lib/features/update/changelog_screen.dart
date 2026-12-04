@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import '../../core/widgets/empty_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'changelog.dart';
 import 'update_controller.dart';
 import 'update_service.dart';
 
-/// What changed in each version (the release notes from GitHub).
+/// What changed in each version. The list is kept in the app (`assets/changelog.md`), so it is read here with no trip to
+/// GitHub; a version newer than the installed one that GitHub already has is added on top when the internet answers.
 class ChangelogScreen extends ConsumerStatefulWidget {
   const ChangelogScreen({super.key});
 
@@ -16,7 +19,21 @@ class ChangelogScreen extends ConsumerStatefulWidget {
 class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
   late Future<List<ReleaseNote>> _releases = _load();
 
-  Future<List<ReleaseNote>> _load() => ref.read(updateCheckerProvider).recentReleases();
+  Future<List<ReleaseNote>> _load() async {
+    final bundled = parseChangelog(await rootBundle.loadString('assets/changelog.md'));
+    final known = {for (final r in bundled) r.version};
+    // Versions that are out but not in this app yet (the newest first), best effort: nothing is said if it cannot be asked.
+    var newer = <ReleaseNote>[];
+    try {
+      final online = await ref.read(updateCheckerProvider).recentReleases(limit: 6);
+      newer = [
+        for (final r in online)
+          if (!known.contains(r.version))
+            if (cleanReleaseNotes(r.notes) case final text when text.isNotEmpty) ReleaseNote(version: r.version, title: r.title, notes: text, published: r.published),
+      ];
+    } catch (_) {}
+    return [...newer, ...bundled];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +105,7 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 8),
-                    Text(r.notes.isEmpty ? 'No notes for this version.' : r.notes),
+                    r.notes.isEmpty ? const Text('No notes for this version.') : _Notes(r.notes),
                   ],
                 );
               },
@@ -96,6 +113,46 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
           },
         ),
       ),
+    );
+  }
+}
+
+/// The notes of one version: lines that start with `- ` are bullets, `**words**` are bold.
+class _Notes extends StatelessWidget {
+  const _Notes(this.text);
+
+  final String text;
+
+  static TextSpan _bold(String line, TextStyle? base) {
+    final parts = line.split('**');
+    return TextSpan(
+      style: base,
+      children: [for (var i = 0; i < parts.length; i++) TextSpan(text: parts[i], style: i.isOdd ? const TextStyle(fontWeight: FontWeight.w700) : null)],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).textTheme.bodyMedium;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final raw in text.split(RegExp(r'\r?\n')))
+          if (raw.trim().isNotEmpty)
+            if (raw.trimLeft().startsWith('- ') || raw.trimLeft().startsWith('* '))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('•  ', style: base),
+                    Expanded(child: Text.rich(_bold(raw.trimLeft().substring(2), base))),
+                  ],
+                ),
+              )
+            else
+              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text.rich(_bold(raw.trim(), base))),
+      ],
     );
   }
 }

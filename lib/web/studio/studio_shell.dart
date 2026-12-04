@@ -68,11 +68,11 @@ class _StudioShellState extends State<StudioShell> {
   int _page = 1;
 
   /// The player as it is now, for the full-screen lyrics that lie over this page.
-  late final ValueNotifier<PlaybackSession> _live = ValueNotifier(widget.session);
+  late final LiveSession _live = LiveSession(widget.session);
 
   /// The full-screen lyrics: only the words, over a background.
   void _fullScreenLyrics() {
-    _live.value = widget.session;
+    _live.update(widget.session);
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebLyricsStage(live: _live)));
   }
 
@@ -96,7 +96,7 @@ class _StudioShellState extends State<StudioShell> {
     _library.source = widget.session.source;
     // After this frame: the full-screen lyrics may be asked to redraw by it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _live.value = widget.session;
+      if (mounted) _live.update(widget.session);
     });
   }
 
@@ -151,7 +151,7 @@ class _StudioShellState extends State<StudioShell> {
     final pages = [
       _Panel(child: _LibraryPanel(library: _library, onPicked: () => setState(() => _page = 1))),
       _Panel(child: _SongsPanel(library: _library, session: session, canEditPlaylists: widget.canEditPlaylists)),
-      _Panel(child: _NowPlayingPanel(session: session, onHide: () => setState(() => _page = 1), onFullScreen: _fullScreenLyrics)),
+      _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onHide: () => setState(() => _page = 1), onFullScreen: _fullScreenLyrics, onPicked: () => setState(() => _page = 1))),
     ];
     return Focus(
       autofocus: true,
@@ -173,7 +173,7 @@ class _StudioShellState extends State<StudioShell> {
                               sizes: sizes,
                               left: pages[0],
                               middle: pages[1],
-                              right: _Panel(child: _NowPlayingPanel(session: session, onHide: () => sizes.toggleRight(false), onFullScreen: _fullScreenLyrics)),
+                              right: _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onHide: () => sizes.toggleRight(false), onFullScreen: _fullScreenLyrics)),
                             ),
                           ),
               ),
@@ -803,9 +803,16 @@ class _SongRowState extends State<_SongRow> {
 enum _RightTab { now, lyrics, queue }
 
 class _NowPlayingPanel extends StatefulWidget {
-  const _NowPlayingPanel({required this.session, required this.onHide, required this.onFullScreen});
+  const _NowPlayingPanel({required this.session, required this.library, required this.onHide, required this.onFullScreen, this.canEditPlaylists = true, this.onPicked});
 
   final PlaybackSession session;
+
+  /// For going to the artist or the album of the song, and the playlists to add it to.
+  final StudioLibrary library;
+  final bool canEditPlaylists;
+
+  /// Called after going to an artist or album (a narrow window then shows the songs).
+  final VoidCallback? onPicked;
   final VoidCallback onHide;
   final VoidCallback onFullScreen;
 
@@ -878,7 +885,7 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
       });
     }
     final queueKey = '${p.queueRevision}-${p.songId}-${p.queueLength}';
-    if (_tab == _RightTab.queue && queueKey != _queueFor && !_queueLoading) {
+    if (_tab != _RightTab.lyrics && queueKey != _queueFor && !_queueLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && queueKey != _queueFor) _fetchQueue(queueKey);
       });
@@ -912,7 +919,8 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
           const SizedBox(height: 4),
           Expanded(
             child: switch (_tab) {
-              _RightTab.now => _nowTab(theme, p, hasSong),
+              // Reads the library again when something else is chosen on the left (where the song plays from).
+              _RightTab.now => ListenableBuilder(listenable: widget.library, builder: (context, _) => _nowTab(theme, p, hasSong)),
               _RightTab.lyrics => _lyricsTab(theme, p, hasSong),
               _RightTab.queue => _queueTab(theme, p),
             },
@@ -924,14 +932,85 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
 
   // ---------------------------------------------------------------- the song and a few lines of its words
 
+  /// What the menu of the song does: add it to a playlist or the queue, go to its artist or its album.
+  Future<void> _songAction(PlaybackState p, String action) async {
+    final id = p.songId;
+    if (id == null) return;
+    final source = widget.session.source;
+    final messenger = ScaffoldMessenger.of(context);
+    void said(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+    try {
+      switch (action) {
+        case 'queue':
+          await source.queueSongs([id]);
+          said('"${p.title}" is in the queue.');
+        case 'next':
+          await source.queueSongs([id], playNext: true);
+          said('"${p.title}" plays next.');
+        case 'artist':
+          widget.library.select(StudioSelection.artist(p.artist));
+          widget.onPicked?.call();
+        case 'album':
+          widget.library.select(StudioSelection.album(p.album, p.artist));
+          widget.onPicked?.call();
+        case 'playlist':
+          final lists = widget.library.playlists;
+          if (lists.isEmpty) {
+            said('There are no playlists yet.');
+            return;
+          }
+          final chosen = await showDialog<RemotePlaylist>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('Add to a playlist'),
+              children: [for (final l in lists) SimpleDialogOption(key: ValueKey('np-add-to-${l.id}'), onPressed: () => Navigator.pop(ctx, l), child: Text(l.name))],
+            ),
+          );
+          if (chosen == null) return;
+          await source.addToPlaylist(chosen.id, [id]);
+          said('Added to "${chosen.name}".');
+      }
+    } catch (_) {
+      said('That did not work.');
+    }
+  }
+
+  Widget _card(ThemeData theme, {required Widget child, Key? key, VoidCallback? onTap, Color? color}) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Material(
+          key: key,
+          color: color ?? const Color(0xFF1E1E1E),
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: Padding(padding: const EdgeInsets.all(16), child: SizedBox(width: double.infinity, child: child))),
+        ),
+      );
+
   Widget _nowTab(ThemeData theme, PlaybackState p, bool hasSong) {
     final id = p.songId;
     // The lines around the one being sung.
     var at = _synced.isEmpty ? -1 : currentLyricLine(_synced, p.positionSeconds * 1000);
     final lines = _synced.isNotEmpty ? [for (final l in _synced) l.text] : _plain;
     if (at < 0) at = 0;
+    final lib = widget.library;
+    final artist = p.artist.isEmpty ? null : lib.artists.where((a) => a.name == p.artist).firstOrNull;
+    final upNext = _queue == null
+        ? null
+        : () {
+            final i = _queue!.items.indexWhere((e) => e.isCurrent);
+            return i >= 0 && i + 1 < _queue!.items.length ? _queue!.items[i + 1] : null;
+          }();
     return ListView(
       children: [
+        // Where the song is playing from, and the buttons of the panel.
+        Row(
+          children: [
+            Expanded(child: Text(lib.query.isNotEmpty ? 'Search' : lib.selection.title, key: const Key('np-context'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
+            if (hasSong) IconButton(key: const Key('np-expand'), tooltip: 'Full-screen lyrics', visualDensity: VisualDensity.compact, icon: const Icon(Icons.open_in_full_rounded, size: 18), onPressed: widget.onFullScreen),
+          ],
+        ),
+        const SizedBox(height: 6),
         if (hasSong)
           LayoutBuilder(
             builder: (context, box) => ClipRRect(
@@ -942,37 +1021,114 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
         else
           const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Nothing playing'))),
         const SizedBox(height: 14),
-        Text(p.title, key: const Key('np-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-        Text(p.artist, key: const Key('np-artist'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70)),
-        if (hasSong) ...[
-          const SizedBox(height: 20),
-          InkWell(
-            key: const Key('np-lyrics'),
-            borderRadius: BorderRadius.circular(12),
-            onTap: _openLyrics,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(12)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Lyrics preview', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 8),
-                  if (_loading)
-                    const Text('Looking for the words…')
-                  else if (lines.isEmpty)
-                    Text('No lyrics found for this song.', style: theme.textTheme.bodySmall)
-                  else
-                    for (var i = at; i < lines.length && i < at + 3; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Text(lines[i], style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: Colors.white.withValues(alpha: i == at ? 1 : 0.55))),
-                      ),
+                  Text(p.title, key: const Key('np-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  Text(p.artist, key: const Key('np-artist'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70)),
                 ],
               ),
             ),
+            if (hasSong) ...[
+              IconButton(
+                key: const Key('np-favorite'),
+                tooltip: p.favorite ? 'Remove from favorites' : 'Add to favorites',
+                onPressed: widget.session.enabled ? () => widget.session.setFavorite(id!, !p.favorite) : null,
+                icon: Icon(p.favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: p.favorite ? theme.colorScheme.primary : null),
+              ),
+              PopupMenuButton<String>(
+                key: const Key('np-menu'),
+                tooltip: 'More',
+                onSelected: (a) => _songAction(p, a),
+                itemBuilder: (_) => [
+                  if (widget.canEditPlaylists) const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
+                  const PopupMenuItem(value: 'queue', child: Text('Add to the queue')),
+                  const PopupMenuItem(value: 'next', child: Text('Play next')),
+                  if (p.artist.isNotEmpty) const PopupMenuItem(value: 'artist', child: Text('Go to the artist')),
+                  if (p.album.isNotEmpty) const PopupMenuItem(value: 'album', child: Text('Go to the album')),
+                ],
+              ),
+            ],
+          ],
+        ),
+        if (hasSong) ...[
+          _card(
+            theme,
+            key: const Key('np-lyrics'),
+            color: theme.colorScheme.primary.withValues(alpha: 0.22),
+            onTap: _openLyrics,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Lyrics preview', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 8),
+                if (_loading)
+                  const Text('Looking for the words…')
+                else if (lines.isEmpty)
+                  Text('No lyrics found for this song.', style: theme.textTheme.bodySmall)
+                else
+                  for (var i = at; i < lines.length && i < at + 3; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Text(lines[i], style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: Colors.white.withValues(alpha: i == at ? 1 : 0.55))),
+                    ),
+              ],
+            ),
           ),
+          if (p.artist.isNotEmpty)
+            _card(
+              theme,
+              key: const Key('np-artist-card'),
+              onTap: () {
+                lib.select(StudioSelection.artist(p.artist));
+                widget.onPicked?.call();
+              },
+              child: Row(
+                children: [
+                  CircleAvatar(radius: 24, backgroundColor: const Color(0xFF2A2A2A), child: Text(p.artist.characters.first.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18))),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('About the artist', style: theme.textTheme.labelLarge),
+                        Text(p.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        if (artist != null) Text('${artist.songCount} song${artist.songCount == 1 ? '' : 's'} in your library', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
+            ),
+          if (upNext != null)
+            _card(
+              theme,
+              key: const Key('np-next-card'),
+              onTap: () => setState(() => _tab = _RightTab.queue),
+              child: Row(
+                children: [
+                  widget.session.art(upNext.song.id, size: 44, radius: 6),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Next in the queue', style: theme.textTheme.labelLarge),
+                        Text(upNext.song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(upNext.song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
         ],
       ],
     );
@@ -1142,7 +1298,7 @@ class _PlayerBar extends StatelessWidget {
       );
     }
     return Container(
-      height: 100,
+      height: 80,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
@@ -1177,21 +1333,24 @@ class _PlayerBar extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         IconButton(
+                          visualDensity: VisualDensity.compact,
                           key: const Key('bar-shuffle'),
                           tooltip: p.shuffleEnabled ? 'Shuffle is on' : 'Shuffle is off',
                           onPressed: enabled ? () => session.setShuffle(!p.shuffleEnabled) : null,
                           icon: Icon(Icons.shuffle_rounded, color: p.shuffleEnabled ? primary : null),
                         ),
-                        IconButton(key: const Key('bar-previous'), tooltip: 'Previous', onPressed: enabled ? session.previous : null, icon: const Icon(Icons.skip_previous_rounded)),
+                        IconButton(visualDensity: VisualDensity.compact, key: const Key('bar-previous'), tooltip: 'Previous', onPressed: enabled ? session.previous : null, icon: const Icon(Icons.skip_previous_rounded)),
                         IconButton.filled(
                           key: const Key('bar-play'),
+                          visualDensity: VisualDensity.compact,
                           style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
                           tooltip: p.isPlaying ? 'Pause' : 'Play',
                           onPressed: enabled ? session.toggle : null,
                           icon: Icon(p.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
                         ),
-                        IconButton(key: const Key('bar-next'), tooltip: 'Next', onPressed: enabled ? session.next : null, icon: const Icon(Icons.skip_next_rounded)),
+                        IconButton(visualDensity: VisualDensity.compact, key: const Key('bar-next'), tooltip: 'Next', onPressed: enabled ? session.next : null, icon: const Icon(Icons.skip_next_rounded)),
                         IconButton(
+                          visualDensity: VisualDensity.compact,
                           key: const Key('bar-repeat'),
                           tooltip: 'Repeat: ${p.repeatMode.label}',
                           onPressed: enabled
@@ -1209,8 +1368,9 @@ class _PlayerBar extends StatelessWidget {
                       children: [
                         SizedBox(width: 44, child: Text(_clock(p.positionSeconds), key: const Key('bar-time'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
                         Expanded(
+                          // A short line: the bar along the bottom keeps to a modest height.
                           child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(trackHeight: 4, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6)),
+                            data: SliderTheme.of(context).copyWith(trackHeight: 4, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5), overlayShape: const RoundSliderOverlayShape(overlayRadius: 10)),
                             child: Slider(
                               key: const Key('bar-seek'),
                               value: p.positionSeconds.clamp(0, total).toDouble(),

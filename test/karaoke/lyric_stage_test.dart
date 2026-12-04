@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
@@ -123,12 +125,14 @@ void main() {
   });
 
   testWidgets('the background is chosen on a sheet, with how dark it is, and the files are asked for by kind', (tester) async {
-    await open(tester);
+    await open(tester, size: const Size(900, 1100));
     await tester.tap(find.byKey(const Key('stage-tap')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('stage-backdrop')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bd-plain')));
+    await tester.ensureVisible(find.byKey(const Key('bd-dim')));
+    await tester.pumpAndSettle();
     await tester.drag(find.byKey(const Key('bd-dim')), const Offset(300, 0));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bd-done')));
@@ -150,6 +154,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(backdrop.kind, BackdropKind.asset);
     expect(backdrop.path, 'assets/backgrounds/dusk.jpg');
+  });
+
+  testWidgets('the words as two lines at the bottom: no dark over the whole screen, only a band, and the pairs of lines follow the song', (tester) async {
+    backdrop = const StageBackdrop(kind: BackdropKind.plain, layout: StageLayout.twoLines, dim: 0.6);
+    await open(tester);
+    expect(find.byKey(const Key('stage-two-lines')), findsOneWidget);
+    expect(find.byKey(const Key('stage-dim')), findsNothing, reason: 'the picture or video is not dimmed');
+    expect(find.text('Second line', findRichText: true), findsWidgets);
+    expect(find.text('Third line', findRichText: true), findsNothing);
+    // At the bottom of the screen (the screen is 420 high), not in the middle.
+    expect(tester.getBottomLeft(find.byKey(const Key('stage-two-lines'))).dy, greaterThan(360));
+    expect(tester.getTopLeft(find.byKey(const Key('stage-two-lines'))).dy, greaterThan(250));
+    final band = tester.widget<Container>(find.byKey(const Key('stage-two-lines'))).decoration! as BoxDecoration;
+    expect(band.color!.a, closeTo(0.6, 0.01), reason: 'the darkness chosen is the darkness of the band');
+    position.value = 4500;
+    await tester.pumpAndSettle();
+    expect(find.text('Third line', findRichText: true), findsWidgets);
+    expect(find.text('Fourth line', findRichText: true), findsWidgets);
+    expect(find.text('Second line', findRichText: true), findsNothing, reason: 'the next pair has come');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the sheet chooses between the whole song and the two lines', (tester) async {
+    await open(tester, size: const Size(900, 1100));
+    await tester.tap(find.byKey(const Key('stage-tap')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stage-backdrop')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-layout-two')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bd-layout-two')));
+    await tester.ensureVisible(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    expect(backdrop.layout, StageLayout.twoLines);
+    expect(find.byKey(const Key('stage-two-lines')), findsOneWidget);
+    // The bar shows again for a few seconds after the sheet closes.
+    await tester.tap(find.byKey(const Key('stage-backdrop')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-layout-scroll')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bd-layout-scroll')));
+    await tester.ensureVisible(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    expect(backdrop.layout, StageLayout.scroll);
+    expect(find.byKey(const Key('stage-two-lines')), findsNothing);
+  });
+
+  test('the layout is remembered with the background', () async {
+    await const StageBackdrop(kind: BackdropKind.video, path: '/v/c.mp4', layout: StageLayout.twoLines).save();
+    final b = await StageBackdrop.load();
+    expect(b.layout, StageLayout.twoLines);
+    expect(StageBackdrop.fromJson({'k': 'plain'}).layout, StageLayout.scroll, reason: 'what was saved before has no layout');
+    expect(StageBackdrop.fromJson({'k': 'plain', 'l': 'nonsense'}).layout, StageLayout.scroll);
   });
 
   test('the background is remembered, and a damaged choice falls back to the colours', () async {
@@ -199,6 +260,44 @@ void main() {
       await tester.tap(find.byKey(const Key('stage-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('karaoke-position')), findsOneWidget, reason: 'back on the normal screen');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a song picked on the full screen shows its own words when it is loaded (it does not stay loading)', (tester) async {
+      final engine = FakeKaraokeEngine();
+      final dir = Directory.systemTemp.createTempSync('rt_k_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final a = File('${dir.path}/One_Song.mid')..writeAsBytesSync(song().bytes);
+      final b = File('${dir.path}/Two_Song.mid')..writeAsBytesSync(song().bytes);
+      tester.view.physicalSize = const Size(900, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: KaraokePlayerScreen(
+          path: a.path,
+          engine: engine,
+          store: SoundfontStore(folder: () async => throw UnimplementedError()),
+          bytes: song().bytes,
+          songs: [a.path, b.path],
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(const Key('karaoke-full')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('stage-current')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stage-songs')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('stage-song-${b.path}')));
+      // Reading the file and starting the sounds take a little real time.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(CircularProgressIndicator), findsNothing, reason: 'the new song is loaded');
+      expect(find.byKey(const Key('stage-current')), findsOneWidget, reason: 'its words are shown');
       await tester.pumpWidget(const SizedBox());
     });
 

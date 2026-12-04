@@ -7,10 +7,11 @@ import 'package:remote_tunes/web/studio/cloud_session.dart';
 import 'package:remote_tunes/web/studio/studio_shell.dart';
 
 void main() {
-  const config = CloudConfig(publicUrl: 'https://www.soundhelix.com/examples/mp3');
+  // Another address can be given: --dart-define=BASE=http://localhost:8200 (short files of your own, to see a song end).
+  const config = CloudConfig(publicUrl: String.fromEnvironment('BASE', defaultValue: 'https://www.soundhelix.com/examples/mp3'));
   final catalog = CloudCatalog([
-    for (var i = 1; i <= 6; i++)
-      CloudSong(id: 's$i', title: 'SoundHelix Song $i', artist: i.isEven ? 'SoundHelix' : 'T. Schürger', album: 'Examples', durationSeconds: 300, audioKey: 'SoundHelix-Song-$i.mp3'),
+    for (var i = 1; i <= 3; i++)
+      CloudSong(id: 's$i', title: 'SoundHelix Song $i', artist: i.isEven ? 'SoundHelix' : 'T. Schürger', album: 'Examples', durationSeconds: 300, audioKey: 'SoundHelix-Song-$i.${const String.fromEnvironment('EXT', defaultValue: 'mp3')}'),
   ], [
     const CloudPlaylist(id: 'p', name: 'First three', songIds: ['s1', 's2', 's3']),
   ]);

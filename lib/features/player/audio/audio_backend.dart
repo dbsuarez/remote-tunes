@@ -296,7 +296,13 @@ class JustAudioBackend implements AudioBackend {
     _eqWanted = (enabled: enabled, gains: [...gains]);
     // A player with nothing loaded yet (the crossfade's second one) never answers, and waiting for
     // it would hold up the rest: it is applied when a song is loaded.
-    if (_loadedOnce) await _applyEq();
+    if (!_loadedOnce) return;
+    try {
+      await _applyEq();
+    } catch (_) {
+      // The phone's equalizer could not be reached (Android gave the player none, which can happen after another app or
+      // part of this one has used the audio effects): the song still plays, only without the equalizer.
+    }
   }
 
   Future<void> _applyEq() async {

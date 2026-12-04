@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../core/lyrics/lrc.dart';
@@ -12,11 +13,27 @@ import '../../core/session/playback_session.dart';
 import '../../features/karaoke/lyric_stage.dart';
 import '../../features/karaoke/stage_backdrop.dart';
 
+/// The player as it is now, told to listeners each time it is updated (also when it is the same object that changed, as the
+/// cloud player is: a plain value notifier says nothing then, and the words would stand still).
+class LiveSession extends ChangeNotifier implements ValueListenable<PlaybackSession> {
+  LiveSession(this._value);
+
+  PlaybackSession _value;
+
+  @override
+  PlaybackSession get value => _value;
+
+  void update(PlaybackSession session) {
+    _value = session;
+    notifyListeners();
+  }
+}
+
 class WebLyricsStage extends StatefulWidget {
   const WebLyricsStage({super.key, required this.live});
 
   /// The player as it is now (it changes as the song goes on).
-  final ValueNotifier<PlaybackSession> live;
+  final ValueListenable<PlaybackSession> live;
 
   @override
   State<WebLyricsStage> createState() => _WebLyricsStageState();
@@ -146,7 +163,7 @@ class _WebLyricsStageState extends State<WebLyricsStage> {
 class _QueueList extends StatefulWidget {
   const _QueueList({required this.live, required this.onPicked});
 
-  final ValueNotifier<PlaybackSession> live;
+  final ValueListenable<PlaybackSession> live;
   final VoidCallback onPicked;
 
   @override

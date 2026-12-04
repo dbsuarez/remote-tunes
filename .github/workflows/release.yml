@@ -106,5 +106,12 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" *-release.apk --clobber
           else
-            gh release create "$TAG" *-release.apk --title "RemoteTunes ${TAG#v}" --generate-notes
+            # The notes are the ones written in assets/changelog.md for this version (the same text the app shows under
+            # What's new); GitHub writes its own only when there are none.
+            NOTES="$(awk -v v="${TAG#v}" '/^## /{ if (f) exit; if ($2 == v) { f = 1; next } } f' "$GITHUB_WORKSPACE/assets/changelog.md")"
+            if [ -n "$(echo "$NOTES" | tr -d '[:space:]')" ]; then
+              gh release create "$TAG" *-release.apk --title "RemoteTunes ${TAG#v}" --notes "$NOTES"
+            else
+              gh release create "$TAG" *-release.apk --title "RemoteTunes ${TAG#v}" --generate-notes
+            fi
           fi

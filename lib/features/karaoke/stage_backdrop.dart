@@ -13,34 +13,41 @@ import 'package:video_player/video_player.dart';
 
 enum BackdropKind { aurora, plain, asset, picture, video }
 
+/// How the words are laid out: the whole song as a column that scrolls up (the whole screen is dimmed), or like a karaoke
+/// screen: two lines at the bottom, with only a band behind them dimmed, so a picture or video can be watched.
+enum StageLayout { scroll, twoLines }
+
 class StageBackdrop {
-  const StageBackdrop({this.kind = BackdropKind.aurora, this.path, this.dim = 0.45});
+  const StageBackdrop({this.kind = BackdropKind.aurora, this.path, this.dim = 0.45, this.layout = StageLayout.scroll});
 
   final BackdropKind kind;
 
   /// The asset, picture file or video file.
   final String? path;
 
-  /// How dark the layer over it is, 0 to 0.9.
+  /// How dark the layer over it is, 0 to 0.9 (over the whole screen, or only behind the two lines).
   final double dim;
+
+  final StageLayout layout;
 
   static const defaultDim = 0.45;
 
-  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim}) =>
-      StageBackdrop(kind: kind ?? this.kind, path: path ?? this.path, dim: (dim ?? this.dim).clamp(0.0, 0.9));
+  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout}) =>
+      StageBackdrop(kind: kind ?? this.kind, path: path ?? this.path, dim: (dim ?? this.dim).clamp(0.0, 0.9), layout: layout ?? this.layout);
 
-  Map<String, dynamic> toJson() => {'k': kind.name, if (path != null) 'p': path, 'd': dim};
+  Map<String, dynamic> toJson() => {'k': kind.name, if (path != null) 'p': path, 'd': dim, if (layout != StageLayout.scroll) 'l': layout.name};
 
   static StageBackdrop fromJson(Object? j) {
     if (j is! Map) return const StageBackdrop();
     final kind = BackdropKind.values.where((k) => k.name == j['k']).firstOrNull ?? BackdropKind.aurora;
     final path = j['p'] is String && (j['p'] as String).length < 1000 ? j['p'] as String : null;
     final dim = j['d'] is num ? (j['d'] as num).toDouble().clamp(0.0, 0.9) : defaultDim;
+    final layout = StageLayout.values.where((l) => l.name == j['l']).firstOrNull ?? StageLayout.scroll;
     // A picture or video needs its file.
     if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
-      return StageBackdrop(dim: dim);
+      return StageBackdrop(dim: dim, layout: layout);
     }
-    return StageBackdrop(kind: kind, path: path, dim: dim);
+    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout);
   }
 
   /// The pictures that come with the app.
@@ -88,8 +95,9 @@ class StageBackdropView extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         below,
-        // The dark layer: more where the words are, so they read on a bright picture.
-        ColoredBox(key: const Key('stage-dim'), color: Colors.black.withValues(alpha: backdrop.dim)),
+        // The dark layer over the whole screen, so the words read on a bright picture. With the two lines at the bottom there
+        // is none: only the band behind the lines is dark, and the picture or video is seen as it is.
+        if (backdrop.layout == StageLayout.scroll) ColoredBox(key: const Key('stage-dim'), color: Colors.black.withValues(alpha: backdrop.dim)),
       ],
     );
   }

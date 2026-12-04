@@ -38,7 +38,11 @@ class JustAudioBrowser implements BrowserAudio {
     _sub = _player.playerStateStream.listen((s) {
       if (s.processingState == ProcessingState.completed && !_ended) {
         _ended = true;
-        _done.add(null);
+        // Only the real end of a song counts: a song that is just loaded (or was just stopped) may report "completed" for a
+        // moment, which must not move on to the next song.
+        final length = _player.duration;
+        final at = _player.position;
+        if (_ready && length != null && length > Duration.zero && at >= length - const Duration(milliseconds: 1500)) _done.add(null);
       } else if (s.processingState != ProcessingState.completed) {
         _ended = false;
       }
@@ -51,15 +55,20 @@ class JustAudioBrowser implements BrowserAudio {
   StreamSubscription<PlayerState>? _sub;
   bool _ended = false;
 
+  /// The song named last is loaded and may be listened to.
+  bool _ready = false;
+
   @override
   Future<void> setSource(String url) async {
     _ended = false;
+    _ready = false;
     try {
       // The song before is stopped first, so the new one starts from a known state (not "still playing").
       try {
         await _player.stop();
       } catch (_) {}
       await _player.setUrl(url);
+      _ready = true;
     } catch (e) {
       _bad.add('That song could not be played. Check the public address of your bucket and its CORS settings.');
     }

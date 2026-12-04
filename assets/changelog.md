@@ -1,0 +1,52 @@
+# What's new
+
+Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
+list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
+
+## 1.0.69 — Web player polish, karaoke playlists, plain release notes
+- **What's new** now lists what changed right here, in plain words, instead of links to GitHub.
+- **Web player:** it opens on its own player (your cloud songs) and the switch at the top changes to controlling a phone. A song now goes on to the next one when it ends. The full-screen lyrics move with the song. *Upload songs* is in the cloud studio. The song panel on the right has the cover, the heart, a menu (add to a playlist or the queue, go to the artist or the album), the lyrics preview, About the artist and Next in the queue, with the Now playing, Lyrics and Queue tabs kept. The bar along the bottom is a little shorter.
+- **Karaoke:** playlists (make them from the ⋮ of a song, play one after the other, shuffle, drag to reorder, rename, delete), previous and next song buttons, and a volume slider (louder than before).
+- **Lyrics:** the words scroll up smoothly as they are sung and the line just sung stays in view, on the karaoke screen, the full screen, the sideways player and the full-screen lyrics of Now Playing.
+- **Studio engine:** if a song cannot be loaded because the sound device was taken (for example after karaoke), the engine starts again and tries once more.
+- The real error behind *Something went wrong* is kept in Settings > Diagnostics, so it can be sent when it happens.
+
+## 1.0.68 — Karaoke full screen, sideways Now Playing, more soundfonts
+- **Karaoke:** a full-screen view with only the words over moving colours, a picture or a video, a bar on tap, and a list of songs that slides in.
+- **Sideways Now Playing:** turn the phone on its side on Now Playing: the cover on the left, the controls on the right, and the lyrics can replace the cover or fill the screen. A setting and a button on the cover.
+- **Soundfonts:** FluidR3 GM (compact and full stereo) and MuseScore General can be downloaded in the karaoke Sounds sheet; the MuseScore download works on phones that refused the secure connection before.
+- **Web:** the studio (library, songs and the song playing in three panels you can resize) can play your Cloud Library in the browser.
+
+## 1.0.67 — Web studio
+- The web page shows a three-panel studio in a wide window: your library on the left, the songs in the middle, the song playing on the right, the controls along the bottom. Panels can be dragged wider or narrower and are remembered.
+- *Play here* plays your Cloud Library in the browser; *Control phone* controls the Player as before.
+
+## 1.0.66 — Karaoke player
+- Play `.kar` and `.mid` songs with the words shown, lit word by word as they are sung. Speed and key can be changed. GeneralUser GS comes with the app.
+
+## 1.0.65 — Pinch on SBG sessions
+- Pinching changes how many cards and tiles are in a row on the SBG sessions page, the same setting as for the sounds.
+
+## 1.0.64 — SBG sessions as cards
+- Groups are cards that open a page of tiles like the sounds; three views (cards, tiles, list); selecting several to change their picture or delete; changing the order of the groups and sessions; play and stop buttons that always show their icon.
+
+## 1.0.63 — More SBG files read
+- More of SBaGen's files can be imported (a single line, times after midnight, other time forms), up to 12 hours, and files with the same title no longer overwrite each other.
+
+## 1.0.62 — SBG sessions tidy-up
+- A picture for each session and group, a marker on the one that plays, a wider *About this file*, and import and delete in a three-dots menu (Delete all asks first).
+
+## 1.0.61 — SBG sessions
+- Import `.sbg` files (a folder or files) and play them as they are made, on a page of their own: groups, search, play, stop, a short preview, About this file, delete.
+
+## 1.0.58–1.0.60 — Journeys
+- Binaural, isochronic and Solfeggio journeys that change over time: ready-made ones, ones by feeling, and your own with the builder; a Preview button; music or a sound underneath that you can change; live or made as a file.
+
+## 1.0.54–1.0.57 — Studio engine
+- An experimental engine with a real room reverb, bass boost, equalizer, limiter and compressor, chosen in Settings. Several fixes in these versions: songs that would not play, the equalizer saying it was not available, the bass boost distorting, and an unwanted sound.
+
+## 1.0.50–1.0.53 — Ambience from the web, volume steps
+- The Ambience settings window and volume steps. Ambience can be controlled from the web page, with its pictures and background. Remote loudest-allowed level and bedtime; measured Replay Gain.
+
+## Earlier
+- 0.2 to 1.0.49: updates and gapless play, lyrics, folders, the lock screen and tag editor, crossfade and the equalizer, the menu and skins, the guide inside the app, the Online Library, skips and most played, backup and restore, audiobooks and tag cleanup, Ambience and the Cloud Library, and a great deal else.
