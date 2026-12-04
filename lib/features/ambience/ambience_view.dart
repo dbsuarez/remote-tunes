@@ -13,6 +13,8 @@ import 'ambience_banner.dart';
 import 'ambience_fireflies.dart';
 import 'ambience_beats.dart';
 import 'ambience_icons.dart';
+import 'ambience_journey.dart';
+import 'ambience_journey_view.dart';
 import 'ambience_online.dart';
 import 'ambience_remote.dart' show AmbiencePictures;
 import 'freesound.dart';
@@ -57,6 +59,7 @@ const ambienceDefaultBackground = 'assets/backgrounds/dusk.jpg';
 /// What only the playing phone can do: give sounds their files and set the loudest allowed.
 class AmbienceOwner {
   const AmbienceOwner({
+    this.journeyStorage,
     required this.pickFile,
     required this.addFile,
     required this.addOwnSound,
@@ -142,6 +145,9 @@ class AmbienceOwner {
 
   /// Gives a sound an icon from the library (null: its usual one). Null: not offered.
   final Future<void> Function(String soundId, String? icon)? setIcon;
+
+  /// How much room the made journeys take and taking them away (null: not offered).
+  final ({Future<int> Function() bytes, Future<void> Function() clear})? journeyStorage;
 
   /// Lets the owner choose a folder and gives the files in it, or null. Null: importing is not offered.
   final Future<List<String>?> Function()? pickFolder;
@@ -1599,7 +1605,55 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         ),
       );
 
-  void _openSettings(String? page) => Navigator.of(context).push(
+  int? _journeyBytes;
+
+  static String _megabytes(int bytes) => bytes < 1024 * 1024 ? '${(bytes / 1024).round()} KB' : '${(bytes / (1024 * 1024)).round()} MB';
+
+  Future<void> _chooseJourneyTone() async {
+    final tone = await showDialog<JourneyTone>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Tone of the journeys'),
+        children: [
+          for (final t in JourneyTone.values)
+            ListTile(
+              key: Key('amb-set-journey-${t.name}'),
+              title: Text(t.short),
+              subtitle: Text(t == JourneyTone.binaural ? 'Each ear gets its own tone. Stereo headphones.' : 'One tone that pulses. Also on the speaker.'),
+              trailing: t == _c.state.journeyTone ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.pop(ctx, t),
+            ),
+        ],
+      ),
+    );
+    if (tone != null && mounted) await _run(() => _c.setJourneyTone(tone));
+  }
+
+  Future<void> _clearJourneys(({Future<int> Function() bytes, Future<void> Function() clear}) storage) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear the made journeys?'),
+        content: const Text('They are made again, in a few seconds, the next time each is played.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('amb-journey-clear-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Clear')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(storage.clear);
+    _journeyBytes = await storage.bytes();
+  }
+
+  void _openSettings(String? page) {
+    // How much room the made journeys take, read when the window opens.
+    final storage = widget.owner?.journeyStorage;
+    if (storage != null) unawaited(storage.bytes().then((b) => mounted ? setState(() => _journeyBytes = b) : null).catchError((Object _) {}));
+    _openSettingsWindow(page);
+  }
+
+  void _openSettingsWindow(String? page) => Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => AmbienceSettingsScreen(groups: () => _settingsGroups(widget.owner, page))),
       );
 
@@ -1679,6 +1733,25 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             onTap: _editSchedule,
           ),
         ]),
+      AmbienceSettingGroup('Journeys', [
+        AmbienceSettingItem(
+          key: 'amb-set-journey-tone',
+          icon: Icons.route_rounded,
+          title: 'Tone of the journeys',
+          subtitle: state.journeyTone.label,
+          keywords: 'journey binaural isochronic headphones speaker beat pulse',
+          onTap: _chooseJourneyTone,
+        ),
+        if (owner?.journeyStorage case final storage?)
+          AmbienceSettingItem(
+            key: 'amb-set-journey-files',
+            icon: Icons.storage_rounded,
+            title: 'Made journeys',
+            subtitle: _journeyBytes == null ? 'Saved so each is made only once' : '${_megabytes(_journeyBytes!)} saved so each is made only once; tap to clear',
+            keywords: 'journey storage space clear delete rendered files',
+            onTap: () => _clearJourneys(storage),
+          ),
+      ]),
       AmbienceSettingGroup('How it looks', [
         AmbienceSettingItem(
           key: 'amb-columns',
@@ -2323,6 +2396,15 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
   /// One page: the sounds ready to play (by category), or every place of one category.
   Widget _page(ThemeData theme, AmbienceState state, Set<String> all, String? page) {
     if (page == _selected) return _selectedPage(theme, state);
+    if (page == ambienceJourneyCategory) {
+      return JourneyPage(
+        state: state,
+        enabled: widget.enabled,
+        onPlay: (id) => _run(() => _c.setActive(id, true)),
+        onStop: (id) => _run(() => _c.setActive(id, false)),
+        onTone: (tone) => _run(() => _c.setJourneyTone(tone)),
+      );
+    }
     final owner = widget.owner;
     bool visible(AmbienceSound s) => page == null ? s.available : s.category == page;
     final categories = [
@@ -2596,6 +2678,22 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
                       right: 12,
                       bottom: 6,
                       child: Icon(Icons.add_circle_rounded, key: ValueKey('amb-add-${s.id}'), size: 18, color: Colors.white),
+                    ),
+                  // A journey whose sound is being made: how far it is.
+                  if (state.preparing[s.id] case final made?)
+                    Positioned.fill(
+                      child: Center(
+                        child: SizedBox(
+                          width: side * 0.5,
+                          height: side * 0.5,
+                          child: CircularProgressIndicator(
+                            key: ValueKey('amb-making-${s.id}'),
+                            value: made > 0 ? made : null,
+                            strokeWidth: 3,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),

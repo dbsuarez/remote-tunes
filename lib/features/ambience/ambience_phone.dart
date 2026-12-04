@@ -15,6 +15,8 @@ import 'package:path/path.dart' as p;
 import '../../data/repositories/settings_repository.dart';
 import 'ambience_beats.dart';
 import 'ambience_controller.dart';
+import 'ambience_journey.dart';
+import 'ambience_journey_render.dart';
 import 'ambience_noise.dart';
 import 'ambience_tones.dart';
 
@@ -234,6 +236,8 @@ class PhoneAmbienceFiles implements AmbienceFiles {
 
   @override
   Future<String?> pathFor(String soundId, String? saved) async {
+    final journey = journeyById(soundId);
+    if (journey != null) return _journeyFile(journey, _journeyToneOf(saved));
     final dir = await _dir();
     final own = ToneSpec.parse(saved);
     if (own != null) return _made(dir, _toneFile(own), () => toneWav(own));
@@ -254,6 +258,79 @@ class PhoneAmbienceFiles implements AmbienceFiles {
   Future<Uint8List?> read(String path) async {
     final f = File(path);
     return await f.exists() ? f.readAsBytes() : null;
+  }
+
+  // ------------------------------------------------------------------ journeys
+
+  /// The most the made journeys may take together; the one unused longest goes first.
+  static const journeyCapBytes = 800 * 1024 * 1024;
+
+  /// The tone in what the controller asks for a journey with (`journey:binaural`).
+  static JourneyTone _journeyToneOf(String? saved) =>
+      JourneyToneX.parse(saved != null && saved.startsWith('journey:') ? saved.substring(8) : null);
+
+  Future<Directory> _journeyDir() async {
+    final d = Directory(p.join((await _dir()).path, 'journeys'));
+    await d.create(recursive: true);
+    return d;
+  }
+
+  /// The file of a journey for a tone, made if it is not there.
+  Future<String> _journeyFile(Journey journey, JourneyTone tone, {void Function(double progress)? onProgress}) async {
+    final path = p.join((await _journeyDir()).path, '${journey.keyFor(tone)}.wav');
+    await renderJourney(journey, tone, path, onProgress: onProgress);
+    try {
+      await File(path).setLastModified(DateTime.now()); // used just now
+    } catch (_) {}
+    await _trimJourneys(keep: path);
+    return path;
+  }
+
+  @override
+  Future<void> prepare(String soundId, String? saved, void Function(double progress) onProgress) async {
+    final journey = journeyById(soundId);
+    if (journey == null) return;
+    await _journeyFile(journey, _journeyToneOf(saved), onProgress: onProgress);
+  }
+
+  Future<List<File>> _journeyFiles() async {
+    final dir = await _journeyDir();
+    return [
+      await for (final f in dir.list())
+        if (f is File && f.path.endsWith('.wav')) f,
+    ];
+  }
+
+  /// How much room the made journeys take.
+  Future<int> journeyBytes() async {
+    var total = 0;
+    for (final f in await _journeyFiles()) {
+      total += await f.length();
+    }
+    return total;
+  }
+
+  /// Takes away the made journeys (they are made again when played).
+  Future<void> clearJourneys() async {
+    for (final f in await _journeyFiles()) {
+      try {
+        await f.delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _trimJourneys({required String keep}) async {
+    final files = [for (final f in await _journeyFiles()) (file: f, size: await f.length(), used: (await f.lastModified()))];
+    var total = files.fold<int>(0, (sum, f) => sum + f.size);
+    files.sort((a, b) => a.used.compareTo(b.used));
+    for (final f in files) {
+      if (total <= journeyCapBytes) break;
+      if (f.file.path == keep) continue;
+      try {
+        await f.file.delete();
+        total -= f.size;
+      } catch (_) {}
+    }
   }
 
   static String _toneFile(ToneSpec spec) => 'tone_${spec.encode().substring(5).replaceAll(':', '_')}.wav';

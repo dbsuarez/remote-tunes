@@ -17,6 +17,7 @@ import '../../providers/library_providers.dart' show permissionsProvider;
 import '../library/folder_browser.dart';
 import 'ambience_controller.dart' show AmbienceException, ambienceExtensions;
 import 'ambience_online.dart';
+import 'ambience_phone.dart' show PhoneAmbienceFiles;
 import 'ambience_remote.dart';
 import 'ambience_view.dart';
 import 'freesound.dart';
@@ -157,6 +158,10 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
       owner: AmbienceOwner(
         rename: ambience.renameSound,
         organizer: ambience,
+        journeyStorage: switch (ambience.files) {
+          final PhoneAmbienceFiles f => (bytes: f.journeyBytes, clear: f.clearJourneys),
+          _ => null,
+        },
         addTone: ambience.addTone,
         updateTone: ambience.updateTone,
         toneOf: ambience.toneOf,

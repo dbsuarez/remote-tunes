@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'ambience_banner.dart';
 import 'ambience_beats.dart';
 import 'ambience_import.dart';
+import 'ambience_journey.dart';
 import 'ambience_models.dart';
 import 'ambience_picture.dart';
 import 'ambience_tones.dart';
@@ -70,6 +71,10 @@ abstract class AmbienceFiles {
 
   /// The bytes of the file at [path], or null if it is not there.
   Future<Uint8List?> read(String path);
+
+  /// Makes what [pathFor] gives for [soundId] ready (a journey's sound is made first), telling how far it is,
+  /// 0 to 1. Nothing to do for a sound that is only a file.
+  Future<void> prepare(String soundId, String? saved, void Function(double progress) onProgress) async {}
 }
 
 /// A group's own banner: the finished picture, the picture it was cut from, and how.
@@ -182,6 +187,11 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   bool _playing = false;
   String? _mixName;
   String? _error;
+  JourneyTone _journeyTone = JourneyTone.binaural;
+  final Map<String, double> _preparing = {};
+
+  /// The sound that was switched on by a journey (its rain, ocean or wind), until the journey is off.
+  String? _journeyAmbient;
   Future<void>? _loading;
   Future<void>? _queue;
 
@@ -249,6 +259,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       if (j['max'] is num) _max = (j['max'] as num).toDouble().clamp(0.0, 1.0);
       if (j['timer'] is num) _timer = (j['timer'] as num).toInt();
       if (j['mix'] is String) _mixName = j['mix'] as String;
+      _journeyTone = JourneyToneX.parse(j['journeyTone']);
     } catch (_) {
       // Damaged settings start afresh.
     }
@@ -295,6 +306,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         'max': _max,
         if (_timer != null) 'timer': _timer,
         if (_mixName != null) 'mix': _mixName,
+        if (_journeyTone != JourneyTone.binaural) 'journeyTone': _journeyTone.name,
       }));
     } catch (_) {}
   }
@@ -375,7 +387,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           available: _hasAudio(s.id),
           icon: _icons[s.id],
           boost: _boost[s.id] ?? 1,
-          once: c.once || on.contains(ambienceFlagOnce),
+          once: s.once || c.once || on.contains(ambienceFlagOnce),
           asIs: c.asIs || on.contains(ambienceFlagAsIs),
           alone: c.alone || on.contains(ambienceFlagAlone),
           headphones: c.headphones ||
@@ -423,6 +435,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         music: music?.now,
         schedule: _schedule,
         pictures: {for (final e in _banners.entries) e.key: e.value.file},
+        journeyTone: _journeyTone,
+        preparing: Map.unmodifiable(_preparing),
       );
 
   // ------------------------------------------------------------------ sound
@@ -442,7 +456,27 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   }
 
   double _volumeOf(String id) =>
-      (_active[id] ?? 0) * min(_master, _max) * _fade() * _evening(id) * (_boost[id] ?? 1);
+      (_active[id] ?? 0) * min(_master, _max) * _fade() * _evening(id) * (_boost[id] ?? 1) * _journeyLayer(id);
+
+  /// The journey that is on, or null.
+  Journey? get _journeyOn {
+    for (final id in _active.keys) {
+      final j = journeyById(id);
+      if (j != null) return j;
+    }
+    return null;
+  }
+
+  /// How much of its volume the background layer of a journey has now (1 for any other sound): it fades in and out on
+  /// the journey's own curve.
+  double _journeyLayer(String id) {
+    if (id != _journeyAmbient) return 1;
+    final j = _journeyOn;
+    if (j == null) return 1;
+    final left = engine.left(j.id);
+    if (left == null) return 0;
+    return j.ambientAt(j.totalSeconds - left.inMilliseconds / 1000);
+  }
 
   /// How much a sound is turned up or down to be as loud as the rest: not at all if it is to play as it is.
   double _evening(String id) {
@@ -471,16 +505,70 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   Future<void> _startVoice(String id) async {
     try {
-      final path = await files.pathFor(id, _saved[id]);
+      final path = await files.pathFor(id, _savedOf(id));
       if (path == null) throw const AmbienceException('no file');
       await _measure(id, path);
       await engine.start(id, path, _volumeOf(id), loop: !(_soundOf(id)?.once ?? false));
       _voices.add(id);
+      if (isJourneyId(id)) await _startJourneyLayer(journeyById(id));
     } catch (_) {
       _active.remove(id);
       _error = "${_nameOf(id)} couldn't be played. Add its file again.";
     }
   }
+
+  /// What the files are asked for under [id]: a journey is made for the tone chosen.
+  String? _savedOf(String id) => isJourneyId(id) ? 'journey:${_journeyTone.name}' : _saved[id];
+
+  /// Switches on the rain, ocean or wind of a journey, quietly (unless it is on already): it fades in by itself.
+  Future<void> _startJourneyLayer(Journey? journey) async {
+    final id = journey?.ambientSoundId;
+    if (id == null || !_hasAudio(id) || _active.containsKey(id)) return;
+    _active[id] = 0.45;
+    _journeyAmbient = id;
+    await _startVoice(id);
+  }
+
+  /// A journey is off: its background layer goes with it.
+  Future<void> _dropJourneyLayer() async {
+    final id = _journeyAmbient;
+    if (id == null || _journeyOn != null) return;
+    _journeyAmbient = null;
+    _active.remove(id);
+    if (_voices.remove(id)) await engine.stop(id);
+  }
+
+  /// Makes the sound of a journey (for the tone chosen) before it is played, showing how far it is.
+  Future<void> _prepareJourney(String id) async {
+    if (_preparing.containsKey(id)) return;
+    _preparing[id] = 0;
+    notifyListeners();
+    var last = 0.0;
+    try {
+      await files.prepare(id, _savedOf(id), (p) {
+        _preparing[id] = p;
+        if (p - last >= 0.02 || p >= 1) {
+          last = p;
+          notifyListeners();
+        }
+      });
+    } catch (_) {
+      _error = "${_nameOf(id)} couldn't be made. There may not be room on the phone.";
+      rethrow;
+    } finally {
+      _preparing.remove(id);
+      notifyListeners();
+    }
+  }
+
+  @override
+  Future<void> setJourneyTone(JourneyTone tone) => _inTurn(() async {
+        await load();
+        if (tone == _journeyTone) return;
+        _journeyTone = tone;
+        notifyListeners();
+        await _save();
+      });
 
   String _nameOf(String id) => _sounds.where((s) => s.id == id).map((s) => s.name).firstOrNull ?? 'That sound';
 
@@ -516,6 +604,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         return;
       }
       await _inTurn(_applyVolumes);
+    } else if (_journeyAmbient != null) {
+      await _inTurn(_applyVolumes);
     }
     notifyListeners();
   }
@@ -527,6 +617,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       await engine.stop(id);
       _active.remove(id);
       _mixName = null;
+      await _dropJourneyLayer();
       if (_active.isEmpty) await _stopNow();
       notifyListeners();
       await _save();
@@ -684,7 +775,19 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   }
 
   @override
-  Future<void> setActive(String soundId, bool on) => _inTurn(() async {
+  Future<void> setActive(String soundId, bool on) {
+    if (on && isJourneyId(soundId) && !_active.containsKey(soundId)) return _startJourney(soundId);
+    return _setActive(soundId, on);
+  }
+
+  /// A journey's sound is made first, outside the queue, so the other sliders keep working meanwhile.
+  Future<void> _startJourney(String soundId) async {
+    await load();
+    await _prepareJourney(soundId);
+    await _setActive(soundId, true);
+  }
+
+  Future<void> _setActive(String soundId, bool on) => _inTurn(() async {
         await load();
         _error = null;
         if (on) {
@@ -705,6 +808,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           if (_active.remove(soundId) == null) return;
           _mixName = null;
           if (_voices.remove(soundId)) await engine.stop(soundId);
+          await _dropJourneyLayer();
           if (_active.isEmpty) await _stopNow();
         }
         notifyListeners();

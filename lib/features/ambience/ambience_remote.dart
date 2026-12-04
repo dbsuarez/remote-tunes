@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart';
 import '../../core/protocol/protocol.dart';
 import '../controller/controller_client.dart';
 import 'ambience_banner.dart';
+import 'ambience_journey.dart';
 import 'ambience_models.dart';
 
 /// What shows the playing phone's own pictures (group banners and the background) on a controller.
@@ -159,6 +160,8 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls, Ambienc
   Future<void> deleteMix(String mixId) => _do('deleteMix', {'id': mixId});
   @override
   Future<void> setMaxVolume(double volume) => _do('max', {'volume': volume});
+  @override
+  Future<void> setJourneyTone(JourneyTone tone) => _do('jtone', {'tone': tone.name});
   @override
   Future<void> setSchedule(AmbienceSchedule schedule) => _do('schedule', {'schedule': schedule.toJson()});
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../core/protocol/protocol.dart';
 import '../player/playback_engine.dart';
+import 'ambience_journey.dart';
 import 'ambience_models.dart';
 
 /// A picture of the Player's own (a group's banner or the background) for a Controller: {picture: base64 JPEG,
@@ -68,6 +69,8 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.deleteMix(text('id'));
       case 'max':
         await ambience.setMaxVolume(volume());
+      case 'jtone':
+        await ambience.setJourneyTone(JourneyToneX.parse(p['tone']));
       case 'schedule':
         if (p['schedule'] is! Map) bad('That ambience request needs a schedule.');
         await ambience.setSchedule(AmbienceSchedule.fromJson(p['schedule']));

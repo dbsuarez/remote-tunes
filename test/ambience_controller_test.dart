@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_beats.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_noise.dart';
 import 'package:remote_tunes/features/ambience/ambience_tones.dart';
@@ -85,6 +87,21 @@ class FakeFiles implements AmbienceFiles {
 
   @override
   Future<Uint8List?> read(String path) async => written[path];
+
+  /// The journeys asked to be made, and what to answer: a gate to hold the making, and the steps to report.
+  final prepared = <String>[];
+  Completer<void>? prepareGate;
+  List<double> prepareSteps = const [0.5, 1];
+  bool prepareFails = false;
+  @override
+  Future<void> prepare(String soundId, String? saved, void Function(double progress) onProgress) async {
+    prepared.add('$soundId|$saved');
+    for (final p in prepareSteps) {
+      onProgress(p);
+    }
+    await prepareGate?.future;
+    if (prepareFails) throw Exception('no room');
+  }
 }
 
 class MemoryAmbienceStore implements AmbienceStore {
@@ -118,7 +135,7 @@ void main() {
       final c = make();
       await c.load();
       expect([for (final s in c.state.sounds) if (s.available) s.id],
-          ['white-noise', 'pink-noise', 'brown-noise', 'green-noise', 'blue-noise', 'gray-noise', ...ambienceBeats.keys, ...solfeggioTones.keys, ...isochronicTones.keys]);
+          ['white-noise', 'pink-noise', 'brown-noise', 'green-noise', 'blue-noise', 'gray-noise', ...ambienceBeats.keys, ...solfeggioTones.keys, ...isochronicTones.keys, ...[for (final j in journeys) j.id]]);
       await expectLater(c.setActive('rain', true), throwsA(isA<AmbienceException>()));
       expect(engine.voices, isEmpty);
     });
@@ -488,7 +505,7 @@ void main() {
 
     test('every noise the app offers can be made', () {
       for (final s in ambienceCatalog.where((s) => s.available)) {
-        expect(noiseColorOf(s.id) != null || isAmbienceBeat(s.id) || builtInTone(s.id) != null, isTrue, reason: s.id);
+        expect(noiseColorOf(s.id) != null || isAmbienceBeat(s.id) || builtInTone(s.id) != null || journeyById(s.id) != null, isTrue, reason: s.id);
       }
     });
 
@@ -515,7 +532,7 @@ void main() {
     test('the other phone is sent only what can be played', () {
       final c = make();
       final sent = AmbienceState.fromJson(c.state.toJson(readyOnly: true));
-      expect(sent.sounds, hasLength(6 + ambienceBeats.length + solfeggioTones.length + isochronicTones.length));
+      expect(sent.sounds, hasLength(6 + ambienceBeats.length + solfeggioTones.length + isochronicTones.length + journeys.length));
     });
   });
 

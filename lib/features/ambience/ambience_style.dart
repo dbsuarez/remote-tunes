@@ -25,6 +25,7 @@ const _colors = <String, Color>{
   'Solfeggio Tones': Color(0xFF6A4C7C),
   'Isochronic Tones': Color(0xFF3E5C86),
   'Custom Tones': Color(0xFF6B5840),
+  'Journeys': Color(0xFF3A4B7E),
   ambienceEnvironmentCategory: Color(0xFF2E5E3E),
   ambienceOwnCategory: Color(0xFF2561A8),
 };

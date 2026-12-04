@@ -5,6 +5,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import 'ambience_beats.dart';
+import 'ambience_journey.dart';
 import 'ambience_tones.dart';
 
 /// A sound that can be layered. It can be played once it has audio: built-in noise always has, the
@@ -272,7 +273,15 @@ class AmbienceState {
     this.music,
     this.schedule,
     this.pictures = const {},
+    this.journeyTone = JourneyTone.binaural,
+    this.preparing = const {},
   });
+
+  /// The tone the journeys are made with.
+  final JourneyTone journeyTone;
+
+  /// Journeys being made (their sound is rendered first), with how far each is, 0 to 1.
+  final Map<String, double> preparing;
 
   /// The playing phone's own pictures (group banners and the background): the name each is kept under, which
   /// changes when the picture does. A controller asks for the pictures it does not have.
@@ -353,6 +362,8 @@ class AmbienceState {
         if (music != null) 'music': music!.toJson(),
         if (schedule != null) 'schedule': schedule!.toJson(),
         if (pictures.isNotEmpty) 'pics': pictures,
+        if (journeyTone != JourneyTone.binaural) 'jtone': journeyTone.name,
+        if (preparing.isNotEmpty) 'prep': preparing,
       };
 
   static AmbienceState fromJson(Object? j) {
@@ -387,6 +398,12 @@ class AmbienceState {
       onceLeft: whole(j['onceLeft']),
       music: AmbienceMusic.fromJson(j['music']),
       schedule: j['schedule'] is Map ? AmbienceSchedule.fromJson(j['schedule']) : null,
+      journeyTone: JourneyToneX.parse(j['jtone']),
+      preparing: {
+        if (j['prep'] is Map)
+          for (final e in (j['prep'] as Map).entries)
+            if (e.key is String && e.value is num) e.key as String: (e.value as num).toDouble().clamp(0.0, 1.0),
+      },
       pictures: {
         if (j['pics'] is Map)
           for (final e in (j['pics'] as Map).entries)
@@ -479,6 +496,9 @@ abstract class AmbienceControls implements Listenable {
 
   /// Starting a mix by itself at a time of day.
   Future<void> setSchedule(AmbienceSchedule schedule);
+
+  /// The tone the journeys are made with (binaural or isochronic).
+  Future<void> setJourneyTone(JourneyTone tone);
 }
 
 /// The timer choices, in minutes.
@@ -619,6 +639,10 @@ const ambienceCatalog = [
   AmbienceSound(id: 'iso-relax', name: 'Relax', category: ambienceIsochronicCategory, available: true),
   AmbienceSound(id: 'iso-focus', name: 'Focus', category: ambienceIsochronicCategory, available: true),
   AmbienceSound(id: 'iso-high-focus', name: 'High Focus', category: ambienceIsochronicCategory, available: true),
+  AmbienceSound(id: 'journey-build', name: 'Build', category: ambienceJourneyCategory, available: true, once: true),
+  AmbienceSound(id: 'journey-deep-dive', name: 'Deep Dive', category: ambienceJourneyCategory, available: true, once: true),
+  AmbienceSound(id: 'journey-quick-spark', name: 'Quick Spark', category: ambienceJourneyCategory, available: true, once: true),
+  AmbienceSound(id: 'journey-wind-down', name: 'Wind Down', category: ambienceJourneyCategory, available: true, once: true),
   AmbienceSound(id: 'piano', name: 'Piano', category: 'Relaxing Music'),
   AmbienceSound(id: 'guitar', name: 'Guitar', category: 'Relaxing Music'),
   AmbienceSound(id: 'violin', name: 'Violin', category: 'Relaxing Music'),

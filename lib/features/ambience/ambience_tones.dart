@@ -6,6 +6,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'ambience_beats.dart';
+import 'ambience_journey.dart';
 
 const ambienceSolfeggioCategory = 'Solfeggio Tones';
 const ambienceIsochronicCategory = 'Isochronic Tones';
@@ -41,7 +42,8 @@ bool isAmbienceTone(String soundId) =>
     isAmbienceBeat(soundId) ||
     solfeggioTones.containsKey(soundId) ||
     isochronicTones.containsKey(soundId) ||
-    soundId.startsWith(ownTonePrefix);
+    soundId.startsWith(ownTonePrefix) ||
+    isJourneyId(soundId);
 
 enum ToneKind { pure, isochronic, binaural }
 
