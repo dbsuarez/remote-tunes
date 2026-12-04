@@ -7,12 +7,28 @@ import 'package:remote_tunes/features/ambience/ambience_models.dart' show Ambien
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_goals.dart' show feelingJourneys;
 import 'package:remote_tunes/features/ambience/ambience_journey_view.dart';
 import 'package:remote_tunes/features/ambience/ambience_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ambience_controller_test.dart' show FakeEngine, FakeFiles, MemoryAmbienceStore;
 import 'helpers/ambience_settings_helpers.dart';
+
+/// Scrolls the Journeys page until [finder] is there (the cards are built as they come into view).
+Future<void> reveal(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isNotEmpty) {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    return;
+  }
+  await tester.scrollUntilVisible(
+    finder,
+    300,
+    scrollable: find.descendant(of: find.byKey(const PageStorageKey('amb-list-journeys')), matching: find.byType(Scrollable)).first,
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   late FakeEngine engine;
@@ -82,6 +98,43 @@ void main() {
         expect(find.byKey(Key('journey-phase-journey-build-$i')), findsOneWidget);
       }
       expect(find.byKey(const Key('journey-now-journey-build')), findsNothing, reason: 'nothing plays yet');
+    });
+
+    screenTest('under Sessions the four, and under By feeling a card for each feeling', (tester) async {
+      await open(tester);
+      expect(find.byKey(const Key('journey-sessions')), findsOneWidget);
+      expect(find.byKey(const Key('journey-feelings')), findsOneWidget);
+      for (final j in feelingJourneys) {
+        await reveal(tester, find.byKey(Key('journey-card-${j.id}')));
+        expect(find.byKey(Key('journey-card-${j.id}')), findsOneWidget, reason: j.name);
+      }
+      expect(text(tester, 'journey-summary-journey-feel-focus'), '25 min · 8 → 14 → 10 Hz');
+      expect(text(tester, 'journey-summary-journey-feel-sleep'), '45 min · 6 → 1.5 Hz · Rain');
+      expect(text(tester, 'journey-summary-journey-feel-energise'), '15 min · 10 → 18 → 11 Hz');
+      await reveal(tester, find.byKey(const Key('journey-phase-journey-feel-warm-1')));
+      await tester.tap(find.byKey(const Key('journey-phase-journey-feel-warm-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Build (2.7–10.7 min)'), findsNothing);
+      expect(find.textContaining('Beat ramps 7 Hz → 9 Hz'), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    });
+
+    screenTest('a feeling plays like any journey, and the same tone switch applies', (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const Key('journey-tone-isochronic')));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const Key('journey-play-journey-feel-focus')));
+      await tester.tap(find.byKey(const Key('journey-play-journey-feel-focus')));
+      await tester.pumpAndSettle();
+      expect(files.prepared.single, 'journey-feel-focus|journey:isochronic:528');
+      expect(engine.voices.keys, contains('journey-feel-focus'));
+      engine.remaining = const Duration(minutes: 12);
+      c.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('journey-now-journey-feel-focus')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('journey-stop-journey-feel-focus')));
+      await tester.pumpAndSettle();
     });
 
     screenTest('tapping a stage says what changes in it, and why', (tester) async {
@@ -178,7 +231,7 @@ void main() {
 
     screenTest('the way a journey is made is a switch on the page, and in the settings', (tester) async {
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-live')));
+      await reveal(tester, find.byKey(const Key('journey-live')));
       expect(tester.widget<SwitchListTile>(find.byKey(const Key('journey-live'))).value, isFalse);
       expect(find.textContaining('made once and kept in a file'), findsOneWidget);
       await tester.tap(find.byKey(const Key('journey-live')));
@@ -226,7 +279,7 @@ void main() {
       await c.addFile('rain', '/down/rain.mp3');
       await open(tester);
       expect(find.byKey(const Key('journey-yours')), findsNothing);
-      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await reveal(tester, find.byKey(const Key('journey-new')));
       await tester.tap(find.byKey(const Key('journey-new')));
       await tester.pumpAndSettle();
       expect(text(tester, 'jb-summary'), '30 min · 4 → 10 → 4 Hz');
@@ -259,7 +312,7 @@ void main() {
       expect(own.stages[2].beat.$2, greaterThan(10), reason: 'the peak was raised');
       expect(own.stages[3].beat.$1, own.stages[2].beat.$2, reason: 'the next stage meets it');
       expect(find.byKey(const Key('journey-yours')), findsOneWidget);
-      await tester.ensureVisible(find.byKey(Key('journey-card-${own.id}')));
+      await reveal(tester, find.byKey(Key('journey-card-${own.id}')));
       expect(text(tester, 'journey-summary-${own.id}'), startsWith('$minutes min'));
       // It plays like the others.
       await tester.tap(find.byKey(Key('journey-play-${own.id}')));
@@ -272,7 +325,7 @@ void main() {
     screenTest('start from a feeling: one tap shapes the five stages, the name follows unless you typed your own', (tester) async {
       await c.addFile('rain', '/down/rain.mp3');
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await reveal(tester, find.byKey(const Key('journey-new')));
       await tester.tap(find.byKey(const Key('journey-new')));
       await tester.pumpAndSettle();
       for (final id in ['sleep', 'calm', 'warm', 'uplift', 'focus', 'energise']) {
@@ -308,7 +361,7 @@ void main() {
       await c.addFile('rain', '/down/rain.mp3');
       await c.addFile('wind', '/down/wind.mp3');
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await reveal(tester, find.byKey(const Key('journey-new')));
       await tester.tap(find.byKey(const Key('journey-new')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('jb-ambient')));
@@ -332,7 +385,7 @@ void main() {
       c = AmbienceController(engine: engine, files: files, store: MemoryAmbienceStore(), music: player);
       player.ambience = c;
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await reveal(tester, find.byKey(const Key('journey-new')));
       await tester.tap(find.byKey(const Key('journey-new')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('jb-ambient')));
@@ -348,7 +401,7 @@ void main() {
 
     screenTest('the picture of a journey can be changed from its menu, presets too', (tester) async {
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-menu-journey-build')));
+      await reveal(tester, find.byKey(const Key('journey-menu-journey-build')));
       await tester.tap(find.byKey(const Key('journey-menu-journey-build')));
       await tester.pumpAndSettle();
       expect(find.text('Change the picture'), findsOneWidget);
@@ -364,7 +417,7 @@ void main() {
       await c.load();
       await c.saveJourney(newJourney('journey-own-9'));
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-menu-journey-own-9')));
+      await reveal(tester, find.byKey(const Key('journey-menu-journey-own-9')));
       await tester.tap(find.byKey(const Key('journey-menu-journey-own-9')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
@@ -374,7 +427,7 @@ void main() {
       await tester.tap(find.byKey(const Key('jb-save')));
       await tester.pumpAndSettle();
       expect(c.state.ownJourneys.single.name, 'Renamed');
-      await tester.ensureVisible(find.byKey(const Key('journey-menu-journey-own-9')));
+      await reveal(tester, find.byKey(const Key('journey-menu-journey-own-9')));
       await tester.tap(find.byKey(const Key('journey-menu-journey-own-9')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete'));
@@ -387,7 +440,7 @@ void main() {
 
     screenTest('backing out of the builder saves nothing', (tester) async {
       await open(tester);
-      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await reveal(tester, find.byKey(const Key('journey-new')));
       await tester.tap(find.byKey(const Key('journey-new')));
       await tester.pumpAndSettle();
       await tester.pageBack();

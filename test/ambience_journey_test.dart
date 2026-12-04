@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
+import 'package:remote_tunes/features/ambience/ambience_icons.dart' show ambienceDefaultPictures;
 import 'package:remote_tunes/features/ambience/ambience_journey_goals.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_render.dart';
@@ -205,6 +206,43 @@ void main() {
       expect(beatWord(10), 'calm and relaxed');
       expect(beatWord(13), 'awake, relaxed focus');
       expect(beatWord(18), 'lively, alert');
+    });
+  });
+
+  group('the ready-made journeys of the feelings', () {
+    test('one for each of the eleven feelings, in its own length, with its sound underneath', () {
+      expect(feelingJourneys, hasLength(journeyGoals.length));
+      expect(feelingJourneys.map((j) => j.name), journeyGoals.map((g) => g.name));
+      for (final (i, j) in feelingJourneys.indexed) {
+        final g = journeyGoals[i];
+        expect(j.id, 'journey-feel-${g.id}');
+        expect(j.totalMinutes, g.minutes.round(), reason: j.name);
+        expect(j.ambientSoundId, g.underneath, reason: j.name);
+        expect(j.own, isFalse, reason: 'they come with the app: not edited or deleted');
+        expect(journeyById(j.id), same(j));
+        expect(j.arc, g.arc);
+        expect(j.stages, hasLength(5));
+      }
+      expect({for (final j in feelingJourneys) j.id}, hasLength(11));
+      expect({for (final j in [...journeys, ...feelingJourneys]) j.keyFor(JourneyTone.binaural)}, hasLength(15), reason: 'no two make the same file');
+      expect(feelingJourneys.first.totalMinutes, 45, reason: 'Sleep is long');
+      expect(feelingJourneys.last.totalMinutes, 15, reason: 'Energise is short');
+    });
+
+    test('each is a sound of Ambience that plays once, with a picture of its own', () {
+      for (final j in feelingJourneys) {
+        final s = ambienceCatalog.where((s) => s.id == j.id).single;
+        expect((s.name, s.category, s.once, s.available), (j.name, ambienceJourneyCategory, true, true));
+        expect(ambienceDefaultPictures[j.id], startsWith('game:'), reason: j.name);
+      }
+      expect({for (final j in feelingJourneys) ambienceDefaultPictures[j.id]}, hasLength(11), reason: 'no two the same picture');
+      expect({for (final j in [...journeys, ...feelingJourneys]) ambienceDefaultPictures[j.id]}, hasLength(15));
+    });
+
+    test('a made file is read back to its feeling', () {
+      final j = feelingJourneys.firstWhere((j) => j.id == 'journey-feel-focus');
+      final back = madeJourneyOf('${j.keyFor(JourneyTone.isochronic)}.wav')!;
+      expect((back.journey.name, back.tone), ('Focus', JourneyTone.isochronic));
     });
   });
 

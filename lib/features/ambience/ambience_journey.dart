@@ -5,6 +5,8 @@ library;
 
 import 'dart:convert';
 
+import 'ambience_journey_goals.dart' show feelingJourneys;
+
 /// The group the journeys are in.
 const ambienceJourneyCategory = 'Journeys';
 
@@ -354,7 +356,7 @@ abstract class JourneyStorage {
 /// The journey and tone a file name is for ("build-1a2b3c4d.wav"), or null if this version would not make it.
 ({Journey journey, JourneyTone tone, double? hz})? madeJourneyOf(String fileName, [Iterable<Journey> own = const []]) {
   final stem = fileName.endsWith('.wav') ? fileName.substring(0, fileName.length - 4) : fileName;
-  for (final j in [...journeys, ...own]) {
+  for (final j in [...journeys, ...feelingJourneys, ...own]) {
     for (final t in JourneyTone.values) {
       if (t == JourneyTone.solfeggio) {
         for (final hz in journeyHzChoices) {
@@ -368,9 +370,12 @@ abstract class JourneyStorage {
   return null;
 }
 
-/// The journey with this sound id, or null.
+/// The journey with this sound id (one of the four, or one of the feelings), or null.
 Journey? journeyById(String soundId) {
   for (final j in journeys) {
+    if (j.id == soundId) return j;
+  }
+  for (final j in feelingJourneys) {
     if (j.id == soundId) return j;
   }
   return null;

@@ -15,9 +15,13 @@ class JourneyGoal {
     required this.target,
     required this.end,
     this.volume = 0.5,
+    this.minutes = 20,
     this.underneath,
     this.underneathName,
   });
+
+  /// How long its ready-made journey is.
+  final double minutes;
 
   final String id;
   final String name;
@@ -46,17 +50,17 @@ class JourneyGoal {
 
 /// The feelings to start from, from the quietest to the liveliest.
 const journeyGoals = <JourneyGoal>[
-  JourneyGoal(id: 'sleep', name: 'Sleep', blurb: 'Slow and quiet, down to the slowest beats.', from: 6, target: 1.5, end: 1.5, volume: 0.3, underneath: 'rain', underneathName: 'Rain'),
-  JourneyGoal(id: 'deep-rest', name: 'Deep rest', blurb: 'Very slow and soft, for lying still.', from: 5, target: 2, end: 2, volume: 0.3, underneath: 'ocean', underneathName: 'Waves'),
-  JourneyGoal(id: 'calm', name: 'Calm', blurb: 'Settles you down to a gentle, steady rhythm.', from: 10, target: 7, end: 6, volume: 0.4, underneath: 'rain', underneathName: 'Rain'),
-  JourneyGoal(id: 'relax', name: 'Relax', blurb: 'Unwinds you into a loose, easy state.', from: 12, target: 8, end: 6, volume: 0.4, underneath: 'wind', underneathName: 'Light wind'),
-  JourneyGoal(id: 'meditate', name: 'Meditate', blurb: 'A slow, dreamy base for sitting quietly.', from: 8, target: 5, end: 4, volume: 0.35, underneath: 'ocean', underneathName: 'Waves'),
-  JourneyGoal(id: 'warm', name: 'Warm', blurb: 'A slow, warm, relaxed mood that builds gently.', from: 7, target: 9, end: 6, volume: 0.4, underneath: 'rain', underneathName: 'Rain'),
-  JourneyGoal(id: 'creative', name: 'Creative', blurb: 'A loose, wandering rhythm between dreamy and awake.', from: 8, target: 7, end: 6, volume: 0.4, underneath: 'wind', underneathName: 'Light wind'),
-  JourneyGoal(id: 'uplift', name: 'Uplift', blurb: 'A light, cheerful lift that rises and stays up.', from: 8, target: 12, end: 9, volume: 0.45),
-  JourneyGoal(id: 'focus', name: 'Focus', blurb: 'Climbs to a steady, awake rhythm for work.', from: 8, target: 14, end: 10, volume: 0.45),
-  JourneyGoal(id: 'bright', name: 'Bright', blurb: 'Lively and clear, with an upbeat pulse.', from: 9, target: 16, end: 10, volume: 0.45),
-  JourneyGoal(id: 'energise', name: 'Energise', blurb: 'The liveliest: climbs high and stays there.', from: 10, target: 18, end: 11, volume: 0.5),
+  JourneyGoal(id: 'sleep', name: 'Sleep', blurb: 'Slow and quiet, down to the slowest beats.', from: 6, target: 1.5, end: 1.5, volume: 0.3, minutes: 45, underneath: 'rain', underneathName: 'Rain'),
+  JourneyGoal(id: 'deep-rest', name: 'Deep rest', blurb: 'Very slow and soft, for lying still.', from: 5, target: 2, end: 2, volume: 0.3, minutes: 45, underneath: 'ocean', underneathName: 'Waves'),
+  JourneyGoal(id: 'calm', name: 'Calm', blurb: 'Settles you down to a gentle, steady rhythm.', from: 10, target: 7, end: 6, volume: 0.4, minutes: 20, underneath: 'rain', underneathName: 'Rain'),
+  JourneyGoal(id: 'relax', name: 'Relax', blurb: 'Unwinds you into a loose, easy state.', from: 12, target: 8, end: 6, volume: 0.4, minutes: 20, underneath: 'wind', underneathName: 'Light wind'),
+  JourneyGoal(id: 'meditate', name: 'Meditate', blurb: 'A slow, dreamy base for sitting quietly.', from: 8, target: 5, end: 4, volume: 0.35, minutes: 20, underneath: 'ocean', underneathName: 'Waves'),
+  JourneyGoal(id: 'warm', name: 'Warm', blurb: 'A slow, warm, relaxed mood that builds gently.', from: 7, target: 9, end: 6, volume: 0.4, minutes: 20, underneath: 'rain', underneathName: 'Rain'),
+  JourneyGoal(id: 'creative', name: 'Creative', blurb: 'A loose, wandering rhythm between dreamy and awake.', from: 8, target: 7, end: 6, volume: 0.4, minutes: 25, underneath: 'wind', underneathName: 'Light wind'),
+  JourneyGoal(id: 'uplift', name: 'Uplift', blurb: 'A light, cheerful lift that rises and stays up.', from: 8, target: 12, end: 9, volume: 0.45, minutes: 15),
+  JourneyGoal(id: 'focus', name: 'Focus', blurb: 'Climbs to a steady, awake rhythm for work.', from: 8, target: 14, end: 10, volume: 0.45, minutes: 25),
+  JourneyGoal(id: 'bright', name: 'Bright', blurb: 'Lively and clear, with an upbeat pulse.', from: 9, target: 16, end: 10, volume: 0.45, minutes: 15),
+  JourneyGoal(id: 'energise', name: 'Energise', blurb: 'The liveliest: climbs high and stays there.', from: 10, target: 18, end: 11, volume: 0.5, minutes: 15),
 ];
 
 /// What a beat is usually described as, in plain words (not a claim of any effect).
@@ -93,3 +97,9 @@ Journey journeyForGoal(String id, JourneyGoal goal, {required double minutes, St
     ],
   );
 }
+
+/// The ready-made journeys of the feelings, each its length (ids `journey-feel-sleep`, ...).
+final feelingJourneys = <Journey>[
+  for (final g in journeyGoals)
+    journeyForGoal('${journeyPrefix}feel-${g.id}', g, minutes: g.minutes, underneathId: g.underneath, underneathName: g.underneathName),
+];

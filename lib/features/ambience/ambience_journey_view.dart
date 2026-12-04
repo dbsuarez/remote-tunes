@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'ambience_icons.dart';
 import 'ambience_journey.dart';
 import 'ambience_journey_builder.dart';
+import 'ambience_journey_goals.dart' show feelingJourneys;
 import 'ambience_models.dart';
 import 'ambience_tones.dart' show isAmbienceTone;
 
@@ -135,7 +136,18 @@ class JourneyPage extends StatelessWidget {
           onLive: enabled ? onLive : null,
         ),
         const SizedBox(height: 8),
+        const Padding(padding: EdgeInsets.fromLTRB(4, 8, 4, 0), child: Text('Sessions', key: Key('journey-sessions'))),
         for (final j in journeys)
+          _JourneyCard(
+            journey: j,
+            state: state,
+            onPlay: onPlay,
+            onStop: onStop,
+            enabled: enabled,
+            onPicture: onIcon == null ? null : () => onIcon!(j.id),
+          ),
+        const Padding(padding: EdgeInsets.fromLTRB(4, 18, 4, 0), child: Text('By feeling', key: Key('journey-feelings'))),
+        for (final j in feelingJourneys)
           _JourneyCard(
             journey: j,
             state: state,
