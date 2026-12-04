@@ -11,6 +11,7 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 ### The owner's list of 2026-12-01 (built ones are ticked; none tried on a phone yet)
 - [x] **Sorting everywhere:** song lists (*Usual order, Title, Artist, Album, Newest, Oldest, Longest, Recently played*; remembered per kind of list), folders (*Name, Name Z to A, Most songs*) and the queue (*Title, Artist, Album, Longest*). Setting *Sorting the queue changes the play order* (on): off, only the view is sorted. Play all and tapping a song follow the order shown. From the other phone too (both need the update).
 - [x] Subtle page transitions: pages and tabs crossfade.
+- [x] **Preview on the plugged-in test phone (2026-12-04):** `tool\preview.ps1` builds the arm64 release APK with the phone's own version code, installs it over the app (data kept) and opens it, so a change can be tried before it is tagged.
 - [ ] Cloud upload fails although address and keys test fine ("2 songs detected"): **skip until the owner is at home**.
 - [x] Backup management: *Backup and restore > Saved backups* lists, restores, renames and deletes.
 - [x] Swipe on Now Playing (setting, off from the start).

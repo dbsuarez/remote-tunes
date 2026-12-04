@@ -1,0 +1,36 @@
+# Builds the app and installs it on the phone that is plugged in, to try a change before it is tagged.
+#
+#   powershell -File tool\preview.ps1
+#
+# The preview gets the version number the phone has now (so Android accepts it over the app that is
+# there) and keeps its data. The next GitHub release has a higher number and updates it as usual.
+# Signed with this computer's key, the same one the releases are signed with (tool\export_signing_key.ps1).
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..')
+$adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
+$package = 'com.remotetunes.remote_tunes'
+
+$devices = & $adb devices | Select-String -Pattern "`tdevice$"
+if (-not $devices) { throw 'No phone found: plug it in, unlock it and allow USB debugging.' }
+
+# The phone's version code is the build number plus 2000 for the 64-bit ARM APK.
+$number = 1
+$info = & $adb shell dumpsys package $package | Select-String -Pattern 'versionCode=(\d+)'
+if ($info) {
+  $code = [int]$info.Matches[0].Groups[1].Value
+  if ($code -gt 2000) { $number = $code - 2000 }
+}
+$name = (& $adb shell dumpsys package $package | Select-String -Pattern 'versionName=(\S+)' | Select-Object -First 1)
+Write-Host "Phone has build number $number ($($name.Matches[0].Groups[1].Value)); the preview gets the same number."
+
+$defines = @()
+if (Test-Path 'docs\jamendo.json') { $defines += '--dart-define-from-file=docs\jamendo.json' }
+fvm flutter build apk --release --split-per-abi --target-platform android-arm64 `
+  "--build-name=preview" "--build-number=$number" @defines
+if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+
+$apk = 'build\app\outputs\flutter-apk\app-arm64-v8a-release.apk'
+& $adb install -r $apk
+if ($LASTEXITCODE -ne 0) { throw 'The install failed (a different signing key needs the app removed first, which loses its data).' }
+& $adb shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
+Write-Host 'Installed and opened on the phone.'
