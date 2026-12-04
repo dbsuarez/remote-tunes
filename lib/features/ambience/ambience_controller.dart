@@ -203,6 +203,13 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   /// The sound that was switched on by a journey (its rain, ocean or wind), until the journey is off.
   String? _journeyAmbient;
+
+  /// The player's song is the layer under the journey: how loud the player was, to put it back.
+  bool _journeyMusic = false;
+  double _musicBefore = 1;
+
+  /// The most of the player's volume the song under a journey gets.
+  static const journeyMusicShare = 0.6;
   Future<void>? _loading;
   Future<void>? _queue;
 
@@ -568,14 +575,61 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// Switches on the rain, ocean or wind of a journey, quietly (unless it is on already): it fades in by itself.
   Future<void> _startJourneyLayer(Journey? journey) async {
     final id = journey?.ambientSoundId;
+    if (id == journeyMusicId) return _startJourneyMusic();
     if (id == null || !_hasAudio(id) || _active.containsKey(id)) return;
     _active[id] = 0.45;
     _journeyAmbient = id;
     await _startVoice(id);
   }
 
+  /// The song in the player comes in under a journey: it starts silent and follows the journey's curve. With no song, the
+  /// journey plays on its own.
+  Future<void> _startJourneyMusic() async {
+    final link = music;
+    final now = link?.now;
+    if (link == null || now == null || !now.hasSong || _journeyMusic) return;
+    _musicBefore = now.volume;
+    _journeyMusic = true;
+    try {
+      await link.setVolume(0);
+      if (!now.playing) {
+        _asked = true;
+        await link.play();
+      }
+    } catch (_) {
+      _asked = false;
+      await _endJourneyMusic();
+    }
+  }
+
+  /// Where the song under a journey is on its curve now.
+  Future<void> _applyJourneyMusic() async {
+    final j = _journeyOn;
+    if (!_journeyMusic || j == null) return;
+    final left = engine.left(j.id);
+    final layer = left == null ? 0.0 : j.ambientAt(j.totalSeconds - left.inMilliseconds / 1000);
+    try {
+      await music?.setVolume((_musicBefore * journeyMusicShare * layer).clamp(0.0, 1.0));
+    } catch (_) {
+      // The song carries on as it was.
+    }
+  }
+
+  /// The song under a journey stops with it, and the player's volume is put back.
+  Future<void> _endJourneyMusic() async {
+    if (!_journeyMusic) return;
+    _journeyMusic = false;
+    try {
+      await music?.pause();
+      await music?.setVolume(_musicBefore);
+    } catch (_) {
+      // Nothing more to do.
+    }
+  }
+
   /// A journey is off: its background layer goes with it.
   Future<void> _dropJourneyLayer() async {
+    if (_journeyOn == null) await _endJourneyMusic();
     final id = _journeyAmbient;
     if (id == null || _journeyOn != null) return;
     _journeyAmbient = null;
@@ -676,6 +730,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     for (final id in _voices.toList()) {
       await engine.setVolume(id, _volumeOf(id));
     }
+    await _applyJourneyMusic();
   }
 
   /// Runs the once-a-second tick while it is needed: for the timer, or to show what is left of a sound
@@ -704,7 +759,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         return;
       }
       await _inTurn(_applyVolumes);
-    } else if (_journeyAmbient != null) {
+    } else if (_journeyAmbient != null || _journeyMusic) {
       await _inTurn(_applyVolumes);
     }
     notifyListeners();
@@ -768,6 +823,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   }
 
   Future<void> _stopNow() async {
+    await _endJourneyMusic();
     _playing = false;
     // The timer carries on over a song started from here.
     if (!_layered) {

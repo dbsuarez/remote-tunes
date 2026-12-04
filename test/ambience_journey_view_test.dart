@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_models.dart' show AmbienceMusic;
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
@@ -34,6 +35,7 @@ void main() {
 
   AmbienceOwner owner() => AmbienceOwner(
         journeyStorage: storage,
+        setIcon: c.setIcon,
         pickFile: () async => null,
         addFile: c.addFile,
         addOwnSound: c.addOwnSound,
@@ -302,6 +304,62 @@ void main() {
       expect(own.stages[2].beat, (1.5, 1.5));
     });
 
+    screenTest('the sounds to put under it are in alphabetical order, with Music only when the player has a song', (tester) async {
+      await c.addFile('rain', '/down/rain.mp3');
+      await c.addFile('wind', '/down/wind.mp3');
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('jb-ambient')));
+      await tester.pumpAndSettle();
+      // The chosen one shows twice, so each name is taken once.
+      final names = <String>{
+        for (final t in tester.widgetList<Text>(find.descendant(of: find.byType(DropdownMenuItem<String?>), matching: find.byType(Text)))) t.data!,
+      }.toList();
+      expect(names.first, 'Nothing');
+      expect(names.contains('Music (the song in the player)'), isFalse, reason: 'no song in the player');
+      final sounds = names.skip(1).toList();
+      expect(sounds, [...sounds]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())));
+      expect(sounds, containsAll(['Light Wind', 'Morning Rain']));
+      expect(sounds.indexOf('Light Wind'), lessThan(sounds.indexOf('Morning Rain')));
+      expect(sounds.indexOf('Brown Noise'), lessThan(sounds.indexOf('Gray Noise')));
+    });
+
+    screenTest('Music can be chosen when the player has a song', (tester) async {
+      c.dispose();
+      final player = _Song();
+      c = AmbienceController(engine: engine, files: files, store: MemoryAmbienceStore(), music: player);
+      player.ambience = c;
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('jb-ambient')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Music (the song in the player)').last);
+      await tester.pumpAndSettle();
+      expect(text(tester, 'jb-summary'), '30 min · 4 → 10 → 4 Hz · Music');
+      await tester.tap(find.byKey(const Key('jb-save')));
+      await tester.pumpAndSettle();
+      expect(c.state.ownJourneys.single.ambientSoundId, journeyMusicId);
+      expect(text(tester, 'journey-summary-${c.state.ownJourneys.single.id}'), endsWith('· Music'));
+    });
+
+    screenTest('the picture of a journey can be changed from its menu, presets too', (tester) async {
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-menu-journey-build')));
+      await tester.tap(find.byKey(const Key('journey-menu-journey-build')));
+      await tester.pumpAndSettle();
+      expect(find.text('Change the picture'), findsOneWidget);
+      expect(find.text('Edit'), findsNothing, reason: 'a preset is not edited');
+      expect(find.text('Delete'), findsNothing);
+      await tester.tap(find.text('Change the picture'));
+      await tester.pumpAndSettle();
+      expect(find.text('Change the picture of Build'), findsNothing);
+      expect(find.byType(BottomSheet), findsOneWidget, reason: 'the pictures to choose from');
+    });
+
     screenTest('one can be changed and deleted from its menu', (tester) async {
       await c.load();
       await c.saveJourney(newJourney('journey-own-9'));
@@ -406,6 +464,18 @@ void main() {
       expect(storage.files, isEmpty);
     });
   });
+}
+
+class _Song implements AmbienceMusicLink {
+  @override
+  AmbienceMusic get now => const AmbienceMusic(title: 'Song', playing: false, volume: 0.8);
+  AmbienceController? ambience;
+  @override
+  Future<void> play() async {}
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> setVolume(double v) async {}
 }
 
 class _Storage implements JourneyStorage {

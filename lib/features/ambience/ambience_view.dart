@@ -1633,6 +1633,20 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (tone != null && mounted) await _run(() => _c.setJourneyTone(tone));
   }
 
+  /// The picture of a journey, chosen from the same pictures as for any sound.
+  Future<void> _changeJourneyPicture(String id) async {
+    final sound = _c.state.sound(id);
+    final owner = widget.owner;
+    if (sound == null || owner?.setIcon == null || !mounted) return;
+    final picked = await showModalBottomSheet<({String? icon})>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _IconSheet(sound: sound),
+    );
+    if (picked != null) await _run(() => owner!.setIcon!(id, picked.icon));
+  }
+
   /// The made journeys, one by one, to choose what to delete.
   Future<void> _manageJourneys(JourneyStorage storage) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MadeJourneysScreen(storage: storage, own: _c.state.ownJourneys)));
@@ -2415,6 +2429,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onLive: (live) => _run(() => _c.setJourneyLive(live)),
         onSave: (journey) => _run(() => _c.saveJourney(journey)),
         onDelete: (id) => _run(() => _c.deleteJourney(id)),
+        onIcon: widget.owner?.setIcon == null ? null : _changeJourneyPicture,
       );
     }
     final owner = widget.owner;

@@ -17,6 +17,37 @@ import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 
 Journey journey(String id) => journeys.firstWhere((j) => j.id == id);
 
+/// A player with a song, that says what it was asked (as the real one tells ambience in its own time).
+class _Song implements AmbienceMusicLink {
+  String title = 'Song';
+  bool playing = false;
+  double volume = 0.8;
+  final volumes = <double>[];
+  AmbienceController? ambience;
+
+  @override
+  AmbienceMusic get now => AmbienceMusic(title: title, playing: playing, volume: volume);
+
+  @override
+  Future<void> play() async {
+    playing = true;
+    unawaited(ambience?.musicStarted());
+  }
+
+  @override
+  Future<void> pause() async {
+    if (!playing) return;
+    playing = false;
+    unawaited(ambience?.musicStopped());
+  }
+
+  @override
+  Future<void> setVolume(double v) async {
+    volume = v;
+    volumes.add(v);
+  }
+}
+
 void main() {
   group('the journeys that come with the app', () {
     test('four, with the lengths and arcs of the spec', () {
@@ -432,6 +463,76 @@ void main() {
       await files.delete([a, '../keep.wav', 'old-12345678.wav', 'notes.txt']);
       expect((await files.list()).map((m) => m.file), [b]);
       expect(File('${dir.path}/keep.wav').existsSync(), isTrue, reason: 'only the journeys folder is touched');
+    });
+  });
+
+  group('the song in the player under a journey', () {
+    late FakeEngine engine;
+    late _Song song;
+    late AmbienceController c;
+
+    Journey withMusic() => newJourney('journey-own-6').copyWithAmbient(journeyMusicId, 'Music');
+
+    setUp(() {
+      engine = FakeEngine();
+      song = _Song();
+      c = AmbienceController(engine: engine, files: FakeFiles(), store: MemoryAmbienceStore(), music: song);
+      song.ambience = c;
+    });
+    tearDown(() async {
+      await c.stop();
+      c.dispose();
+    });
+
+    test('it starts silent, follows the journey\'s curve (at most 60% of the player\'s volume), and stops with it, the volume put back', () async {
+      await c.load();
+      await c.saveJourney(withMusic());
+      await c.setActive('journey-own-6', true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(song.playing, isTrue, reason: 'it was not playing: the journey starts it');
+      expect(song.volumes.first, 0, reason: 'it comes in from silence');
+      // In the peak (15 minutes of 30 left) the song is at its share of the player's volume.
+      engine.remaining = const Duration(minutes: 15);
+      await c.setMaster(1);
+      expect(song.volume, closeTo(0.8 * AmbienceController.journeyMusicShare, 1e-9));
+      // Early on it is still quiet.
+      engine.remaining = const Duration(minutes: 29);
+      await c.setMaster(1);
+      expect(song.volume, lessThan(0.01));
+      await c.setActive('journey-own-6', false);
+      expect(song.playing, isFalse);
+      expect(song.volume, 0.8, reason: 'the player\'s own volume is back');
+    });
+
+    test('music that was playing already comes in from silence too, and stops at the end with its volume back', () async {
+      song.playing = true;
+      await c.load();
+      await c.saveJourney(withMusic());
+      await c.setActive('journey-own-6', true);
+      expect(song.volumes.first, 0);
+      engine.ended?.call('journey-own-6');
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(song.playing, isFalse);
+      expect(song.volume, 0.8);
+    });
+
+    test('with no song in the player the journey plays on its own and the player is left alone', () async {
+      song.title = '';
+      await c.load();
+      await c.saveJourney(withMusic());
+      await c.setActive('journey-own-6', true);
+      expect(engine.voices.keys, ['journey-own-6']);
+      expect(song.volumes, isEmpty);
+      expect(song.playing, isFalse);
+    });
+
+    test('Stop puts the volume back too', () async {
+      await c.load();
+      await c.saveJourney(withMusic());
+      await c.setActive('journey-own-6', true);
+      await c.stop();
+      expect(song.volume, 0.8);
+      expect(song.playing, isFalse);
     });
   });
 

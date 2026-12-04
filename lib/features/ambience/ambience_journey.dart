@@ -8,6 +8,9 @@ import 'dart:convert';
 /// The group the journeys are in.
 const ambienceJourneyCategory = 'Journeys';
 
+/// What a journey's "sound underneath" is when it is the song in the player: it fades in and out like the others and stops with the journey.
+const journeyMusicId = '@music';
+
 /// Journey sound ids start with this.
 const journeyPrefix = 'journey-';
 

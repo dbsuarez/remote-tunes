@@ -63,8 +63,12 @@ class JourneyPage extends StatelessWidget {
     required this.onLive,
     required this.onSave,
     required this.onDelete,
+    this.onIcon,
     this.enabled = true,
   });
+
+  /// Changes the picture of a journey (only where the sounds can be changed: the playing phone).
+  final Future<void> Function(String id)? onIcon;
 
   final AmbienceState state;
   final Future<void> Function(String id) onPlay;
@@ -85,7 +89,9 @@ class JourneyPage extends StatelessWidget {
   Future<void> _build(BuildContext context, {Journey? edit}) async {
     final start = edit ?? newJourney('${journeyPrefix}own-${DateTime.now().millisecondsSinceEpoch}');
     final made = await Navigator.of(context).push<Journey>(
-      MaterialPageRoute(builder: (_) => JourneyBuilderScreen(start: start, ambientChoices: _underneath, isNew: edit == null)),
+      MaterialPageRoute(
+        builder: (_) => JourneyBuilderScreen(start: start, ambientChoices: _underneath, isNew: edit == null, musicOffered: state.music != null),
+      ),
     );
     if (made != null) await onSave(made);
   }
@@ -129,7 +135,15 @@ class JourneyPage extends StatelessWidget {
           onLive: enabled ? onLive : null,
         ),
         const SizedBox(height: 8),
-        for (final j in journeys) _JourneyCard(journey: j, state: state, onPlay: onPlay, onStop: onStop, enabled: enabled),
+        for (final j in journeys)
+          _JourneyCard(
+            journey: j,
+            state: state,
+            onPlay: onPlay,
+            onStop: onStop,
+            enabled: enabled,
+            onPicture: onIcon == null ? null : () => onIcon!(j.id),
+          ),
         if (state.ownJourneys.isNotEmpty)
           const Padding(padding: EdgeInsets.fromLTRB(4, 18, 4, 0), child: Text('Yours', key: Key('journey-yours'))),
         for (final j in state.ownJourneys)
@@ -141,6 +155,7 @@ class JourneyPage extends StatelessWidget {
             enabled: enabled,
             onEdit: () => _build(context, edit: j),
             onDelete: () => _ask(context, j),
+            onPicture: onIcon == null ? null : () => onIcon!(j.id),
           ),
         const SizedBox(height: 14),
         OutlinedButton.icon(
@@ -234,7 +249,10 @@ class _ToneSwitch extends StatelessWidget {
 
 class _JourneyCard extends StatelessWidget {
   const _JourneyCard(
-      {required this.journey, required this.state, required this.onPlay, required this.onStop, required this.enabled, this.onEdit, this.onDelete});
+      {required this.journey, required this.state, required this.onPlay, required this.onStop, required this.enabled, this.onEdit, this.onDelete, this.onPicture});
+
+  /// Change the picture of this journey.
+  final VoidCallback? onPicture;
 
   /// For the owner's own journeys: change or delete it.
   final VoidCallback? onEdit;
@@ -282,13 +300,18 @@ class _JourneyCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onEdit != null)
+                if (onEdit != null || onPicture != null)
                   PopupMenuButton<String>(
                     key: Key('journey-menu-${j.id}'),
-                    onSelected: (v) => v == 'edit' ? onEdit!() : onDelete!(),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    onSelected: (v) => switch (v) {
+                      'edit' => onEdit!(),
+                      'picture' => onPicture!(),
+                      _ => onDelete!(),
+                    },
+                    itemBuilder: (_) => [
+                      if (onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      if (onPicture != null) const PopupMenuItem(value: 'picture', child: Text('Change the picture')),
+                      if (onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
                     ],
                   ),
                 if (on)

@@ -69,7 +69,10 @@ Journey withStage(Journey j, int index, JourneyStage stage) {
 }
 
 class JourneyBuilderScreen extends StatefulWidget {
-  const JourneyBuilderScreen({super.key, required this.start, required this.ambientChoices, this.isNew = true});
+  const JourneyBuilderScreen({super.key, required this.start, required this.ambientChoices, this.isNew = true, this.musicOffered = false});
+
+  /// The player has a song, so *Music* can be put under the journey.
+  final bool musicOffered;
 
   final Journey start;
 
@@ -92,8 +95,18 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
     super.dispose();
   }
 
+  /// What can be put under the tone: nothing, the song in the player, and the sounds A to Z.
+  List<AmbienceSound> get _choices {
+    final sorted = [...widget.ambientChoices]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return [
+      if (widget.musicOffered || _journey.ambientSoundId == journeyMusicId)
+        const AmbienceSound(id: journeyMusicId, name: 'Music', category: ambienceJourneyCategory, available: true),
+      ...sorted,
+    ];
+  }
+
   Journey get _result {
-    final choice = widget.ambientChoices.where((s) => s.id == _journey.ambientSoundId).firstOrNull;
+    final choice = _choices.where((s) => s.id == _journey.ambientSoundId).firstOrNull;
     final name = _name.text.trim();
     return Journey(
       id: _journey.id,
@@ -108,7 +121,7 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
   /// Shapes the journey as a feeling, keeping its length, its name if it was changed, and the sound underneath if one was chosen.
   void _useGoal(JourneyGoal goal) {
     final minutes = (_journey.totalSeconds / 60).clamp(5.0, journeyLongestMinutes).toDouble();
-    final chosen = widget.ambientChoices.where((s) => s.id == _journey.ambientSoundId).firstOrNull;
+    final chosen = _choices.where((s) => s.id == _journey.ambientSoundId).firstOrNull;
     // A sound that suits the feeling, if it can be played and none was chosen.
     final suits = goal.underneath == null ? null : widget.ambientChoices.where((s) => s.id == goal.underneath).firstOrNull;
     final under = chosen ?? suits;
@@ -201,13 +214,17 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
             DropdownButton<String?>(
               key: const Key('jb-ambient'),
               isExpanded: true,
-              value: widget.ambientChoices.any((s) => s.id == _journey.ambientSoundId) ? _journey.ambientSoundId : null,
+              value: _choices.any((s) => s.id == _journey.ambientSoundId) ? _journey.ambientSoundId : null,
               items: [
                 const DropdownMenuItem<String?>(value: null, child: Text('Nothing')),
-                for (final s in widget.ambientChoices) DropdownMenuItem<String?>(value: s.id, child: Text(s.name)),
+                for (final s in _choices)
+                  DropdownMenuItem<String?>(
+                    value: s.id,
+                    child: Text(s.id == journeyMusicId ? 'Music (the song in the player)' : s.name),
+                  ),
               ],
               onChanged: (id) => setState(() {
-                final choice = widget.ambientChoices.where((s) => s.id == id).firstOrNull;
+                final choice = _choices.where((s) => s.id == id).firstOrNull;
                 _journey = Journey(
                     id: _journey.id, name: _journey.name, blurb: _journey.blurb, stages: _journey.stages, ambientSoundId: choice?.id, ambientName: choice?.name);
               }),
