@@ -337,3 +337,157 @@ Future<void> showJourneyStage(BuildContext context, Journey journey, int index) 
     ),
   );
 }
+
+/// The made journeys one by one: what each is, how much room it takes and when it was last played, with a
+/// tick to choose what to delete. A deleted one is simply made again the next time it is played.
+class MadeJourneysScreen extends StatefulWidget {
+  const MadeJourneysScreen({super.key, required this.storage});
+
+  final JourneyStorage storage;
+
+  @override
+  State<MadeJourneysScreen> createState() => _MadeJourneysScreenState();
+}
+
+class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
+  List<MadeJourney>? _list;
+  final _chosen = <String>{};
+  bool _busy = false;
+  String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  Future<void> _read() async {
+    try {
+      final list = await widget.storage.list();
+      if (!mounted) return;
+      setState(() {
+        _list = list;
+        _chosen.removeWhere((f) => !list.any((m) => m.file == f));
+      });
+    } catch (e) {
+      if (mounted) setState(() => _problem = 'The made journeys could not be read.');
+    }
+  }
+
+  static String _size(int bytes) => bytes < 1024 * 1024 ? '${(bytes / 1024).round()} KB' : '${(bytes / (1024 * 1024)).round()} MB';
+
+  static String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 2) return 'just now';
+    if (d.inHours < 1) return '${d.inMinutes} minutes ago';
+    if (d.inDays < 1) return '${d.inHours} hours ago';
+    if (d.inDays < 2) return 'yesterday';
+    return '${d.inDays} days ago';
+  }
+
+  Future<void> _delete() async {
+    final files = _chosen.toList();
+    if (files.isEmpty) return;
+    final room = _list!.where((m) => _chosen.contains(m.file)).fold(0, (sum, m) => sum + m.bytes);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete ${files.length} made journey${files.length == 1 ? '' : 's'}?'),
+        content: Text('This frees ${_size(room)}. Each is made again, in a few seconds, the next time it is played.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('made-delete-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.storage.delete(files);
+      _chosen.clear();
+      await _read();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final list = _list;
+    final total = list?.fold<int>(0, (sum, m) => sum + m.bytes) ?? 0;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Made journeys'),
+        actions: [
+          if (list != null && list.isNotEmpty)
+            TextButton(
+              key: const Key('made-select-all'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        if (_chosen.length == list.length) {
+                          _chosen.clear();
+                        } else {
+                          _chosen.addAll(list.map((m) => m.file));
+                        }
+                      }),
+              child: Text(_chosen.length == list.length ? 'None' : 'All'),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: _problem != null
+            ? Center(child: Text(_problem!))
+            : list == null
+                ? const Center(child: CircularProgressIndicator())
+                : list.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text('None yet. A journey is made the first time it is played, and kept.',
+                              key: const Key('made-empty'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text('${list.length} made, ${_size(total)} together. Tick the ones to delete.',
+                                  key: const Key('made-total'), style: theme.textTheme.bodySmall),
+                            ),
+                          ),
+                          Expanded(
+                            child: ListView(
+                              children: [
+                                for (final m in list)
+                                  CheckboxListTile(
+                                    key: Key('made-row-${m.file}'),
+                                    value: _chosen.contains(m.file),
+                                    onChanged: _busy ? null : (v) => setState(() => v == true ? _chosen.add(m.file) : _chosen.remove(m.file)),
+                                    title: Text(m.tone == null ? m.name : '${m.name} · ${m.tone!.short}'),
+                                    subtitle: Text('${_size(m.bytes)} · played ${_ago(m.used)}'),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                key: const Key('made-delete'),
+                                onPressed: _chosen.isEmpty || _busy ? null : _delete,
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                label: Text(_chosen.isEmpty ? 'Delete' : 'Delete ${_chosen.length}'),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+      ),
+    );
+  }
+}

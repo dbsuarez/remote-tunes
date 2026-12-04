@@ -147,7 +147,7 @@ class AmbienceOwner {
   final Future<void> Function(String soundId, String? icon)? setIcon;
 
   /// How much room the made journeys take and taking them away (null: not offered).
-  final ({Future<int> Function() bytes, Future<void> Function() clear})? journeyStorage;
+  final JourneyStorage? journeyStorage;
 
   /// Lets the owner choose a folder and gives the files in it, or null. Null: importing is not offered.
   final Future<List<String>?> Function()? pickFolder;
@@ -1605,7 +1605,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         ),
       );
 
-  int? _journeyBytes;
+  List<MadeJourney>? _made;
 
   static String _megabytes(int bytes) => bytes < 1024 * 1024 ? '${(bytes / 1024).round()} KB' : '${(bytes / (1024 * 1024)).round()} MB';
 
@@ -1629,27 +1629,19 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (tone != null && mounted) await _run(() => _c.setJourneyTone(tone));
   }
 
-  Future<void> _clearJourneys(({Future<int> Function() bytes, Future<void> Function() clear}) storage) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Clear the made journeys?'),
-        content: const Text('They are made again, in a few seconds, the next time each is played.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(key: const Key('amb-journey-clear-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Clear')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    await _run(storage.clear);
-    _journeyBytes = await storage.bytes();
+  /// The made journeys, one by one, to choose what to delete.
+  Future<void> _manageJourneys(JourneyStorage storage) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MadeJourneysScreen(storage: storage)));
+    try {
+      final list = await storage.list();
+      if (mounted) setState(() => _made = list);
+    } catch (_) {}
   }
 
   void _openSettings(String? page) {
     // How much room the made journeys take, read when the window opens.
     final storage = widget.owner?.journeyStorage;
-    if (storage != null) unawaited(storage.bytes().then((b) => mounted ? setState(() => _journeyBytes = b) : null).catchError((Object _) {}));
+    if (storage != null) unawaited(storage.list().then((m) => mounted ? setState(() => _made = m) : null).catchError((Object _) {}));
     _openSettingsWindow(page);
   }
 
@@ -1747,9 +1739,13 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             key: 'amb-set-journey-files',
             icon: Icons.storage_rounded,
             title: 'Made journeys',
-            subtitle: _journeyBytes == null ? 'Saved so each is made only once' : '${_megabytes(_journeyBytes!)} saved so each is made only once; tap to clear',
+            subtitle: _made == null
+                ? 'Saved so each is made only once'
+                : (_made!.isEmpty
+                    ? 'None yet: each is made the first time it is played'
+                    : '${_made!.length} saved, ${_megabytes(_made!.fold(0, (sum, m) => sum + m.bytes))}; tap to choose what to delete'),
             keywords: 'journey storage space clear delete rendered files',
-            onTap: () => _clearJourneys(storage),
+            onTap: () => _manageJourneys(storage),
           ),
       ]),
       AmbienceSettingGroup('How it looks', [

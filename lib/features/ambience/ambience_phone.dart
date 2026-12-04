@@ -223,7 +223,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
 }
 
 /// Copies of the owner's files, and the noise made on first use, in the app's own folder.
-class PhoneAmbienceFiles implements AmbienceFiles {
+class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
   PhoneAmbienceFiles(this.directory);
 
   final Future<Directory> Function() directory;
@@ -301,20 +301,34 @@ class PhoneAmbienceFiles implements AmbienceFiles {
     ];
   }
 
-  /// How much room the made journeys take.
-  Future<int> journeyBytes() async {
-    var total = 0;
+  /// The made journeys: what each is, how big, and when it was last played (newest first).
+  @override
+  Future<List<MadeJourney>> list() async {
+    final out = <MadeJourney>[];
     for (final f in await _journeyFiles()) {
-      total += await f.length();
+      final name = p.basename(f.path);
+      final known = madeJourneyOf(name);
+      out.add(MadeJourney(
+        file: name,
+        name: known?.journey.name ?? 'Made by an older version',
+        tone: known?.tone,
+        bytes: await f.length(),
+        used: await f.lastModified(),
+      ));
     }
-    return total;
+    out.sort((a, b) => b.used.compareTo(a.used));
+    return out;
   }
 
-  /// Takes away the made journeys (they are made again when played).
-  Future<void> clearJourneys() async {
-    for (final f in await _journeyFiles()) {
+  /// Takes away the chosen made journeys (they are made again when played).
+  @override
+  Future<void> delete(Iterable<String> files) async {
+    final dir = await _journeyDir();
+    for (final name in files) {
+      // Only a file of the journeys folder, by its name.
+      if (name != p.basename(name) || !name.endsWith('.wav')) continue;
       try {
-        await f.delete();
+        await File(p.join(dir.path, name)).delete();
       } catch (_) {}
     }
   }

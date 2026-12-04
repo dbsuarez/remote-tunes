@@ -206,6 +206,41 @@ const journeys = <Journey>[
   ),
 ];
 
+/// A made sound of a journey, as the list of made journeys shows it.
+class MadeJourney {
+  const MadeJourney({required this.file, required this.name, required this.tone, required this.bytes, required this.used});
+
+  /// The file's name (what to ask to delete).
+  final String file;
+
+  /// The journey's name, or a note when it is from an older version of the app.
+  final String name;
+
+  /// Null when the file is not one this version would make.
+  final JourneyTone? tone;
+  final int bytes;
+
+  /// When it was last played (or made).
+  final DateTime used;
+}
+
+/// Reading and taking away the made sounds of journeys (on the playing phone).
+abstract class JourneyStorage {
+  Future<List<MadeJourney>> list();
+  Future<void> delete(Iterable<String> files);
+}
+
+/// The journey and tone a file name is for ("build-1a2b3c4d.wav"), or null if this version would not make it.
+({Journey journey, JourneyTone tone})? madeJourneyOf(String fileName) {
+  final stem = fileName.endsWith('.wav') ? fileName.substring(0, fileName.length - 4) : fileName;
+  for (final j in journeys) {
+    for (final t in JourneyTone.values) {
+      if (j.keyFor(t) == stem) return (journey: j, tone: t);
+    }
+  }
+  return null;
+}
+
 /// The journey with this sound id, or null.
 Journey? journeyById(String soundId) {
   for (final j in journeys) {

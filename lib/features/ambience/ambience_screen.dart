@@ -159,7 +159,7 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
         rename: ambience.renameSound,
         organizer: ambience,
         journeyStorage: switch (ambience.files) {
-          final PhoneAmbienceFiles f => (bytes: f.journeyBytes, clear: f.clearJourneys),
+          final PhoneAmbienceFiles f => f,
           _ => null,
         },
         addTone: ambience.addTone,

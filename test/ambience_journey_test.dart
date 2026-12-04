@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_render.dart';
+import 'package:remote_tunes/features/ambience/ambience_phone.dart' show PhoneAmbienceFiles;
 
 import 'ambience_controller_test.dart' show FakeEngine, FakeFiles, MemoryAmbienceStore;
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
@@ -206,6 +207,45 @@ void main() {
       expect(journeyFileBytes(journeys[0], JourneyTone.isochronic), 44 + 30 * 60 * journeyRate * 2);
       final all = journeys.fold<int>(0, (sum, j) => sum + journeyFileBytes(j, JourneyTone.binaural));
       expect(all, lessThan(800 * 1024 * 1024), reason: 'all four fit the cap together');
+    });
+  });
+
+  group('the made journeys on the phone', () {
+    late Directory dir;
+    late PhoneAmbienceFiles files;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('madej');
+      files = PhoneAmbienceFiles(() async => dir);
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('a file name is read back to its journey and tone', () {
+      final j = journey('journey-wind-down');
+      final back = madeJourneyOf('${j.keyFor(JourneyTone.isochronic)}.wav')!;
+      expect((back.journey.id, back.tone), ('journey-wind-down', JourneyTone.isochronic));
+      expect(madeJourneyOf('wind-down-00000000.wav'), isNull, reason: 'a hash this version would not make');
+      expect(madeJourneyOf('nonsense.wav'), isNull);
+    });
+
+    test('the list says what each is and how big, newest first; delete takes away only what is named', () async {
+      final folder = Directory('${dir.path}/journeys')..createSync();
+      final a = '${journey('journey-build').keyFor(JourneyTone.binaural)}.wav';
+      final b = '${journey('journey-quick-spark').keyFor(JourneyTone.isochronic)}.wav';
+      File('${folder.path}/$a').writeAsBytesSync(List.filled(2048, 1));
+      File('${folder.path}/$b').writeAsBytesSync(List.filled(1024, 1));
+      File('${folder.path}/old-12345678.wav').writeAsBytesSync([1]);
+      File('${folder.path}/$a').setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+      File('${folder.path}/$b.part').writeAsBytesSync([1]); // being made: not listed
+      File('${dir.path}/keep.wav').writeAsBytesSync([1]);
+      final list = await files.list();
+      expect(list.map((m) => m.name), unorderedEquals(['Build', 'Quick Spark', 'Made by an older version']));
+      expect(list.first.used.isAfter(list.last.used) || list.first.used == list.last.used, isTrue, reason: 'newest first');
+      expect(list.firstWhere((m) => m.file == a).bytes, 2048);
+      expect(list.firstWhere((m) => m.file == a).tone, JourneyTone.binaural);
+      expect(list.firstWhere((m) => m.name.startsWith('Made by')).tone, isNull);
+      await files.delete([a, '../keep.wav', 'old-12345678.wav', 'notes.txt']);
+      expect((await files.list()).map((m) => m.file), [b]);
+      expect(File('${dir.path}/keep.wav').existsSync(), isTrue, reason: 'only the journeys folder is touched');
     });
   });
 

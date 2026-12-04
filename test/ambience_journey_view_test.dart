@@ -15,7 +15,7 @@ void main() {
   late FakeEngine engine;
   late FakeFiles files;
   late AmbienceController c;
-  var cleared = 0;
+  late _Storage storage;
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,11 +27,11 @@ void main() {
     engine = FakeEngine();
     files = FakeFiles();
     c = AmbienceController(engine: engine, files: files, store: MemoryAmbienceStore());
-    cleared = 0;
+    storage = _Storage();
   });
 
   AmbienceOwner owner() => AmbienceOwner(
-        journeyStorage: (bytes: () async => 150 * 1024 * 1024, clear: () async => cleared++),
+        journeyStorage: storage,
         pickFile: () async => null,
         addFile: c.addFile,
         addOwnSound: c.addOwnSound,
@@ -173,13 +173,17 @@ void main() {
   });
 
   group('the settings', () {
-    screenTest('the tone is chosen there too, and the made journeys can be cleared', (tester) async {
+    Future<void> openSettings(WidgetTester tester) async {
       await open(tester);
       await tester.tap(find.byKey(const Key('amb-title')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('amb-cat-Rain')).first);
       await tester.pumpAndSettle();
       await openAmbienceSettings(tester);
+    }
+
+    screenTest('the tone is chosen there too', (tester) async {
+      await openSettings(tester);
       await tester.ensureVisible(find.byKey(const Key('amb-set-journey-tone')));
       expect(find.text('Binaural (headphones)'), findsOneWidget);
       await tester.tap(find.byKey(const Key('amb-set-journey-tone')));
@@ -187,13 +191,72 @@ void main() {
       await tester.tap(find.byKey(const Key('amb-set-journey-isochronic')));
       await tester.pumpAndSettle();
       expect(c.state.journeyTone, JourneyTone.isochronic);
+    });
+
+    screenTest('made journeys are listed one by one, with what each is, and the chosen ones are deleted', (tester) async {
+      await openSettings(tester);
       await tester.ensureVisible(find.byKey(const Key('amb-set-journey-files')));
-      expect(find.textContaining('150 MB saved'), findsOneWidget);
+      expect(find.textContaining('3 saved, 230 MB'), findsOneWidget);
       await tester.tap(find.byKey(const Key('amb-set-journey-files')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('amb-journey-clear-yes')));
+      expect(find.text('Made journeys'), findsWidgets);
+      expect(find.text('Quick Spark · Binaural'), findsOneWidget);
+      expect(find.text('Build · Isochronic'), findsOneWidget);
+      expect(find.text('Made by an older version'), findsOneWidget);
+      expect(find.textContaining('76 MB'), findsOneWidget);
+      expect(text(tester, 'made-total'), startsWith('3 made, 230 MB together'));
+      expect(tester.widget<FilledButton>(find.byKey(const Key('made-delete'))).onPressed, isNull, reason: 'nothing ticked');
+      await tester.tap(find.byKey(const Key('made-row-quick-spark-aaaa1111.wav')));
+      await tester.tap(find.byKey(const Key('made-row-old-ffff0000.wav')));
       await tester.pumpAndSettle();
-      expect(cleared, 1);
+      expect(find.text('Delete 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('made-delete')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This frees 77 MB'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('made-delete-yes')));
+      await tester.pumpAndSettle();
+      expect(storage.deleted, {'quick-spark-aaaa1111.wav', 'old-ffff0000.wav'});
+      expect(find.byKey(const Key('made-row-build-bbbb2222.wav')), findsOneWidget, reason: 'the one not ticked stays');
+      expect(find.byKey(const Key('made-row-quick-spark-aaaa1111.wav')), findsNothing);
+      // Back in the settings the line is up to date.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 saved, 153 MB'), findsOneWidget);
+    });
+
+    screenTest('All ticks them all, and with none made it says so', (tester) async {
+      await openSettings(tester);
+      await tester.ensureVisible(find.byKey(const Key('amb-set-journey-files')));
+      await tester.tap(find.byKey(const Key('amb-set-journey-files')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('made-select-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete 3'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('made-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('made-delete-yes')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('made-empty')), findsOneWidget);
+      expect(storage.files, isEmpty);
     });
   });
 }
+
+class _Storage implements JourneyStorage {
+  final files = <MadeJourney>[
+    MadeJourney(file: 'quick-spark-aaaa1111.wav', name: 'Quick Spark', tone: JourneyTone.binaural, bytes: 76 * 1024 * 1024, used: DateTime.now()),
+    MadeJourney(file: 'build-bbbb2222.wav', name: 'Build', tone: JourneyTone.isochronic, bytes: 153 * 1024 * 1024, used: DateTime.now().subtract(const Duration(days: 3))),
+    MadeJourney(file: 'old-ffff0000.wav', name: 'Made by an older version', tone: null, bytes: 1024 * 1024, used: DateTime(2026)),
+  ];
+  final deleted = <String>{};
+
+  @override
+  Future<List<MadeJourney>> list() async => [...files];
+
+  @override
+  Future<void> delete(Iterable<String> names) async {
+    deleted.addAll(names);
+    files.removeWhere((m) => names.contains(m.file));
+  }
+}
+
