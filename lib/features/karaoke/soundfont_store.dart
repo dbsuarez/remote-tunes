@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +15,11 @@ const bundledSoundfontAsset = 'assets/soundfonts/GeneralUser-GS.sf2';
 /// The larger one: MuseScore General (MIT licence), the compressed `.sf3` of about 40 MB.
 const museScoreUrl = 'https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3';
 const museScoreFileName = 'MuseScore_General.sf3';
+
+/// The file never changes (it is from 2020), so its fingerprint is known. A phone that cannot make the secure connection
+/// to that server (its list of trusted certificates is too old) fetches it by the plain address, and the fingerprint
+/// shows it is the right file.
+const museScoreSha256 = '5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafbef20b6fa3';
 
 enum SoundfontKind { bundled, museScore, own }
 
@@ -38,7 +44,11 @@ class SoundfontChoice {
 }
 
 class SoundfontStore {
-  SoundfontStore({Future<Directory> Function()? folder, this.download = _httpDownload}) : _folder = folder ?? _defaultFolder;
+  SoundfontStore({Future<Directory> Function()? folder, this.download = _httpDownload, this.sha256Of = museScoreSha256})
+      : _folder = folder ?? _defaultFolder;
+
+  /// The fingerprint the downloaded file must have (a test passes its own).
+  final String sha256Of;
 
   static const _choiceKey = 'karaoke_soundfont';
   static const _ownKey = 'karaoke_soundfont_own';
@@ -89,8 +99,17 @@ class SoundfontStore {
     final part = File('${target.path}.part');
     try {
       if (part.existsSync()) part.deleteSync();
-      await download(museScoreUrl, part, progress);
+      try {
+        await download(museScoreUrl, part, progress);
+      } on HandshakeException {
+        // The secure connection was refused: the plain address, checked by the fingerprint below.
+        await download(museScoreUrl.replaceFirst('https://', 'http://'), part, progress);
+      } on TlsException {
+        await download(museScoreUrl.replaceFirst('https://', 'http://'), part, progress);
+      }
       if (part.lengthSync() < 1000000) throw const SoundfontException('The download did not come through.');
+      final fingerprint = (await sha256.bind(part.openRead()).first).toString();
+      if (fingerprint != sha256Of) throw const SoundfontException('The file that came is not the right one. Try again.');
       if (target.existsSync()) target.deleteSync();
       part.renameSync(target.path);
     } catch (e) {
