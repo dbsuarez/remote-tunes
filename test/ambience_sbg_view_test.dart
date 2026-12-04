@@ -54,6 +54,7 @@ void main() {
         importSbg: c.importSbg,
         deleteSbg: c.deleteSbg,
         sbgNotes: c.sbgNotes,
+        setIcon: c.setIcon,
       );
 
   Future<void> fill() async {
@@ -160,6 +161,52 @@ void main() {
       expect(charlie, lessThan(delta), reason: 'Strong before Very Strong');
     });
 
+    screenTest('each session has a picture, that of its group to start with, and it can be changed from its menu', (tester) async {
+      await fill();
+      await open(tester);
+      await openGroup(tester, 'Sleep');
+      final id = idOf('Alpha');
+      AmbiencePicture picture(String id) => tester.widget<AmbiencePicture>(find.byKey(Key('sbg-picture-$id')));
+      expect(picture(id).name, sbgDefaultIcon('Sleep'));
+      expect(picture(idOf('Bravo')).name, sbgDefaultIcon('Sleep'));
+      await tester.tap(find.byKey(Key('sbg-menu-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change the picture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('amb-icon-tab-icons')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('amb-icon-search')), 'toy');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('amb-icon-toy')));
+      await tester.pumpAndSettle();
+      expect(c.state.sound(id)!.icon, 'toy');
+      expect(c.state.sound(idOf('Bravo'))!.icon, sbgDefaultIcon('Sleep'), reason: 'only that one');
+      // The usual one comes back.
+      await tester.tap(find.byKey(Key('sbg-menu-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change the picture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('amb-icon-usual')));
+      await tester.pumpAndSettle();
+      expect(c.state.sound(id)!.icon, sbgDefaultIcon('Sleep'));
+    });
+
+    screenTest('one picture for a whole group', (tester) async {
+      await fill();
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('sbg-group-picture-Sleep')));
+      await tester.tap(find.byKey(const Key('sbg-group-picture-Sleep')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('amb-icon-tab-icons')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('amb-icon-search')), 'toy');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('amb-icon-toy')));
+      await tester.pumpAndSettle();
+      expect([c.state.sound(idOf('Alpha'))!.icon, c.state.sound(idOf('Bravo'))!.icon], ['toy', 'toy']);
+      expect(c.state.sound(idOf('Charlie'))!.icon, sbgDefaultIcon('Focus'), reason: 'the other group is not touched');
+    });
+
     screenTest('the search finds by name, group or strength', (tester) async {
       await fill();
       await open(tester);
@@ -218,6 +265,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('What the file says about itself:'), findsOneWidget);
       expect(find.textContaining('20 Minutes'), findsOneWidget);
+      // Wide (nearly the screen) and in a small type, so more is in view.
+      expect(tester.getSize(find.byKey(const Key('sbg-notes'))).width, greaterThan(420 - 40));
+      expect(tester.widget<Text>(find.byKey(const Key('sbg-notes-text'))).style!.fontSize, lessThanOrEqualTo(12));
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('sbg-menu-$id')));
@@ -268,6 +318,8 @@ void main() {
       expect(find.text('Preview (a short version)'), findsOneWidget);
       expect(find.text('About this file'), findsNothing);
       expect(find.text('Delete'), findsNothing);
+      expect(find.text('Change the picture'), findsNothing, reason: 'the pictures are changed on the phone that plays');
+      expect(find.byKey(const Key('sbg-group-picture-Sleep')), findsNothing);
       await tester.tap(find.text('Preview (a short version)'));
       await tester.pumpAndSettle();
       expect(engine.voices.keys, [idOf('Alpha')]);

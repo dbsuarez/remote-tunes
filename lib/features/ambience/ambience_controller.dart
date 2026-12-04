@@ -783,6 +783,8 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           if (old != null && old != saved) await files.remove(old);
           _sbgRead.remove(id);
           _sbg[id] = SbgInfo(id: id, name: name, group: group, strength: strength, minutes: session.totalMinutes, stages: session.stages);
+          // A new session starts with the picture of its group (one that is updated keeps the one it has).
+          if (existing == null) _icons[id] = sbgDefaultIcon(group);
           existing == null ? added++ : updated++;
           ignoredParts += session.ignored.length;
         } on SbgFormatException catch (e) {
@@ -806,6 +808,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
           if (_voices.remove(id)) await engine.stop(id);
           final saved = _saved.remove(id);
           if (saved != null) await files.remove(saved);
+          _icons.remove(id);
           _sbgRead.remove(id);
           if (_sbgTrial == id) _sbgTrial = null;
         }
@@ -1880,7 +1883,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   Future<void> setIcon(String soundId, String? icon) => _inTurn(() async {
         await load();
         if (icon == null) {
-          _icons.remove(soundId);
+          // An imported session goes back to the picture of its group.
+          final info = _sbg[soundId];
+          info == null ? _icons.remove(soundId) : _icons[soundId] = sbgDefaultIcon(info.group);
         } else {
           _icons[soundId] = icon;
         }

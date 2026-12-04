@@ -226,6 +226,30 @@ class SbgInfo {
   }
 }
 
+/// The pictures the groups start with (each group gets one of these, always the same for the same name); the owner can
+/// change the picture of a session, or of all those of a group.
+const sbgIcons = <String>[
+  'game:night-sky',
+  'game:lotus',
+  'game:moon',
+  'game:meditation',
+  'game:galaxy',
+  'game:sparkles',
+  'game:dove',
+  'game:crystal-ball',
+  'game:third-eye',
+  'game:waves',
+];
+
+/// The picture a session of [group] starts with.
+String sbgDefaultIcon(String group) {
+  var h = 0x811c9dc5; // FNV-1a
+  for (final c in group.toLowerCase().codeUnits) {
+    h = ((h ^ c) * 0x01000193) & 0xffffffff;
+  }
+  return sbgIcons[h % sbgIcons.length];
+}
+
 /// A file to import, and where it was filed.
 typedef SbgSource = ({String path, String group, String strength});
 

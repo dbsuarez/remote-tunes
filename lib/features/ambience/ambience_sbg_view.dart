@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/empty_state.dart';
+import 'ambience_icons.dart';
 import 'ambience_models.dart';
 import 'ambience_sbg.dart';
 
@@ -31,6 +32,8 @@ class SbgPage extends StatefulWidget {
     this.onImport,
     this.onNotes,
     this.onDelete,
+    this.onIcon,
+    this.onGroupIcon,
     this.enabled = true,
   });
 
@@ -43,6 +46,10 @@ class SbgPage extends StatefulWidget {
   final Future<SbgImportResult?> Function(bool folder)? onImport;
   final Future<List<String>> Function(String id)? onNotes;
   final Future<void> Function(List<String> ids)? onDelete;
+
+  /// Changes the picture of a session, or of all those of a group (null where the sounds cannot be changed).
+  final Future<void> Function(String id)? onIcon;
+  final Future<void> Function(List<String> ids)? onGroupIcon;
   final bool enabled;
 
   @override
@@ -101,22 +108,35 @@ class _SbgPageState extends State<SbgPage> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        key: const Key('sbg-notes'),
-        title: Text(s.name),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('What the file says about itself:', style: Theme.of(ctx).textTheme.labelLarge),
-              const SizedBox(height: 6),
-              Text(notes.isEmpty ? 'Nothing.' : notes.join('\n')),
-            ],
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        return AlertDialog(
+          key: const Key('sbg-notes'),
+          // Nearly the width of the screen, and a small type, so more of what the file says is in view.
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          title: Text(s.name, style: theme.textTheme.titleMedium),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('What the file says about itself:', style: theme.textTheme.labelMedium),
+                  const SizedBox(height: 6),
+                  Text(
+                    notes.isEmpty ? 'Nothing.' : notes.join('\n'),
+                    key: const Key('sbg-notes-text'),
+                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.35),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
-      ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        );
+      },
     );
   }
 
@@ -250,7 +270,19 @@ class _SbgPageState extends State<SbgPage> {
                 key: PageStorageKey('sbg-group-$g-${words.isEmpty}'),
                 initiallyExpanded: words.isNotEmpty || names.length == 1,
                 tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                title: Text(g, key: Key('sbg-group-$g')),
+                title: Row(
+                  children: [
+                    Expanded(child: Text(g, key: Key('sbg-group-$g'))),
+                    if (widget.onGroupIcon != null)
+                      IconButton(
+                        key: Key('sbg-group-picture-$g'),
+                        tooltip: 'Change the picture of all in $g',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.image_outlined, size: 20),
+                        onPressed: widget.enabled ? () => widget.onGroupIcon!([for (final s in groups[g]!) s.id]) : null,
+                      ),
+                  ],
+                ),
                 subtitle: Text('${groups[g]!.length} session${groups[g]!.length == 1 ? '' : 's'}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
                 children: [for (final s in groups[g]!) _row(context, s)],
               ),
@@ -280,26 +312,37 @@ class _SbgPageState extends State<SbgPage> {
             ListTile(
               dense: true,
               contentPadding: const EdgeInsets.only(left: 4, right: 0),
-              leading: on
-                  ? IconButton.filledTonal(key: Key('sbg-stop-${s.id}'), onPressed: widget.enabled ? () => widget.onStop(s.id) : null, icon: const Icon(Icons.stop_rounded))
-                  : IconButton.filled(key: Key('sbg-play-${s.id}'), onPressed: widget.enabled ? () => widget.onPlay(s.id) : null, icon: const Icon(Icons.play_arrow_rounded)),
+              leading: Builder(builder: (context) {
+                final sound = widget.state.sound(s.id);
+                return AmbiencePicture(sound == null ? sbgDefaultIcon(s.group) : ambienceIconName(sound), key: Key('sbg-picture-${s.id}'), size: 30, color: Colors.white);
+              }),
               title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 '${s.minutes} min${s.strength.isEmpty ? '' : ' · ${s.strength}'} · ${s.stages} step${s.stages == 1 ? '' : 's'}',
                 key: Key('sbg-info-${s.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
               ),
-              trailing: PopupMenuButton<String>(
-                key: Key('sbg-menu-${s.id}'),
-                onSelected: (v) => switch (v) {
-                  'preview' => widget.onPreview(s.id),
-                  'notes' => _notes(s),
-                  _ => _delete([s], what: '"${s.name}"'),
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'preview', child: Text('Preview (a short version)')),
-                  if (widget.onNotes != null) const PopupMenuItem(value: 'notes', child: Text('About this file')),
-                  if (widget.onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  on
+                      ? IconButton.filledTonal(key: Key('sbg-stop-${s.id}'), onPressed: widget.enabled ? () => widget.onStop(s.id) : null, icon: const Icon(Icons.stop_rounded))
+                      : IconButton.filled(key: Key('sbg-play-${s.id}'), onPressed: widget.enabled ? () => widget.onPlay(s.id) : null, icon: const Icon(Icons.play_arrow_rounded)),
+                  PopupMenuButton<String>(
+                    key: Key('sbg-menu-${s.id}'),
+                    onSelected: (v) => switch (v) {
+                      'preview' => widget.onPreview(s.id),
+                      'notes' => _notes(s),
+                      'picture' => widget.onIcon!(s.id),
+                      _ => _delete([s], what: '"${s.name}"'),
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'preview', child: Text('Preview (a short version)')),
+                      if (widget.onIcon != null) const PopupMenuItem(value: 'picture', child: Text('Change the picture')),
+                      if (widget.onNotes != null) const PopupMenuItem(value: 'notes', child: Text('About this file')),
+                      if (widget.onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ],
+                  ),
                 ],
               ),
             ),

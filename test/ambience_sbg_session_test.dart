@@ -122,6 +122,43 @@ void main() {
     });
   });
 
+  group('pictures', () {
+    test('a new session starts with the picture of its group (the same for the same group), and one that is updated keeps its own', () async {
+      await addFiles();
+      final byName = {for (final s in c.state.sbg) s.name: c.state.sound(s.id)!.icon};
+      expect(byName['Insomniac'], sbgDefaultIcon('Sleep'));
+      expect(byName['Nap'], byName['Insomniac'], reason: 'same group');
+      expect(byName['Wake'], sbgDefaultIcon('Stimulant'));
+      expect(sbgIcons, contains(sbgDefaultIcon('Sleep')));
+      expect(sbgDefaultIcon('sleep'), sbgDefaultIcon('SLEEP'), reason: 'by the name, not the case');
+      expect({for (final g in ['Sleep', 'Stimulant', 'Antianxiety', 'Sedative', 'Spiritual', 'Sexual']) sbgDefaultIcon(g)}.length, greaterThan(2), reason: 'groups differ');
+      final id = c.state.sbg.firstWhere((s) => s.name == 'Insomniac').id;
+      await c.setIcon(id, 'game:crown');
+      files.sources['/s/Insomniac.sbg'] = bytes(session('Insomniac', minutes: 50));
+      await c.importSbg([at('/s/Insomniac.sbg')]);
+      expect(c.state.sound(id)!.icon, 'game:crown', reason: 'an update does not take the picture away');
+    });
+
+    test('changing a picture is kept; the usual one is that of the group again; a deleted session leaves nothing behind', () async {
+      await addFiles();
+      final id = c.state.sbg.firstWhere((s) => s.name == 'Wake').id;
+      await c.setIcon(id, 'game:rocket');
+      expect(c.state.sound(id)!.icon, 'game:rocket');
+      final again = AmbienceController(engine: FakeEngine(), files: files, store: store);
+      await again.load();
+      expect(again.state.sound(id)!.icon, 'game:rocket');
+      expect(AmbienceState.fromJson(again.state.toJson()).sound(id)!.icon, 'game:rocket', reason: 'the other phone sees it');
+      again.dispose();
+      await c.setIcon(id, null);
+      expect(c.state.sound(id)!.icon, sbgDefaultIcon('Stimulant'));
+      await c.deleteSbg([id]);
+      final after = AmbienceController(engine: FakeEngine(), files: files, store: store);
+      await after.load();
+      expect(after.state.sound(id), isNull);
+      after.dispose();
+    });
+  });
+
   group('playing', () {
     test('a session is made as it plays, from its file, once, quietly, with its length', () async {
       await addFiles();

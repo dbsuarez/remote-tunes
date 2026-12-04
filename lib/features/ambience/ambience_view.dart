@@ -1660,6 +1660,25 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     return result;
   }
 
+  /// One picture for all of the sounds of [ids] (the sessions of a group), chosen from the same pictures as for any sound.
+  Future<void> _changeGroupPictures(List<String> ids) async {
+    final first = ids.isEmpty ? null : _c.state.sound(ids.first);
+    final owner = widget.owner;
+    if (first == null || owner?.setIcon == null || !mounted) return;
+    final picked = await showModalBottomSheet<({String? icon})>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _IconSheet(sound: first),
+    );
+    if (picked == null) return;
+    await _run(() async {
+      for (final id in ids) {
+        await owner!.setIcon!(id, picked.icon);
+      }
+    });
+  }
+
   /// The picture of a journey, chosen from the same pictures as for any sound.
   Future<void> _changeJourneyPicture(String id) async {
     final sound = _c.state.sound(id);
@@ -2457,6 +2476,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onImport: o?.pickSbg == null || o?.importSbg == null ? null : _importSbg,
         onNotes: o?.sbgNotes,
         onDelete: o?.deleteSbg == null ? null : (ids) => _run(() => o!.deleteSbg!(ids)),
+        onIcon: o?.setIcon == null ? null : _changeJourneyPicture,
+        onGroupIcon: o?.setIcon == null ? null : _changeGroupPictures,
       );
     }
     if (page == ambienceJourneyCategory) {
