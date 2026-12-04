@@ -18,12 +18,15 @@ import 'stage_backdrop.dart';
 import 'soundfont_store.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
-  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.pickFile});
+  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile});
 
   final String path;
 
   /// The songs of the library, for the list that slides in on the full screen (a tap on one plays it).
   final List<String> songs;
+
+  /// A playlist being played: the songs in the order they play. One ends and the next starts (empty: one song).
+  final List<String> queue;
 
   /// Chooses a picture or video file for behind the words.
   final Future<String?> Function(Set<String> extensions, String title)? pickFile;
@@ -40,6 +43,12 @@ class KaraokePlayerScreen extends StatefulWidget {
 class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
   KaraokeSession? _session;
   late String _path = widget.path;
+  bool _advancing = false;
+
+  List<String> get _queue => widget.queue;
+  int get _at => _queue.indexOf(_path);
+  bool get _hasNext => _queue.length > 1 && _at >= 0 && _at < _queue.length - 1;
+  bool get _hasPrevious => _queue.length > 1 && _at > 0;
   String? _error;
   final _position = ValueNotifier<int>(0);
   List<StageLine> _stageLines = const [];
@@ -76,7 +85,17 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
         for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
       ];
       _position.value = 0;
-      session.addListener(() => _position.value = (file.secondsAt(session.tick) * 1000).round());
+      session.addListener(() {
+        _position.value = (file.secondsAt(session.tick) * 1000).round();
+        // The song ended: the next one of the playlist follows after a moment.
+        if (session.done && _hasNext && !_advancing) {
+          _advancing = true;
+          Future<void>.delayed(const Duration(milliseconds: 1500), () async {
+            if (mounted && identical(_session, session) && session.done) await _switchTo(_queue[_at + 1]);
+            _advancing = false;
+          });
+        }
+      });
       setState(() => _session = session);
       await session.start(await widget.store.choice());
     } on MidiFormatException catch (e) {
@@ -156,10 +175,10 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
             title: session?.file.title ?? songNameOf(_path),
             emptyText: ready ? 'This song has no words in it.' : '',
             pickFile: widget.pickFile,
-            songsPanel: widget.songs.isEmpty
+            songsPanel: (_queue.isEmpty ? widget.songs : _queue).isEmpty
                 ? null
                 : (ctx, close) => _SongsPanel(
-                      songs: widget.songs,
+                      songs: _queue.isEmpty ? widget.songs : _queue,
                       current: _path,
                       onPick: (path) {
                         close();
@@ -186,6 +205,14 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
             tooltip: s.playing ? 'Pause' : 'Play',
             onPressed: s.togglePlay,
             icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+          );
+          final transport = Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_queue.length > 1) IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', onPressed: _hasPrevious ? () => _switchTo(_queue[_at - 1]) : null, icon: const Icon(Icons.skip_previous_rounded)),
+              play,
+              if (_queue.length > 1) IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _hasNext ? () => _switchTo(_queue[_at + 1]) : null, icon: const Icon(Icons.skip_next_rounded)),
+            ],
           );
           final tempo = _LiveSlider(
             label: 'Speed',
@@ -225,8 +252,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
             resetKey: const Key('karaoke-volume-reset'),
           );
           return MediaQuery.sizeOf(context).width >= 600
-              ? Row(children: [play, Expanded(child: volume), Expanded(child: tempo), Expanded(child: key)])
-              : Column(children: [play, volume, tempo, key]);
+              ? Row(children: [transport, Expanded(child: volume), Expanded(child: tempo), Expanded(child: key)])
+              : Column(children: [transport, volume, tempo, key]);
         },
       );
 
@@ -307,6 +334,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (_queue.length > 1) IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', icon: const Icon(Icons.skip_previous_rounded), onPressed: _hasPrevious ? () => _switchTo(_queue[_at - 1]) : null),
         IconButton(key: const Key('karaoke-back'), tooltip: 'Back 10 seconds', icon: const Icon(Icons.replay_10_rounded), onPressed: s.loading ? null : () => s.skip(-10)),
         IconButton.filled(
           key: const Key('karaoke-play'),
@@ -317,6 +345,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
         ),
         IconButton(key: const Key('karaoke-stop'), tooltip: 'Stop', icon: const Icon(Icons.stop_rounded), onPressed: s.loading ? null : s.stop),
         IconButton(key: const Key('karaoke-forward'), tooltip: 'Forward 10 seconds', icon: const Icon(Icons.forward_10_rounded), onPressed: s.loading ? null : () => s.skip(10)),
+        if (_queue.length > 1) IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', icon: const Icon(Icons.skip_next_rounded), onPressed: _hasNext ? () => _switchTo(_queue[_at + 1]) : null),
       ],
     );
     final tempo = _slider(

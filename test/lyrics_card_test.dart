@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show StageWords;
 import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/features/music/lyrics_view.dart';
 
@@ -162,7 +163,9 @@ void main() {
     expect(find.text('Rage'), findsWidgets);
     expect(find.byTooltip('Close lyrics'), findsOneWidget);
     expect(find.text('Lyrics: LRCLIB'), findsWidgets);
-    final big = styleOf(tester, 'First line', inside: LyricsLightbox).fontSize!;
+    // The full-screen words are the smooth scroller (the same as the karaoke screen), in a bigger type than the card.
+    expect(find.byType(StageWords), findsOneWidget);
+    final big = tester.widget<Text>(find.descendant(of: find.byKey(const Key('stage-current')), matching: find.byType(Text)).first).textSpan!.style!.fontSize!;
     final small = styleOf(tester, 'First line', inside: LyricsCard).fontSize!;
     expect(big, greaterThan(small));
 
@@ -180,8 +183,9 @@ void main() {
     await tester.tap(find.byTooltip('Show fullscreen'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(
-        find.descendant(of: find.byType(LyricsLightbox), matching: find.text('Second line')));
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.tap(find.descendant(of: find.byType(LyricsLightbox), matching: find.text('Second line', findRichText: true)).last);
+    await tester.pump();
     expect(seeks, [20]);
   });
 

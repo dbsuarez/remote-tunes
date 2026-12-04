@@ -226,7 +226,7 @@ class _LyricStageState extends State<LyricStage> {
 /// dark band), the lines already sung stay above it a little dimmer, the ones to come are below, and each turns smoothly.
 /// A line that has been sung stays lit until the next one starts.
 class StageWords extends StatefulWidget {
-  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1});
+  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1, this.onSeek});
 
   final List<StageLine> lines;
   final ValueListenable<int> position;
@@ -237,6 +237,9 @@ class StageWords extends StatefulWidget {
 
   /// 1 is the usual size for the screen.
   final double fontScale;
+
+  /// A tap on a line asks to go to it (in whole seconds of the song); null: lines are not tapped.
+  final ValueChanged<int>? onSeek;
 
   @override
   State<StageWords> createState() => _StageWordsState();
@@ -343,9 +346,13 @@ class _StageWordsState extends State<StageWords> {
     final words = line.words;
     final lit = isActive ? _lit : (i < reference ? words.length : 0);
     final key = _keys.putIfAbsent(i, GlobalKey.new);
+    final tap = widget.onSeek;
     return KeyedSubtree(
       key: key,
-      child: AnimatedOpacity(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: tap == null ? null : () => tap(line.startMs ~/ 1000),
+        child: AnimatedOpacity(
         duration: const Duration(milliseconds: 450),
         opacity: opacity,
         child: AnimatedScale(
@@ -370,6 +377,7 @@ class _StageWordsState extends State<StageWords> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

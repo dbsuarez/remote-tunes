@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/haptics.dart';
 import '../../core/lyrics/lrc.dart';
 import '../../core/protocol/library_models.dart';
+import '../karaoke/lyric_stage.dart' show StageLine, StageWords;
 
 /// Loads the lyrics of one song at a time and keeps them, so the card and the
 /// full-screen view show the same thing without asking twice.
@@ -814,15 +815,19 @@ class LyricsLightbox extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: LyricsBody(
-                    controller: controller,
-                    positionSeconds: t.positionSeconds,
-                    isPlaying: t.isPlaying,
-                    onSeek: onSeek,
-                    large: true,
-                    topInset: 8,
-                    bottomInset: 8,
-                  ),
+                  // Timed words scroll up smoothly as they are sung, the line just sung staying in view; the other states (looking, not
+                  // found, words with no times) are the usual body.
+                  child: controller.lines.isNotEmpty
+                      ? _LightboxWords(controller: controller, tick: tick, onSeek: onSeek)
+                      : LyricsBody(
+                          controller: controller,
+                          positionSeconds: t.positionSeconds,
+                          isPlaying: t.isPlaying,
+                          onSeek: onSeek,
+                          large: true,
+                          topInset: 8,
+                          bottomInset: 8,
+                        ),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -835,4 +840,66 @@ class LyricsLightbox extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The timed words of the full-screen lyrics: the same smooth scroller as the karaoke screen, following the song's position
+/// (reported once a second, and carried on by the clock between).
+class _LightboxWords extends StatefulWidget {
+  const _LightboxWords({required this.controller, required this.tick, this.onSeek});
+
+  final LyricsController controller;
+  final ValueListenable<LyricsTick> tick;
+  final ValueChanged<int>? onSeek;
+
+  @override
+  State<_LightboxWords> createState() => _LightboxWordsState();
+}
+
+class _LightboxWordsState extends State<_LightboxWords> {
+  final _ms = ValueNotifier<int>(0);
+  Timer? _clock;
+  int _baseMs = 0;
+  DateTime _baseAt = DateTime.now();
+  bool _playing = false;
+  List<LyricLine>? _linesFor;
+  List<StageLine> _lines = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.tick.addListener(_onTick);
+    _onTick();
+    _clock = Timer.periodic(const Duration(milliseconds: 150), (_) {
+      _ms.value = _baseMs + (_playing ? DateTime.now().difference(_baseAt).inMilliseconds.clamp(0, 1500) : 0);
+    });
+  }
+
+  void _onTick() {
+    final t = widget.tick.value;
+    _baseMs = t.positionSeconds * 1000;
+    _baseAt = DateTime.now();
+    _playing = t.isPlaying;
+    _ms.value = _baseMs;
+  }
+
+  @override
+  void dispose() {
+    widget.tick.removeListener(_onTick);
+    _clock?.cancel();
+    _ms.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) {
+          final lines = widget.controller.lines;
+          if (!identical(lines, _linesFor)) {
+            _linesFor = lines;
+            _lines = [for (final l in lines) if (l.text.isNotEmpty) StageLine.whole(l.ms, l.text)];
+          }
+          return StageWords(lines: _lines, position: _ms, onSeek: widget.onSeek);
+        },
+      );
 }

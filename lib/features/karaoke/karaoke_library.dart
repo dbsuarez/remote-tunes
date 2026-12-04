@@ -14,6 +14,8 @@ import '../../providers/library_providers.dart' show permissionsProvider;
 import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
+import 'karaoke_playlist_ui.dart';
+import 'karaoke_playlists.dart';
 import 'soundfont_store.dart';
 
 const karaokeExtensions = {'mid', 'kar', 'midi'};
@@ -42,6 +44,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   late final KaraokeEngine _engine = widget.engine ?? MidiProEngine();
   late final SoundfontStore _store = widget.store ?? SoundfontStore();
   final _search = TextEditingController();
+  final _playlists = KaraokePlaylists();
+
+  /// 0: the songs; 1: the playlists.
+  int _tab = 0;
   String _words = '';
   String? _folder;
   List<String> _songs = const [];
@@ -51,11 +57,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   @override
   void initState() {
     super.initState();
+    _playlists.load();
     _load();
   }
 
   @override
   void dispose() {
+    _playlists.dispose();
     _search.dispose();
     unawaited(_engine.release());
     super.dispose();
@@ -123,7 +131,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     await _scan();
   }
 
-  Future<void> _open(String path) async {
+  /// Plays [path]; with a [queue] (a playlist) the songs after it follow, one by one.
+  Future<void> _open(String path, {List<String> queue = const []}) async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -132,6 +141,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         engine: _engine,
         store: _store,
         songs: _songs,
+        queue: queue,
         pickFile: (extensions, title) => showFileBrowser(
           context,
           title: title,
@@ -187,41 +197,130 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
           : Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  child: TextField(
-                    key: const Key('karaoke-search'),
-                    controller: _search,
-                    decoration: InputDecoration(
-                      hintText: 'Search ${_songs.length} songs',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      isDense: true,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: SegmentedButton<int>(
+                    key: const Key('karaoke-tabs'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, icon: Icon(Icons.music_note_rounded), label: Text('Songs')),
+                      ButtonSegment(value: 1, icon: Icon(Icons.queue_music_rounded), label: Text('Playlists')),
+                    ],
+                    selected: {_tab},
+                    onSelectionChanged: (v) => setState(() => _tab = v.first),
+                  ),
+                ),
+                if (_tab == 1)
+                  Expanded(child: _playlistsTab(theme))
+                else ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    child: TextField(
+                      key: const Key('karaoke-search'),
+                      controller: _search,
+                      decoration: InputDecoration(
+                        hintText: 'Search ${_songs.length} songs',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
+                      ),
+                      onChanged: (v) => setState(() => _words = v),
                     ),
-                    onChanged: (v) => setState(() => _words = v),
                   ),
-                ),
-                if (_scanning) const LinearProgressIndicator(),
-                if (_message != null) Padding(padding: const EdgeInsets.all(16), child: Text(_message!)),
-                Expanded(
-                  child: ListView.builder(
-                    key: const Key('karaoke-list'),
-                    itemCount: shown.length,
-                    itemBuilder: (context, i) {
-                      final path = shown[i];
-                      return ListTile(
-                        key: ValueKey('karaoke-song-$path'),
-                        leading: const Icon(Icons.music_note_rounded),
-                        title: Text(songNameOf(path), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(p.basename(p.dirname(path)), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
-                        onTap: () => _open(path),
-                      );
-                    },
+                  if (_scanning) const LinearProgressIndicator(),
+                  if (_message != null) Padding(padding: const EdgeInsets.all(16), child: Text(_message!)),
+                  Expanded(
+                    child: ListView.builder(
+                      key: const Key('karaoke-list'),
+                      itemCount: shown.length,
+                      itemBuilder: (context, i) {
+                        final path = shown[i];
+                        return ListTile(
+                          key: ValueKey('karaoke-song-$path'),
+                          leading: const Icon(Icons.music_note_rounded),
+                          title: Text(songNameOf(path), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(p.basename(p.dirname(path)), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                          onTap: () => _open(path),
+                          trailing: PopupMenuButton<String>(
+                            key: ValueKey('karaoke-menu-$path'),
+                            tooltip: 'More',
+                            onSelected: (v) {
+                              if (v == 'play') {
+                                _open(path);
+                              } else if (v == 'playlist') {
+                                addSongsToKaraokePlaylist(context, _playlists, [path]);
+                              } else if (v == 'all') {
+                                // Everything shown now, from this song on, one after the other.
+                                _open(path, queue: shown);
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'play', child: Text('Play')),
+                              const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
+                              const PopupMenuItem(value: 'all', child: Text('Play this list from here')),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
     );
   }
+
+  /// The playlists: each opens its page; a button makes a new one.
+  Widget _playlistsTab(ThemeData theme) => ListenableBuilder(
+        listenable: _playlists,
+        builder: (context, _) {
+          final lists = _playlists.lists;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  children: [
+                    FilledButton.icon(
+                      key: const Key('karaoke-new-playlist'),
+                      onPressed: () async {
+                        final name = await askPlaylistName(context);
+                        if (name != null) await _playlists.create(name);
+                      },
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('New playlist'),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: lists.isEmpty
+                    ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('No playlists yet. Make one here, or use the ⋮ button of a song: Add to a playlist.', key: const Key('karaoke-no-playlists'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium)))
+                    : ListView.builder(
+                        key: const Key('karaoke-playlists'),
+                        itemCount: lists.length,
+                        itemBuilder: (context, i) {
+                          final l = lists[i];
+                          return ListTile(
+                            key: ValueKey('karaoke-playlist-${l.id}'),
+                            leading: const Icon(Icons.queue_music_rounded),
+                            title: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text('${l.songs.length} song${l.songs.length == 1 ? '' : 's'}'),
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                              builder: (_) => KaraokePlaylistScreen(
+                                lists: _playlists,
+                                id: l.id,
+                                nameOf: songNameOf,
+                                onPlay: (queue, start) => _open(queue[start], queue: queue),
+                              ),
+                            )),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
+      );
 }
 
 /// The choice of sounds: the one that comes with the app, the larger one to download, or a file of the owner's.
