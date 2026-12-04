@@ -13,12 +13,14 @@ import '../features/ambience/ambience_remote.dart';
 import '../features/ambience/ambience_view.dart';
 import '../features/controller/controller_client.dart';
 import '../features/controller/controller_views.dart';
+import '../features/controller/remote_session.dart';
 import '../features/online/online_transport.dart';
 import '../features/online/supabase_relay.dart';
 import '../features/cloud/cloud_library_view.dart';
 import '../features/cloud/cloud_pickers.dart';
 import '../features/cloud/cloud_settings_screen.dart';
 import '../features/cloud/cloud_web_upload.dart';
+import 'studio/studio_shell.dart';
 import 'web_storage.dart';
 
 /// The browser's storage. Overridden in `main_web.dart` (and in tests).
@@ -169,6 +171,29 @@ class _WebHomeState extends ConsumerState<WebHome> {
     final theme = Theme.of(context);
     final connected = state.status == ControllerStatus.connected ||
         state.status == ControllerStatus.reconnecting;
+
+    // A wide window shows the studio: library, songs and the song playing side by side.
+    if (connected && MediaQuery.sizeOf(context).width >= studioMinWidth) {
+      return StudioShell(
+        session: RemoteSession(client: _client, connection: state),
+        brand: state.playerName != null ? 'RemoteTunes · ${state.playerName}' : 'RemoteTunes Web',
+        actions: [
+          IconButton(
+            key: const Key('web-cloud'),
+            tooltip: 'Cloud Library',
+            icon: const Icon(Icons.cloud_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebCloudPage(client: _client))),
+          ),
+          IconButton(
+            key: const Key('web-ambience'),
+            tooltip: 'Ambience',
+            icon: const Icon(Icons.spa_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebAmbiencePage(client: _client))),
+          ),
+          IconButton(key: const Key('web-disconnect'), tooltip: 'Disconnect', icon: const Icon(Icons.link_off_rounded), onPressed: _disconnect),
+        ],
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(

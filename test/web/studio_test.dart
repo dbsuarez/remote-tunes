@@ -1,0 +1,258 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/core/models/enums.dart';
+import 'package:remote_tunes/core/protocol/library_models.dart';
+import 'package:remote_tunes/core/protocol/protocol.dart';
+import 'package:remote_tunes/core/session/playback_session.dart';
+import 'package:remote_tunes/features/music/music_source.dart';
+import 'package:remote_tunes/web/studio/panel_layout.dart';
+import 'package:remote_tunes/web/studio/studio_shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+RemoteSong song(int id, String title, String artist, String album, [int secs = 200]) =>
+    RemoteSong(id: id, title: title, artist: artist, album: album, durationSeconds: secs);
+
+class _Source implements MusicSource {
+  final all = [
+    song(1, 'Alpha', 'The Band', 'First Album'),
+    song(2, 'Bravo', 'The Band', 'First Album'),
+    song(3, 'Charlie', 'Solo Act', 'Other Album'),
+  ];
+  final played = <(List<int>, int?)>[];
+  final asked = <String>[];
+
+  @override
+  Future<LibraryPage<RemoteSong>> songs({
+    String query = '',
+    String? artist,
+    String? album,
+    String? view,
+    int? playlistId,
+    int? folderId,
+    String? groupKind,
+    String? groupValue,
+    String? sort,
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    asked.add('q=$query artist=$artist album=$album playlist=$playlistId');
+    var list = all.where((s) => query.isEmpty || s.title.toLowerCase().contains(query.toLowerCase())).toList();
+    if (artist != null) list = list.where((s) => s.artist == artist).toList();
+    if (album != null) list = list.where((s) => s.album == album).toList();
+    if (playlistId == 7) list = [all[2], all[0]];
+    return LibraryPage(items: list, total: list.length, offset: 0, totalSeconds: list.length * 200);
+  }
+
+  @override
+  Future<LibraryPage<RemotePlaylist>> playlists({String query = '', int offset = 0, int limit = 50}) async =>
+      const LibraryPage(items: [RemotePlaylist(id: 7, name: 'My Mix', songCount: 2)], total: 1, offset: 0);
+
+  @override
+  Future<LibraryPage<RemoteArtist>> artists({String query = '', int offset = 0, int limit = 50}) async => const LibraryPage(
+      items: [RemoteArtist(name: 'The Band', songCount: 2, albumCount: 1), RemoteArtist(name: 'Solo Act', songCount: 1, albumCount: 1)], total: 2, offset: 0);
+
+  @override
+  Future<LibraryPage<RemoteAlbum>> albums({String query = '', String? artist, int offset = 0, int limit = 50}) async => const LibraryPage(
+      items: [RemoteAlbum(name: 'First Album', artist: 'The Band', songCount: 2)], total: 1, offset: 0);
+
+  @override
+  Future<void> playSongs(List<int> songIds, {int? startSongId, bool keepQueue = false}) async => played.add((songIds, startSongId));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Session implements PlaybackSession {
+  _Session(this.state);
+
+  @override
+  PlaybackState state;
+  final calls = <String>[];
+  @override
+  final _Source source = _Source();
+
+  @override
+  bool get enabled => true;
+  @override
+  bool get isRemote => true;
+  @override
+  Future<void> toggle() async => calls.add('toggle');
+  @override
+  Future<void> next() async => calls.add('next');
+  @override
+  Future<void> previous() async => calls.add('previous');
+  @override
+  Future<void> seek(int seconds) async => calls.add('seek $seconds');
+  @override
+  Future<void> setVolume(double volume) async => calls.add('volume');
+  @override
+  Future<void> setSpeed(double speed) async {}
+  @override
+  Future<void> setShuffle(bool enabled) async => calls.add('shuffle $enabled');
+  @override
+  Future<void> setRepeat(RepeatMode mode) async => calls.add('repeat ${mode.name}');
+  @override
+  Future<void> setSleepTimer(int minutes, {bool finishSong = false}) async {}
+  @override
+  Future<void> setFavorite(int songId, bool favorite) async {}
+  @override
+  Future<RemoteLyrics> lyrics(int songId) async => const RemoteLyrics(found: true, synced: '[00:00.00] First line\n[00:10.00] Second line\n[00:20.00] Third line');
+  @override
+  Widget art(int? songId, {required double size, double? radius}) => SizedBox(width: size, height: size);
+}
+
+void main() {
+  late _Session session;
+  late StudioSizes sizes;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    session = _Session(const PlaybackState(title: 'Alpha', artist: 'The Band', songId: 1, isPlaying: true, positionSeconds: 5, durationSeconds: 200));
+    sizes = StudioSizes();
+  });
+
+  Future<void> open(WidgetTester tester, {Size size = const Size(1400, 800)}) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(theme: ThemeData.dark(), home: StudioShell(session: session, sizes: sizes)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> done(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('three panels and the bar: the library on the left, the songs in the middle, the song on the right', (tester) async {
+    await open(tester);
+    expect(find.byKey(const Key('panel-left')), findsOneWidget);
+    expect(find.byKey(const Key('panel-middle')), findsOneWidget);
+    expect(find.byKey(const Key('panel-right')), findsOneWidget);
+    expect(tester.getCenter(find.byKey(const Key('panel-left'))).dx, lessThan(tester.getCenter(find.byKey(const Key('panel-middle'))).dx));
+    expect(tester.getCenter(find.byKey(const Key('panel-middle'))).dx, lessThan(tester.getCenter(find.byKey(const Key('panel-right'))).dx));
+    expect(find.text('Your library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('lib-playlist-7')), findsOneWidget);
+    expect(find.byKey(const Key('studio-title')), findsOneWidget);
+    expect(find.text('All songs'), findsWidgets);
+    expect(find.byKey(const ValueKey('song-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('song-3')), findsOneWidget);
+    expect(find.byKey(const Key('np-title')), findsOneWidget);
+    expect(find.byKey(const Key('bar-title')), findsOneWidget);
+    expect(find.byKey(const Key('song-playing-mark')), findsOneWidget, reason: 'Alpha plays');
+    await done(tester);
+  });
+
+  testWidgets('the tabs show playlists, artists and albums; choosing one fills the middle', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('lib-playlist-7')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'My Mix');
+    expect(find.byKey(const ValueKey('song-2')), findsNothing);
+    expect(find.byKey(const ValueKey('song-3')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('lib-tab-artists')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('lib-artist-The Band')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'The Band');
+    expect(find.byKey(const ValueKey('song-3')), findsNothing);
+    expect(find.byKey(const ValueKey('song-2')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('lib-tab-albums')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('lib-album-First Album-The Band')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'First Album');
+    expect(session.source.asked.last, contains('album=First Album'));
+    // The box over the list narrows it.
+    await tester.enterText(find.byKey(const Key('lib-filter')), 'zzz');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('lib-album-First Album-The Band')), findsNothing);
+    await done(tester);
+  });
+
+  testWidgets('a tap on a song plays it from there; the big button plays all; shuffle sets shuffle first', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('song-2')));
+    await tester.pump();
+    expect(session.source.played.last.$1, [1, 2, 3]);
+    expect(session.source.played.last.$2, 2);
+    await tester.tap(find.byKey(const Key('studio-shuffle-all')));
+    await tester.pump();
+    expect(session.calls, contains('shuffle true'));
+    expect(session.source.played.length, 2);
+    await done(tester);
+  });
+
+  testWidgets('the search at the top shows the songs that match', (tester) async {
+    await open(tester);
+    await tester.enterText(find.byKey(const Key('studio-search')), 'char');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('song-3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('song-1')), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'Results for "char"');
+    await tester.tap(find.byKey(const Key('studio-home')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('song-1')), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the controls along the bottom', (tester) async {
+    await open(tester);
+    expect(find.text('0:05'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bar-play')));
+    await tester.tap(find.byKey(const Key('bar-next')));
+    await tester.tap(find.byKey(const Key('bar-previous')));
+    await tester.tap(find.byKey(const Key('bar-shuffle')));
+    await tester.tap(find.byKey(const Key('bar-repeat')));
+    await tester.pump();
+    expect(session.calls, ['toggle', 'next', 'previous', 'shuffle true', 'repeat queue']);
+    await done(tester);
+  });
+
+  testWidgets('the right panel shows the song, and the lyrics around the line being sung', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<Text>(find.byKey(const Key('np-title'))).data, 'Alpha');
+    expect(find.text('First line'), findsOneWidget);
+    expect(find.text('Second line'), findsOneWidget);
+    await done(tester);
+  });
+
+  testWidgets('the panels are dragged wider and narrower, within limits, and remembered', (tester) async {
+    await open(tester);
+    final left0 = tester.getSize(find.byKey(const Key('panel-left'))).width;
+    expect(left0, StudioSizes.defaultLeft);
+    await tester.drag(find.byKey(const Key('handle-left')), const Offset(80, 0));
+    await tester.pump();
+    expect(tester.getSize(find.byKey(const Key('panel-left'))).width, closeTo(left0 + 80, 2));
+    await tester.drag(find.byKey(const Key('handle-left')), const Offset(900, 0));
+    await tester.pump();
+    expect(tester.getSize(find.byKey(const Key('panel-left'))).width, StudioSizes.leftRange.max);
+    final right0 = tester.getSize(find.byKey(const Key('panel-right'))).width;
+    await tester.drag(find.byKey(const Key('handle-right')), const Offset(-60, 0));
+    await tester.pump();
+    expect(tester.getSize(find.byKey(const Key('panel-right'))).width, greaterThan(right0 + 30));
+    // Kept: a new page reads them again.
+    final again = await StudioSizes.load();
+    expect(again.left, StudioSizes.leftRange.max);
+    expect(again.right, greaterThan(right0 + 30));
+    await done(tester);
+  });
+
+  testWidgets('the right panel can be hidden and shown again, and the middle keeps its room on a narrow window', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const Key('studio-hide-right')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('panel-right')), findsNothing);
+    await tester.tap(find.byKey(const Key('studio-right-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('panel-right')), findsOneWidget);
+    await done(tester);
+    await open(tester, size: const Size(1000, 700));
+    expect(tester.getSize(find.byKey(const Key('panel-middle'))).width, greaterThanOrEqualTo(StudioSizes.middleMin - 1));
+    expect(tester.takeException(), isNull);
+    await done(tester);
+  });
+}

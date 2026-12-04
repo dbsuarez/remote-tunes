@@ -125,7 +125,7 @@ void main() {
     Map<String, Object> prefs = const {},
     PairingQr? link,
   }) async {
-    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues(prefs);
@@ -301,10 +301,44 @@ void main() {
     });
   });
 
+  group('a wide window', () {
+    testWidgets('shows the studio (library, songs, the song playing) instead of the narrow page once connected', (tester) async {
+      tester.view.physicalSize = const Size(1300, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues(withSession);
+      storage = WebStorage(await SharedPreferences.getInstance());
+      client = FakeWebClient();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          webStorageProvider.overrideWithValue(storage),
+          webControllerProvider.overrideWithValue(client),
+          recentLinksStoreProvider.overrideWithValue(MemoryRecentLinksStore()),
+        ],
+        child: const WebControllerApp(),
+      ));
+      client.update(const ControllerClientState(
+        status: ControllerStatus.connected,
+        playerName: 'Living Room',
+        route: ConnectionType.online,
+        playback: PlaybackState(title: 'Blue Song', artist: 'The Band', isPlaying: true),
+      ));
+      await settleUi(tester);
+      expect(find.byKey(const Key('panel-left')), findsOneWidget);
+      expect(find.byKey(const Key('panel-middle')), findsOneWidget);
+      expect(find.byKey(const Key('panel-right')), findsOneWidget);
+      expect(find.text('RemoteTunes · Living Room'), findsOneWidget);
+      expect(find.byKey(const Key('web-cloud')), findsOneWidget);
+      expect(find.byKey(const Key('web-disconnect')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  });
+
   group('reloading the page', () {
 
     testWidgets('resumes the saved session instead of asking for a code', (tester) async {
-      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.physicalSize = const Size(900, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues(withSession);
