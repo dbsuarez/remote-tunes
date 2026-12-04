@@ -211,9 +211,22 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
             reset: () => s.setKey(0),
             resetKey: const Key('karaoke-key-reset'),
           );
+          final volume = _LiveSlider(
+            label: 'Volume',
+            valueText: '${(s.volume * 100).round()}%',
+            format: (v) => '${(v * 100).round()}%',
+            sliderKey: const Key('karaoke-volume'),
+            value: s.volume,
+            min: 0,
+            max: 1,
+            divisions: 20,
+            onEnd: s.setVolume,
+            reset: () => s.setVolume(KaraokeSession.defaultVolume),
+            resetKey: const Key('karaoke-volume-reset'),
+          );
           return MediaQuery.sizeOf(context).width >= 600
-              ? Row(children: [play, Expanded(child: tempo), Expanded(child: key)])
-              : Column(children: [play, tempo, key]);
+              ? Row(children: [play, Expanded(child: volume), Expanded(child: tempo), Expanded(child: key)])
+              : Column(children: [play, volume, tempo, key]);
         },
       );
 
@@ -330,6 +343,19 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
       reset: () => s.setKey(0),
       resetKey: const Key('karaoke-key-reset'),
     );
+    final volume = _slider(
+      label: 'Volume',
+      valueText: '${(s.volume * 100).round()}%',
+      format: (v) => '${(v * 100).round()}%',
+      sliderKey: const Key('karaoke-volume'),
+      value: s.volume,
+      min: 0,
+      max: 1,
+      divisions: 20,
+      onEnd: s.setVolume,
+      reset: () => s.setVolume(KaraokeSession.defaultVolume),
+      resetKey: const Key('karaoke-volume-reset'),
+    );
     return Material(
       color: Colors.black26,
       child: SafeArea(
@@ -340,10 +366,10 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
               ? Row(
                   children: [
                     Expanded(flex: 5, child: Column(mainAxisSize: MainAxisSize.min, children: [position, transport])),
-                    Expanded(flex: 4, child: Column(mainAxisSize: MainAxisSize.min, children: [tempo, key])),
+                    Expanded(flex: 4, child: Column(mainAxisSize: MainAxisSize.min, children: [volume, tempo, key])),
                   ],
                 )
-              : Column(mainAxisSize: MainAxisSize.min, children: [position, transport, tempo, key]),
+              : Column(mainAxisSize: MainAxisSize.min, children: [position, transport, volume, tempo, key]),
         ),
       ),
     );
@@ -360,8 +386,9 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
     required Future<void> Function(double) onEnd,
     required VoidCallback reset,
     required Key resetKey,
+    String Function(double)? format,
   }) =>
-      _LiveSlider(label: label, valueText: valueText, sliderKey: sliderKey, value: value, min: min, max: max, divisions: divisions, onEnd: onEnd, reset: reset, resetKey: resetKey);
+      _LiveSlider(label: label, valueText: valueText, sliderKey: sliderKey, value: value, min: min, max: max, divisions: divisions, onEnd: onEnd, reset: reset, resetKey: resetKey, format: format);
 }
 
 /// A slider that follows the finger at once and sends its value when the finger is lifted.
@@ -377,7 +404,11 @@ class _LiveSlider extends StatefulWidget {
     required this.onEnd,
     required this.reset,
     required this.resetKey,
+    this.format,
   });
+
+  /// How the value reads while the finger moves it (the default suits speed and key).
+  final String Function(double)? format;
 
   final String label;
   final String valueText;
@@ -400,7 +431,7 @@ class _LiveSliderState extends State<_LiveSlider> {
   @override
   Widget build(BuildContext context) {
     final v = _held ?? widget.value;
-    final text = _held == null ? widget.valueText : (widget.max <= 2.5 ? '${v.toStringAsFixed(2)}×' : (v.round() > 0 ? '+${v.round()}' : '${v.round()}'));
+    final text = _held == null ? widget.valueText : widget.format?.call(v) ?? (widget.max <= 2.5 ? '${v.toStringAsFixed(2)}×' : (v.round() > 0 ? '+${v.round()}' : '${v.round()}'));
     return SizedBox(
       height: 36,
       child: Row(

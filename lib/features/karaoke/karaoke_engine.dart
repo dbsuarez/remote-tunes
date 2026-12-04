@@ -34,6 +34,9 @@ abstract class KaraokeEngine {
 
   /// 1 is the speed of the file; 0.5 half, 2 double. The pitch stays.
   Future<void> setTempo(double factor);
+
+  /// How loud the synthesizer is (a multiplier: 1 is its own level, more is louder). Kept across songs.
+  Future<void> setGain(double gain);
   Future<KaraokeState> state();
 
   /// Lets the audio go (when the screen is left).
@@ -52,6 +55,7 @@ class MidiProEngine implements KaraokeEngine {
   final _midi = MidiPro();
   int? _soundfont;
   String? _prepared;
+  double _gain = 1;
 
   @override
   Future<void> prepare(SoundfontChoice choice) async {
@@ -72,6 +76,8 @@ class MidiProEngine implements KaraokeEngine {
         _soundfont = await _midi.loadSoundfontFile(filePath: path);
       }
       _prepared = choice.key;
+      // The synthesizer starts again at its own level when it is started again.
+      await _midi.setMasterGain(_gain);
     } on KaraokeException {
       rethrow;
     } catch (e) {
@@ -100,6 +106,12 @@ class MidiProEngine implements KaraokeEngine {
 
   @override
   Future<void> setTempo(double factor) => _midi.setMidiTempo(factor);
+
+  @override
+  Future<void> setGain(double gain) async {
+    _gain = gain.clamp(0.0, 8.0);
+    if (_midi.isInitialized) await _midi.setMasterGain(_gain);
+  }
 
   @override
   Future<KaraokeState> state() async {

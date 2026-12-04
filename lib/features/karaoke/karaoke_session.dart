@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_engine.dart';
 import 'midi_file.dart';
@@ -33,6 +34,15 @@ class KaraokeSession extends ChangeNotifier {
   bool _gone = false;
   bool _busy = false;
 
+  /// How loud the songs are, 0 to 1 (the middle is the usual level). A synthesizer is quieter than recorded music, so
+  /// the usual level is already louder than the synthesizer's own; the top is four times that.
+  double volume = defaultVolume;
+  static const defaultVolume = 0.5;
+  static const volumeKey = 'karaoke_volume';
+
+  /// What the synthesizer is asked for at a volume.
+  static double gainOf(double volume) => volume.clamp(0.0, 1.0) * 4.0;
+
   static const tempoLow = 0.5;
   static const tempoHigh = 2.0;
   static const keyMost = 6;
@@ -43,7 +53,11 @@ class KaraokeSession extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
+      try {
+        volume = ((await SharedPreferences.getInstance()).getDouble(volumeKey) ?? defaultVolume).clamp(0.0, 1.0);
+      } catch (_) {}
       await engine.prepare(choice);
+      await engine.setGain(gainOf(volume));
       await engine.load(file.bytes);
       await engine.play();
       playing = true;
@@ -122,6 +136,15 @@ class KaraokeSession extends ChangeNotifier {
 
   /// Skips [seconds] (negative: back).
   Future<void> skip(double seconds) => seekTo(file.tickAt(file.secondsAt(tick) + seconds));
+
+  Future<void> setVolume(double v) async {
+    volume = v.clamp(0.0, 1.0);
+    notifyListeners();
+    try {
+      await (await SharedPreferences.getInstance()).setDouble(volumeKey, volume);
+    } catch (_) {}
+    if (!loading && error == null) await engine.setGain(gainOf(volume));
+  }
 
   Future<void> setTempo(double factor) async {
     tempo = factor.clamp(tempoLow, tempoHigh);

@@ -63,6 +63,9 @@ class FakeKaraokeEngine implements KaraokeEngine {
   Future<void> setTempo(double factor) async => calls.add('tempo ${factor.toStringAsFixed(2)}');
 
   @override
+  Future<void> setGain(double gain) async => calls.add('gain ${gain.toStringAsFixed(1)}');
+
+  @override
   Future<KaraokeState> state() async => KaraokeState(playing: playing, done: done, tick: tick, totalTicks: total);
 
   @override
@@ -79,6 +82,8 @@ void main() {
   late KaraokeSession s;
 
   setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
     engine = FakeKaraokeEngine();
     s = KaraokeSession(engine: engine, file: song(), pollEvery: const Duration(hours: 1));
   });
@@ -86,7 +91,7 @@ void main() {
 
   test('start makes the sounds ready, loads the song and plays it', () async {
     await s.start(SoundfontChoice.bundled);
-    expect(engine.calls, ['prepare bundled', 'load', 'play']);
+    expect(engine.calls, ['prepare bundled', 'gain 2.0', 'load', 'play']);
     expect(s.loading, isFalse);
     expect(s.playing, isTrue);
     expect(s.error, isNull);
@@ -97,6 +102,23 @@ void main() {
     await s.start(SoundfontChoice.bundled);
     expect(s.error, contains('not there any more'));
     expect(engine.calls, ['prepare bundled']);
+  });
+
+  test('the volume is a multiplier of the synthesizer (louder than its own by default), kept for the next song', () async {
+    await s.start(SoundfontChoice.bundled);
+    engine.calls.clear();
+    await s.setVolume(1);
+    await s.setVolume(0.25);
+    await s.setVolume(5);
+    expect(engine.calls, ['gain 4.0', 'gain 1.0', 'gain 4.0']);
+    expect(s.volume, 1.0);
+    await s.setVolume(0.75);
+    final next = KaraokeSession(engine: engine, file: song(), pollEvery: const Duration(hours: 1));
+    engine.calls.clear();
+    await next.start(SoundfontChoice.bundled);
+    expect(next.volume, 0.75);
+    expect(engine.calls, contains('gain 3.0'));
+    next.dispose();
   });
 
   test('the line and the words sung follow the ticks', () async {
@@ -201,7 +223,7 @@ void main() {
 
     testWidgets('shows the words, the controls, and plays at once', (tester) async {
       await open(tester);
-      expect(engine.calls, containsAllInOrder(['prepare bundled', 'load', 'play']));
+      expect(engine.calls, containsAllInOrder(['prepare bundled', 'gain 2.0', 'load', 'play']));
       expect(find.byKey(const Key('stage-current')), findsOneWidget);
       for (final k in ['karaoke-play', 'karaoke-stop', 'karaoke-back', 'karaoke-forward', 'karaoke-position', 'karaoke-tempo', 'karaoke-key']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
