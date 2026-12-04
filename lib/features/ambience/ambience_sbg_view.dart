@@ -273,6 +273,15 @@ class _SbgPageState extends State<SbgPage> {
                 title: Row(
                   children: [
                     Expanded(child: Text(g, key: Key('sbg-group-$g'))),
+                    // A marker on the group that has the session playing, to be seen while it is closed.
+                    if (groups[g]!.any((s) => widget.state.active.containsKey(s.id)))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: Tooltip(
+                          message: 'Playing in this group',
+                          child: Icon(Icons.graphic_eq_rounded, key: Key('sbg-group-playing-$g'), size: 20, color: Colors.white),
+                        ),
+                      ),
                     if (widget.onGroupIcon != null)
                       IconButton(
                         key: Key('sbg-group-picture-$g'),
@@ -283,7 +292,11 @@ class _SbgPageState extends State<SbgPage> {
                       ),
                   ],
                 ),
-                subtitle: Text('${groups[g]!.length} session${groups[g]!.length == 1 ? '' : 's'}', style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                subtitle: Text(
+                  '${groups[g]!.length} session${groups[g]!.length == 1 ? '' : 's'}${groups[g]!.any((s) => widget.state.active.containsKey(s.id)) ? ' · playing now' : ''}',
+                  key: Key('sbg-group-info-$g'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+                ),
                 children: [for (final s in groups[g]!) _row(context, s)],
               ),
             ),
@@ -316,7 +329,14 @@ class _SbgPageState extends State<SbgPage> {
                 final sound = widget.state.sound(s.id);
                 return AmbiencePicture(sound == null ? sbgDefaultIcon(s.group) : ambienceIconName(sound), key: Key('sbg-picture-${s.id}'), size: 30, color: Colors.white);
               }),
-              title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Row(
+                children: [
+                  if (on) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.graphic_eq_rounded, key: Key('sbg-playing'), size: 18)),
+                  Expanded(
+                    child: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: on ? const TextStyle(fontWeight: FontWeight.bold) : null),
+                  ),
+                ],
+              ),
               subtitle: Text(
                 '${s.minutes} min${s.strength.isEmpty ? '' : ' · ${s.strength}'} · ${s.stages} step${s.stages == 1 ? '' : 's'}',
                 key: Key('sbg-info-${s.id}'),

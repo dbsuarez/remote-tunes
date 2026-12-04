@@ -207,6 +207,36 @@ void main() {
       expect(c.state.sound(idOf('Charlie'))!.icon, sbgDefaultIcon('Focus'), reason: 'the other group is not touched');
     });
 
+    screenTest('the group that has a session playing is marked, also when it is closed, and so is the session', (tester) async {
+      await fill();
+      await open(tester);
+      expect(find.byKey(const Key('sbg-group-playing-Sleep')), findsNothing);
+      expect(text(tester, 'sbg-group-info-Sleep'), '2 sessions');
+      await openGroup(tester, 'Sleep');
+      await tester.tap(find.byKey(Key('sbg-play-${idOf('Alpha')}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sbg-playing')), findsOneWidget, reason: 'on the session');
+      expect(find.descendant(of: find.byKey(Key('sbg-row-${idOf('Alpha')}')), matching: find.byKey(const Key('sbg-playing'))), findsOneWidget);
+      expect(find.descendant(of: find.byKey(Key('sbg-row-${idOf('Bravo')}')), matching: find.byKey(const Key('sbg-playing'))), findsNothing);
+      expect(find.byKey(const Key('sbg-group-playing-Sleep')), findsOneWidget);
+      expect(find.byKey(const Key('sbg-group-playing-Focus')), findsNothing);
+      expect(text(tester, 'sbg-group-info-Sleep'), '2 sessions · playing now');
+      // Closed, the group still shows it.
+      await openGroup(tester, 'Sleep');
+      expect(find.byKey(Key('sbg-row-${idOf('Alpha')}')), findsNothing);
+      expect(find.byKey(const Key('sbg-group-playing-Sleep')), findsOneWidget);
+      // Another group: the marker moves.
+      await openGroup(tester, 'Focus');
+      await tester.tap(find.byKey(Key('sbg-play-${idOf('Charlie')}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sbg-group-playing-Sleep')), findsNothing);
+      expect(find.byKey(const Key('sbg-group-playing-Focus')), findsOneWidget);
+      await tester.tap(find.byKey(Key('sbg-stop-${idOf('Charlie')}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sbg-group-playing-Focus')), findsNothing);
+      expect(find.byKey(const Key('sbg-playing')), findsNothing);
+    });
+
     screenTest('the search finds by name, group or strength', (tester) async {
       await fill();
       await open(tester);
