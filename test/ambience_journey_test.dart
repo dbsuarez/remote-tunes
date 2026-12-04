@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_goals.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_render.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_synth.dart';
@@ -113,6 +114,66 @@ void main() {
       expect(JourneyToneX.parse('isochronic'), JourneyTone.isochronic);
       expect(JourneyToneX.parse('x'), JourneyTone.binaural);
       expect(JourneyToneX.parse(null), JourneyTone.binaural);
+    });
+  });
+
+  group('starting from a feeling', () {
+    test('there are eleven, with plain names, each with its own beat shape', () {
+      expect(journeyGoals.map((g) => g.name), ['Sleep', 'Deep rest', 'Calm', 'Relax', 'Meditate', 'Warm', 'Creative', 'Uplift', 'Focus', 'Bright', 'Energise']);
+      expect({for (final g in journeyGoals) g.id}, hasLength(journeyGoals.length));
+      expect({for (final g in journeyGoals) g.arc}, hasLength(journeyGoals.length), reason: 'no two the same');
+      for (final g in journeyGoals) {
+        expect(g.blurb, isNotEmpty);
+        expect(g.blurb.toLowerCase(), isNot(contains('cure')), reason: g.name);
+        expect(g.blurb.toLowerCase(), isNot(contains('heal')), reason: g.name);
+      }
+      expect(journeyGoals.first.arc, '6 → 1.5 Hz');
+      expect(journeyGoals.last.arc, '10 → 18 → 11 Hz');
+    });
+
+    test('each makes a journey that can be made: five stages, the length asked, in range, nothing jumping', () {
+      for (final g in journeyGoals) {
+        for (final minutes in [5.0, 30.0, 60.0]) {
+          final j = journeyForGoal('journey-own-1', g, minutes: minutes, underneathId: 'rain', underneathName: 'Rain');
+          expect(Journey.fromJson(j.toJson()), isNotNull, reason: '${g.name} $minutes');
+          expect(j.stages, hasLength(5));
+          expect(j.totalSeconds / 60, closeTo(minutes, 1e-9));
+          for (var i = 0; i < 4; i++) {
+            expect(j.stages[i].beat.$2, j.stages[i + 1].beat.$1, reason: '${g.name} beat after ${j.stages[i].name}');
+            expect(j.stages[i].volume.$2, j.stages[i + 1].volume.$1, reason: '${g.name} volume');
+            expect(j.stages[i].ambient.$2, j.stages[i + 1].ambient.$1, reason: '${g.name} underneath');
+          }
+          for (final s in j.stages) {
+            expect(s.beat.$1, inInclusiveRange(journeyLowestBeat, journeyHighestBeat));
+            expect(s.beat.$2, inInclusiveRange(journeyLowestBeat, journeyHighestBeat));
+            expect(s.volume.$1, inInclusiveRange(0, journeyLoudest));
+            expect(s.volume.$2, inInclusiveRange(0, journeyLoudest));
+          }
+          expect(j.volumeAt(0), 0);
+          expect(j.volumeAt(j.totalSeconds), closeTo(0, 1e-9), reason: 'it ends quietly');
+          expect(j.beatAt(j.totalSeconds * 0.5), closeTo(g.target, 1e-9), reason: 'it holds the target in the middle');
+        }
+      }
+    });
+
+    test('the sound underneath is only there when one is given', () {
+      final g = journeyGoals.firstWhere((g) => g.id == 'focus');
+      final with_ = journeyForGoal('journey-own-1', g, minutes: 20, underneathId: 'wind', underneathName: 'Light wind');
+      expect((with_.ambientSoundId, with_.ambientName), ('wind', 'Light wind'));
+      expect(with_.ambientAt(10 * 60), closeTo(1, 1e-9));
+      final without = journeyForGoal('journey-own-1', g, minutes: 20);
+      expect(without.ambientSoundId, isNull);
+      expect(without.ambientAt(10 * 60), 0);
+      expect(journeyForGoal('journey-own-1', g, minutes: 20, name: 'Mine').name, 'Mine');
+    });
+
+    test('a beat is described in plain words, with no claim', () {
+      expect(beatWord(1), 'very slow, deepest rest');
+      expect(beatWord(3), 'slow, deep rest');
+      expect(beatWord(6), 'dreamy, meditative');
+      expect(beatWord(10), 'calm and relaxed');
+      expect(beatWord(13), 'awake, relaxed focus');
+      expect(beatWord(18), 'lively, alert');
     });
   });
 

@@ -267,6 +267,41 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    screenTest('start from a feeling: one tap shapes the five stages, the name follows unless you typed your own', (tester) async {
+      await c.addFile('rain', '/down/rain.mp3');
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      for (final id in ['sleep', 'calm', 'warm', 'uplift', 'focus', 'energise']) {
+        expect(find.byKey(Key('jb-goal-$id')), findsOneWidget, reason: id);
+      }
+      await tester.ensureVisible(find.byKey(const Key('jb-goal-focus')));
+      await tester.tap(find.byKey(const Key('jb-goal-focus')));
+      await tester.pumpAndSettle();
+      expect(text(tester, 'jb-summary'), '30 min · 8 → 14 → 10 Hz');
+      expect(tester.widget<TextField>(find.byKey(const Key('jb-name'))).controller!.text, 'Focus');
+      expect(text(tester, 'jb-goal-note'), contains('8 → 14 → 10 Hz'));
+      // A name of your own is kept when another feeling is tapped.
+      await tester.enterText(find.byKey(const Key('jb-name')), 'My evening');
+      await tester.ensureVisible(find.byKey(const Key('jb-goal-sleep')));
+      await tester.tap(find.byKey(const Key('jb-goal-sleep')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byKey(const Key('jb-name'))).controller!.text, 'My evening');
+      expect(text(tester, 'jb-summary'), '30 min · 6 → 1.5 Hz · Morning Rain');
+      // Everything can still be changed: the stage sheet says what a beat is like.
+      await tester.tap(find.descendant(of: find.byType(JourneyStepper), matching: find.byType(InkWell)).at(2));
+      await tester.pumpAndSettle();
+      expect(text(tester, 'jb-beat-to-text'), 'Beat at the end: 1.5 Hz · very slow, deepest rest');
+      await tester.tap(find.byKey(const Key('jb-stage-done')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('jb-save')));
+      await tester.pumpAndSettle();
+      final own = c.state.ownJourneys.single;
+      expect(own.name, 'My evening');
+      expect(own.stages[2].beat, (1.5, 1.5));
+    });
+
     screenTest('one can be changed and deleted from its menu', (tester) async {
       await c.load();
       await c.saveJourney(newJourney('journey-own-9'));

@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'ambience_journey.dart';
+import 'ambience_journey_goals.dart';
 import 'ambience_journey_view.dart';
 import 'ambience_models.dart';
 
@@ -82,6 +83,7 @@ class JourneyBuilderScreen extends StatefulWidget {
 
 class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
   late Journey _journey = widget.start;
+  String? _goal;
   late final _name = TextEditingController(text: widget.start.name);
 
   @override
@@ -101,6 +103,22 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
       ambientSoundId: choice?.id,
       ambientName: choice?.name,
     );
+  }
+
+  /// Shapes the journey as a feeling, keeping its length, its name if it was changed, and the sound underneath if one was chosen.
+  void _useGoal(JourneyGoal goal) {
+    final minutes = (_journey.totalSeconds / 60).clamp(5.0, journeyLongestMinutes).toDouble();
+    final chosen = widget.ambientChoices.where((s) => s.id == _journey.ambientSoundId).firstOrNull;
+    // A sound that suits the feeling, if it can be played and none was chosen.
+    final suits = goal.underneath == null ? null : widget.ambientChoices.where((s) => s.id == goal.underneath).firstOrNull;
+    final under = chosen ?? suits;
+    final typed = _name.text.trim();
+    final stillNamedByGoal = typed.isEmpty || typed == 'My journey' || journeyGoals.any((g) => g.name == typed);
+    setState(() {
+      _goal = goal.id;
+      _journey = journeyForGoal(_journey.id, goal, minutes: minutes, underneathId: under?.id, underneathName: under?.name);
+      if (stillNamedByGoal) _name.text = goal.name;
+    });
   }
 
   Future<void> _editStage(int i) async {
@@ -134,7 +152,40 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
               decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             ),
+            Text('Start from a feeling', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text(
+              'Tap one to shape the five stages for you, then change anything below. These are only sound shapes; they do not promise any effect.',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
             const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final g in journeyGoals)
+                  ChoiceChip(
+                    key: Key('jb-goal-${g.id}'),
+                    label: Text(g.name),
+                    tooltip: '${g.blurb} (${g.arc})',
+                    selected: _goal == g.id,
+                    onSelected: (_) => _useGoal(g),
+                  ),
+              ],
+            ),
+            if (_goal != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  () {
+                    final g = journeyGoals.firstWhere((g) => g.id == _goal);
+                    return '${g.blurb} (${g.arc})';
+                  }(),
+                  key: const Key('jb-goal-note'),
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 12),
             Text('How long: ${minutes.round()} min', key: const Key('jb-duration-text'), style: theme.textTheme.titleSmall),
             Slider(
               key: const Key('jb-duration'),
@@ -231,8 +282,8 @@ class _StageSheetState extends State<_StageSheet> {
               const SizedBox(height: 4),
               Text(widget.stage.purpose, style: theme.textTheme.bodySmall),
               const SizedBox(height: 12),
-              _slider('jb-beat-from', 'Beat at the start', _beat.$1, journeyLowestBeat, journeyHighestBeat, 39, hertz, (v) => setState(() => _beat = (v, _beat.$2))),
-              _slider('jb-beat-to', 'Beat at the end', _beat.$2, journeyLowestBeat, journeyHighestBeat, 39, hertz, (v) => setState(() => _beat = (_beat.$1, v))),
+              _slider('jb-beat-from', 'Beat at the start', _beat.$1, journeyLowestBeat, journeyHighestBeat, 39, (v) => '${hertz(v)} · ${beatWord(v)}', (v) => setState(() => _beat = (v, _beat.$2))),
+              _slider('jb-beat-to', 'Beat at the end', _beat.$2, journeyLowestBeat, journeyHighestBeat, 39, (v) => '${hertz(v)} · ${beatWord(v)}', (v) => setState(() => _beat = (_beat.$1, v))),
               _slider('jb-vol-from', 'Volume at the start', _volume.$1, 0, journeyLoudest, 10, vol, (v) => setState(() => _volume = (v, _volume.$2))),
               _slider('jb-vol-to', 'Volume at the end', _volume.$2, 0, journeyLoudest, 10, vol, (v) => setState(() => _volume = (_volume.$1, v))),
               if (widget.hasAmbient) ...[
