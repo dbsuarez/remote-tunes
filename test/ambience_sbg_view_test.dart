@@ -436,6 +436,39 @@ void main() {
         expect(find.byKey(Key('sbg-tile-${idOf('Alpha')}')), findsNothing);
       });
 
+      screenTest('pinching changes how many tiles are in a row, the same as for the sounds', (tester) async {
+        await fill();
+        await open(tester);
+        await tester.tap(find.byKey(const Key('sbg-view-tiles')));
+        await tester.pumpAndSettle();
+        int inRow() {
+          final first = tester.getTopLeft(find.byKey(Key('sbg-tile-${idOf('Alpha')}'))).dy;
+          return [for (final n in ['Alpha', 'Bravo', 'Charlie', 'Delta']) n]
+              .where((n) => tester.getTopLeft(find.byKey(Key('sbg-tile-${idOf(n)}'))).dy == first)
+              .length;
+        }
+
+        Future<void> pinch(double from, double to) async {
+          final middle = tester.getCenter(find.byKey(const Key('amb-pages')));
+          final a = await tester.startGesture(middle - Offset(from, 0), pointer: 11);
+          final b = await tester.startGesture(middle + Offset(from, 0), pointer: 12);
+          await a.moveTo(middle - Offset(to, 0));
+          await b.moveTo(middle + Offset(to, 0));
+          await a.up();
+          await b.up();
+          await tester.pumpAndSettle();
+        }
+
+        expect(inRow(), 2, reason: 'three across, two in the Sleep group and the first of Focus on the next line');
+        await pinch(100, 60);
+        expect(find.byKey(const Key('sbg-tiles')), findsWidgets);
+        expect((await SharedPreferences.getInstance()).getInt('ambience_columns'), 4);
+        final narrow = tester.getSize(find.byKey(Key('sbg-tile-${idOf('Alpha')}'))).width;
+        await pinch(60, 100);
+        expect((await SharedPreferences.getInstance()).getInt('ambience_columns'), 3);
+        expect(tester.getSize(find.byKey(Key('sbg-tile-${idOf('Alpha')}'))).width, greaterThan(narrow));
+      });
+
       screenTest('selecting: hold a tile, pick more, delete the picked after asking', (tester) async {
         await fill();
         await open(tester);

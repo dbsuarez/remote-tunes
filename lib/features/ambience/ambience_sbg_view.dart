@@ -56,6 +56,7 @@ class SbgPage extends StatefulWidget {
     this.onIcon,
     this.onGroupIcon,
     this.onArrange,
+    this.columns,
     this.enabled = true,
   });
 
@@ -75,6 +76,8 @@ class SbgPage extends StatefulWidget {
 
   /// Sets the order of the sessions (all their ids), or (null) the automatic order; null where it cannot be done.
   final Future<void> Function(List<String>? ids)? onArrange;
+  /// How many tiles in a row (the same as the sounds have, changed by pinching); null: as many as fit.
+  final int? columns;
   final bool enabled;
 
   @override
@@ -570,7 +573,7 @@ class _SbgPageState extends State<SbgPage> {
   }
 
   /// How wide one tile or card is: three or more across.
-  double _cellWidth(double width) => width / (width / 112).floor().clamp(3, 8);
+  double _cellWidth(double width) => width / (widget.columns?.clamp(2, 8) ?? (width / 112).floor().clamp(3, 8));
 
   List<Widget> _tilesBody(ThemeData theme, List<String> names, Map<String, List<SbgInfo>> groups) => [
         for (final g in names) ...[

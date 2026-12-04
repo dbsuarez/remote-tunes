@@ -2480,6 +2480,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onImport: o?.pickSbg == null || o?.importSbg == null ? null : _importSbg,
         onNotes: o?.sbgNotes,
         onArrange: o?.arrangeSbg == null ? null : (ids) => _run(() => o!.arrangeSbg!(ids)),
+        columns: _columns,
         onDelete: o?.deleteSbg == null ? null : (ids) => _run(() => o!.deleteSbg!(ids)),
         onIcon: o?.setIcon == null ? null : _changeJourneyPicture,
         onGroupIcon: o?.setIcon == null ? null : _changeGroupPictures,
