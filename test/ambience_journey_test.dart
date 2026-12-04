@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
+import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_render.dart';
 import 'package:remote_tunes/features/ambience/ambience_phone.dart' show PhoneAmbienceFiles;
 
@@ -87,6 +89,71 @@ void main() {
       expect(JourneyToneX.parse('isochronic'), JourneyTone.isochronic);
       expect(JourneyToneX.parse('x'), JourneyTone.binaural);
       expect(JourneyToneX.parse(null), JourneyTone.binaural);
+    });
+  });
+
+  group('a journey of your own', () {
+    Journey mine() => newJourney('journey-own-1');
+
+    test('starts as a copy of Build, in the shares of its stages, and the minutes are what was asked', () {
+      final j = mine();
+      expect(j.own, isTrue);
+      expect(j.totalMinutes, 30);
+      expect([for (final s in j.stages) s.minutes], [2, 8, 10, 5, 5]);
+      expect(newJourney('journey-own-2', minutes: 15).totalMinutes, 15);
+      expect(journey('journey-build').own, isFalse);
+    });
+
+    test('a different length keeps the shares of the stages', () {
+      final j = withMinutes(mine(), 60);
+      expect(j.totalMinutes, 60);
+      expect([for (final s in j.stages) s.minutes], [4, 16, 20, 10, 10]);
+      expect(j.stages[1].beat, mine().stages[1].beat, reason: 'what is heard is the same, only slower');
+    });
+
+    test('a stage that is changed pulls its neighbours to meet it: where one ends the next begins', () {
+      final j = mine();
+      final changed = withStage(
+          j, 2, JourneyStage(name: 'Peak', minutes: 10, beat: (12, 14), volume: (0.4, 0.45), ambient: (0.5, 0.6), purpose: ''));
+      expect(changed.stages[1].beat.$2, 12, reason: 'the stage before ends where this starts');
+      expect(changed.stages[1].volume.$2, 0.4);
+      expect(changed.stages[1].ambient.$2, 0.5);
+      expect(changed.stages[3].beat.$1, 14, reason: 'the stage after starts where this ends');
+      expect(changed.stages[3].volume.$1, 0.45);
+      for (var i = 0; i < 4; i++) {
+        expect(changed.stages[i].beat.$2, changed.stages[i + 1].beat.$1);
+        expect(changed.stages[i].volume.$2, changed.stages[i + 1].volume.$1);
+      }
+      expect(withStage(j, 0, j.stages[0]).stages.length, 5);
+      expect(withStage(j, 4, j.stages[4]).stages.length, 5);
+    });
+
+    test('is written and read back; the key follows what is heard', () {
+      final j = withMinutes(mine(), 20);
+      final back = Journey.fromJson(j.toJson())!;
+      expect(back.toJson(), j.toJson());
+      expect(back.keyFor(JourneyTone.binaural), j.keyFor(JourneyTone.binaural));
+      expect(Journey.decode(j.encoded)!.toJson(), j.toJson());
+      expect(withMinutes(j, 25).keyFor(JourneyTone.binaural), isNot(j.keyFor(JourneyTone.binaural)));
+    });
+
+    test('what cannot be made is refused, and what is out of range is brought in', () {
+      final good = mine().toJson();
+      expect(Journey.fromJson(null), isNull);
+      expect(Journey.fromJson({...good, 'id': 'journey-build'}), isNull, reason: 'not a name of a journey of the owner');
+      expect(Journey.fromJson({...good, 'stages': (good['stages'] as List).take(4).toList()}), isNull, reason: 'five stages');
+      expect(Journey.fromJson(withMinutes(mine(), 61 * 1).toJson()), isNull, reason: 'at most an hour');
+      expect(Journey.decode('not base64 !!'), isNull);
+      final wild = Map<String, dynamic>.from(good);
+      wild['stages'] = [
+        for (final s in good['stages'] as List) {...(s as Map<String, dynamic>), 'beat': [-5, 999], 'vol': [0, 7], 'amb': [-1, 3]},
+      ];
+      final tamed = Journey.fromJson(wild)!;
+      expect(tamed.stages.first.beat, (journeyLowestBeat, journeyHighestBeat));
+      expect(tamed.stages.first.volume, (0, journeyLoudest));
+      expect(tamed.stages.first.ambient, (0, 1));
+      expect(Journey.fromJson({...good, 'name': '   '})!.name, 'My journey');
+      expect(Journey.fromJson({...good, 'name': 'x' * 99})!.name.length, journeyNameLength);
     });
   });
 
@@ -261,6 +328,57 @@ void main() {
     tearDown(() async {
       await c.stop();
       c.dispose();
+    });
+
+    test('a journey of your own is kept, listed, made from its definition, and deleted', () async {
+      await c.load();
+      final j = newJourney('journey-own-77');
+      await c.saveJourney(withMinutes(j, 10));
+      expect(c.state.ownJourneys.single.name, 'My journey');
+      expect(c.state.sounds.where((s) => s.id == 'journey-own-77').single.once, isTrue);
+      expect(c.state.sounds.where((s) => s.id == 'journey-own-77').single.available, isTrue);
+      expect(c.state.sounds.where((s) => s.id == 'journey-own-77').single.category, ambienceJourneyCategory);
+      await c.setActive('journey-own-77', true);
+      final asked = files.prepared.single;
+      expect(asked, startsWith('journey-own-77|journey:binaural:'));
+      expect(Journey.decode(asked.split(':').last)!.totalMinutes, 10, reason: 'the files get its definition to make it from');
+      expect(engine.voices.keys, contains('journey-own-77'));
+      // Another run of the app reads it back.
+      await c.deleteJourney('journey-own-77');
+      expect(c.state.ownJourneys, isEmpty);
+      expect(engine.voices, isEmpty);
+      expect(c.state.active, isEmpty);
+    });
+
+    test('is kept between runs, and travels to the other phone', () async {
+      final store = MemoryAmbienceStore();
+      final a = AmbienceController(engine: engine, files: files, store: store);
+      await a.load();
+      await a.saveJourney(newJourney('journey-own-5', minutes: 20));
+      await a.stop();
+      final b = AmbienceController(engine: FakeEngine(), files: FakeFiles(), store: store);
+      await b.load();
+      expect(b.state.ownJourneys.single.id, 'journey-own-5');
+      final sent = AmbienceState.fromJson(b.state.toJson());
+      expect(sent.ownJourneys.single.totalMinutes, 20);
+      a.dispose();
+      b.dispose();
+    });
+
+    test('changing one that is playing stops it; at most twelve; only the owner\'s kind can be saved', () async {
+      await c.load();
+      await c.saveJourney(newJourney('journey-own-1'));
+      await c.setActive('journey-own-1', true);
+      expect(c.state.playing, isTrue);
+      await c.saveJourney(withMinutes(newJourney('journey-own-1'), 15));
+      expect(c.state.active, isEmpty, reason: 'it was changed');
+      expect(c.state.ownJourneys.single.totalMinutes, 15);
+      for (var i = 2; i <= 12; i++) {
+        await c.saveJourney(newJourney('journey-own-$i'));
+      }
+      expect(c.state.ownJourneys, hasLength(12));
+      await expectLater(c.saveJourney(newJourney('journey-own-13')), throwsA(isA<AmbienceException>()));
+      await expectLater(c.saveJourney(journey('journey-build')), throwsA(isA<AmbienceException>()));
     });
 
     test('a journey is made first, with its progress shown, and then plays once', () async {

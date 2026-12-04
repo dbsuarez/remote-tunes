@@ -275,7 +275,11 @@ class AmbienceState {
     this.pictures = const {},
     this.journeyTone = JourneyTone.binaural,
     this.preparing = const {},
+    this.ownJourneys = const [],
   });
+
+  /// The journeys the owner made.
+  final List<Journey> ownJourneys;
 
   /// The tone the journeys are made with.
   final JourneyTone journeyTone;
@@ -364,6 +368,7 @@ class AmbienceState {
         if (pictures.isNotEmpty) 'pics': pictures,
         if (journeyTone != JourneyTone.binaural) 'jtone': journeyTone.name,
         if (preparing.isNotEmpty) 'prep': preparing,
+        if (ownJourneys.isNotEmpty) 'cj': [for (final j in ownJourneys) j.toJson()],
       };
 
   static AmbienceState fromJson(Object? j) {
@@ -399,6 +404,11 @@ class AmbienceState {
       music: AmbienceMusic.fromJson(j['music']),
       schedule: j['schedule'] is Map ? AmbienceSchedule.fromJson(j['schedule']) : null,
       journeyTone: JourneyToneX.parse(j['jtone']),
+      ownJourneys: [
+        if (j['cj'] is List)
+          for (final e in j['cj'] as List)
+            if (Journey.fromJson(e) case final journey?) journey,
+      ],
       preparing: {
         if (j['prep'] is Map)
           for (final e in (j['prep'] as Map).entries)
@@ -499,6 +509,10 @@ abstract class AmbienceControls implements Listenable {
 
   /// The tone the journeys are made with (binaural or isochronic).
   Future<void> setJourneyTone(JourneyTone tone);
+
+  /// Keeps a journey of the owner's (a new one, or one changed: it has the same id).
+  Future<void> saveJourney(Journey journey);
+  Future<void> deleteJourney(String journeyId);
 }
 
 /// The timer choices, in minutes.

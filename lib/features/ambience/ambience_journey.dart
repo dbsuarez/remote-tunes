@@ -3,6 +3,8 @@
 /// playing phone and the one controlling it; the sound itself is made by `ambience_journey_render.dart`.
 library;
 
+import 'dart:convert';
+
 /// The group the journeys are in.
 const ambienceJourneyCategory = 'Journeys';
 
@@ -51,7 +53,51 @@ class JourneyStage {
   final String purpose;
 
   double get seconds => minutes * 60;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'min': minutes,
+        'beat': [beat.$1, beat.$2],
+        'vol': [volume.$1, volume.$2],
+        'amb': [ambient.$1, ambient.$2],
+        'why': purpose,
+      };
+
+  /// Reads a stage; anything out of range is brought into it.
+  static JourneyStage? fromJson(Object? j) {
+    if (j is! Map) return null;
+    (double, double)? pair(String key, double lo, double hi) {
+      final v = j[key];
+      if (v is! List || v.length != 2 || v[0] is! num || v[1] is! num) return null;
+      double c(num n) => n.toDouble().isFinite ? n.toDouble().clamp(lo, hi) : lo;
+      return (c(v[0] as num), c(v[1] as num));
+    }
+
+    final beat = pair('beat', journeyLowestBeat, journeyHighestBeat);
+    final vol = pair('vol', 0, journeyLoudest);
+    final amb = pair('amb', 0, 1);
+    final minutes = j['min'];
+    if (beat == null || vol == null || amb == null || minutes is! num || !minutes.isFinite) return null;
+    return JourneyStage(
+      name: j['name'] is String && (j['name'] as String).isNotEmpty ? _cut(j['name'] as String, 30) : 'Stage',
+      minutes: minutes.toDouble().clamp(0.1, journeyLongestMinutes),
+      beat: beat,
+      volume: vol,
+      ambient: amb,
+      purpose: j['why'] is String ? _cut(j['why'] as String, 200) : '',
+    );
+  }
 }
+
+/// What a journey of the owner's own may be: the beats it can reach, the loudest tone, the longest session
+/// and the longest name.
+const journeyLowestBeat = 0.5;
+const journeyHighestBeat = 20.0;
+const journeyLoudest = 0.5;
+const journeyLongestMinutes = 60.0;
+const journeyNameLength = 30;
+
+String _cut(String s, int length) => s.length <= length ? s : s.substring(0, length);
 
 /// A whole session.
 class Journey {
@@ -66,6 +112,49 @@ class Journey {
   /// The ambience sound that fades in and out under the tone (null: none).
   final String? ambientSoundId;
   final String? ambientName;
+
+  /// One of the owner's own (not one that comes with the app).
+  bool get own => id.startsWith('${journeyPrefix}own-');
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        if (blurb.isNotEmpty) 'blurb': blurb,
+        if (ambientSoundId != null) 'amb': ambientSoundId,
+        if (ambientName != null) 'ambName': ambientName,
+        'stages': [for (final s in stages) s.toJson()],
+      };
+
+  /// Reads one of the owner's journeys; null if it is not a journey that can be made (five stages, at most an hour).
+  static Journey? fromJson(Object? j) {
+    if (j is! Map || j['id'] is! String || j['name'] is! String) return null;
+    final id = j['id'] as String;
+    if (!id.startsWith('${journeyPrefix}own-') || id.length > 60) return null;
+    final raw = j['stages'];
+    if (raw is! List || raw.length != 5) return null;
+    final stages = [for (final s in raw) JourneyStage.fromJson(s)];
+    if (stages.contains(null)) return null;
+    final journey = Journey(
+      id: id,
+      name: (j['name'] as String).trim().isEmpty ? 'My journey' : _cut((j['name'] as String).trim(), journeyNameLength),
+      blurb: j['blurb'] is String ? _cut(j['blurb'] as String, 120) : '',
+      stages: [for (final s in stages) s!],
+      ambientSoundId: j['amb'] is String && (j['amb'] as String).length <= 60 ? j['amb'] as String : null,
+      ambientName: j['ambName'] is String && (j['ambName'] as String).length <= 40 ? j['ambName'] as String : null,
+    );
+    return journey.totalSeconds > journeyLongestMinutes * 60 ? null : journey;
+  }
+
+  /// The definition as text that goes where a sound's file name would (the files make it from this).
+  String get encoded => base64Url.encode(utf8.encode(jsonEncode(toJson())));
+
+  static Journey? decode(String text) {
+    try {
+      return fromJson(jsonDecode(utf8.decode(base64Url.decode(text))));
+    } catch (_) {
+      return null;
+    }
+  }
 
   double get totalSeconds => stages.fold(0.0, (sum, s) => sum + s.seconds);
   int get totalMinutes => (totalSeconds / 60).round();
@@ -231,9 +320,9 @@ abstract class JourneyStorage {
 }
 
 /// The journey and tone a file name is for ("build-1a2b3c4d.wav"), or null if this version would not make it.
-({Journey journey, JourneyTone tone})? madeJourneyOf(String fileName) {
+({Journey journey, JourneyTone tone})? madeJourneyOf(String fileName, [Iterable<Journey> own = const []]) {
   final stem = fileName.endsWith('.wav') ? fileName.substring(0, fileName.length - 4) : fileName;
-  for (final j in journeys) {
+  for (final j in [...journeys, ...own]) {
     for (final t in JourneyTone.values) {
       if (j.keyFor(t) == stem) return (journey: j, tone: t);
     }

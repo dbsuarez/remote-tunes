@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 
 import 'ambience_icons.dart';
 import 'ambience_journey.dart';
+import 'ambience_journey_builder.dart';
 import 'ambience_models.dart';
+import 'ambience_tones.dart' show isAmbienceTone;
 
 /// "0–2 min", "2–10 min", "12.5–15 min".
 String _range(double from, double to) {
@@ -50,6 +52,8 @@ class JourneyPage extends StatelessWidget {
     required this.onPlay,
     required this.onStop,
     required this.onTone,
+    required this.onSave,
+    required this.onDelete,
     this.enabled = true,
   });
 
@@ -57,7 +61,38 @@ class JourneyPage extends StatelessWidget {
   final Future<void> Function(String id) onPlay;
   final Future<void> Function(String id) onStop;
   final Future<void> Function(JourneyTone tone) onTone;
+  final Future<void> Function(Journey journey) onSave;
+  final Future<void> Function(String id) onDelete;
   final bool enabled;
+
+  /// The sounds that can be put underneath a journey: any that can be played, but not the tones and journeys.
+  List<AmbienceSound> get _underneath => [
+        for (final s in state.sounds)
+          if (s.available && s.category != ambienceJourneyCategory && !isAmbienceTone(s.id)) s,
+      ];
+
+  Future<void> _build(BuildContext context, {Journey? edit}) async {
+    final start = edit ?? newJourney('${journeyPrefix}own-${DateTime.now().millisecondsSinceEpoch}');
+    final made = await Navigator.of(context).push<Journey>(
+      MaterialPageRoute(builder: (_) => JourneyBuilderScreen(start: start, ambientChoices: _underneath, isNew: edit == null)),
+    );
+    if (made != null) await onSave(made);
+  }
+
+  Future<void> _ask(BuildContext context, Journey j) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete "${j.name}"?'),
+        content: const Text('The journey goes. Its made sound, if any, stays until you delete it in Settings > Journeys > Made journeys.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('journey-delete-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok == true) await onDelete(j.id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +112,25 @@ class JourneyPage extends StatelessWidget {
         _ToneSwitch(tone: state.journeyTone, onTone: enabled ? onTone : null),
         const SizedBox(height: 8),
         for (final j in journeys) _JourneyCard(journey: j, state: state, onPlay: onPlay, onStop: onStop, enabled: enabled),
+        if (state.ownJourneys.isNotEmpty)
+          const Padding(padding: EdgeInsets.fromLTRB(4, 18, 4, 0), child: Text('Yours', key: Key('journey-yours'))),
+        for (final j in state.ownJourneys)
+          _JourneyCard(
+            journey: j,
+            state: state,
+            onPlay: onPlay,
+            onStop: onStop,
+            enabled: enabled,
+            onEdit: () => _build(context, edit: j),
+            onDelete: () => _ask(context, j),
+          ),
+        const SizedBox(height: 14),
+        OutlinedButton.icon(
+          key: const Key('journey-new'),
+          onPressed: enabled ? () => _build(context) : null,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('New journey'),
+        ),
       ],
     );
   }
@@ -127,7 +181,12 @@ class _ToneSwitch extends StatelessWidget {
 }
 
 class _JourneyCard extends StatelessWidget {
-  const _JourneyCard({required this.journey, required this.state, required this.onPlay, required this.onStop, required this.enabled});
+  const _JourneyCard(
+      {required this.journey, required this.state, required this.onPlay, required this.onStop, required this.enabled, this.onEdit, this.onDelete});
+
+  /// For the owner's own journeys: change or delete it.
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   final Journey journey;
   final AmbienceState state;
@@ -171,6 +230,15 @@ class _JourneyCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onEdit != null)
+                  PopupMenuButton<String>(
+                    key: Key('journey-menu-${j.id}'),
+                    onSelected: (v) => v == 'edit' ? onEdit!() : onDelete!(),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: 'delete', child: Text('Delete')),
+                    ],
+                  ),
                 if (on)
                   OutlinedButton(key: Key('journey-stop-${j.id}'), onPressed: enabled ? () => onStop(j.id) : null, child: const Text('Stop'))
                 else
@@ -185,7 +253,7 @@ class _JourneyCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4, bottom: 10),
               child: Text(j.blurb, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
             ),
-            _Stepper(journey: j, current: here?.index),
+            JourneyStepper(journey: j, current: here?.index),
             if (making != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -206,17 +274,27 @@ class _JourneyCard extends StatelessWidget {
   }
 }
 
-/// The five stages as dots on a line; the one it is in is lit. Tap a stage for what happens in it.
-class _Stepper extends StatelessWidget {
-  const _Stepper({required this.journey, this.current});
+/// The five stages as dots on a line; the one it is in is lit. Tap a stage for what happens in it (or, in the
+/// builder, to change it).
+class JourneyStepper extends StatelessWidget {
+  const JourneyStepper({super.key, required this.journey, this.current, this.onStage, this.light = true});
 
   final Journey journey;
   final int? current;
+
+  /// What tapping a stage does (default: say what happens in it).
+  final void Function(int index)? onStage;
+
+  /// White on a coloured page; false for the colours of the theme.
+  final bool light;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cur = current;
+    final ink = light ? Colors.white : theme.colorScheme.onSurface;
+    final line = light ? Colors.white38 : theme.colorScheme.outlineVariant;
+    final quiet = light ? Colors.white70 : theme.colorScheme.onSurfaceVariant;
     return Row(
       children: [
         for (final (i, s) in journey.stages.indexed)
@@ -224,24 +302,24 @@ class _Stepper extends StatelessWidget {
             child: InkWell(
               key: Key('journey-phase-${journey.id}-$i'),
               borderRadius: BorderRadius.circular(8),
-              onTap: () => showJourneyStage(context, journey, i),
+              onTap: () => onStage != null ? onStage!(i) : showJourneyStage(context, journey, i),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Column(
                   children: [
                     Row(
                       children: [
-                        Expanded(child: Container(height: 2, color: i == 0 ? Colors.transparent : Colors.white38)),
+                        Expanded(child: Container(height: 2, color: i == 0 ? Colors.transparent : line)),
                         Container(
-                          width: i == current ? 16 : 10,
-                          height: i == current ? 16 : 10,
+                          width: i == cur ? 16 : 10,
+                          height: i == cur ? 16 : 10,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: cur != null && i <= cur ? Colors.white : Colors.transparent,
-                            border: Border.all(color: Colors.white, width: 2),
+                            color: cur != null && i <= cur ? ink : Colors.transparent,
+                            border: Border.all(color: ink, width: 2),
                           ),
                         ),
-                        Expanded(child: Container(height: 2, color: i == journey.stages.length - 1 ? Colors.transparent : Colors.white38)),
+                        Expanded(child: Container(height: 2, color: i == journey.stages.length - 1 ? Colors.transparent : line)),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -250,8 +328,8 @@ class _Stepper extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: i == current ? Colors.white : Colors.white70,
-                        fontWeight: i == current ? FontWeight.bold : FontWeight.normal,
+                        color: i == cur ? ink : quiet,
+                        fontWeight: i == cur ? FontWeight.bold : FontWeight.normal,
                       ),
                     ),
                   ],
@@ -341,9 +419,12 @@ Future<void> showJourneyStage(BuildContext context, Journey journey, int index) 
 /// The made journeys one by one: what each is, how much room it takes and when it was last played, with a
 /// tick to choose what to delete. A deleted one is simply made again the next time it is played.
 class MadeJourneysScreen extends StatefulWidget {
-  const MadeJourneysScreen({super.key, required this.storage});
+  const MadeJourneysScreen({super.key, required this.storage, this.own = const []});
 
   final JourneyStorage storage;
+
+  /// The owner's own journeys, to name their files.
+  final List<Journey> own;
 
   @override
   State<MadeJourneysScreen> createState() => _MadeJourneysScreenState();
@@ -363,7 +444,15 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
 
   Future<void> _read() async {
     try {
-      final list = await widget.storage.list();
+      final list = [
+        for (final m in await widget.storage.list())
+          if (madeJourneyOf(m.file, widget.own) case final known?)
+            MadeJourney(file: m.file, name: known.journey.name, tone: known.tone, bytes: m.bytes, used: m.used)
+          else if (m.file.startsWith('own-'))
+            MadeJourney(file: m.file, name: 'A journey of yours that is gone', tone: null, bytes: m.bytes, used: m.used)
+          else
+            m,
+      ];
       if (!mounted) return;
       setState(() {
         _list = list;

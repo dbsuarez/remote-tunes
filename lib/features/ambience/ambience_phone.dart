@@ -236,7 +236,7 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
 
   @override
   Future<String?> pathFor(String soundId, String? saved) async {
-    final journey = journeyById(soundId);
+    final journey = _journeyOf(soundId, saved);
     if (journey != null) return _journeyFile(journey, _journeyToneOf(saved));
     final dir = await _dir();
     final own = ToneSpec.parse(saved);
@@ -265,9 +265,20 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
   /// The most the made journeys may take together; the one unused longest goes first.
   static const journeyCapBytes = 800 * 1024 * 1024;
 
-  /// The tone in what the controller asks for a journey with (`journey:binaural`).
+  /// The tone in what the controller asks for a journey with (`journey:binaural`, or with the definition of one
+  /// of the owner's after it: `journey:binaural:<text>`).
   static JourneyTone _journeyToneOf(String? saved) =>
-      JourneyToneX.parse(saved != null && saved.startsWith('journey:') ? saved.substring(8) : null);
+      JourneyToneX.parse(saved != null && saved.startsWith('journey:') ? saved.split(':')[1] : null);
+
+  /// The journey being asked for: one that comes with the app, or one of the owner's from its definition.
+  static Journey? _journeyOf(String soundId, String? saved) {
+    final preset = journeyById(soundId);
+    if (preset != null) return preset;
+    final parts = saved?.split(':');
+    if (parts == null || parts.length != 3 || parts[0] != 'journey') return null;
+    final own = Journey.decode(parts[2]);
+    return own != null && own.id == soundId ? own : null;
+  }
 
   Future<Directory> _journeyDir() async {
     final d = Directory(p.join((await _dir()).path, 'journeys'));
@@ -288,7 +299,7 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
 
   @override
   Future<void> prepare(String soundId, String? saved, void Function(double progress) onProgress) async {
-    final journey = journeyById(soundId);
+    final journey = _journeyOf(soundId, saved);
     if (journey == null) return;
     await _journeyFile(journey, _journeyToneOf(saved), onProgress: onProgress);
   }

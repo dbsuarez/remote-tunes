@@ -71,6 +71,12 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.setMaxVolume(volume());
       case 'jtone':
         await ambience.setJourneyTone(JourneyToneX.parse(p['tone']));
+      case 'saveJourney':
+        final journey = Journey.fromJson(p['journey']);
+        if (journey == null) bad('That journey cannot be made: it needs five stages and at most an hour.');
+        await ambience.saveJourney(journey);
+      case 'deleteJourney':
+        await ambience.deleteJourney(text('id'));
       case 'schedule':
         if (p['schedule'] is! Map) bad('That ambience request needs a schedule.');
         await ambience.setSchedule(AmbienceSchedule.fromJson(p['schedule']));

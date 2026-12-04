@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_view.dart';
 import 'package:remote_tunes/features/ambience/ambience_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -169,6 +171,90 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('amb-making-journey-build')), findsNothing);
+    });
+  });
+
+  group('making your own', () {
+    screenTest('a new journey: a name, a length, a stage changed, saved, and it plays and is listed under Yours', (tester) async {
+      await c.addFile('rain', '/down/rain.mp3');
+      await open(tester);
+      expect(find.byKey(const Key('journey-yours')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      expect(text(tester, 'jb-summary'), '30 min · 4 → 10 → 4 Hz');
+      await tester.enterText(find.byKey(const Key('jb-name')), 'Evening');
+      // A shorter one: 15 minutes.
+      await tester.drag(find.byKey(const Key('jb-duration')), const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      final minutes = int.parse(RegExp(r'\d+').firstMatch(text(tester, 'jb-duration-text'))!.group(0)!);
+      expect(minutes, lessThan(30));
+      // The sound underneath.
+      await tester.tap(find.byKey(const Key('jb-ambient')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Morning Rain').last);
+      await tester.pumpAndSettle();
+      expect(text(tester, 'jb-summary'), contains('Morning Rain'));
+      // The peak stage reaches 14 Hz.
+      await tester.tap(find.descendant(of: find.byType(JourneyStepper), matching: find.byType(InkWell)).at(2));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('jb-beat-to')), findsOneWidget);
+      await tester.drag(find.byKey(const Key('jb-beat-to')), const Offset(300, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('jb-stage-done')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('jb-save')));
+      await tester.pumpAndSettle();
+      final own = c.state.ownJourneys.single;
+      expect(own.name, 'Evening');
+      expect(own.totalMinutes, minutes);
+      expect(own.ambientSoundId, 'rain');
+      expect(own.stages[2].beat.$2, greaterThan(10), reason: 'the peak was raised');
+      expect(own.stages[3].beat.$1, own.stages[2].beat.$2, reason: 'the next stage meets it');
+      expect(find.byKey(const Key('journey-yours')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(Key('journey-card-${own.id}')));
+      expect(text(tester, 'journey-summary-${own.id}'), startsWith('$minutes min'));
+      // It plays like the others.
+      await tester.tap(find.byKey(Key('journey-play-${own.id}')));
+      await tester.pumpAndSettle();
+      expect(engine.voices.keys, contains(own.id));
+      await tester.tap(find.byKey(Key('journey-stop-${own.id}')));
+      await tester.pumpAndSettle();
+    });
+
+    screenTest('one can be changed and deleted from its menu', (tester) async {
+      await c.load();
+      await c.saveJourney(newJourney('journey-own-9'));
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-menu-journey-own-9')));
+      await tester.tap(find.byKey(const Key('journey-menu-journey-own-9')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit journey'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('jb-name')), 'Renamed');
+      await tester.tap(find.byKey(const Key('jb-save')));
+      await tester.pumpAndSettle();
+      expect(c.state.ownJourneys.single.name, 'Renamed');
+      await tester.ensureVisible(find.byKey(const Key('journey-menu-journey-own-9')));
+      await tester.tap(find.byKey(const Key('journey-menu-journey-own-9')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('journey-delete-yes')));
+      await tester.pumpAndSettle();
+      expect(c.state.ownJourneys, isEmpty);
+      expect(find.byKey(const Key('journey-card-journey-own-9')), findsNothing);
+    });
+
+    screenTest('backing out of the builder saves nothing', (tester) async {
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-new')));
+      await tester.tap(find.byKey(const Key('journey-new')));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(c.state.ownJourneys, isEmpty);
     });
   });
 

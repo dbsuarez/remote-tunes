@@ -1631,7 +1631,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
 
   /// The made journeys, one by one, to choose what to delete.
   Future<void> _manageJourneys(JourneyStorage storage) async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MadeJourneysScreen(storage: storage)));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MadeJourneysScreen(storage: storage, own: _c.state.ownJourneys)));
     try {
       final list = await storage.list();
       if (mounted) setState(() => _made = list);
@@ -2399,6 +2399,8 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onPlay: (id) => _run(() => _c.setActive(id, true)),
         onStop: (id) => _run(() => _c.setActive(id, false)),
         onTone: (tone) => _run(() => _c.setJourneyTone(tone)),
+        onSave: (journey) => _run(() => _c.saveJourney(journey)),
+        onDelete: (id) => _run(() => _c.deleteJourney(id)),
       );
     }
     final owner = widget.owner;
