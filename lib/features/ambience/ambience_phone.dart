@@ -17,6 +17,7 @@ import 'ambience_beats.dart';
 import 'ambience_controller.dart';
 import 'ambience_journey.dart';
 import 'ambience_journey_render.dart';
+import 'ambience_journey_synth.dart';
 import 'ambience_noise.dart';
 import 'ambience_tones.dart';
 
@@ -47,6 +48,49 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
   Timer? _release;
 
   SoLoud get _so => SoLoud.instance;
+
+  /// Journeys played live: each is fed to the speaker a piece at a time, a good way ahead of what is heard.
+  final _feeds = <String, _Feed>{};
+
+  /// How far ahead of what is heard a live journey is made.
+  static const _lead = Duration(seconds: 12);
+
+  @override
+  Future<void> startStream(String id, JourneySynth synth, double volume) async {
+    _release?.cancel();
+    _release = null;
+    await _ready();
+    await stop(id);
+    await _drop(id);
+    final source = _so.setBufferStream(
+      bufferingType: BufferingType.released,
+      sampleRate: synth.rate,
+      channels: synth.channels == 2 ? Channels.stereo : Channels.mono,
+      format: BufferType.s16le,
+    );
+    await _takeFocus();
+    unawaited(source.allInstancesFinished.first.then((_) {
+      if (_voices[id]?.source == source) _ended?.call(id);
+    }).catchError((Object _) {}));
+    final feed = _Feed(synth, source);
+    // Enough is ready before it starts, so it does not stop to wait.
+    feed.fill(_so, _lead);
+    final held = _paused || _interrupted;
+    final handle = await _so.play(source, volume: 0, paused: held);
+    _so.fadeVolume(handle, volume, _beatFade);
+    _so.setProtectVoice(handle, true);
+    _voices[id] = (source: source, handle: handle);
+    _feeds[id] = feed;
+    if (!held) feed.watch.start();
+    feed.timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (!_so.isInitialized || _feeds[id] != feed) return;
+      try {
+        feed.fill(_so, _lead);
+      } catch (_) {
+        // A piece that cannot be added: it carries on with what is there.
+      }
+    });
+  }
 
   Future<void> _ready() => _starting ??= () async {
         try {
@@ -79,6 +123,10 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
   }
 
   void _setAll(bool paused) {
+    for (final feed in _feeds.values) {
+      // What is heard stands still while it is paused, and so does the count of it.
+      paused ? feed.watch.stop() : feed.watch.start();
+    }
     for (final v in _voices.values) {
       if (_so.getIsValidVoiceHandle(v.handle)) _so.setPause(v.handle, paused);
     }
@@ -98,6 +146,11 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
 
   @override
   Duration? left(String id) {
+    final feed = _feeds[id];
+    if (feed != null) {
+      final left = feed.synth.totalSeconds - feed.watch.elapsedMicroseconds / 1e6;
+      return Duration(milliseconds: (max(0.0, left) * 1000).round());
+    }
     final v = _voices[id];
     if (v == null || !_so.getIsValidVoiceHandle(v.handle)) return null;
     final left = _so.getLength(v.source) - _so.getPosition(v.handle);
@@ -152,6 +205,7 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
 
   @override
   Future<void> stop(String id) async {
+    _feeds.remove(id)?.timer?.cancel();
     final v = _voices.remove(id);
     if (v == null) return;
     // Only a voice that is heard needs to fade; a paused one just goes.
@@ -218,6 +272,34 @@ class SoLoudAmbienceEngine implements AmbienceEngine {
       try {
         _so.deinit();
       } catch (_) {}
+    }
+  }
+}
+
+/// A journey being played live: what is made of it, and how far ahead of what is heard.
+class _Feed {
+  _Feed(this.synth, this.source);
+
+  final JourneySynth synth;
+  final AudioSource source;
+
+  /// Runs while it is heard (paused: stands still), so it says how far the journey has got.
+  final watch = Stopwatch();
+  Timer? timer;
+  bool _ended = false;
+
+  /// Makes more until it is [lead] ahead of what has been heard; at the end, says there is no more.
+  void fill(SoLoud so, Duration lead) {
+    if (_ended) return;
+    final heard = (watch.elapsedMicroseconds * synth.rate / 1e6).round();
+    final want = heard + (lead.inMilliseconds * synth.rate / 1000).round();
+    while (synth.made < want && !synth.done) {
+      so.addAudioDataStream(source, synth.next(synth.rate ~/ 2));
+    }
+    if (synth.done) {
+      so.setDataIsEnded(source);
+      _ended = true;
+      timer?.cancel();
     }
   }
 }

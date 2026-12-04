@@ -5,13 +5,12 @@ library;
 
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'ambience_journey.dart';
+import 'ambience_journey_synth.dart';
 
-/// The sound is made at this rate: the tones are low, so there is no use for more.
-const journeyRate = 22050;
+export 'ambience_journey_synth.dart' show journeyRate;
 
 /// The size of the file a journey makes (16 bit; stereo for binaural, mono for isochronic).
 int journeyFileBytes(Journey journey, JourneyTone tone) =>
@@ -73,46 +72,12 @@ class _Job {
 void _work(_Job job) {
   final file = File(job.path).openSync(mode: FileMode.write);
   try {
-    final stereo = job.tone == JourneyTone.binaural;
-    final channels = stereo ? 2 : 1;
-    final frames = (job.journey.totalSeconds * journeyRate).round();
-    file.writeFromSync(_header(frames, channels));
-    const chunkFrames = journeyRate; // one second at a time
-    final out = ByteData(chunkFrames * channels * 2);
-    var left = 0.0, right = 0.0, pulse = 0.0; // the phase of each tone, carried on between frames
-    const twoPi = 2 * pi;
+    final synth = JourneySynth(job.journey, job.tone, hz: job.hz);
+    file.writeFromSync(_header(synth.totalFrames, synth.channels));
     var lastReport = -1.0;
-    for (var start = 0; start < frames; start += chunkFrames) {
-      final n = min(chunkFrames, frames - start);
-      for (var i = 0; i < n; i++) {
-        final t = (start + i) / journeyRate;
-        final beat = job.journey.beatAt(t);
-        final gain = job.journey.volumeAt(t) * 0.5;
-        if (stereo) {
-          // The ears are a beat apart around the carrier; both phases carry on, so the beat can change smoothly.
-          left += twoPi * (journeyCarrier - beat / 2) / journeyRate;
-          right += twoPi * (journeyCarrier + beat / 2) / journeyRate;
-          out.setInt16(i * 4, (sin(left) * gain * 32767).round(), Endian.little);
-          out.setInt16(i * 4 + 2, (sin(right) * gain * 32767).round(), Endian.little);
-        } else if (job.tone == JourneyTone.solfeggio) {
-          // One steady tone: only the loudness changes.
-          left += twoPi * job.hz / journeyRate;
-          out.setInt16(i * 2, (sin(left) * gain * 32767).round(), Endian.little);
-        } else {
-          left += twoPi * journeyCarrier / journeyRate;
-          pulse += twoPi * beat / journeyRate;
-          // A soft-edged on and off: clear pulses, with no click where it switches.
-          final s = sin(pulse);
-          final gate = 0.5 + 0.5 * (s / sqrt(s * s + 0.02));
-          out.setInt16(i * 2, (sin(left) * gate * gain * 32767).round(), Endian.little);
-        }
-      }
-      // Keep the phases small, so a long session loses no precision.
-      left %= twoPi;
-      right %= twoPi;
-      pulse %= twoPi;
-      file.writeFromSync(out.buffer.asUint8List(0, n * channels * 2));
-      final progress = (start + n) / frames;
+    while (!synth.done) {
+      file.writeFromSync(synth.next(journeyRate)); // one second at a time
+      final progress = synth.made / synth.totalFrames;
       if (progress - lastReport >= 0.02 || progress >= 1) {
         lastReport = progress;
         job.port.send(progress);

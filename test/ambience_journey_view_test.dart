@@ -174,6 +174,24 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    screenTest('the way a journey is made is a switch on the page, and in the settings', (tester) async {
+      await open(tester);
+      await tester.ensureVisible(find.byKey(const Key('journey-live')));
+      expect(tester.widget<SwitchListTile>(find.byKey(const Key('journey-live'))).value, isFalse);
+      expect(find.textContaining('made once and kept in a file'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('journey-live')));
+      await tester.pumpAndSettle();
+      expect(c.state.journeyLive, isTrue);
+      expect(find.textContaining('nothing is kept'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('journey-play-journey-quick-spark')));
+      await tester.pumpAndSettle();
+      expect(engine.streams.keys, ['journey-quick-spark']);
+      expect(files.prepared, isEmpty);
+      expect(find.byKey(const Key('journey-making-journey-quick-spark')), findsNothing, reason: 'nothing to wait for');
+      await tester.tap(find.byKey(const Key('journey-stop-journey-quick-spark')));
+      await tester.pumpAndSettle();
+    });
+
     screenTest('on the other phone it is the same page', (tester) async {
       await open(tester, owned: false);
       expect(find.byKey(const Key('journey-card-journey-deep-dive')), findsOneWidget);

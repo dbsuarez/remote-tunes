@@ -165,6 +165,8 @@ class RemoteAmbience extends ChangeNotifier implements AmbienceControls, Ambienc
   @override
   Future<void> setJourneyFrequency(double hz) => _do('jhz', {'hz': hz});
   @override
+  Future<void> setJourneyLive(bool live) => _do('jlive', {'on': live});
+  @override
   Future<void> saveJourney(Journey journey) => _do('saveJourney', {'journey': journey.toJson()});
   @override
   Future<void> deleteJourney(String journeyId) => _do('deleteJourney', {'id': journeyId});

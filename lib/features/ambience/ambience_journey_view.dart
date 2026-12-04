@@ -60,6 +60,7 @@ class JourneyPage extends StatelessWidget {
     required this.onStop,
     required this.onTone,
     required this.onHz,
+    required this.onLive,
     required this.onSave,
     required this.onDelete,
     this.enabled = true,
@@ -70,6 +71,7 @@ class JourneyPage extends StatelessWidget {
   final Future<void> Function(String id) onStop;
   final Future<void> Function(JourneyTone tone) onTone;
   final Future<void> Function(double hz) onHz;
+  final Future<void> Function(bool live) onLive;
   final Future<void> Function(Journey journey) onSave;
   final Future<void> Function(String id) onDelete;
   final bool enabled;
@@ -118,7 +120,14 @@ class JourneyPage extends StatelessWidget {
             style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
           ),
         ),
-        _ToneSwitch(tone: state.journeyTone, hz: state.journeyHz, onTone: enabled ? onTone : null, onHz: enabled ? onHz : null),
+        _ToneSwitch(
+          tone: state.journeyTone,
+          hz: state.journeyHz,
+          live: state.journeyLive,
+          onTone: enabled ? onTone : null,
+          onHz: enabled ? onHz : null,
+          onLive: enabled ? onLive : null,
+        ),
         const SizedBox(height: 8),
         for (final j in journeys) _JourneyCard(journey: j, state: state, onPlay: onPlay, onStop: onStop, enabled: enabled),
         if (state.ownJourneys.isNotEmpty)
@@ -146,10 +155,12 @@ class JourneyPage extends StatelessWidget {
 }
 
 class _ToneSwitch extends StatelessWidget {
-  const _ToneSwitch({required this.tone, required this.hz, required this.onTone, required this.onHz});
+  const _ToneSwitch({required this.tone, required this.hz, required this.live, required this.onTone, required this.onHz, required this.onLive});
 
   final JourneyTone tone;
   final double hz;
+  final bool live;
+  final Future<void> Function(bool live)? onLive;
   final Future<void> Function(JourneyTone tone)? onTone;
   final Future<void> Function(double hz)? onHz;
 
@@ -199,6 +210,20 @@ class _ToneSwitch extends StatelessWidget {
               },
               key: const Key('journey-tone-note'),
               style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+            ),
+            SwitchListTile(
+              key: const Key('journey-live'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Make it as it plays'),
+              subtitle: Text(
+                live
+                    ? 'On: the sound is made while it plays, so nothing is kept and a journey starts at once. It uses a little more battery.'
+                    : 'Off: the sound is made once and kept in a file, so it starts at once the next time.',
+                style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+              ),
+              value: live,
+              onChanged: onLive == null ? null : (v) => onLive!(v),
             ),
           ],
         ),

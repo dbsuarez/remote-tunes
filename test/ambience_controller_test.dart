@@ -8,6 +8,7 @@ import 'package:remote_tunes/features/ambience/ambience_beats.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
 import 'package:remote_tunes/features/ambience/ambience_icons.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_synth.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_noise.dart';
 import 'package:remote_tunes/features/ambience/ambience_tones.dart';
@@ -35,6 +36,16 @@ class FakeEngine implements AmbienceEngine {
 
   @override
   Future<void> setLooping(String id, bool loop) async => loop ? onceOnly.remove(id) : onceOnly.add(id);
+
+  /// The journeys played live.
+  final streams = <String, JourneySynth>{};
+  @override
+  Future<void> startStream(String id, JourneySynth synth, double volume) async {
+    if (broken.contains(id)) throw Exception('bad stream');
+    voices[id] = volume;
+    streams[id] = synth;
+    onceOnly.add(id);
+  }
 
   @override
   Duration? left(String id) => voices.containsKey(id) ? remaining : null;

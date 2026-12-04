@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -78,9 +79,16 @@ class _HelpScreenState extends State<HelpScreen> {
     super.dispose();
   }
 
+  /// The bundled guide, read here and not with `loadString`, which hands a file over 50 KB to another isolate (the
+  /// guide is that big now, and a test with a fake clock then never sees it arrive).
+  static Future<String> _readGuide() async {
+    final data = await rootBundle.load(HelpScreen.guideAsset);
+    return utf8.decode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+  }
+
   Future<void> _load() async {
     try {
-      final text = await (widget.loadGuide ?? () => rootBundle.loadString(HelpScreen.guideAsset))();
+      final text = await (widget.loadGuide ?? _readGuide)();
       if (mounted) setState(() => _guide = GuideDoc.parse(text));
     } catch (_) {
       if (mounted) setState(() => _failed = true);

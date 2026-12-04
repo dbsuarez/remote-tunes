@@ -8,6 +8,7 @@ import 'ambience_banner.dart';
 import 'ambience_beats.dart';
 import 'ambience_import.dart';
 import 'ambience_journey.dart';
+import 'ambience_journey_synth.dart';
 import 'ambience_models.dart';
 import 'ambience_picture.dart';
 import 'ambience_tones.dart';
@@ -18,6 +19,10 @@ abstract class AmbienceEngine {
   /// cannot be played.
   Future<void> start(String id, String path, double volume, {bool loop = true});
   Future<void> setLooping(String id, bool loop);
+
+  /// Plays the sound of a journey as it is made, a piece at a time (nothing is kept in a file), as the voice [id]. It
+  /// plays once. What [left] says for it is what is left of the journey.
+  Future<void> startStream(String id, JourneySynth synth, double volume);
 
   /// What is left of a voice that does not loop, or null if it cannot be told.
   Duration? left(String id);
@@ -188,6 +193,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   String? _mixName;
   String? _error;
   JourneyTone _journeyTone = JourneyTone.binaural;
+  bool _journeyLive = false;
   double _journeyHz = journeyDefaultHz;
   final Map<String, double> _preparing = {};
   final List<Journey> _ownJourneys = [];
@@ -266,6 +272,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       if (j['mix'] is String) _mixName = j['mix'] as String;
       _journeyTone = JourneyToneX.parse(j['journeyTone']);
       _journeyHz = journeyHzOr(j['journeyHz']);
+      _journeyLive = j['journeyLive'] == true;
       if (j['journeys'] is List) {
         for (final e in j['journeys'] as List) {
           if (Journey.fromJson(e) case final journey? when _ownJourneys.length < maxOwnJourneys && !_ownJourneys.any((x) => x.id == journey.id)) {
@@ -321,6 +328,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         if (_mixName != null) 'mix': _mixName,
         if (_journeyTone != JourneyTone.binaural) 'journeyTone': _journeyTone.name,
         if (_journeyHz != journeyDefaultHz) 'journeyHz': _journeyHz,
+        if (_journeyLive) 'journeyLive': true,
         if (_ownJourneys.isNotEmpty) 'journeys': [for (final j in _ownJourneys) j.toJson()],
       }));
     } catch (_) {}
@@ -458,6 +466,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         pictures: {for (final e in _banners.entries) e.key: e.value.file},
         journeyTone: _journeyTone,
         journeyHz: _journeyHz,
+        journeyLive: _journeyLive,
         preparing: Map.unmodifiable(_preparing),
         ownJourneys: List.unmodifiable(_ownJourneys),
       );
@@ -528,6 +537,14 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   Future<void> _startVoice(String id) async {
     try {
+      // A journey played live is made as it plays, a piece at a time.
+      final journey = isJourneyId(id) && _journeyLive ? _journeyOf(id) : null;
+      if (journey != null) {
+        await engine.startStream(id, JourneySynth(journey, _journeyTone, hz: _journeyHz), _volumeOf(id));
+        _voices.add(id);
+        await _startJourneyLayer(journey);
+        return;
+      }
       final path = await files.pathFor(id, _savedOf(id));
       if (path == null) throw const AmbienceException('no file');
       await _measure(id, path);
@@ -594,6 +611,15 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         await load();
         if (tone == _journeyTone) return;
         _journeyTone = tone;
+        notifyListeners();
+        await _save();
+      });
+
+  @override
+  Future<void> setJourneyLive(bool live) => _inTurn(() async {
+        await load();
+        if (live == _journeyLive) return;
+        _journeyLive = live;
         notifyListeners();
         await _save();
       });
@@ -850,7 +876,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
 
   @override
   Future<void> setActive(String soundId, bool on) {
-    if (on && isJourneyId(soundId) && !_active.containsKey(soundId)) return _startJourney(soundId);
+    if (on && isJourneyId(soundId) && !_active.containsKey(soundId) && !_journeyLive) return _startJourney(soundId);
     return _setActive(soundId, on);
   }
 

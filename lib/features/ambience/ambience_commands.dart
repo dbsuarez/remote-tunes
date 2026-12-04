@@ -80,6 +80,9 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
         await ambience.setMaxVolume(volume());
       case 'jtone':
         await ambience.setJourneyTone(JourneyToneX.parse(p['tone']));
+      case 'jlive':
+        if (p['on'] is! bool) bad('That ambience request needs on: true or false.');
+        await ambience.setJourneyLive(p['on'] as bool);
       case 'jhz':
         if (p['hz'] is! num) bad('That ambience request needs a frequency.');
         await ambience.setJourneyFrequency((p['hz'] as num).toDouble());

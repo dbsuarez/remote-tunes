@@ -1738,6 +1738,14 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
           keywords: 'journey binaural isochronic headphones speaker beat pulse',
           onTap: _chooseJourneyTone,
         ),
+        AmbienceSettingItem(
+          key: 'amb-set-journey-live',
+          icon: Icons.stream_rounded,
+          title: 'How journeys are made',
+          subtitle: state.journeyLive ? 'As they play: nothing is kept' : 'Made once and kept in a file',
+          keywords: 'journey live stream render file save battery',
+          onTap: () => _run(() => _c.setJourneyLive(!state.journeyLive)),
+        ),
         if (owner?.journeyStorage case final storage?)
           AmbienceSettingItem(
             key: 'amb-set-journey-files',
@@ -2404,6 +2412,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onStop: (id) => _run(() => _c.setActive(id, false)),
         onTone: (tone) => _run(() => _c.setJourneyTone(tone)),
         onHz: (hz) => _run(() => _c.setJourneyFrequency(hz)),
+        onLive: (live) => _run(() => _c.setJourneyLive(live)),
         onSave: (journey) => _run(() => _c.saveJourney(journey)),
         onDelete: (id) => _run(() => _c.deleteJourney(id)),
       );

@@ -277,7 +277,11 @@ class AmbienceState {
     this.preparing = const {},
     this.ownJourneys = const [],
     this.journeyHz = journeyDefaultHz,
+    this.journeyLive = false,
   });
+
+  /// Journeys are made as they play (nothing is kept), instead of being made once and kept.
+  final bool journeyLive;
 
   /// The steady tone of a Solfeggio journey, in Hz.
   final double journeyHz;
@@ -372,6 +376,7 @@ class AmbienceState {
         if (pictures.isNotEmpty) 'pics': pictures,
         if (journeyTone != JourneyTone.binaural) 'jtone': journeyTone.name,
         if (journeyHz != journeyDefaultHz) 'jhz': journeyHz,
+        if (journeyLive) 'jlive': true,
         if (preparing.isNotEmpty) 'prep': preparing,
         if (ownJourneys.isNotEmpty) 'cj': [for (final j in ownJourneys) j.toJson()],
       };
@@ -410,6 +415,7 @@ class AmbienceState {
       schedule: j['schedule'] is Map ? AmbienceSchedule.fromJson(j['schedule']) : null,
       journeyTone: JourneyToneX.parse(j['jtone']),
       journeyHz: journeyHzOr(j['jhz']),
+      journeyLive: j['jlive'] == true,
       ownJourneys: [
         if (j['cj'] is List)
           for (final e in j['cj'] as List)
@@ -518,6 +524,9 @@ abstract class AmbienceControls implements Listenable {
 
   /// The steady tone of a Solfeggio journey (one of [journeyHzChoices]).
   Future<void> setJourneyFrequency(double hz);
+
+  /// Journeys are made as they play (true) or made once and kept (false).
+  Future<void> setJourneyLive(bool live);
 
   /// Keeps a journey of the owner's (a new one, or one changed: it has the same id).
   Future<void> saveJourney(Journey journey);

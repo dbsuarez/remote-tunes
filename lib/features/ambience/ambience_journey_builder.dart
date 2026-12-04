@@ -42,6 +42,12 @@ Journey withMinutes(Journey j, double minutes) {
   );
 }
 
+/// This journey with the sound underneath it set.
+extension JourneyAmbient on Journey {
+  Journey copyWithAmbient(String? id, String? name) =>
+      Journey(id: this.id, name: this.name, blurb: blurb, stages: stages, ambientSoundId: id, ambientName: name);
+}
+
 /// One stage changed, and the stages next to it made to meet it: where one ends the next begins, so nothing jumps.
 Journey withStage(Journey j, int index, JourneyStage stage) {
   final stages = [...j.stages];

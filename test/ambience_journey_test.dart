@@ -8,6 +8,7 @@ import 'package:remote_tunes/features/ambience/ambience_journey.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart';
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_journey_render.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_synth.dart';
 import 'package:remote_tunes/features/ambience/ambience_phone.dart' show PhoneAmbienceFiles;
 
 import 'ambience_controller_test.dart' show FakeEngine, FakeFiles, MemoryAmbienceStore;
@@ -285,6 +286,27 @@ void main() {
       expect(rises, inInclusiveRange(7, 9), reason: '4 Hz for 2 seconds is 8 pulses');
     });
 
+    test('made a piece at a time, in any size of pieces, it is exactly what is written to the file', () async {
+      final path = '${dir.path}/p.wav';
+      await renderJourney(short, JourneyTone.binaural, path);
+      final file = File(path).readAsBytesSync().sublist(44);
+      for (final piece in [journeyRate ~/ 2, 1000, 7777]) {
+        final synth = JourneySynth(short, JourneyTone.binaural);
+        final out = BytesBuilder();
+        while (!synth.done) {
+          out.add(synth.next(piece));
+        }
+        expect(out.length, file.length, reason: 'pieces of $piece');
+        expect(out.toBytes(), orderedEquals(file), reason: 'pieces of $piece: no break where they meet');
+      }
+      final synth = JourneySynth(short, JourneyTone.binaural);
+      expect((synth.channels, synth.rate, synth.totalFrames, synth.done), (2, journeyRate, 8 * journeyRate, false));
+      synth.next(synth.totalFrames + 5);
+      expect(synth.done, isTrue);
+      expect(synth.next(10), isEmpty, reason: 'nothing after the end');
+      expect(JourneySynth(short, JourneyTone.isochronic).channels, 1);
+    });
+
     test('a file that is there is used and not made again', () async {
       final path = '${dir.path}/k.wav';
       File(path).writeAsBytesSync([1, 2, 3]);
@@ -364,6 +386,47 @@ void main() {
     tearDown(() async {
       await c.stop();
       c.dispose();
+    });
+
+    test('played live: made as it plays, nothing prepared or kept, with the tone and the steady tone chosen', () async {
+      await c.load();
+      await c.setJourneyTone(JourneyTone.solfeggio);
+      await c.setJourneyFrequency(417);
+      await c.setJourneyLive(true);
+      expect(c.state.journeyLive, isTrue);
+      await c.setActive('journey-quick-spark', true);
+      expect(files.prepared, isEmpty, reason: 'no file is made');
+      final synth = engine.streams['journey-quick-spark']!;
+      expect((synth.journey.id, synth.tone, synth.hz), ('journey-quick-spark', JourneyTone.solfeggio, 417));
+      expect(engine.onceOnly, contains('journey-quick-spark'));
+      expect(c.state.playing, isTrue);
+      expect(c.state.preparing, isEmpty);
+      final sent = AmbienceState.fromJson(c.state.toJson());
+      expect(sent.journeyLive, isTrue);
+      await c.setActive('journey-quick-spark', false);
+      expect(engine.voices, isEmpty);
+      await c.setJourneyLive(false);
+      await c.setActive('journey-quick-spark', true);
+      expect(files.prepared, isNotEmpty, reason: 'back to a file');
+    });
+
+    test('live, one of your own is made from its definition too, and its sound underneath comes in', () async {
+      await c.addFile('rain', '/down/rain.mp3');
+      await c.load();
+      await c.setJourneyLive(true);
+      await c.saveJourney(withMinutes(newJourney('journey-own-8').copyWithAmbient('rain', 'Rain'), 10));
+      await c.setActive('journey-own-8', true);
+      expect(engine.streams['journey-own-8']!.journey.totalMinutes, 10);
+      expect(c.state.active.keys, containsAll(['journey-own-8', 'rain']));
+    });
+
+    test('a journey that cannot be played live says so, and nothing plays', () async {
+      await c.load();
+      await c.setJourneyLive(true);
+      engine.broken.add('journey-build');
+      await c.setActive('journey-build', true);
+      expect(c.state.error, contains("couldn't be played"));
+      expect(engine.voices, isEmpty);
     });
 
     test('a journey of your own is kept, listed, made from its definition, and deleted', () async {
