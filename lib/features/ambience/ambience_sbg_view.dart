@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/widgets/empty_state.dart';
 import 'ambience_icons.dart';
@@ -38,6 +39,9 @@ ButtonStyle _roundStyle(ThemeData theme) => IconButton.styleFrom(
       disabledBackgroundColor: theme.colorScheme.primary.withValues(alpha: 0.35),
       disabledForegroundColor: theme.colorScheme.onPrimary.withValues(alpha: 0.7),
     );
+
+/// The ways to look at the sessions.
+enum _SbgView { cards, tiles, list }
 
 class SbgPage extends StatefulWidget {
   const SbgPage({
@@ -83,6 +87,50 @@ class _SbgPageState extends State<SbgPage> {
 
   /// The most there was left of each session that plays, to show how far it has got (a preview is shorter).
   final _total = <String, int>{};
+
+  /// How the sessions are shown: group cards that open a page, all the tiles under their groups, or the plain list.
+  static const _viewKey = 'ambience_sbg_view';
+  _SbgView _view = _SbgView.cards;
+
+  /// The group that is open (cards view), and the sessions picked (selecting).
+  String? _open;
+  bool _selecting = false;
+  final _picked = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadView();
+  }
+
+  Future<void> _loadView() async {
+    try {
+      final kept = (await SharedPreferences.getInstance()).getString(_viewKey);
+      final v = _SbgView.values.where((x) => x.name == kept).firstOrNull;
+      if (v != null && mounted) setState(() => _view = v);
+    } catch (_) {}
+  }
+
+  Future<void> _setView(_SbgView v) async {
+    setState(() {
+      _view = v;
+      _open = null;
+    });
+    try {
+      await (await SharedPreferences.getInstance()).setString(_viewKey, v.name);
+    } catch (_) {}
+  }
+
+  void _toggle(Iterable<String> ids) => setState(() {
+        _selecting = true;
+        final all = ids.every(_picked.contains);
+        all ? _picked.removeAll(ids) : _picked.addAll(ids);
+      });
+
+  void _stopSelecting() => setState(() {
+        _selecting = false;
+        _picked.clear();
+      });
 
   @override
   void dispose() {
@@ -218,7 +266,13 @@ class _SbgPageState extends State<SbgPage> {
         });
       }
     }
-    return ListView(
+    return PopScope(
+      canPop: _open == null && !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _selecting ? _stopSelecting() : setState(() => _open = null);
+      },
+      child: ListView(
       key: const PageStorageKey('amb-list-sbg'),
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       children: [
@@ -318,16 +372,16 @@ class _SbgPageState extends State<SbgPage> {
               onChanged: (v) => setState(() => _words = v),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-            child: Text(
-              words.isEmpty ? '${all.length} sessions in ${names.length} group${names.length == 1 ? '' : 's'}' : '${shown.length} found',
-              key: const Key('sbg-count'),
-              style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
-            ),
-          ),
+          _bar(theme, names, groups, words, shown),
           if (shown.isEmpty)
             Padding(padding: const EdgeInsets.only(top: 12), child: EmptyStateAnimation(message: 'No session matches "${_words.trim()}".', compact: true)),
+          ..._body(theme, names, groups, words, shown),
+        ],
+      ],
+    ));
+  }
+
+  List<Widget> _listBody(ThemeData theme, List<String> names, Map<String, List<SbgInfo>> groups, List<String> words) => [
           for (final g in names)
             Theme(
               data: theme.copyWith(dividerColor: Colors.transparent),
@@ -365,8 +419,317 @@ class _SbgPageState extends State<SbgPage> {
                 children: [for (final s in groups[g]!) _row(context, s)],
               ),
             ),
+  ];
+
+  /// The menu of one session (the same in the list and on a tile).
+  Widget _itemMenu(SbgInfo s, {bool small = false}) => PopupMenuButton<String>(
+        key: Key('sbg-menu-${s.id}'),
+        padding: EdgeInsets.zero,
+        iconSize: small ? 18 : 24,
+        constraints: small ? const BoxConstraints(minWidth: 28, minHeight: 28) : null,
+        onSelected: (v) => switch (v) {
+          'preview' => widget.onPreview(s.id),
+          'notes' => _notes(s),
+          'picture' => widget.onIcon!(s.id),
+          'select' => _toggle([s.id]),
+          _ => _delete([s], what: '"${s.name}"'),
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'preview', child: Text('Preview (a short version)')),
+          if (widget.onIcon != null) const PopupMenuItem(value: 'picture', child: Text('Change the picture')),
+          if (widget.onNotes != null) const PopupMenuItem(value: 'notes', child: Text('About this file')),
+          if (widget.onDelete != null || widget.onGroupIcon != null) const PopupMenuItem(value: 'select', child: Text('Select')),
+          if (widget.onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
         ],
+      );
+
+  String _pictureOf(SbgInfo s) {
+    final sound = widget.state.sound(s.id);
+    return sound == null ? sbgDefaultIcon(s.group) : ambienceIconName(sound);
+  }
+
+  /// The count, and the ways to look at the sessions (or, while selecting, what is picked and what can be done with it).
+  Widget _bar(ThemeData theme, List<String> names, Map<String, List<SbgInfo>> groups, List<String> words, List<SbgInfo> shown) {
+    final ids = {for (final s in widget.state.sbg) s.id};
+    final n = _picked.where(ids.contains).length;
+    if (_selecting) {
+      final scope = [for (final s in shown) if (_open == null || _view != _SbgView.cards || s.group == _open) s];
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
+        child: Row(
+          children: [
+            Expanded(child: Text('$n selected', key: const Key('sbg-selected-count'), style: theme.textTheme.titleSmall)),
+            TextButton(
+              key: const Key('sbg-select-all'),
+              onPressed: () => setState(() => _picked.addAll([for (final s in scope) s.id])),
+              child: const Text('All'),
+            ),
+            if (widget.onGroupIcon != null)
+              IconButton(
+                key: const Key('sbg-selected-picture'),
+                tooltip: 'Change the picture of the selected',
+                icon: const Icon(Icons.image_outlined),
+                onPressed: n == 0 || !widget.enabled ? null : () async {
+                  await widget.onGroupIcon!(_picked.where(ids.contains).toList());
+                  if (mounted) _stopSelecting();
+                },
+              ),
+            if (widget.onDelete != null)
+              IconButton(
+                key: const Key('sbg-selected-delete'),
+                tooltip: 'Delete the selected',
+                icon: const Icon(Icons.delete_outline_rounded),
+                onPressed: n == 0 || !widget.enabled ? null : () async {
+                  final chosen = [for (final s in widget.state.sbg) if (_picked.contains(s.id)) s];
+                  await _delete(chosen, what: chosen.length == 1 ? '"${chosen.first.name}"' : '${chosen.length} selected sessions');
+                  if (mounted) _stopSelecting();
+                },
+              ),
+            IconButton(key: const Key('sbg-select-done'), tooltip: 'Done', icon: const Icon(Icons.close_rounded), onPressed: _stopSelecting),
+          ],
+        ),
+      );
+    }
+    Widget view(_SbgView v, IconData icon, String tip) => IconButton(
+          key: Key('sbg-view-${v.name}'),
+          tooltip: tip,
+          visualDensity: VisualDensity.compact,
+          iconSize: 20,
+          isSelected: _view == v,
+          style: IconButton.styleFrom(
+            foregroundColor: Colors.white70,
+            backgroundColor: _view == v ? Colors.white.withValues(alpha: 0.22) : Colors.transparent,
+          ),
+          icon: Icon(icon, color: _view == v ? Colors.white : Colors.white70),
+          onPressed: () => _setView(v),
+        );
+    final open = _view == _SbgView.cards && _open != null && words.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              words.isEmpty ? '${widget.state.sbg.length} sessions in ${names.length} group${names.length == 1 ? '' : 's'}' : '${shown.length} found',
+              key: const Key('sbg-count'),
+              style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+            ),
+          ),
+          view(_SbgView.cards, Icons.folder_copy_outlined, 'Groups'),
+          view(_SbgView.tiles, Icons.grid_view_rounded, 'All as tiles'),
+          view(_SbgView.list, Icons.view_list_rounded, 'List'),
+          if (widget.onDelete != null || widget.onGroupIcon != null)
+            IconButton(
+              key: const Key('sbg-select'),
+              tooltip: 'Select',
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              icon: const Icon(Icons.checklist_rounded, color: Colors.white70),
+              onPressed: () => setState(() => _selecting = true),
+            ),
+          if (open) const SizedBox.shrink(),
+        ],
+      ),
+    );
+  }
+
+  /// What is shown under the search, by the way of looking: cards, tiles or the list.
+  List<Widget> _body(ThemeData theme, List<String> names, Map<String, List<SbgInfo>> groups, List<String> words, List<SbgInfo> shown) {
+    if (shown.isEmpty) return const [];
+    switch (_view) {
+      case _SbgView.list:
+        return _listBody(theme, names, groups, words);
+      case _SbgView.tiles:
+        return _tilesBody(theme, names, groups);
+      case _SbgView.cards:
+        // A search shows the sessions that match, under their groups.
+        if (words.isNotEmpty) return _tilesBody(theme, names, groups);
+        final open = _open != null && groups.containsKey(_open) ? _open : null;
+        if (open == null) {
+          return [
+            LayoutBuilder(builder: (context, c) {
+              final w = _cellWidth(c.maxWidth);
+              return Wrap(
+                key: const Key('sbg-cards'),
+                runSpacing: 6,
+                children: [for (final g in names) SizedBox(width: w, child: _card(theme, g, groups[g]!, w))],
+              );
+            }),
+          ];
+        }
+        return [
+          Row(
+            children: [
+              IconButton(key: const Key('sbg-back'), tooltip: 'All groups', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => setState(() => _open = null)),
+              Expanded(child: _heading(theme, open, groups[open]!)),
+            ],
+          ),
+          _tiles(theme, groups[open]!),
+        ];
+    }
+  }
+
+  /// How wide one tile or card is: three or more across.
+  double _cellWidth(double width) => width / (width / 112).floor().clamp(3, 8);
+
+  List<Widget> _tilesBody(ThemeData theme, List<String> names, Map<String, List<SbgInfo>> groups) => [
+        for (final g in names) ...[
+          Padding(padding: const EdgeInsets.only(top: 8), child: _heading(theme, g, groups[g]!)),
+          _tiles(theme, groups[g]!),
+        ],
+      ];
+
+  /// A group's name, how many it has, the marker when one of them plays, and its picture button.
+  Widget _heading(ThemeData theme, String g, List<SbgInfo> list) {
+    final playing = list.any((s) => widget.state.active.containsKey(s.id));
+    return Row(
+      children: [
+        const SizedBox(width: 4),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(g, key: Key('sbg-group-$g'), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+              Text(
+                '${list.length} session${list.length == 1 ? '' : 's'}${playing ? ' · playing now' : ''}',
+                key: Key('sbg-group-info-$g'),
+                style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+        if (playing) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(Icons.graphic_eq_rounded, key: Key('sbg-group-playing-$g'), size: 20, color: Colors.white)),
+        if (widget.onGroupIcon != null)
+          IconButton(
+            key: Key('sbg-group-picture-$g'),
+            tooltip: 'Change the picture of all in $g',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.image_outlined, size: 20),
+            onPressed: widget.enabled ? () => widget.onGroupIcon!([for (final s in list) s.id]) : null,
+          ),
       ],
+    );
+  }
+
+  /// The square the Ambience sounds use: a see-through white one that glows with a white border while it is on.
+  Widget _square(double side, Widget child, {bool on = false, bool picked = false}) => AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+        width: side,
+        height: side,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: on || picked ? 0.28 : 0.18),
+          borderRadius: BorderRadius.circular(side * 0.3),
+          border: on || picked ? Border.all(color: Colors.white, width: 3) : null,
+          boxShadow: [if (on) BoxShadow(color: Colors.white.withValues(alpha: 0.35), blurRadius: side * 0.28, spreadRadius: 1)],
+        ),
+        child: Center(child: child),
+      );
+
+  /// A group as a card: the picture of its first session, how many it has, and a marker when one plays.
+  Widget _card(ThemeData theme, String g, List<SbgInfo> list, double w) {
+    final side = w - 20;
+    final playing = list.any((s) => widget.state.active.containsKey(s.id));
+    final picked = list.every((s) => _picked.contains(s.id));
+    return InkWell(
+      key: Key('sbg-card-$g'),
+      borderRadius: BorderRadius.circular(18),
+      onTap: _selecting ? () => _toggle([for (final s in list) s.id]) : () => setState(() => _open = g),
+      onLongPress: widget.onDelete != null || widget.onGroupIcon != null ? () => _toggle([for (final s in list) s.id]) : null,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                _square(side, AmbiencePicture(_pictureOf(list.first), size: side * 0.47, color: Colors.white), on: playing, picked: _selecting && picked),
+                if (playing) const Positioned(top: 6, left: 8, child: Icon(Icons.graphic_eq_rounded, size: 16, color: Colors.white)),
+                Positioned(
+                  right: 8,
+                  bottom: 6,
+                  child: Text('${list.length}', key: Key('sbg-card-count-$g'), style: theme.textTheme.labelMedium),
+                ),
+                if (_selecting)
+                  Positioned(top: 4, right: 6, child: Icon(picked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, size: 20)),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(g, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tiles(ThemeData theme, List<SbgInfo> list) => LayoutBuilder(builder: (context, c) {
+        final w = _cellWidth(c.maxWidth);
+        return Wrap(
+          key: const Key('sbg-tiles'),
+          runSpacing: 6,
+          children: [for (final s in list) SizedBox(width: w, child: _tile(theme, s, w))],
+        );
+      });
+
+  /// A session as a tile, like a sound: tap to play or stop, hold to select, the corner menu for the rest.
+  Widget _tile(ThemeData theme, SbgInfo s, double w) {
+    final side = w - 20;
+    final on = widget.state.active.containsKey(s.id);
+    final left = on ? widget.state.onceLeft : null;
+    if (!on) {
+      _total.remove(s.id);
+    } else if (left != null && left > (_total[s.id] ?? 0)) {
+      _total[s.id] = left;
+    }
+    final picked = _picked.contains(s.id);
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '${s.name}, ${s.minutes} minutes',
+      child: InkWell(
+        key: Key('sbg-tile-${s.id}'),
+        borderRadius: BorderRadius.circular(18),
+        onTap: _selecting ? () => _toggle([s.id]) : (widget.enabled ? () => on ? widget.onStop(s.id) : widget.onPlay(s.id) : null),
+        onLongPress: widget.onDelete != null || widget.onGroupIcon != null ? () => _toggle([s.id]) : null,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            children: [
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  _square(side, AmbiencePicture(_pictureOf(s), key: Key('sbg-picture-${s.id}'), size: side * 0.47, color: Colors.white), on: on, picked: picked),
+                  if (on) const Positioned(top: 6, left: 8, child: Icon(Icons.graphic_eq_rounded, key: Key('sbg-playing'), size: 16, color: Colors.white)),
+                  Positioned(
+                    right: 8,
+                    bottom: 6,
+                    child: Text('${s.minutes}\u2032', key: Key('sbg-info-${s.id}'), style: theme.textTheme.labelSmall),
+                  ),
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: _selecting
+                        ? Padding(padding: const EdgeInsets.all(4), child: Icon(picked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, key: Key('sbg-check-${s.id}'), size: 20))
+                        : _itemMenu(s, small: true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(s.name, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(fontWeight: on ? FontWeight.bold : null)),
+              if (s.strength.isNotEmpty)
+                Text(s.strength, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall?.copyWith(color: Colors.white60)),
+              if (on) ...[
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  key: Key('sbg-progress-${s.id}'),
+                  value: left == null || (_total[s.id] ?? 0) == 0 ? null : (1 - left / _total[s.id]!).clamp(0.0, 1.0),
+                ),
+                if (left != null) Text('${_clock(left)} left', key: Key('sbg-left-${s.id}'), style: theme.textTheme.labelSmall),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -379,9 +742,11 @@ class _SbgPageState extends State<SbgPage> {
     } else if (left != null && left > (_total[s.id] ?? 0)) {
       _total[s.id] = left;
     }
+    final picked = _picked.contains(s.id);
     return Card(
       key: Key('sbg-row-${s.id}'),
-      color: Colors.white.withValues(alpha: on ? 0.22 : 0.1),
+      color: Colors.white.withValues(alpha: on || picked ? 0.22 : 0.1),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: picked ? const BorderSide(color: Colors.white, width: 2) : BorderSide.none),
       margin: const EdgeInsets.only(bottom: 6),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
@@ -389,6 +754,8 @@ class _SbgPageState extends State<SbgPage> {
           children: [
             ListTile(
               dense: true,
+              onTap: _selecting ? () => _toggle([s.id]) : null,
+              onLongPress: widget.onDelete != null || widget.onGroupIcon != null ? () => _toggle([s.id]) : null,
               contentPadding: const EdgeInsets.only(left: 4, right: 0),
               leading: Builder(builder: (context) {
                 final sound = widget.state.sound(s.id);
@@ -407,7 +774,9 @@ class _SbgPageState extends State<SbgPage> {
                 key: Key('sbg-info-${s.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
               ),
-              trailing: Row(
+              trailing: _selecting
+                  ? Icon(picked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, key: Key('sbg-check-${s.id}'))
+                  : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   on
@@ -423,21 +792,7 @@ class _SbgPageState extends State<SbgPage> {
                           tooltip: 'Play',
                           onPressed: widget.enabled ? () => widget.onPlay(s.id) : null,
                           icon: const Icon(Icons.play_arrow_rounded)),
-                  PopupMenuButton<String>(
-                    key: Key('sbg-menu-${s.id}'),
-                    onSelected: (v) => switch (v) {
-                      'preview' => widget.onPreview(s.id),
-                      'notes' => _notes(s),
-                      'picture' => widget.onIcon!(s.id),
-                      _ => _delete([s], what: '"${s.name}"'),
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'preview', child: Text('Preview (a short version)')),
-                      if (widget.onIcon != null) const PopupMenuItem(value: 'picture', child: Text('Change the picture')),
-                      if (widget.onNotes != null) const PopupMenuItem(value: 'notes', child: Text('About this file')),
-                      if (widget.onDelete != null) const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                  ),
+                  _itemMenu(s),
                 ],
               ),
             ),

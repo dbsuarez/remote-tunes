@@ -33,7 +33,7 @@ void main() {
   });
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({"ambience_sbg_view": "list"});
     engine = FakeEngine();
     files = FakeFiles();
     c = AmbienceController(engine: engine, files: files, store: MemoryAmbienceStore());
@@ -379,6 +379,98 @@ void main() {
       await fromMenu(tester, 'sbg-arrange-auto');
       expect(c.state.sbgArranged, isFalse);
       expect(top('Focus'), lessThan(top('Sleep')));
+    });
+
+    group('looking at them', () {
+      setUp(() => SharedPreferences.setMockInitialValues({}));
+
+      screenTest('groups are cards that open a page of tiles; tap a tile to play, and back goes to the cards', (tester) async {
+        await fill();
+        await open(tester);
+        expect(find.byKey(const Key('sbg-cards')), findsOneWidget);
+        expect(find.byKey(const Key('sbg-card-Sleep')), findsOneWidget);
+        expect(find.byKey(const Key('sbg-card-count-Sleep')), findsOneWidget);
+        expect(find.byKey(Key('sbg-tile-${idOf('Alpha')}')), findsNothing, reason: 'closed');
+        await tester.tap(find.byKey(const Key('sbg-card-Sleep')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key('sbg-tile-${idOf('Alpha')}')), findsOneWidget);
+        expect(find.byKey(Key('sbg-tile-${idOf('Charlie')}')), findsNothing, reason: 'another group');
+        await tester.tap(find.byKey(Key('sbg-tile-${idOf('Alpha')}')));
+        await tester.pumpAndSettle();
+        expect(c.state.active.keys, contains(idOf('Alpha')));
+        expect(find.byKey(const Key('sbg-group-playing-Sleep')), findsOneWidget);
+        await tester.tap(find.byKey(Key('sbg-tile-${idOf('Alpha')}')));
+        await tester.pumpAndSettle();
+        expect(c.state.active, isEmpty);
+        await tester.tap(find.byKey(const Key('sbg-back')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('sbg-cards')), findsOneWidget);
+      });
+
+      screenTest('a card shows a marker while one of its sessions plays, also when it is closed', (tester) async {
+        await fill();
+        await c.setActive(idOf('Charlie'), true);
+        await open(tester);
+        expect(find.byKey(const Key('sbg-card-Focus')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const Key('sbg-card-Focus')), matching: find.byIcon(Icons.graphic_eq_rounded)), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const Key('sbg-card-Sleep')), matching: find.byIcon(Icons.graphic_eq_rounded)), findsNothing);
+      });
+
+      screenTest('the three views are chosen on the page and remembered; a search shows tiles under their groups', (tester) async {
+        await fill();
+        await open(tester);
+        await tester.tap(find.byKey(const Key('sbg-view-tiles')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key('sbg-tile-${idOf('Alpha')}')), findsOneWidget);
+        expect(find.byKey(Key('sbg-tile-${idOf('Charlie')}')), findsOneWidget, reason: 'all of them, under their groups');
+        expect((await SharedPreferences.getInstance()).getString('ambience_sbg_view'), 'tiles');
+        await tester.tap(find.byKey(const Key('sbg-view-list')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key('sbg-group-Sleep')), findsOneWidget);
+        expect(find.byKey(Key('sbg-tile-${idOf('Alpha')}')), findsNothing);
+        await tester.tap(find.byKey(const Key('sbg-view-cards')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('sbg-search')), 'bravo');
+        await tester.pumpAndSettle();
+        expect(find.byKey(Key('sbg-tile-${idOf('Bravo')}')), findsOneWidget);
+        expect(find.byKey(Key('sbg-tile-${idOf('Alpha')}')), findsNothing);
+      });
+
+      screenTest('selecting: hold a tile, pick more, delete the picked after asking', (tester) async {
+        await fill();
+        await open(tester);
+        await tester.tap(find.byKey(const Key('sbg-card-Sleep')));
+        await tester.pumpAndSettle();
+        await tester.longPress(find.byKey(Key('sbg-tile-${idOf('Alpha')}')));
+        await tester.pumpAndSettle();
+        expect(text(tester, 'sbg-selected-count'), '1 selected');
+        await tester.tap(find.byKey(Key('sbg-tile-${idOf('Bravo')}')));
+        await tester.pumpAndSettle();
+        expect(text(tester, 'sbg-selected-count'), '2 selected');
+        expect(c.state.active, isEmpty, reason: 'tapping while selecting does not play');
+        await tester.tap(find.byKey(const Key('sbg-selected-delete')));
+        await tester.pumpAndSettle();
+        expect(find.text('Delete 2 selected sessions?'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('sbg-delete-yes')));
+        await tester.pumpAndSettle();
+        expect(c.state.sbg.map((s) => s.name).toSet(), {'Charlie', 'Delta'});
+        expect(find.byKey(const Key('sbg-selected-count')), findsNothing, reason: 'selecting is over');
+      });
+
+      screenTest('selecting a whole group from its card, All, and Done', (tester) async {
+        await fill();
+        await open(tester);
+        await tester.longPress(find.byKey(const Key('sbg-card-Focus')));
+        await tester.pumpAndSettle();
+        expect(text(tester, 'sbg-selected-count'), '2 selected');
+        await tester.tap(find.byKey(const Key('sbg-select-all')));
+        await tester.pumpAndSettle();
+        expect(text(tester, 'sbg-selected-count'), '4 selected');
+        await tester.tap(find.byKey(const Key('sbg-select-done')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('sbg-selected-count')), findsNothing);
+        expect(c.state.sbg, hasLength(4));
+      });
     });
 
     screenTest('Delete all takes every one away after asking', (tester) async {
