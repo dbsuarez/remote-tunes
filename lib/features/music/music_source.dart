@@ -1,3 +1,4 @@
+import '../player/playback_log.dart';
 import '../../core/song_sort.dart';
 import 'dart:typed_data';
 
@@ -294,5 +295,8 @@ String friendlyError(Object error) {
   if (error is ControllerException) return error.message;
   if (error is PlaybackException) return error.message;
   if (error is ImportException) return error.message;
+  // The words say nothing of what failed, so the real error is kept in the Diagnostics memory (Settings > Diagnostics).
+  final detail = error.toString().replaceAll(RegExp(r'\s+'), ' ');
+  PlaybackLog.add('error: ${error.runtimeType}: ${detail.length > 160 ? detail.substring(0, 160) : detail}');
   return 'Something went wrong. Please try again.';
 }

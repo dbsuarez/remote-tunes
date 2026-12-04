@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/core/models/enums.dart';
 import 'package:remote_tunes/core/protocol/library_models.dart';
@@ -20,6 +22,8 @@ class _Source implements MusicSource {
   ];
   final played = <(List<int>, int?)>[];
   final queueItemsPlayed = <int>[];
+  final queued = <(List<int>, bool)>[];
+  final addedToPlaylist = <(int, List<int>)>[];
   final asked = <String>[];
 
   @override
@@ -71,6 +75,15 @@ class _Source implements MusicSource {
 
   @override
   Future<void> playQueueItem(int id) async => queueItemsPlayed.add(id);
+
+  @override
+  Future<void> queueSongs(List<int> songIds, {bool playNext = false}) async => queued.add((songIds, playNext));
+
+  @override
+  Future<int> addToPlaylist(int playlistId, List<int> songIds) async {
+    addedToPlaylist.add((playlistId, songIds));
+    return songIds.length;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -265,6 +278,96 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('queue-3')));
     await tester.pump();
     expect(session.source.queueItemsPlayed, [3]);
+    await done(tester);
+  });
+
+  testWidgets('keys: space plays and pauses, the arrows seek and change the volume, and typing in a box is left alone', (tester) async {
+    await open(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(session.calls, ['toggle', 'seek 10', 'seek 0', 'volume']);
+    session.calls.clear();
+    await tester.tap(find.byKey(const Key('studio-search')));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(session.calls, isEmpty, reason: 'a space typed in the search box does not pause the music');
+    await done(tester);
+  });
+
+  testWidgets('the headings sort the songs, and the order is the one that plays', (tester) async {
+    await open(tester);
+    List<int> shown() => [1, 2, 3]..sort((a, b) => tester.getTopLeft(find.byKey(ValueKey('song-$a'))).dy.compareTo(tester.getTopLeft(find.byKey(ValueKey('song-$b'))).dy));
+    expect(shown(), [1, 2, 3]);
+    await tester.tap(find.byKey(const ValueKey('sort-title')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sort-title')));
+    await tester.pump();
+    expect(shown(), [3, 2, 1], reason: 'Z to A: Charlie, Bravo, Alpha');
+    await tester.tap(find.byKey(const ValueKey('song-3')));
+    await tester.pump();
+    expect(session.source.played.last.$1, [3, 2, 1]);
+    expect(session.source.played.last.$2, 3);
+    await tester.tap(find.byKey(const ValueKey('sort-title')));
+    await tester.pump();
+    expect(shown(), [1, 2, 3], reason: 'a third tap goes back to the order given');
+    await done(tester);
+  });
+
+  testWidgets('the menu of a row: play next, add to the queue, add to a playlist', (tester) async {
+    await open(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('song-2'))));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('song-menu-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Play next'));
+    await tester.pumpAndSettle();
+    expect(session.source.queued.last.$1, [2]);
+    expect(session.source.queued.last.$2, isTrue);
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('song-3'))));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('song-menu-3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to the queue'));
+    await tester.pumpAndSettle();
+    expect(session.source.queued.last.$1, [3]);
+    expect(session.source.queued.last.$2, isFalse);
+    await mouse.moveTo(tester.getCenter(find.byKey(const ValueKey('song-1'))));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('song-menu-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add to a playlist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add-to-7')));
+    await tester.pumpAndSettle();
+    expect(session.source.addedToPlaylist.last.$1, 7);
+    expect(session.source.addedToPlaylist.last.$2, [1]);
+    await mouse.removePointer();
+    await done(tester);
+  });
+
+  testWidgets('a narrow window shows pages instead of panels, with the compact bar', (tester) async {
+    await open(tester, size: const Size(420, 800));
+    expect(find.byKey(const Key('studio-pages')), findsOneWidget);
+    expect(find.byKey(const Key('bar-compact')), findsOneWidget);
+    expect(find.byKey(const Key('panel-left')), findsNothing);
+    expect(find.byKey(const ValueKey('song-1')), findsOneWidget, reason: 'it opens on the songs');
+    await tester.tap(find.descendant(of: find.byKey(const Key('studio-pages')), matching: find.text('Library')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('lib-playlist-7')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'My Mix', reason: 'choosing something shows the songs');
+    await tester.tap(find.descendant(of: find.byKey(const Key('studio-pages')), matching: find.text('Playing')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('np-title')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bar-play')));
+    expect(session.calls, contains('toggle'));
+    expect(tester.takeException(), isNull);
     await done(tester);
   });
 

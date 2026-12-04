@@ -202,7 +202,7 @@ void main() {
     testWidgets('shows the words, the controls, and plays at once', (tester) async {
       await open(tester);
       expect(engine.calls, containsAllInOrder(['prepare bundled', 'load', 'play']));
-      expect(find.byKey(const Key('karaoke-current')), findsOneWidget);
+      expect(find.byKey(const Key('stage-current')), findsOneWidget);
       for (final k in ['karaoke-play', 'karaoke-stop', 'karaoke-back', 'karaoke-forward', 'karaoke-position', 'karaoke-tempo', 'karaoke-key']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
@@ -214,7 +214,7 @@ void main() {
 
     testWidgets('the same controls in landscape', (tester) async {
       await open(tester, size: const Size(900, 420));
-      expect(find.byKey(const Key('karaoke-current')), findsOneWidget);
+      expect(find.byKey(const Key('stage-current')), findsOneWidget);
       for (final k in ['karaoke-play', 'karaoke-tempo', 'karaoke-key', 'karaoke-position']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }

@@ -85,9 +85,16 @@ void main() {
     position.value = 2100;
     await tester.pumpAndSettle();
     expect(current(tester), 'Second line');
-    position.value = 5000; // a line shows a little before it is sung
+    // The line just sung stays lit and in view until the next one starts (it does not vanish), and the one before it too.
+    position.value = 5000;
+    await tester.pumpAndSettle();
+    expect(current(tester), 'Third line');
+    expect(find.text('Second line', findRichText: true), findsWidgets);
+    expect(find.text('Third line', findRichText: true), findsWidgets);
+    position.value = 6000;
     await tester.pumpAndSettle();
     expect(current(tester), 'Fourth line');
+    expect(find.text('Third line', findRichText: true), findsWidgets, reason: 'the one just sung is still above');
   });
 
   testWidgets('the list of songs slides in from the button, and from the edge, and a tap outside shuts it', (tester) async {

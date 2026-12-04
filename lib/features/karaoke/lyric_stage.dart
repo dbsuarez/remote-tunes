@@ -45,7 +45,7 @@ class LyricStage extends StatefulWidget {
     this.controls,
     this.pickFile,
     this.emptyText = 'No words for this song.',
-    this.lineLead = const Duration(milliseconds: 1200),
+    this.lineLead = const Duration(milliseconds: 800),
     this.embedded = false,
     this.onExpand,
   });
@@ -136,7 +136,7 @@ class _LyricStageState extends State<LyricStage> {
           key: const Key('stage-tap'),
           behavior: HitTestBehavior.opaque,
           onTap: _songs ? () => _setSongs(false) : _toggleBar,
-          child: SafeArea(child: _Words(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText)),
+          child: SafeArea(child: StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText)),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.
         if (songsPanel != null && !_songs)
@@ -222,74 +222,155 @@ class _LyricStageState extends State<LyricStage> {
   }
 }
 
-/// The lines of the words around the one being sung.
-class _Words extends StatelessWidget {
-  const _Words({required this.lines, required this.position, required this.lead, required this.empty});
+/// The lines of the words as a column that scrolls up as the song goes: the line being sung is lit word by word (in a soft
+/// dark band), the lines already sung stay above it a little dimmer, the ones to come are below, and each turns smoothly.
+/// A line that has been sung stays lit until the next one starts.
+class StageWords extends StatefulWidget {
+  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1});
 
   final List<StageLine> lines;
   final ValueListenable<int> position;
+
+  /// The next line starts to come into place this long before it is sung (it is lit only when it starts).
   final Duration lead;
   final String empty;
 
+  /// 1 is the usual size for the screen.
+  final double fontScale;
+
+  @override
+  State<StageWords> createState() => _StageWordsState();
+}
+
+class _StageWordsState extends State<StageWords> {
+  final _keys = <int, GlobalKey>{};
+  int _active = -1; // the line sung now (or last): lit
+  int _focus = 0; // the line scrolled to the middle
+  int _lit = 0; // how many of the words of the active line have been sung
+  int _scrolledTo = -2;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.position.addListener(_follow);
+    _follow();
+  }
+
+  @override
+  void didUpdateWidget(StageWords old) {
+    super.didUpdateWidget(old);
+    if (old.position != widget.position) {
+      old.position.removeListener(_follow);
+      widget.position.addListener(_follow);
+    }
+    if (old.lines != widget.lines) {
+      _keys.clear();
+      _scrolledTo = -2;
+      _follow();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.position.removeListener(_follow);
+    super.dispose();
+  }
+
+  /// Works out which line is sung and which is in the middle, and redraws only when that changes.
+  void _follow() {
+    final lines = widget.lines;
+    if (lines.isEmpty) return;
+    final ms = widget.position.value;
+    var active = -1;
+    var focus = 0;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].startMs <= ms) active = i;
+      if (lines[i].startMs - widget.lead.inMilliseconds <= ms) focus = i;
+    }
+    final lit = active < 0 ? 0 : lines[active].words.where((w) => w.ms <= ms).length;
+    if (active != _active || focus != _focus || lit != _lit) {
+      setState(() {
+        _active = active;
+        _focus = focus;
+        _lit = lit;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final lines = widget.lines;
     final size = MediaQuery.sizeOf(context);
-    // In a part of the screen the type is a little smaller.
-    final big = (size.shortestSide * 0.085).clamp(26.0, 58.0) * (MediaQuery.sizeOf(context).width < 700 ? 0.8 : 1.0);
+    final big = (size.shortestSide * 0.085).clamp(26.0, 58.0) * (size.width < 700 ? 0.8 : 1.0) * widget.fontScale;
     if (lines.isEmpty) {
-      return Center(child: Text(empty, key: const Key('stage-empty'), style: TextStyle(fontSize: big * 0.6, color: Colors.white70)));
+      return Center(child: Text(widget.empty, key: const Key('stage-empty'), style: TextStyle(fontSize: big * 0.6, color: Colors.white70)));
     }
-    return ValueListenableBuilder<int>(
-      valueListenable: position,
-      builder: (context, ms, _) {
-        var at = -1;
-        for (var i = 0; i < lines.length; i++) {
-          if (lines[i].startMs - lead.inMilliseconds <= ms) {
-            at = i;
-          } else {
-            break;
-          }
+    final accent = Theme.of(context).colorScheme.primary;
+    // Moves the line for the middle to the middle, smoothly, after this frame.
+    if (_focus != _scrolledTo) {
+      _scrolledTo = _focus;
+      final target = _focus;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _keys[target]?.currentContext;
+        if (mounted && ctx != null) {
+          Scrollable.ensureVisible(ctx, alignment: 0.42, duration: const Duration(milliseconds: 650), curve: Curves.easeInOutCubic);
         }
-        final shown = at < 0 ? 0 : at;
-        String? line(int i) => i >= 0 && i < lines.length ? lines[i].text : null;
-        Widget dim(String? t, double scale) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 4),
-              child: _Outlined(spans: [TextSpan(text: t ?? '', style: TextStyle(color: Colors.white.withValues(alpha: 0.55)))], fontSize: big * scale, weight: FontWeight.w600),
-            );
-        final words = lines[shown].words;
-        final lit = at < 0 ? 0 : words.where((w) => w.ms <= ms).length;
-        final accent = Theme.of(context).colorScheme.primary;
-        return Center(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            child: Column(
-              key: ValueKey(shown),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                dim(line(shown - 1), 0.6),
-                const SizedBox(height: 8),
-                // A soft dark band behind the line being sung, so it reads on any picture or video.
-                DecoratedBox(
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.32), borderRadius: BorderRadius.circular(22)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                    child: _Outlined(
-                      key: const Key('stage-current'),
-                      spans: [for (var i = 0; i < words.length; i++) TextSpan(text: words[i].text, style: TextStyle(color: i < lit ? accent : Colors.white))],
-                      fontSize: big,
-                      weight: FontWeight.w800,
-                      maxLines: 3,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                dim(line(shown + 1), 0.6),
-                dim(line(shown + 2), 0.5),
-              ],
+      });
+    }
+    final shownActive = _active;
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Padding(
+          // Room above and below, so any line can be brought to the middle.
+          padding: EdgeInsets.symmetric(vertical: box.maxHeight * 0.45, horizontal: 20),
+          child: Column(
+            children: [
+              for (var i = 0; i < lines.length; i++) _line(context, i, lines[i], big, accent, shownActive),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context, int i, StageLine line, double big, Color accent, int active) {
+    final isActive = i == active;
+    // The one sung now is full; the others fade with how far they are from it.
+    final reference = active < 0 ? _focus : active;
+    final distance = (i - reference).abs();
+    final opacity = isActive ? 1.0 : (i < reference ? (0.62 - 0.1 * (distance - 1)).clamp(0.18, 0.62) : (0.6 - 0.1 * (distance - 1)).clamp(0.18, 0.6));
+    final words = line.words;
+    final lit = isActive ? _lit : (i < reference ? words.length : 0);
+    final key = _keys.putIfAbsent(i, GlobalKey.new);
+    return KeyedSubtree(
+      key: key,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 450),
+        opacity: opacity,
+        child: AnimatedScale(
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+          scale: isActive ? 1.0 : 0.78,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 450),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: isActive ? 0.32 : 0), borderRadius: BorderRadius.circular(22)),
+              child: _Outlined(
+                key: i == (active >= 0 ? active : _focus) ? const Key('stage-current') : null,
+                spans: [
+                  for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? (isActive ? accent : Colors.white) : Colors.white)),
+                ],
+                fontSize: big,
+                weight: FontWeight.w800,
+                maxLines: 3,
+              ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

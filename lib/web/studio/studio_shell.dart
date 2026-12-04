@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/lyrics/lrc.dart';
 import '../../core/models/enums.dart';
@@ -34,7 +35,7 @@ String _long(int seconds) {
 }
 
 class StudioShell extends StatefulWidget {
-  const StudioShell({super.key, required this.session, this.sizes, this.actions = const [], this.brand = 'RemoteTunes', this.modeSwitch});
+  const StudioShell({super.key, required this.session, this.sizes, this.actions = const [], this.brand = 'RemoteTunes', this.modeSwitch, this.canEditPlaylists = true});
 
   /// The player as it is now (the page builds a new one whenever it changes).
   final PlaybackSession session;
@@ -49,6 +50,9 @@ class StudioShell extends StatefulWidget {
   /// The switch between playing here and controlling the phone (null: none).
   final Widget? modeSwitch;
 
+  /// Songs can be added to the playlists from the menu of a row (the cloud's playlists are changed in its own page).
+  final bool canEditPlaylists;
+
   @override
   State<StudioShell> createState() => _StudioShellState();
 }
@@ -58,6 +62,9 @@ class _StudioShellState extends State<StudioShell> {
   StudioSizes? _sizes;
   final _search = TextEditingController();
   Timer? _typing;
+
+  /// In a narrow window the three panels are pages: 0 library, 1 songs, 2 the song playing.
+  int _page = 1;
 
   PlaybackSession get session => widget.session;
 
@@ -97,30 +104,79 @@ class _StudioShellState extends State<StudioShell> {
     _library.select(const StudioSelection.all());
   }
 
+  /// The keys of a music player: space plays and pauses, the arrows seek and change the volume. Typing in a box is left alone.
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) return KeyEventResult.ignored;
+    if (focus?.context?.widget is EditableText) return KeyEventResult.ignored;
+    final p = session.state;
+    final key = event.logicalKey;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    if (key == LogicalKeyboardKey.space) {
+      session.toggle();
+    } else if (key == LogicalKeyboardKey.arrowRight) {
+      shift ? session.next() : session.seek(p.positionSeconds + 5);
+    } else if (key == LogicalKeyboardKey.arrowLeft) {
+      shift ? session.previous() : session.seek((p.positionSeconds - 5).clamp(0, 1 << 30));
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      session.setVolume((p.volume + 0.05).clamp(0.0, 1.0));
+    } else if (key == LogicalKeyboardKey.arrowDown) {
+      session.setVolume((p.volume - 0.05).clamp(0.0, 1.0));
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = _sizes;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _TopBar(brand: widget.brand, search: _search, onTyped: _typed, onHome: _home, actions: widget.actions, sizes: sizes, modeSwitch: widget.modeSwitch),
-            Expanded(
-              child: sizes == null
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: ResizablePanels(
-                        sizes: sizes,
-                        left: _Panel(child: _LibraryPanel(library: _library)),
-                        middle: _Panel(child: _SongsPanel(library: _library, session: session)),
-                        right: _Panel(child: _NowPlayingPanel(session: session, onHide: () => sizes.toggleRight(false))),
-                      ),
-                    ),
-            ),
-            _PlayerBar(session: session),
-          ],
+    final narrow = MediaQuery.sizeOf(context).width < studioMinWidth;
+    final pages = [
+      _Panel(child: _LibraryPanel(library: _library, onPicked: () => setState(() => _page = 1))),
+      _Panel(child: _SongsPanel(library: _library, session: session, canEditPlaylists: widget.canEditPlaylists)),
+      _Panel(child: _NowPlayingPanel(session: session, onHide: () => setState(() => _page = 1))),
+    ];
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _key,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _TopBar(brand: widget.brand, search: _search, onTyped: _typed, onHome: _home, actions: widget.actions, sizes: narrow ? null : sizes, modeSwitch: widget.modeSwitch, compact: narrow),
+              Expanded(
+                child: narrow
+                    ? Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: IndexedStack(index: _page, children: pages))
+                    : sizes == null
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: ResizablePanels(
+                              sizes: sizes,
+                              left: pages[0],
+                              middle: pages[1],
+                              right: _Panel(child: _NowPlayingPanel(session: session, onHide: () => sizes.toggleRight(false))),
+                            ),
+                          ),
+              ),
+              if (narrow)
+                NavigationBar(
+                  key: const Key('studio-pages'),
+                  height: 56,
+                  selectedIndex: _page,
+                  onDestinationSelected: (i) => setState(() => _page = i),
+                  destinations: const [
+                    NavigationDestination(icon: Icon(Icons.library_music_outlined), selectedIcon: Icon(Icons.library_music_rounded), label: 'Library'),
+                    NavigationDestination(icon: Icon(Icons.queue_music_outlined), selectedIcon: Icon(Icons.queue_music_rounded), label: 'Songs'),
+                    NavigationDestination(icon: Icon(Icons.album_outlined), selectedIcon: Icon(Icons.album_rounded), label: 'Playing'),
+                  ],
+                ),
+              _PlayerBar(session: session, compact: MediaQuery.sizeOf(context).width < 700),
+            ],
+          ),
         ),
       ),
     );
@@ -144,9 +200,10 @@ class _Panel extends StatelessWidget {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.brand, required this.search, required this.onTyped, required this.onHome, required this.actions, required this.sizes, this.modeSwitch});
+  const _TopBar({required this.brand, required this.search, required this.onTyped, required this.onHome, required this.actions, required this.sizes, this.modeSwitch, this.compact = false});
 
   final Widget? modeSwitch;
+  final bool compact;
 
   final String brand;
   final TextEditingController search;
@@ -158,6 +215,34 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (compact) {
+      // A narrow window: the switch and the buttons on one line, the search under them.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: Column(
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [if (modeSwitch != null) modeSwitch!, const SizedBox(width: 8), ...actions]),
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              key: const Key('studio-search'),
+              controller: search,
+              onChanged: onTyped,
+              decoration: InputDecoration(
+                hintText: 'What do you want to play?',
+                prefixIcon: const Icon(Icons.search_rounded),
+                isDense: true,
+                filled: true,
+                fillColor: const Color(0xFF242424),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: Row(
@@ -209,9 +294,12 @@ class _TopBar extends StatelessWidget {
 // ------------------------------------------------------------------------------------------ the library (left)
 
 class _LibraryPanel extends StatelessWidget {
-  const _LibraryPanel({required this.library});
+  const _LibraryPanel({required this.library, this.onPicked});
 
   final StudioLibrary library;
+
+  /// Called when a playlist, artist or album was chosen (a narrow window then shows the songs).
+  final VoidCallback? onPicked;
 
   @override
   Widget build(BuildContext context) {
@@ -232,7 +320,10 @@ class _LibraryPanel extends StatelessWidget {
                 title: p.name,
                 subtitle: 'Playlist · ${p.songCount} songs',
                 selected: library.selection.same(sel),
-                onTap: () => library.select(sel),
+                onTap: () {
+                  library.select(sel);
+                  onPicked?.call();
+                },
               ));
             }
           case LibraryTab.artists:
@@ -244,7 +335,10 @@ class _LibraryPanel extends StatelessWidget {
                 title: a.name,
                 subtitle: 'Artist · ${a.songCount} songs',
                 selected: library.selection.same(sel),
-                onTap: () => library.select(sel),
+                onTap: () {
+                  library.select(sel);
+                  onPicked?.call();
+                },
               ));
             }
           case LibraryTab.albums:
@@ -256,7 +350,10 @@ class _LibraryPanel extends StatelessWidget {
                 title: a.name,
                 subtitle: 'Album · ${a.artist}',
                 selected: library.selection.same(sel),
-                onTap: () => library.select(sel),
+                onTap: () {
+                  library.select(sel);
+                  onPicked?.call();
+                },
               ));
             }
         }
@@ -369,10 +466,11 @@ class _LibraryTile extends StatelessWidget {
 // ------------------------------------------------------------------------------------------ the songs (middle)
 
 class _SongsPanel extends StatefulWidget {
-  const _SongsPanel({required this.library, required this.session});
+  const _SongsPanel({required this.library, required this.session, this.canEditPlaylists = true});
 
   final StudioLibrary library;
   final PlaybackSession session;
+  final bool canEditPlaylists;
 
   @override
   State<_SongsPanel> createState() => _SongsPanelState();
@@ -393,6 +491,42 @@ class _SongsPanelState extends State<_SongsPanel> {
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _said(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+
+  Future<void> _rowAction(RemoteSong song, String action) async {
+    final source = widget.session.source;
+    try {
+      switch (action) {
+        case 'next':
+          await source.queueSongs([song.id], playNext: true);
+          _said('"${song.title}" plays next.');
+        case 'queue':
+          await source.queueSongs([song.id]);
+          _said('"${song.title}" is in the queue.');
+        case 'playlist':
+          final lists = widget.library.playlists;
+          if (lists.isEmpty) {
+            _said('There are no playlists yet.');
+            return;
+          }
+          final chosen = await showDialog<RemotePlaylist>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('Add to a playlist'),
+              children: [for (final p in lists) SimpleDialogOption(key: ValueKey('add-to-${p.id}'), onPressed: () => Navigator.pop(ctx, p), child: Text(p.name))],
+            ),
+          );
+          if (chosen == null) return;
+          await source.addToPlaylist(chosen.id, [song.id]);
+          _said('Added to "${chosen.name}".');
+      }
+    } catch (_) {
+      _said('That did not work.');
+    }
   }
 
   @override
@@ -475,7 +609,7 @@ class _SongsPanelState extends State<_SongsPanel> {
                   ),
                 ),
               ),
-              const SliverToBoxAdapter(child: _SongHeader()),
+              SliverToBoxAdapter(child: _SongHeader(library: lib)),
               if (lib.songs.isEmpty && !lib.loadingSongs)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -492,6 +626,8 @@ class _SongsPanelState extends State<_SongsPanel> {
                     song: lib.songs[i],
                     session: widget.session,
                     current: p.songId == lib.songs[i].id,
+                    canEditPlaylists: widget.canEditPlaylists,
+                    onAction: (action) => _rowAction(lib.songs[i], action),
                     onPlay: () => widget.library.play(start: lib.songs[i].id),
                   ),
                 ),
@@ -506,33 +642,58 @@ class _SongsPanelState extends State<_SongsPanel> {
 }
 
 class _SongHeader extends StatelessWidget {
-  const _SongHeader();
+  const _SongHeader({required this.library});
+
+  final StudioLibrary library;
 
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white60);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              SizedBox(width: 36, child: Text('#', style: style)),
-              Expanded(flex: 5, child: Text('Title', style: style)),
-              Expanded(flex: 3, child: Text('Album', style: style)),
-              SizedBox(width: 56, child: Align(alignment: Alignment.centerRight, child: Icon(Icons.schedule_rounded, size: 16, color: style?.color))),
-            ],
-          ),
-          const Divider(height: 12),
-        ],
+    Widget cell(SongSort by, Widget label, {int flex = 0, double? width, Alignment align = Alignment.centerLeft}) {
+      final on = library.sort == by;
+      final child = InkWell(
+        key: ValueKey('sort-${by.name}'),
+        onTap: () => library.sortBy(by),
+        child: Row(
+          mainAxisAlignment: align == Alignment.centerRight ? MainAxisAlignment.end : MainAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            label,
+            if (on) Icon(library.ascending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 12, color: Theme.of(context).colorScheme.primary),
+          ],
+        ),
+      );
+      return width != null ? SizedBox(width: width, child: Align(alignment: align, child: child)) : Expanded(flex: flex, child: Align(alignment: align, child: child));
+    }
+
+    return ListenableBuilder(
+      listenable: library,
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                SizedBox(width: 36, child: Text('#', style: style)),
+                cell(SongSort.title, Text('Title', style: style), flex: 5),
+                cell(SongSort.album, Text('Album', style: style), flex: 3),
+                cell(SongSort.length, Icon(Icons.schedule_rounded, size: 16, color: style?.color), width: 56, align: Alignment.centerRight),
+                const SizedBox(width: 32),
+              ],
+            ),
+            const Divider(height: 12),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _SongRow extends StatefulWidget {
-  const _SongRow({super.key, required this.index, required this.song, required this.session, required this.current, required this.onPlay});
+  const _SongRow({super.key, required this.index, required this.song, required this.session, required this.current, required this.onPlay, required this.onAction, required this.canEditPlaylists});
 
+  final ValueChanged<String> onAction;
+  final bool canEditPlaylists;
   final int index;
   final RemoteSong song;
   final PlaybackSession session;
@@ -545,6 +706,9 @@ class _SongRow extends StatefulWidget {
 
 class _SongRowState extends State<_SongRow> {
   bool _over = false;
+
+  /// The menu is open: the button stays (the pointer is over the menu, not the row, and the button must not go).
+  bool _menuOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -589,6 +753,28 @@ class _SongRowState extends State<_SongRow> {
               ),
               Expanded(flex: 3, child: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
               SizedBox(width: 56, child: Text(_clock(s.durationSeconds), textAlign: TextAlign.right, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
+              SizedBox(
+                width: 32,
+                child: _over || _menuOpen
+                    ? PopupMenuButton<String>(
+                        key: ValueKey('song-menu-${s.id}'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 20,
+                        tooltip: 'More',
+                        onOpened: () => _menuOpen = true,
+                        onCanceled: () => setState(() => _menuOpen = false),
+                        onSelected: (action) {
+                          setState(() => _menuOpen = false);
+                          widget.onAction(action);
+                        },
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(value: 'next', child: Text('Play next')),
+                          const PopupMenuItem(value: 'queue', child: Text('Add to the queue')),
+                          if (widget.canEditPlaylists) const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
+                        ],
+                      )
+                    : null,
+              ),
             ],
           ),
         ),
@@ -869,9 +1055,12 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
 // ------------------------------------------------------------------------------------------ the bar along the bottom
 
 class _PlayerBar extends StatelessWidget {
-  const _PlayerBar({required this.session});
+  const _PlayerBar({required this.session, this.compact = false});
 
   final PlaybackSession session;
+
+  /// A narrow window: the song, play and next, and a thin line for how far it has got.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -880,6 +1069,45 @@ class _PlayerBar extends StatelessWidget {
     final enabled = session.enabled;
     final primary = theme.colorScheme.primary;
     final total = p.durationSeconds <= 0 ? 1 : p.durationSeconds;
+    if (compact) {
+      return Container(
+        key: const Key('bar-compact'),
+        color: const Color(0xFF181818),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LinearProgressIndicator(value: (p.positionSeconds / total).clamp(0.0, 1.0), minHeight: 2),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                children: [
+                  if (p.songId != null && p.songId! > 0) session.art(p.songId, size: 44, radius: 6) else const SizedBox(width: 44, height: 44),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.title, key: const Key('bar-title'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text(p.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                      ],
+                    ),
+                  ),
+                  IconButton(key: const Key('bar-previous'), tooltip: 'Previous', onPressed: enabled ? session.previous : null, icon: const Icon(Icons.skip_previous_rounded)),
+                  IconButton.filled(
+                    key: const Key('bar-play'),
+                    style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+                    tooltip: p.isPlaying ? 'Pause' : 'Play',
+                    onPressed: enabled ? session.toggle : null,
+                    icon: Icon(p.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                  ),
+                  IconButton(key: const Key('bar-next'), tooltip: 'Next', onPressed: enabled ? session.next : null, icon: const Icon(Icons.skip_next_rounded)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       height: 100,
       padding: const EdgeInsets.symmetric(horizontal: 16),

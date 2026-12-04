@@ -184,7 +184,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
     // A wide window shows the studio: library, songs and the song playing side by side.
     final wide = MediaQuery.sizeOf(context).width >= studioMinWidth;
     final modeSwitch = StudioModeSwitch(here: _here, onChanged: _setHere, phoneAvailable: connected);
-    if (wide && _here) {
+    if (_here) {
       // The browser plays the songs of the Cloud Library itself.
       return CloudStudio(
         modeSwitch: modeSwitch,

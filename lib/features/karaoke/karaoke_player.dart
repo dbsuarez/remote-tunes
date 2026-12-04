@@ -258,62 +258,11 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
     if (s.loading) {
       return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [CircularProgressIndicator(), SizedBox(height: 12), Text('Loading the sounds…')]));
     }
-    final lines = s.file.lines;
-    if (lines.isEmpty) {
+    if (s.file.lines.isEmpty) {
       return Center(child: Text('This song has no words in it.', key: const Key('karaoke-nowords'), style: theme.textTheme.titleMedium));
     }
-    final at = s.lineIndex;
-    String? text(int i) => i >= 0 && i < lines.length ? lines[i].text : null;
-    final big = wide ? 34.0 : 26.0;
-    final small = wide ? 20.0 : 16.0;
-    Widget dim(String? t) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-          child: Text(t ?? '', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: small, color: Colors.white38)),
-        );
-    Widget current() {
-      if (at < 0) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Text(lines.first.text, key: const Key('karaoke-current'), textAlign: TextAlign.center, maxLines: 3, style: TextStyle(fontSize: big, color: Colors.white54, fontWeight: FontWeight.w600)),
-        );
-      }
-      final sung = s.wordsSung(at);
-      final words = lines[at].words;
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Text.rich(
-          key: const Key('karaoke-current'),
-          TextSpan(children: [
-            for (var i = 0; i < words.length; i++)
-              TextSpan(text: words[i].text, style: TextStyle(color: i < sung ? theme.colorScheme.primary : Colors.white)),
-          ]),
-          textAlign: TextAlign.center,
-          maxLines: 3,
-          style: TextStyle(fontSize: big, fontWeight: FontWeight.w700, height: 1.25),
-        ),
-      );
-    }
-
-    return Center(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 200),
-          child: Column(
-            key: ValueKey(at),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              dim(text(at - 1)),
-              const SizedBox(height: 10),
-              current(),
-              const SizedBox(height: 10),
-              dim(text(at + 1)),
-              if (!wide) dim(text(at + 2)),
-            ],
-          ),
-        ),
-      ),
-    );
+    // The words scroll up as they are sung, the last line sung staying above the one being sung.
+    return StageWords(lines: _stageLines, position: _position, fontScale: wide ? 1 : 0.85);
   }
 
   Widget _controls(BuildContext context, KaraokeSession s, bool wide) {

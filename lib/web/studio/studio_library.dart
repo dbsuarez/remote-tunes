@@ -9,6 +9,9 @@ import '../../features/music/music_source.dart';
 
 enum LibraryTab { playlists, artists, albums }
 
+/// How the table of songs is ordered: as the source gives them, or by a column.
+enum SongSort { order, title, album, length }
+
 /// What is chosen on the left: all the songs, or one playlist, artist or album.
 class StudioSelection {
   const StudioSelection._(this.kind, {this.playlist, this.artist, this.album});
@@ -58,7 +61,35 @@ class StudioLibrary extends ChangeNotifier {
   String? error;
 
   StudioSelection selection = const StudioSelection.all();
-  List<RemoteSong> songs = const [];
+  List<RemoteSong> _songs = const [];
+  SongSort sort = SongSort.order;
+  bool ascending = true;
+
+  /// The songs of the list, in the order the table shows them.
+  List<RemoteSong> get songs {
+    if (sort == SongSort.order) return _songs;
+    int cmp(RemoteSong a, RemoteSong b) => switch (sort) {
+          SongSort.title => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+          SongSort.album => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
+          _ => a.durationSeconds.compareTo(b.durationSeconds),
+        };
+    final list = [..._songs]..sort(cmp);
+    return ascending ? list : list.reversed.toList();
+  }
+
+  /// A tap on a column heading: that column, and the other way round on a second tap; a third goes back to the order given.
+  void sortBy(SongSort by) {
+    if (sort != by) {
+      sort = by;
+      ascending = true;
+    } else if (ascending) {
+      ascending = false;
+    } else {
+      sort = SongSort.order;
+      ascending = true;
+    }
+    notifyListeners();
+  }
   int total = 0;
   int totalSeconds = 0;
   bool loadingSongs = false;
@@ -130,12 +161,12 @@ class StudioLibrary extends ChangeNotifier {
         limit: pageSize,
       );
       if (mine != _token) return;
-      songs = page.items;
+      _songs = page.items;
       total = page.total;
       totalSeconds = page.totalSeconds;
     } catch (_) {
       if (mine != _token) return;
-      songs = const [];
+      _songs = const [];
       total = 0;
       totalSeconds = 0;
       error = 'The songs could not be read.';
@@ -146,7 +177,7 @@ class StudioLibrary extends ChangeNotifier {
 
   /// The next page of the songs, when the list is longer than what is shown.
   Future<void> loadMore() async {
-    if (loadingSongs || songs.length >= total) return;
+    if (loadingSongs || _songs.length >= total) return;
     final mine = _token;
     loadingSongs = true;
     notifyListeners();
@@ -156,10 +187,10 @@ class StudioLibrary extends ChangeNotifier {
         artist: query.isEmpty && selection.kind == LibraryTab.artists ? selection.artist : null,
         album: query.isEmpty ? selection.album : null,
         playlistId: query.isEmpty ? selection.id : null,
-        offset: songs.length,
+        offset: _songs.length,
         limit: pageSize,
       );
-      if (mine == _token) songs = [...songs, ...page.items];
+      if (mine == _token) _songs = [..._songs, ...page.items];
     } catch (_) {}
     loadingSongs = false;
     if (!_gone) notifyListeners();

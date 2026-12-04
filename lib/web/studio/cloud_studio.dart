@@ -164,6 +164,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         key: ObjectKey(player.catalog),
         session: player,
         brand: 'RemoteTunes Cloud',
+        canEditPlaylists: false,
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
