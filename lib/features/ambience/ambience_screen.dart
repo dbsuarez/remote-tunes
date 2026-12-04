@@ -213,6 +213,7 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
         pickSbg: _pickSbg,
         importSbg: ambience.importSbg,
         deleteSbg: ambience.deleteSbg,
+        arrangeSbg: ambience.arrangeSbg,
         sbgNotes: ambience.sbgNotes,
         journeyStorage: switch (ambience.files) {
           final PhoneAmbienceFiles f => f,

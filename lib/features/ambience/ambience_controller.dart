@@ -203,6 +203,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   final Map<String, String> _under = {}; // journey id -> the sound put under it ('' none)
   Journey? _preview; // the journey being tried in the builder
   final Map<String, SbgInfo> _sbg = {}; // the imported SBG sessions
+  bool _sbgArranged = false; // the owner set the order of the sessions
   final Map<String, SbgSession> _sbgRead = {}; // the ones read from their file (kept while playing)
   String? _sbgTrial; // the session that plays squeezed, to be tried
 
@@ -291,6 +292,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       _journeyTone = JourneyToneX.parse(j['journeyTone']);
       _journeyHz = journeyHzOr(j['journeyHz']);
       _journeyLive = j['journeyLive'] == true;
+      _sbgArranged = j['sbgArranged'] == true;
       for (final e in (j['sbg'] is List ? j['sbg'] as List : const []).whereType<Object>()) {
         if (SbgInfo.fromJson(e) case final info? when _sbg.length < maxSbg) _sbg[info.id] = info;
       }
@@ -355,6 +357,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         if (_journeyLive) 'journeyLive': true,
         if (_under.isNotEmpty) 'journeyUnder': _under,
         if (_sbg.isNotEmpty) 'sbg': [for (final s in _sbg.values) s.toJson()],
+        if (_sbgArranged) 'sbgArranged': true,
         if (_ownJourneys.isNotEmpty) 'journeys': [for (final j in _ownJourneys) j.toJson()],
       }));
     } catch (_) {}
@@ -509,6 +512,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
         journeyLive: _journeyLive,
         journeyUnder: Map.unmodifiable(_under),
         sbg: List.unmodifiable(_sbg.values),
+        sbgArranged: _sbgArranged,
         preparing: Map.unmodifiable(_preparing),
         ownJourneys: List.unmodifiable(_ownJourneys),
       );
@@ -809,6 +813,25 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     });
     return (added: added, updated: updated, failed: failed, ignoredParts: ignoredParts);
   }
+
+  /// Sets the order the sessions are shown in ([ids], all of them), or (null) goes back to the order by group, strength and name.
+  Future<void> arrangeSbg(List<String>? ids) => _inTurn(() async {
+        await load();
+        if (ids == null) {
+          _sbgArranged = false;
+        } else {
+          final old = Map<String, SbgInfo>.of(_sbg);
+          _sbg.clear();
+          for (final id in ids) {
+            final info = old.remove(id);
+            if (info != null) _sbg[id] = info;
+          }
+          _sbg.addAll(old);
+          _sbgArranged = true;
+        }
+        notifyListeners();
+        await _save();
+      });
 
   /// Takes imported sessions away (and their files).
   Future<void> deleteSbg(Iterable<String> ids) => _inTurn(() async {

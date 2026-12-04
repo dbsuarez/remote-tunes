@@ -31,6 +31,14 @@ final _small = ButtonStyle(
   textStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 12)),
 );
 
+/// The round play and stop buttons: the icon always shows (also when the button is off), never a blank circle.
+ButtonStyle _roundStyle(ThemeData theme) => IconButton.styleFrom(
+      backgroundColor: theme.colorScheme.primary,
+      foregroundColor: theme.colorScheme.onPrimary,
+      disabledBackgroundColor: theme.colorScheme.primary.withValues(alpha: 0.35),
+      disabledForegroundColor: theme.colorScheme.onPrimary.withValues(alpha: 0.7),
+    );
+
 class SbgPage extends StatefulWidget {
   const SbgPage({
     super.key,
@@ -43,6 +51,7 @@ class SbgPage extends StatefulWidget {
     this.onDelete,
     this.onIcon,
     this.onGroupIcon,
+    this.onArrange,
     this.enabled = true,
   });
 
@@ -59,6 +68,9 @@ class SbgPage extends StatefulWidget {
   /// Changes the picture of a session, or of all those of a group (null where the sounds cannot be changed).
   final Future<void> Function(String id)? onIcon;
   final Future<void> Function(List<String> ids)? onGroupIcon;
+
+  /// Sets the order of the sessions (all their ids), or (null) the automatic order; null where it cannot be done.
+  final Future<void> Function(List<String>? ids)? onArrange;
   final bool enabled;
 
   @override
@@ -149,6 +161,26 @@ class _SbgPageState extends State<SbgPage> {
     );
   }
 
+  /// Opens the screen where the groups, and the sessions in each, are moved about.
+  Future<void> _arrange(List<SbgInfo> all) async {
+    final groups = <String, List<SbgInfo>>{};
+    for (final s in all) {
+      groups.putIfAbsent(s.group, () => []).add(s);
+    }
+    final names = groups.keys.toList();
+    if (!widget.state.sbgArranged) {
+      names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      for (final list in groups.values) {
+        list.sort((a, b) {
+          final r = _rank(a.strength).compareTo(_rank(b.strength));
+          return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+      }
+    }
+    final order = _SbgOrder(names, groups, (ids) => widget.onArrange!(ids));
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SbgGroupsOrder(order)));
+  }
+
   Future<void> _delete(List<SbgInfo> sessions, {required String what}) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -175,12 +207,16 @@ class _SbgPageState extends State<SbgPage> {
     for (final s in shown) {
       groups.putIfAbsent(s.group, () => []).add(s);
     }
-    final names = groups.keys.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    for (final list in groups.values) {
-      list.sort((a, b) {
-        final r = _rank(a.strength).compareTo(_rank(b.strength));
-        return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
+    // Arranged by the owner: the order the sessions come in. Otherwise by group, then strength, then name.
+    final names = groups.keys.toList();
+    if (!widget.state.sbgArranged) {
+      names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      for (final list in groups.values) {
+        list.sort((a, b) {
+          final r = _rank(a.strength).compareTo(_rank(b.strength));
+          return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+      }
     }
     return ListView(
       key: const PageStorageKey('amb-list-sbg'),
@@ -207,11 +243,16 @@ class _SbgPageState extends State<SbgPage> {
                 onSelected: (v) => switch (v) {
                   'folder' => _import(true),
                   'files' => _import(false),
+                  'arrange' => _arrange(all),
+                  'auto' => widget.onArrange?.call(null),
                   _ => _delete(all, what: 'all ${all.length} imported sessions'),
                 },
                 itemBuilder: (_) => [
                   const PopupMenuItem(key: Key('sbg-import-folder'), value: 'folder', child: Text('Import a folder')),
                   const PopupMenuItem(key: Key('sbg-import-files'), value: 'files', child: Text('Import files')),
+                  if (widget.onArrange != null) const PopupMenuItem(key: Key('sbg-arrange'), value: 'arrange', child: Text('Change the order')),
+                  if (widget.onArrange != null && widget.state.sbgArranged)
+                    const PopupMenuItem(key: Key('sbg-arrange-auto'), value: 'auto', child: Text('Order by name again')),
                   if (widget.onDelete != null) const PopupMenuItem(key: Key('sbg-delete-all'), value: 'delete', child: Text('Delete all')),
                 ],
               ),
@@ -370,8 +411,18 @@ class _SbgPageState extends State<SbgPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   on
-                      ? IconButton.filledTonal(key: Key('sbg-stop-${s.id}'), onPressed: widget.enabled ? () => widget.onStop(s.id) : null, icon: const Icon(Icons.stop_rounded))
-                      : IconButton.filled(key: Key('sbg-play-${s.id}'), onPressed: widget.enabled ? () => widget.onPlay(s.id) : null, icon: const Icon(Icons.play_arrow_rounded)),
+                      ? IconButton.filled(
+                          key: Key('sbg-stop-${s.id}'),
+                          style: _roundStyle(theme),
+                          tooltip: 'Stop',
+                          onPressed: widget.enabled ? () => widget.onStop(s.id) : null,
+                          icon: const Icon(Icons.stop_rounded))
+                      : IconButton.filled(
+                          key: Key('sbg-play-${s.id}'),
+                          style: _roundStyle(theme),
+                          tooltip: 'Play',
+                          onPressed: widget.enabled ? () => widget.onPlay(s.id) : null,
+                          icon: const Icon(Icons.play_arrow_rounded)),
                   PopupMenuButton<String>(
                     key: Key('sbg-menu-${s.id}'),
                     onSelected: (v) => switch (v) {
@@ -407,6 +458,114 @@ class _SbgPageState extends State<SbgPage> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The order being set: the groups, and the sessions of each. Every move is sent on at once.
+class _SbgOrder {
+  _SbgOrder(this.names, this.groups, this.send);
+
+  final List<String> names;
+  final Map<String, List<SbgInfo>> groups;
+  final Future<void> Function(List<String> ids) send;
+
+  Future<void> save() => send([for (final g in names) for (final s in groups[g]!) s.id]);
+}
+
+/// The groups, to drag into order; tapping one opens its sessions.
+class _SbgGroupsOrder extends StatefulWidget {
+  const _SbgGroupsOrder(this.order);
+
+  final _SbgOrder order;
+
+  @override
+  State<_SbgGroupsOrder> createState() => _SbgGroupsOrderState();
+}
+
+class _SbgGroupsOrderState extends State<_SbgGroupsOrder> {
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Order of the groups')),
+      body: ReorderableListView.builder(
+        key: const Key('sbg-order-groups'),
+        buildDefaultDragHandles: false,
+        header: const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text('Drag a handle to change the order. Tap a group to order its sessions.'),
+        ),
+        itemCount: o.names.length,
+        onReorder: (from, to) {
+          setState(() => o.names.insert(to > from ? to - 1 : to, o.names.removeAt(from)));
+          o.save();
+        },
+        itemBuilder: (context, i) {
+          final g = o.names[i];
+          return ListTile(
+            key: ValueKey('sbg-order-group-$g'),
+            title: Text(g, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('${o.groups[g]!.length} session${o.groups[g]!.length == 1 ? '' : 's'}'),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SbgSessionsOrder(o, g))),
+            trailing: ReorderableDragStartListener(
+              index: i,
+              child: Padding(
+                key: ValueKey('sbg-order-drag-$g'),
+                padding: const EdgeInsets.all(12),
+                child: const Icon(Icons.drag_handle_rounded),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The sessions of one group, to drag into order.
+class _SbgSessionsOrder extends StatefulWidget {
+  const _SbgSessionsOrder(this.order, this.group);
+
+  final _SbgOrder order;
+  final String group;
+
+  @override
+  State<_SbgSessionsOrder> createState() => _SbgSessionsOrderState();
+}
+
+class _SbgSessionsOrderState extends State<_SbgSessionsOrder> {
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    final list = o.groups[widget.group]!;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.group, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      body: ReorderableListView.builder(
+        key: const Key('sbg-order-sessions'),
+        buildDefaultDragHandles: false,
+        itemCount: list.length,
+        onReorder: (from, to) {
+          setState(() => list.insert(to > from ? to - 1 : to, list.removeAt(from)));
+          o.save();
+        },
+        itemBuilder: (context, i) {
+          final s = list[i];
+          return ListTile(
+            key: ValueKey('sbg-order-session-${s.id}'),
+            title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: s.strength.isEmpty ? null : Text(s.strength),
+            trailing: ReorderableDragStartListener(
+              index: i,
+              child: Padding(
+                key: ValueKey('sbg-order-sdrag-${s.id}'),
+                padding: const EdgeInsets.all(12),
+                child: const Icon(Icons.drag_handle_rounded),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

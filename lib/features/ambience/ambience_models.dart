@@ -281,10 +281,14 @@ class AmbienceState {
     this.journeyLive = false,
     this.journeyUnder = const {},
     this.sbg = const [],
+    this.sbgArranged = false,
   });
 
   /// The imported SBG sessions (what each is called, where it was filed, how long it is).
   final List<SbgInfo> sbg;
+
+  /// The owner arranged the sessions: they are shown in the order of [sbg] (otherwise by group, strength and name).
+  final bool sbgArranged;
 
   /// The sound the owner put under a journey that comes with the app, instead of its own: the sound's id, or
   /// [journeyMusicId], or empty for nothing. A journey that is not here has its usual sound.
@@ -389,6 +393,7 @@ class AmbienceState {
         if (journeyLive) 'jlive': true,
         if (journeyUnder.isNotEmpty) 'jun': journeyUnder,
         if (sbg.isNotEmpty) 'sbg': [for (final s in sbg) s.toJson()],
+        if (sbgArranged) 'sba': true,
         if (preparing.isNotEmpty) 'prep': preparing,
         if (ownJourneys.isNotEmpty) 'cj': [for (final j in ownJourneys) j.toJson()],
       };
@@ -428,6 +433,7 @@ class AmbienceState {
       journeyTone: JourneyToneX.parse(j['jtone']),
       journeyHz: journeyHzOr(j['jhz']),
       journeyLive: j['jlive'] == true,
+      sbgArranged: j['sba'] == true,
       sbg: [
         if (j['sbg'] is List)
           for (final e in j['sbg'] as List)

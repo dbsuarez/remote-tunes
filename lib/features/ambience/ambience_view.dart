@@ -65,6 +65,7 @@ class AmbienceOwner {
     this.pickSbg,
     this.importSbg,
     this.deleteSbg,
+    this.arrangeSbg,
     this.sbgNotes,
     required this.pickFile,
     required this.addFile,
@@ -160,6 +161,9 @@ class AmbienceOwner {
   final Future<List<SbgSource>?> Function(bool folder)? pickSbg;
   final Future<SbgImportResult> Function(List<SbgSource> files)? importSbg;
   final Future<void> Function(Iterable<String> ids)? deleteSbg;
+
+  /// Sets the order of the sessions (all their ids), or (null) the automatic order.
+  final Future<void> Function(List<String>? ids)? arrangeSbg;
 
   /// What a session's file says about itself.
   final Future<List<String>> Function(String id)? sbgNotes;
@@ -2475,6 +2479,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         onPreview: (id) => _run(() => _c.previewSbg(id)),
         onImport: o?.pickSbg == null || o?.importSbg == null ? null : _importSbg,
         onNotes: o?.sbgNotes,
+        onArrange: o?.arrangeSbg == null ? null : (ids) => _run(() => o!.arrangeSbg!(ids)),
         onDelete: o?.deleteSbg == null ? null : (ids) => _run(() => o!.deleteSbg!(ids)),
         onIcon: o?.setIcon == null ? null : _changeJourneyPicture,
         onGroupIcon: o?.setIcon == null ? null : _changeGroupPictures,

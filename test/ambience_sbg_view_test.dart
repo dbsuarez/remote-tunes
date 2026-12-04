@@ -53,6 +53,7 @@ void main() {
         },
         importSbg: c.importSbg,
         deleteSbg: c.deleteSbg,
+        arrangeSbg: c.arrangeSbg,
         sbgNotes: c.sbgNotes,
         setIcon: c.setIcon,
       );
@@ -98,6 +99,17 @@ void main() {
   String text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
 
   /// Opens the three dots at the top and chooses one of what is in it.
+  Future<void> dragBy(WidgetTester tester, Key key, double dy) async {
+    final g = await tester.startGesture(tester.getCenter(find.byKey(key)));
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 8; i++) {
+      await g.moveBy(Offset(0, dy / 8));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+  }
+
   Future<void> fromMenu(WidgetTester tester, String key) async {
     await tester.tap(find.byKey(const Key('sbg-menu')));
     await tester.pumpAndSettle();
@@ -340,6 +352,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.state.sbg.map((s) => s.name), isNot(contains('Alpha')));
       expect(find.byKey(Key('sbg-row-$id')), findsNothing);
+    });
+
+    screenTest('the order can be changed: groups, and the sessions of a group; and set back to the automatic one', (tester) async {
+      await fill();
+      await open(tester);
+      double top(String g) => tester.getTopLeft(find.byKey(Key('sbg-group-$g'))).dy;
+      expect(top('Focus'), lessThan(top('Sleep')), reason: 'by name to begin with');
+      await fromMenu(tester, 'sbg-arrange');
+      expect(find.byKey(const Key('sbg-order-groups')), findsOneWidget);
+      // Sleep up above Focus.
+      await dragBy(tester, const Key('sbg-order-drag-Sleep'), -80);
+      expect(c.state.sbgArranged, isTrue);
+      expect(c.state.sbg.first.group, 'Sleep');
+      // Its sessions: the second one first.
+      await tester.tap(find.byKey(const ValueKey('sbg-order-group-Sleep')));
+      await tester.pumpAndSettle();
+      final first = c.state.sbg.first.id;
+      await dragBy(tester, ValueKey('sbg-order-sdrag-${c.state.sbg[1].id}'), -70);
+      expect(c.state.sbg.first.id, isNot(first));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(top('Sleep'), lessThan(top('Focus')), reason: 'the page follows the order');
+      await fromMenu(tester, 'sbg-arrange-auto');
+      expect(c.state.sbgArranged, isFalse);
+      expect(top('Focus'), lessThan(top('Sleep')));
     });
 
     screenTest('Delete all takes every one away after asking', (tester) async {
