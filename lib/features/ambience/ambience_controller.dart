@@ -760,6 +760,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     await load();
     var added = 0, updated = 0, ignoredParts = 0;
     final failed = <({String file, String reason})>[];
+    final taken = <String, String>{}; // group, strength and name -> the file that has it in this import
     await _inTurn(() async {
       for (final src in sources) {
         final fileName = src.path.split(RegExp(r'[\\/]')).last;
@@ -770,7 +771,17 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
               fallbackName: fileName.replaceFirst(RegExp(r'\.sbg$', caseSensitive: false), ''));
           final group = src.group.trim().isEmpty ? 'Imported' : _clip(src.group.trim(), 60);
           final strength = _clip(src.strength.trim(), 40);
-          final name = _clip(session.name, 80);
+          var name = _clip(session.name, 80);
+          // Two files with the same title in one place are two sessions: the second is called by its file name.
+          String keyOf(String n) => '$group|$strength|$n';
+          if (taken[keyOf(name)] != null && taken[keyOf(name)] != src.path) {
+            final base = _clip(fileName.replaceFirst(RegExp(r'\.sbg$', caseSensitive: false), ''), 80);
+            name = base;
+            for (var n = 2; taken[keyOf(name)] != null && taken[keyOf(name)] != src.path; n++) {
+              name = '$base ($n)';
+            }
+          }
+          taken[keyOf(name)] = src.path;
           final existing = _sbg.values.where((i) => i.name == name && i.group == group && i.strength == strength).firstOrNull;
           if (existing == null && _sbg.length >= maxSbg) {
             failed.add((file: fileName, reason: 'There is room for $maxSbg imported sessions.'));

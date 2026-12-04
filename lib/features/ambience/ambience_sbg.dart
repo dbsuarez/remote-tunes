@@ -16,7 +16,7 @@ bool isSbgId(String soundId) => soundId.startsWith(sbgPrefix);
 const sbgTrialSeconds = 90.0;
 
 /// The longest a session may be, and the most that is read from a file.
-const sbgLongestMinutes = 180.0;
+const sbgLongestMinutes = 720.0;
 const sbgMostBytes = 300 * 1024;
 const sbgMostLines = 5000;
 
@@ -101,7 +101,11 @@ class SbgSession {
     );
   }
 
-  static final _time = RegExp(r'^(NOW|\+?\d+:\d\d(?::\d\d)?)$', caseSensitive: false);
+  static const _t = r'\d+:\d+(?::\d+)?';
+  static final _time = RegExp(r'^(NOW(\+' + _t + r')*|\+?' + _t + r'(\+' + _t + r')*)$', caseSensitive: false);
+
+  /// What a file that names one tone set and no end plays for.
+  static const openEndedSeconds = 1800.0;
   static final _def = RegExp(r'^([A-Za-z0-9_\-]+)\s*:\s*(.*)$');
   static final _voice = RegExp(r'^(spin:)?(\d*\.?\d+)([+@-])(\d*\.?\d+)/(\d*\.?\d+)$', caseSensitive: false);
   static final _noise = RegExp(r'^(pink|white|brown)/(\d*\.?\d+)$', caseSensitive: false);
@@ -117,9 +121,18 @@ class SbgSession {
     final ignored = <String>{};
     final timed = <({double seconds, String tone, bool ramp})>[];
     double clock(String t) {
-      if (t.toUpperCase() == 'NOW') return 0;
-      final parts = t.replaceFirst('+', '').split(':').map(int.parse).toList();
-      return parts.length == 3 ? parts[0] * 3600.0 + parts[1] * 60 + parts[2] : parts[0] * 60.0 + parts[1];
+      // "NOW", "+00:15", "NOW+20:33:00+00:00:01": the pieces add up.
+      var sum = 0.0;
+      final u = t.toUpperCase().replaceFirst('NOW', '');
+      final pieces = u.split('+');
+      for (var i = 0; i < pieces.length; i++) {
+        if (pieces[i].isEmpty) continue;
+        final n = pieces[i].split(':').map(int.parse).toList();
+        // "07:30" on its own is a time of day (hours and minutes); "+07:30" counts minutes and seconds.
+        final bare = i == 0 && !u.startsWith('+');
+        sum += n.length == 3 ? n[0] * 3600.0 + n[1] * 60 + n[2] : (bare ? n[0] * 3600.0 + n[1] * 60 : n[0] * 60.0 + n[1]);
+      }
+      return sum;
     }
 
     for (final raw in lines) {
@@ -137,11 +150,16 @@ class SbgSession {
       // A timed line: "NOW name", "+00:15:00 name", "+00:15:00 name ->".
       final parts = line.split(RegExp(r'\s+'));
       if (_time.hasMatch(parts.first) && parts.length >= 2) {
-        final rest = parts.skip(1).join(' ');
-        final ramp = rest.endsWith('->');
-        final tone = (ramp ? rest.substring(0, rest.length - 2) : rest).trim().toUpperCase();
+        // "name", "name ->", and the forms "== name ->" and "-> name" some files use.
+        var rest = parts.skip(1).where((x) => x != '==').join(' ');
+        final lead = rest.startsWith('->');
+        if (lead) rest = rest.substring(2).trim();
+        final ramp = lead || rest.endsWith('->');
+        final tone = (rest.endsWith('->') ? rest.substring(0, rest.length - 2) : rest).trim().toUpperCase();
         if (tone.isEmpty || tone.contains(' ')) throw SbgFormatException('Cannot read the line "$line".');
-        timed.add((seconds: clock(parts.first), tone: tone, ramp: ramp));
+        // A first line of "NOW+20:33:00+..." only says when it starts; the others count from there.
+        final start = timed.isEmpty && parts.first.toUpperCase().startsWith('NOW');
+        timed.add((seconds: start ? 0 : clock(parts.first), tone: tone, ramp: ramp));
         continue;
       }
       final def = _def.firstMatch(line);
@@ -177,21 +195,31 @@ class SbgSession {
       throw SbgFormatException('Cannot read the line "${line.length > 60 ? '${line.substring(0, 60)}…' : line}".');
     }
 
-    if (timed.length < 2) throw const SbgFormatException('That file does not say when its tones are heard (it needs at least two timed lines).');
+    if (timed.isEmpty) throw const SbgFormatException('That file does not say when its tones are heard (it has no timed lines).');
+    // One timed line plays that tone set steadily (SBaGen would go on for ever: here, half an hour).
+    if (timed.length == 1) timed.add((seconds: timed.first.seconds + openEndedSeconds, tone: timed.first.tone, ramp: false));
     if (timed.length > 2000) throw const SbgFormatException('That file has too many timed lines to be a session.');
     final base = timed.first.seconds;
     final points = <SbgPoint>[];
     for (final t in timed) {
       if (!tones.containsKey(t.tone)) throw SbgFormatException('The tone set "${t.tone}" is used but not defined.');
-      final at = t.seconds - base;
-      if (points.isNotEmpty && at < points.last.seconds) throw const SbgFormatException('The times in that file go backwards.');
+      // A time earlier than the one before is after midnight, as in SBaGen.
+      var at = t.seconds - base;
+      if (points.isNotEmpty) {
+        while (at < points.last.seconds) {
+          at += 86400;
+        }
+      } else if (at < 0) {
+        at = 0;
+      }
       points.add(SbgPoint(at, t.tone, t.ramp));
     }
     if (points.last.seconds <= 0) throw const SbgFormatException('That session has no length.');
     if (points.last.seconds > sbgLongestMinutes * 60) {
       throw SbgFormatException('That session is longer than ${sbgLongestMinutes.round()} minutes.');
     }
-    return SbgSession(name: name.isEmpty ? fallbackName : name, notes: notes, tones: tones, points: points, ignored: ignored.toList());
+    final titled = name.isNotEmpty && name.length <= 48 && !RegExp(r'^(please note|from |this |posted |note[: ])', caseSensitive: false).hasMatch(name);
+    return SbgSession(name: titled ? name : fallbackName, notes: notes, tones: tones, points: points, ignored: ignored.toList());
   }
 }
 

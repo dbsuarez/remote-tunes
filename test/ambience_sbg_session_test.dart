@@ -84,6 +84,16 @@ void main() {
       expect(c.state.sbg, hasLength(before + 1));
     });
 
+    test('two different files with one title in one import are two sessions (the second is called by its file name)', () async {
+      await c.load();
+      files.sources['/s/one.sbg'] = bytes(session('Same'));
+      files.sources['/s/two.sbg'] = bytes(session('Same'));
+      files.sources['/s/three.sbg'] = bytes(session('Same'));
+      final r = await c.importSbg([at('/s/one.sbg'), at('/s/two.sbg'), at('/s/three.sbg')]);
+      expect(r.added, 3);
+      expect(c.state.sbg.map((i) => i.name).toSet(), {'Same', 'two', 'three'});
+    });
+
     test('a file that cannot be read is listed with why, and the others carry on; parts that cannot play are counted', () async {
       await c.load();
       files.sources['/s/good.sbg'] = bytes(session('Good', extra: 'x: bell+5/10 white/20'));
@@ -94,7 +104,7 @@ void main() {
       expect(r.added, 1);
       expect(r.failed.map((f) => f.file), ['bad.sbg', 'empty.sbg', 'missing.sbg', 'binary.sbg']);
       expect(r.failed.first.reason, contains('Cannot read the line'));
-      expect(r.failed[1].reason, contains('at least two timed lines'));
+      expect(r.failed[1].reason, contains('no timed lines'));
       expect(r.failed[2].reason, contains('could not be read'));
       expect(r.ignoredParts, 2, reason: 'a bell and a white noise');
       expect(c.state.sbg.single.name, 'Good');

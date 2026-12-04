@@ -107,13 +107,18 @@ void main() {
         return 'read';
       }
 
-      expect(why(''), contains('at least two timed lines'));
-      expect(why('a: 200+4/10\nNOW a\n'), contains('at least two timed lines'));
+      expect(why(''), contains('no timed lines'));
       expect(why('a: 200+4/10\nNOW a\n+01:00 nope\n'), contains('"NOPE" is used but not defined'));
-      expect(why('a: 200+4/10\nb: -\nNOW a\n+10:00 b\n+05:00 a\n'), contains('go backwards'));
+      // A time earlier than the one before is after midnight; a single timed line plays steadily for half an hour.
+      final wrapped = SbgSession.parse('a: 200+4/10\nb: -\n22:00 a\n23:00 b\n01:00 a\n');
+      expect(wrapped.points.map((p) => p.seconds), [0, 3600, 3 * 3600]);
+      final one = SbgSession.parse('## Quiet\na: 200+4/10\n0:00 a\n');
+      expect(one.totalMinutes, 30);
+      final odd = SbgSession.parse('a: 200+4/10\nb: -\nNOW+20:33:00+00:00:01 a\n+00:10:00 == b ->\n+00:20:00 -> a\n');
+      expect(odd.points.map((p) => (p.seconds, p.ramp)), [(0.0, false), (600.0, true), (1200.0, true)]);
       expect(why('this is not a session at all'), contains('Cannot read the line'));
       expect(why('a: 200+4/10\nb: -\nNOW a\nNOW b\n'), contains('no length'));
-      expect(why('a: 200+4/10\nb: -\nNOW a\n+5:00:00 b\n'), contains('longer than 180 minutes'));
+      expect(why('a: 200+4/10\nb: -\nNOW a\n+13:00:00 b\n'), contains('longer than 720 minutes'));
       expect(why('x' * 400000), contains('too big'));
       expect(why('a: -\n' * 6000), contains('too many lines'));
       expect(why('\u0000\u0001 binary \u0002'), contains('Cannot read the line'));
