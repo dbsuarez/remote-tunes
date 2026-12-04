@@ -454,6 +454,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "5.0.0"
+  flutter_midi_pro:
+    dependency: "direct main"
+    description:
+      name: flutter_midi_pro
+      sha256: "90b20879fc9efedcfa93913b33cece19d99b0286e83dea67038f6781bd0fd955"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.0.17"
   flutter_plugin_android_lifecycle:
     dependency: transitive
     description:

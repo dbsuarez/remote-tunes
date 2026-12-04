@@ -1,0 +1,238 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_engine.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_player.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_session.dart';
+import 'package:remote_tunes/features/karaoke/midi_file.dart';
+import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'midi_file_test.dart' show smf;
+
+class FakeKaraokeEngine implements KaraokeEngine {
+  final calls = <String>[];
+  int tick = 0;
+  bool playing = false;
+  bool done = false;
+  int total = 480;
+  Uint8List? loaded;
+  String? failWith;
+
+  @override
+  Future<void> prepare(SoundfontChoice choice) async {
+    calls.add('prepare ${choice.kind.name}');
+    if (failWith != null) throw KaraokeException(failWith!);
+  }
+
+  @override
+  Future<void> load(Uint8List midi) async {
+    calls.add('load');
+    loaded = midi;
+    tick = 0;
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play');
+    playing = true;
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add('pause');
+    playing = false;
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+    playing = false;
+    tick = 0;
+    done = false;
+  }
+
+  @override
+  Future<void> seek(int t) async {
+    calls.add('seek $t');
+    tick = t;
+  }
+
+  @override
+  Future<void> setTempo(double factor) async => calls.add('tempo ${factor.toStringAsFixed(2)}');
+
+  @override
+  Future<KaraokeState> state() async => KaraokeState(playing: playing, done: done, tick: tick, totalTicks: total);
+
+  @override
+  Future<void> release() async => calls.add('release');
+}
+
+/// A song of 5 lines of two words each, a beat (480 ticks) a word.
+MidiFile song() => MidiFile.parse(smf(metas: [
+      for (var i = 0; i < 10; i++) (i * 480, 5, '${i % 2 == 0 && i > 0 ? '/' : ''}w$i '),
+    ]));
+
+void main() {
+  late FakeKaraokeEngine engine;
+  late KaraokeSession s;
+
+  setUp(() {
+    engine = FakeKaraokeEngine();
+    s = KaraokeSession(engine: engine, file: song(), pollEvery: const Duration(hours: 1));
+  });
+  tearDown(() => s.dispose());
+
+  test('start makes the sounds ready, loads the song and plays it', () async {
+    await s.start(SoundfontChoice.bundled);
+    expect(engine.calls, ['prepare bundled', 'load', 'play']);
+    expect(s.loading, isFalse);
+    expect(s.playing, isTrue);
+    expect(s.error, isNull);
+  });
+
+  test('sounds that cannot be loaded give a plain message and nothing plays', () async {
+    engine.failWith = 'That soundfont file is not there any more.';
+    await s.start(SoundfontChoice.bundled);
+    expect(s.error, contains('not there any more'));
+    expect(engine.calls, ['prepare bundled']);
+  });
+
+  test('the line and the words sung follow the ticks', () async {
+    await s.start(SoundfontChoice.bundled);
+    expect(s.file.lines.length, 5);
+    engine.tick = 0;
+    await s.refresh();
+    expect(s.lineIndex, 0);
+    expect(s.wordsSung(0), 1);
+    engine.tick = 480;
+    await s.refresh();
+    expect(s.wordsSung(0), 2);
+    engine.tick = 960 - 100;
+    await s.refresh();
+    expect(s.lineIndex, 1, reason: 'a line shows a beat before it is sung');
+    expect(s.wordsSung(1), 0);
+    engine.tick = 2000;
+    await s.refresh();
+    expect(s.lineIndex, 2);
+  });
+
+  test('play, pause, stop and seeking', () async {
+    await s.start(SoundfontChoice.bundled);
+    await s.togglePlay();
+    expect(s.playing, isFalse);
+    await s.togglePlay();
+    expect(s.playing, isTrue);
+    await s.seekTo(1000);
+    expect(s.tick, 1000);
+    expect(engine.calls.last, 'seek 1000');
+    await s.skip(10);
+    expect(s.tick, s.file.totalTicks.clamp(0, s.file.totalTicks), reason: 'kept within the song');
+    await s.stop();
+    expect(s.tick, 0);
+    expect(s.playing, isFalse);
+  });
+
+  test('a song that has played to its end starts again from the beginning when play is pressed', () async {
+    await s.start(SoundfontChoice.bundled);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await s.refresh();
+    expect(s.done, isTrue);
+    await s.togglePlay();
+    expect(engine.calls.sublist(engine.calls.length - 2), ['stop', 'play']);
+    expect(s.done, isFalse);
+  });
+
+  test('speed is kept between 0.5 and 2 and sent to the player', () async {
+    await s.start(SoundfontChoice.bundled);
+    await s.setTempo(3);
+    expect(s.tempo, 2);
+    await s.setTempo(0.1);
+    expect(s.tempo, 0.5);
+    expect(engine.calls.last, 'tempo 0.50');
+  });
+
+  test('changing the key loads the song again, shifted, and goes on from where it was', () async {
+    await s.start(SoundfontChoice.bundled);
+    await s.setTempo(1.5);
+    engine.tick = 700;
+    await s.refresh();
+    engine.calls.clear();
+    await s.setKey(3);
+    expect(s.key, 3);
+    expect(engine.calls, ['load', 'tempo 1.50', 'seek 700', 'play']);
+    expect(engine.loaded, s.file.transposed(3));
+    await s.setKey(99);
+    expect(s.key, KaraokeSession.keyMost);
+    await s.setKey(0);
+    expect(engine.loaded, same(s.file.bytes), reason: 'key 0 is the file as it is');
+  });
+
+  test('a paused song stays paused when its key is changed', () async {
+    await s.start(SoundfontChoice.bundled);
+    await s.togglePlay();
+    engine.calls.clear();
+    await s.setKey(-2);
+    expect(engine.calls.contains('play'), isFalse);
+  });
+
+  group('the screen', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    Future<void> open(WidgetTester tester, {Size size = const Size(420, 800), Uint8List? bytes}) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: KaraokePlayerScreen(
+          path: '/songs/My_Song.mid',
+          engine: engine,
+          store: SoundfontStore(folder: () async => throw UnimplementedError()),
+          bytes: bytes ?? song().bytes,
+        ),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('shows the words, the controls, and plays at once', (tester) async {
+      await open(tester);
+      expect(engine.calls, containsAllInOrder(['prepare bundled', 'load', 'play']));
+      expect(find.byKey(const Key('karaoke-current')), findsOneWidget);
+      for (final k in ['karaoke-play', 'karaoke-stop', 'karaoke-back', 'karaoke-forward', 'karaoke-position', 'karaoke-tempo', 'karaoke-key']) {
+        expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+      }
+      await tester.tap(find.byKey(const Key('karaoke-play')));
+      await tester.pump();
+      expect(engine.calls.last, 'pause');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the same controls in landscape', (tester) async {
+      await open(tester, size: const Size(900, 420));
+      expect(find.byKey(const Key('karaoke-current')), findsOneWidget);
+      for (final k in ['karaoke-play', 'karaoke-tempo', 'karaoke-key', 'karaoke-position']) {
+        expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+      }
+      expect(tester.takeException(), isNull, reason: 'nothing overflows');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a file that is not MIDI says so', (tester) async {
+      await open(tester, bytes: Uint8List.fromList([1, 2, 3, 4]));
+      expect(find.byKey(const Key('karaoke-error')), findsOneWidget);
+      expect(find.text('That is not a MIDI file.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a song with no words says that', (tester) async {
+      await open(tester, bytes: smf());
+      expect(find.byKey(const Key('karaoke-nowords')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+}

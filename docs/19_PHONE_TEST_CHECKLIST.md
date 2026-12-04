@@ -305,6 +305,16 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **What's new** (Menu) lists the release notes from GitHub.
 - [ ] **Help > The full guide:** the quick start is on top, then the guide's sections (tap to open). Type "crossfade" in the search box: only the matching sections show, already open. Clear it and the quick start returns. It works with no internet.
 
+## 20. Karaoke (not tried on a phone yet)
+- [ ] **Menu > Karaoke** opens. *Choose the folder* (the one with the `.kar`/`.mid` files, e.g. your MidiClef songs): the songs are listed, the search box finds by name.
+- [ ] **Tap a song:** it says *Loading the sounds…* the first time (a few seconds), then plays through the phone speaker with the words on the screen. The music player (if it was playing) paused.
+- [ ] **The words:** the line being sung is large, the words turn the accent colour as they are sung, the line before and after are dim. Try one `.kar` and one `.mid` file (some files have the words in a different way). Say which songs show wrong or no words.
+- [ ] **Turn the phone sideways:** the big layout with the controls along the bottom; turn back: the smaller one. Leaving the screen puts the app back upright. The screen stays on while a song is open.
+- [ ] **Controls:** back/forward 10 s, play/pause, stop, the position bar (drag), **Speed** (0.5 to 2: slower and faster, same pitch; tap the number to reset), **Key** (-6 to +6: there may be a very short gap while it changes; tap the number to reset).
+- [ ] **Sounds:** the piano button: *MuseScore General* downloads (a progress bar), then choose it and open a song: does it sound fuller? Delete it again. *A file of your own* with an `.sf2` you have. Does the *Sounds* choice survive closing the app?
+- [ ] **Other things still work** after using Karaoke: the music player, Ambience, a journey (the sound libraries share some files, so check that Ambience still plays after you have opened a song).
+- [ ] Tell me: any song that will not open or is out of time with its words, and whether the sound is as good as MidiClef.
+
 ---
 
 ## How to report

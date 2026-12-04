@@ -31,6 +31,7 @@ import '../../providers/library_providers.dart';
 import '../../providers/providers.dart';
 import '../../providers/shell_providers.dart';
 import '../ambience/ambience_screen.dart';
+import '../karaoke/karaoke_library.dart';
 import '../controller/controller_client.dart';
 import '../controller/remote_session.dart';
 import '../group/group_card.dart';
@@ -341,6 +342,14 @@ class _AppShellState extends ConsumerState<AppShell> {
         onAmbience: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => AmbienceScreen(remote: remote)),
         ),
+        onKaraoke: remote
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => KaraokeLibraryScreen(
+                    // The music stops when a song is opened: the two do not play over each other.
+                    beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
+                  ),
+                )),
       ),
       appBar: AppBar(
         titleSpacing: 12,

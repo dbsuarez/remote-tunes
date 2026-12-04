@@ -1,0 +1,178 @@
+/// One song being played in the karaoke player: starts it, follows where it is, and does what the buttons ask (play,
+/// seek, tempo, key). It knows nothing of the screen.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'karaoke_engine.dart';
+import 'midi_file.dart';
+import 'soundfont_store.dart';
+
+class KaraokeSession extends ChangeNotifier {
+  KaraokeSession({required this.engine, required this.file, this.pollEvery = const Duration(milliseconds: 60)});
+
+  final KaraokeEngine engine;
+  final MidiFile file;
+  final Duration pollEvery;
+
+  bool loading = true;
+  String? error;
+  bool playing = false;
+  bool done = false;
+  int tick = 0;
+
+  /// 1 is the speed of the file.
+  double tempo = 1;
+
+  /// Semitones the song is moved (-6 to 6).
+  int key = 0;
+
+  Timer? _timer;
+  bool _gone = false;
+  bool _busy = false;
+
+  static const tempoLow = 0.5;
+  static const tempoHigh = 2.0;
+  static const keyMost = 6;
+
+  /// Makes the sounds ready, loads the song and starts it.
+  Future<void> start(SoundfontChoice choice) async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      await engine.prepare(choice);
+      await engine.load(file.bytes);
+      await engine.play();
+      playing = true;
+      _poll();
+    } on KaraokeException catch (e) {
+      error = e.message;
+    } catch (e) {
+      error = 'The song could not be played ($e).';
+    }
+    loading = false;
+    if (!_gone) notifyListeners();
+  }
+
+  void _poll() {
+    _timer?.cancel();
+    _timer = Timer.periodic(pollEvery, (_) => refresh());
+  }
+
+  /// Asks the player where it is.
+  Future<void> refresh() async {
+    if (_gone || _busy || loading || error != null) return;
+    _busy = true;
+    try {
+      final s = await engine.state();
+      if (_gone) return;
+      final ended = s.done && !done;
+      if (s.tick != tick || s.playing != playing || s.done != done) {
+        tick = s.tick;
+        playing = s.playing;
+        done = s.done;
+        if (ended) tick = file.totalTicks;
+        notifyListeners();
+      }
+    } catch (_) {
+      // The player went away (the screen is closing).
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> togglePlay() async {
+    if (loading || error != null) return;
+    if (playing) {
+      await engine.pause();
+      playing = false;
+    } else {
+      if (done) {
+        await engine.stop();
+        done = false;
+        tick = 0;
+      }
+      await engine.play();
+      playing = true;
+    }
+    notifyListeners();
+  }
+
+  /// Back to the start, stopped.
+  Future<void> stop() async {
+    if (loading || error != null) return;
+    await engine.stop();
+    playing = false;
+    done = false;
+    tick = 0;
+    notifyListeners();
+  }
+
+  Future<void> seekTo(int target) async {
+    if (loading || error != null) return;
+    final t = target.clamp(0, file.totalTicks);
+    await engine.seek(t);
+    tick = t;
+    done = false;
+    notifyListeners();
+  }
+
+  /// Skips [seconds] (negative: back).
+  Future<void> skip(double seconds) => seekTo(file.tickAt(file.secondsAt(tick) + seconds));
+
+  Future<void> setTempo(double factor) async {
+    tempo = factor.clamp(tempoLow, tempoHigh);
+    notifyListeners();
+    if (!loading && error == null) await engine.setTempo(tempo);
+  }
+
+  /// Moves the song to another key: the file is loaded again, shifted, and goes on from where it was.
+  Future<void> setKey(int semitones) async {
+    final n = semitones.clamp(-keyMost, keyMost);
+    if (n == key) return;
+    key = n;
+    notifyListeners();
+    if (loading || error != null) return;
+    final at = tick;
+    final wasPlaying = playing;
+    try {
+      await engine.load(file.transposed(n));
+      await engine.setTempo(tempo);
+      if (at > 0) await engine.seek(at);
+      if (wasPlaying) await engine.play();
+    } catch (e) {
+      error = 'The key could not be changed ($e).';
+      notifyListeners();
+    }
+  }
+
+  /// The line that is being sung (or the next to be, before the first), or -1 before any.
+  int get lineIndex {
+    var at = -1;
+    for (var i = 0; i < file.lines.length; i++) {
+      // A line shows a little before its first word, to be read in time.
+      if (file.lines[i].tick - file.ppq <= tick) {
+        at = i;
+      } else {
+        break;
+      }
+    }
+    return at;
+  }
+
+  /// How many words of line [index] have been sung.
+  int wordsSung(int index) {
+    if (index < 0 || index >= file.lines.length) return 0;
+    return file.lines[index].words.where((w) => w.tick <= tick).length;
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}

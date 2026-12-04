@@ -43,6 +43,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // The karaoke synthesizer (FluidSynth) and the sound engine (SoLoud) both bring these codec libraries. One copy of
+    // each goes in the app (their programming interfaces are the same).
+    packaging {
+        jniLibs {
+            pickFirsts += listOf("**/libFLAC.so", "**/libogg.so", "**/libopus.so", "**/libvorbis.so", "**/libvorbisfile.so")
+        }
+    }
+
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
             create("release") {

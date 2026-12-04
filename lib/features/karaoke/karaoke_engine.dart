@@ -1,0 +1,126 @@
+/// What plays a MIDI file: the synthesizer and the player that go through the soundfont. The screen talks to this, so
+/// it can be tried in tests without a phone.
+library;
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_midi_pro/flutter_midi_pro.dart';
+
+import 'soundfont_store.dart';
+
+/// Where the player is.
+class KaraokeState {
+  const KaraokeState({this.playing = false, this.done = false, this.tick = 0, this.totalTicks = 0});
+
+  final bool playing;
+
+  /// The song has played to its end.
+  final bool done;
+  final int tick;
+  final int totalTicks;
+}
+
+abstract class KaraokeEngine {
+  /// Makes the synthesizer ready with the sounds of [choice]. Throws a [KaraokeException] with a plain reason.
+  Future<void> prepare(SoundfontChoice choice);
+
+  /// Loads a song (the bytes of the file), ready to play from its start.
+  Future<void> load(Uint8List midi);
+  Future<void> play();
+  Future<void> pause();
+  Future<void> stop();
+  Future<void> seek(int tick);
+
+  /// 1 is the speed of the file; 0.5 half, 2 double. The pitch stays.
+  Future<void> setTempo(double factor);
+  Future<KaraokeState> state();
+
+  /// Lets the audio go (when the screen is left).
+  Future<void> release();
+}
+
+class KaraokeException implements Exception {
+  const KaraokeException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// The phone: FluidSynth through `flutter_midi_pro`.
+class MidiProEngine implements KaraokeEngine {
+  final _midi = MidiPro();
+  int? _soundfont;
+  String? _prepared;
+
+  @override
+  Future<void> prepare(SoundfontChoice choice) async {
+    if (_prepared == choice.key && _soundfont != null) return;
+    try {
+      if (!_midi.isInitialized) await _midi.init(sampleRate: 44100, bufferSize: 256, polyphony: 96);
+      final old = _soundfont;
+      if (old != null) {
+        _soundfont = null;
+        _prepared = null;
+        await _midi.unloadSoundfont(old);
+      }
+      if (choice.kind == SoundfontKind.bundled) {
+        _soundfont = await _midi.loadSoundfontAsset(assetPath: bundledSoundfontAsset);
+      } else {
+        final path = choice.path;
+        if (path == null || !File(path).existsSync()) throw const KaraokeException('That soundfont file is not there any more.');
+        _soundfont = await _midi.loadSoundfontFile(filePath: path);
+      }
+      _prepared = choice.key;
+    } on KaraokeException {
+      rethrow;
+    } catch (e) {
+      throw KaraokeException('The sounds could not be loaded ($e).');
+    }
+  }
+
+  @override
+  Future<void> load(Uint8List midi) async {
+    final sf = _soundfont;
+    if (sf == null) throw const KaraokeException('The sounds are not loaded yet.');
+    await _midi.loadMidiData(data: midi, sfId: sf);
+  }
+
+  @override
+  Future<void> play() => _midi.playMidi();
+
+  @override
+  Future<void> pause() => _midi.pauseMidi();
+
+  @override
+  Future<void> stop() => _midi.stopMidi();
+
+  @override
+  Future<void> seek(int tick) => _midi.seekMidi(tick);
+
+  @override
+  Future<void> setTempo(double factor) => _midi.setMidiTempo(factor);
+
+  @override
+  Future<KaraokeState> state() async {
+    final s = await _midi.getMidiPlayerState();
+    return KaraokeState(
+      playing: s.status == MidiPlayerStatus.playing,
+      done: s.status == MidiPlayerStatus.done,
+      tick: s.currentTick,
+      totalTicks: s.totalTicks,
+    );
+  }
+
+  @override
+  Future<void> release() async {
+    try {
+      if (_midi.isInitialized) {
+        await _midi.stopMidi();
+        await _midi.dispose();
+      }
+    } catch (_) {}
+    _soundfont = null;
+    _prepared = null;
+  }
+}

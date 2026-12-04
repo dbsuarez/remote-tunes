@@ -47,6 +47,7 @@ dependencies:
   fl_chart: ^1.3.2
   flutter_svg: ^2.3.0
   url_launcher: ^6.3.2
+  flutter_midi_pro: ^4.0.17
 
 dev_dependencies:
   flutter_test:
@@ -66,4 +67,6 @@ flutter:
     # Every picture of the two icon packs, for the sound picture chooser.
     - assets/icons/
     - assets/backgrounds/
+    # The sounds of the karaoke player (GeneralUser GS, with its licence).
+    - assets/soundfonts/
 
