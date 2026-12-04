@@ -17,8 +17,21 @@ enum BackdropKind { aurora, plain, asset, picture, video }
 /// screen: two lines at the bottom, with only a band behind them dimmed, so a picture or video can be watched.
 enum StageLayout { scroll, twoLines }
 
+/// How a picture or video sits in the screen: filling it (the edges that do not fit are cut) or whole (with bars where it does
+/// not fill).
+enum BackdropFit { fill, whole }
+
 class StageBackdrop {
-  const StageBackdrop({this.kind = BackdropKind.aurora, this.path, this.dim = 0.45, this.layout = StageLayout.scroll});
+  const StageBackdrop({
+    this.kind = BackdropKind.aurora,
+    this.path,
+    this.dim = 0.45,
+    this.layout = StageLayout.scroll,
+    this.fit = BackdropFit.fill,
+    this.zoom = 1,
+    this.dx = 0,
+    this.dy = 0,
+  });
 
   final BackdropKind kind;
 
@@ -30,12 +43,44 @@ class StageBackdrop {
 
   final StageLayout layout;
 
+  /// How a picture or video sits, how much it is zoomed (0.3 to 5), and how far it is moved (as a part of the width and of the
+  /// height of the screen, -2 to 2).
+  final BackdropFit fit;
+  final double zoom;
+  final double dx;
+  final double dy;
+
+  /// True when the picture or video is where it starts (nothing zoomed or moved).
+  bool get isPlaced => fit == BackdropFit.fill && zoom == 1 && dx == 0 && dy == 0;
+
+  /// Whether this kind has a picture or video to place.
+  bool get hasMedia => kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset;
+
+  static const zoomRange = (min: 0.3, max: 5.0);
+
   static const defaultDim = 0.45;
 
-  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout}) =>
-      StageBackdrop(kind: kind ?? this.kind, path: path ?? this.path, dim: (dim ?? this.dim).clamp(0.0, 0.9), layout: layout ?? this.layout);
+  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout, BackdropFit? fit, double? zoom, double? dx, double? dy}) => StageBackdrop(
+        kind: kind ?? this.kind,
+        path: path ?? this.path,
+        dim: (dim ?? this.dim).clamp(0.0, 0.9),
+        layout: layout ?? this.layout,
+        fit: fit ?? this.fit,
+        zoom: (zoom ?? this.zoom).clamp(zoomRange.min, zoomRange.max),
+        dx: (dx ?? this.dx).clamp(-2.0, 2.0),
+        dy: (dy ?? this.dy).clamp(-2.0, 2.0),
+      );
 
-  Map<String, dynamic> toJson() => {'k': kind.name, if (path != null) 'p': path, 'd': dim, if (layout != StageLayout.scroll) 'l': layout.name};
+  Map<String, dynamic> toJson() => {
+        'k': kind.name,
+        if (path != null) 'p': path,
+        'd': dim,
+        if (layout != StageLayout.scroll) 'l': layout.name,
+        if (fit != BackdropFit.fill) 'f': fit.name,
+        if (zoom != 1) 'z': zoom,
+        if (dx != 0) 'x': dx,
+        if (dy != 0) 'y': dy,
+      };
 
   static StageBackdrop fromJson(Object? j) {
     if (j is! Map) return const StageBackdrop();
@@ -43,11 +88,16 @@ class StageBackdrop {
     final path = j['p'] is String && (j['p'] as String).length < 1000 ? j['p'] as String : null;
     final dim = j['d'] is num ? (j['d'] as num).toDouble().clamp(0.0, 0.9) : defaultDim;
     final layout = StageLayout.values.where((l) => l.name == j['l']).firstOrNull ?? StageLayout.scroll;
+    final fit = BackdropFit.values.where((f) => f.name == j['f']).firstOrNull ?? BackdropFit.fill;
+    double number(Object? v, double def, double min, double max) => v is num && v.isFinite ? v.toDouble().clamp(min, max) : def;
+    final zoom = number(j['z'], 1, zoomRange.min, zoomRange.max);
+    final dx = number(j['x'], 0, -2, 2);
+    final dy = number(j['y'], 0, -2, 2);
     // A picture or video needs its file.
     if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
       return StageBackdrop(dim: dim, layout: layout);
     }
-    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout);
+    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout, fit: fit, zoom: zoom, dx: dx, dy: dy);
   }
 
   /// The pictures that come with the app.
@@ -84,16 +134,31 @@ class StageBackdropView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Widget below = switch (backdrop.kind) {
+    final fit = backdrop.fit == BackdropFit.fill ? BoxFit.cover : BoxFit.contain;
+    final Widget media = switch (backdrop.kind) {
       BackdropKind.aurora => const _Aurora(),
       BackdropKind.plain => const ColoredBox(color: Colors.black),
-      BackdropKind.asset => Image.asset(backdrop.path!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const _Aurora()),
-      BackdropKind.picture => Image.file(File(backdrop.path!), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const _Aurora()),
-      BackdropKind.video => _LoopingVideo(key: ValueKey(backdrop.path), path: backdrop.path!),
+      BackdropKind.asset => Image.asset(backdrop.path!, fit: fit, errorBuilder: (_, __, ___) => const _Aurora()),
+      BackdropKind.picture => Image.file(File(backdrop.path!), fit: fit, errorBuilder: (_, __, ___) => const _Aurora()),
+      BackdropKind.video => _LoopingVideo(key: ValueKey(backdrop.path), path: backdrop.path!, fit: fit),
     };
+    // A picture or video can be zoomed and moved (the moving colours and the dark screen have nothing to place).
+    final Widget below = !backdrop.hasMedia || backdrop.isPlaced
+        ? media
+        : LayoutBuilder(
+            builder: (context, box) => ClipRect(
+              child: Transform(
+                key: const Key('stage-placed'),
+                alignment: Alignment.center,
+                transform: Matrix4.translationValues(backdrop.dx * box.maxWidth, backdrop.dy * box.maxHeight, 0) * Matrix4.diagonal3Values(backdrop.zoom, backdrop.zoom, 1),
+                child: SizedBox(width: box.maxWidth, height: box.maxHeight, child: media),
+              ),
+            ),
+          );
     return Stack(
       fit: StackFit.expand,
       children: [
+        const ColoredBox(color: Colors.black),
         below,
         // The dark layer over the whole screen, so the words read on a bright picture. With the two lines at the bottom there
         // is none: only the band behind the lines is dark, and the picture or video is seen as it is.
@@ -164,9 +229,10 @@ class _AuroraState extends State<_Aurora> with SingleTickerProviderStateMixin {
 
 /// A video file, silent and over and over, covering its space.
 class _LoopingVideo extends StatefulWidget {
-  const _LoopingVideo({super.key, required this.path});
+  const _LoopingVideo({super.key, required this.path, this.fit = BoxFit.cover});
 
   final String path;
+  final BoxFit fit;
 
   @override
   State<_LoopingVideo> createState() => _LoopingVideoState();
@@ -208,7 +274,7 @@ class _LoopingVideoState extends State<_LoopingVideo> {
     final c = _c;
     if (_failed || c == null || !c.value.isInitialized) return const _Aurora();
     return FittedBox(
-      fit: BoxFit.cover,
+      fit: widget.fit,
       clipBehavior: Clip.hardEdge,
       child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c)),
     );

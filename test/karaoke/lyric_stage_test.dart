@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/backdrop_fit.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -203,6 +204,122 @@ void main() {
     await tester.pumpAndSettle();
     expect(backdrop.layout, StageLayout.scroll);
     expect(find.byKey(const Key('stage-two-lines')), findsNothing);
+  });
+
+  test('how a picture is placed is remembered, kept within limits, and what was saved before is where it starts', () async {
+    await const StageBackdrop(kind: BackdropKind.picture, path: '/p.jpg', fit: BackdropFit.whole, zoom: 2.5, dx: -0.3, dy: 0.2).save();
+    final b = await StageBackdrop.load();
+    expect((b.fit, b.zoom, b.dx, b.dy), (BackdropFit.whole, 2.5, -0.3, 0.2));
+    expect(b.isPlaced, isFalse);
+    final odd = StageBackdrop.fromJson({'k': 'picture', 'p': '/p.jpg', 'z': 99, 'x': 'nope', 'y': -9, 'f': 'weird'});
+    expect((odd.zoom, odd.dx, odd.dy, odd.fit), (5.0, 0.0, -2.0, BackdropFit.fill));
+    final old = StageBackdrop.fromJson({'k': 'picture', 'p': '/p.jpg'});
+    expect(old.isPlaced, isTrue);
+    expect(const StageBackdrop().copyWith(zoom: 0.01).zoom, StageBackdrop.zoomRange.min);
+  });
+
+  testWidgets('a picture is zoomed and moved as asked; the moving colours have nothing to place', (tester) async {
+    tester.view.physicalSize = const Size(800, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> show(StageBackdrop b) => tester.pumpWidget(MaterialApp(home: SizedBox(width: 800, height: 400, child: StageBackdropView(backdrop: b))));
+    await show(const StageBackdrop(kind: BackdropKind.asset, path: 'assets/backgrounds/dusk.jpg'));
+    expect(find.byKey(const Key('stage-placed')), findsNothing, reason: 'where it starts, nothing is done to it');
+    await show(const StageBackdrop(kind: BackdropKind.asset, path: 'assets/backgrounds/dusk.jpg', zoom: 2, dx: 0.1, dy: -0.25));
+    final t = tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform;
+    expect(t.getMaxScaleOnAxis(), closeTo(2, 1e-6));
+    expect(t.getTranslation().x, closeTo(80, 1e-6), reason: 'a tenth of the width');
+    expect(t.getTranslation().y, closeTo(-100, 1e-6), reason: 'a quarter of the height');
+    await show(const StageBackdrop(kind: BackdropKind.plain, zoom: 3));
+    expect(find.byKey(const Key('stage-placed')), findsNothing);
+  });
+
+  testWidgets('the preview: pinch to zoom, drag to move, fill, show whole, reset, and Done gives the placement (Cancel gives nothing)', (tester) async {
+    tester.view.physicalSize = const Size(800, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    StageBackdrop? result;
+    var closed = false;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            result = await Navigator.of(context).push<StageBackdrop>(MaterialPageRoute(builder: (_) => const BackdropFitScreen(backdrop: StageBackdrop(kind: BackdropKind.asset, path: 'assets/backgrounds/dusk.jpg'))));
+            closed = true;
+          },
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fit-hint')), findsOneWidget);
+    expect(find.text('This is how the words will look', findRichText: true), findsWidgets, reason: 'the words are shown on it');
+    // Two fingers apart: bigger.
+    final a = await tester.startGesture(const Offset(350, 200), pointer: 1);
+    final b = await tester.startGesture(const Offset(450, 200), pointer: 2);
+    await a.moveTo(const Offset(250, 200));
+    await b.moveTo(const Offset(550, 200));
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    final zoomed = tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform.getMaxScaleOnAxis();
+    expect(zoomed, greaterThan(1.5));
+    // One finger moves it.
+    final before = tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform.getTranslation().x;
+    await tester.dragFrom(const Offset(400, 100), const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform.getTranslation().x, greaterThan(before + 40));
+    // Reset puts it back.
+    await tester.tap(find.byKey(const Key('fit-reset')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stage-placed')), findsNothing);
+    // Show whole, then Done.
+    await tester.tap(find.byKey(const Key('fit-whole')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fit-done')));
+    await tester.pumpAndSettle();
+    expect(result!.fit, BackdropFit.whole);
+    expect(closed, isTrue);
+    // Cancel gives nothing.
+    closed = false;
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('fit-cancel')));
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+  });
+
+  testWidgets('the sheet opens the preview for a picture (not for the moving colours), and a new picture starts in its place', (tester) async {
+    await open(tester, size: const Size(900, 1100));
+    await tester.tap(find.byKey(const Key('stage-tap')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stage-backdrop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('bd-fit')), findsNothing, reason: 'the plain background has nothing to place');
+    await tester.tap(find.byKey(const Key('bd-dusk')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-fit')));
+    await tester.tap(find.byKey(const Key('bd-fit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fit-hint')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('fit-whole')));
+    await tester.tap(find.byKey(const Key('fit-done')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('(changed)'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('bd-done')));
+    await tester.tap(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    expect(backdrop.fit, BackdropFit.whole);
+    // Another picture starts where a picture starts.
+    await tester.tap(find.byKey(const Key('stage-backdrop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bd-glow')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-done')));
+    await tester.tap(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    expect(backdrop.isPlaced, isTrue);
   });
 
   test('the layout is remembered with the background', () async {

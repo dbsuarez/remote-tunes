@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import 'backdrop_fit.dart';
 import 'stage_backdrop.dart';
 
 class StageWord {
@@ -538,20 +539,36 @@ class _BackdropSheetState extends State<BackdropSheet> {
                 tile('bd-plain', 'Dark', Icons.dark_mode_rounded, _b.kind == BackdropKind.plain, () => _use(_b.copyWith(kind: BackdropKind.plain))),
                 for (final (path, name) in StageBackdrop.presets)
                   tile('bd-${name.toLowerCase()}', name, Icons.image_rounded, _b.kind == BackdropKind.asset && _b.path == path,
-                      () => _use(_b.copyWith(kind: BackdropKind.asset, path: path))),
+                      () => _use(_b.copyWith(kind: BackdropKind.asset, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0))),
                 if (widget.pickFile != null) ...[
                   tile('bd-picture', _b.kind == BackdropKind.picture ? 'My picture (change)' : 'My picture…', Icons.photo_rounded, _b.kind == BackdropKind.picture, () async {
                     final path = await widget.pickFile!(StageBackdrop.pictureExtensions, 'Choose a picture');
-                    if (path != null) _use(_b.copyWith(kind: BackdropKind.picture, path: path));
+                    if (path != null) _use(_b.copyWith(kind: BackdropKind.picture, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
                   }),
                   tile('bd-video', _b.kind == BackdropKind.video ? 'My video (change)' : 'My video…', Icons.movie_rounded, _b.kind == BackdropKind.video, () async {
                     final path = await widget.pickFile!(StageBackdrop.videoExtensions, 'Choose a video');
-                    if (path != null) _use(_b.copyWith(kind: BackdropKind.video, path: path));
+                    if (path != null) _use(_b.copyWith(kind: BackdropKind.video, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
                   }),
                 ],
               ],
             ),
             const SizedBox(height: 12),
+            if (_b.hasMedia)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    key: const Key('bd-fit'),
+                    icon: const Icon(Icons.open_with_rounded, size: 18),
+                    label: Text(_b.isPlaced ? 'Fit and move the picture…' : 'Fit and move the picture… (changed)'),
+                    onPressed: () async {
+                      final placed = await Navigator.of(context).push<StageBackdrop>(MaterialPageRoute(builder: (_) => BackdropFitScreen(backdrop: _b)));
+                      if (placed != null) _use(placed);
+                    },
+                  ),
+                ),
+              ),
             Text('The words', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Wrap(
