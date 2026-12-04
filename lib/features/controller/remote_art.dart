@@ -12,11 +12,15 @@ class RemoteArt extends StatefulWidget {
       {super.key,
       required this.client,
       required this.songId,
+      this.url,
       this.size = 64,
       this.radius});
 
   final ControllerClient client;
   final int? songId;
+
+  /// The cover link of an internet song (it has no library id): the picture is loaded from the web.
+  final String? url;
   final double size;
 
   /// Corner radius (default: a fifth of the size).
@@ -38,7 +42,7 @@ class _RemoteArtState extends State<RemoteArt> {
   @override
   void didUpdateWidget(RemoteArt old) {
     super.didUpdateWidget(old);
-    if (old.songId != widget.songId) _load();
+    if (old.songId != widget.songId || old.url != widget.url) _load();
   }
 
   void _load() {
@@ -52,6 +56,22 @@ class _RemoteArtState extends State<RemoteArt> {
     final radius = widget.radius ?? size / 5;
     final placeholder = DefaultArt.album(size: size, radius: radius);
     final art = _art;
+    final link = widget.url;
+    if (art == null && link != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Image.network(
+          link,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          cacheWidth: (size * 2).round(),
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => placeholder,
+          loadingBuilder: (_, child, progress) => progress == null ? child : placeholder,
+        ),
+      );
+    }
     if (art == null) return placeholder;
     return FutureBuilder<Uint8List?>(
       future: art,

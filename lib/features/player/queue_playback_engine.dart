@@ -350,6 +350,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
       isLoading: _loading,
       error: _error,
       localArtPath: song?.albumArtPath,
+      artUrl: song?.isUrl == true ? song?.imageUrl : null,
       speed: _speed,
       format: _format,
     );

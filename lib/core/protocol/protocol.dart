@@ -301,6 +301,7 @@ class PlaybackState {
     this.canSeek = true,
     this.canSkip = true,
     this.localArtPath,
+    this.artUrl,
     this.sleepTimerSeconds = 0,
     this.sleepAfterSong = false,
     this.speed = 1.0,
@@ -375,6 +376,10 @@ class PlaybackState {
   /// serialized or sent to a Controller** (FR-46, files stay on the Player).
   final String? localArtPath;
 
+  /// The cover link of an internet song (a Cloud Library song, an Online Library track): a public link,
+  /// so it is sent to a Controller, which loads the picture itself. Null for songs on the phone.
+  final String? artUrl;
+
   bool get hasTrack => title.isNotEmpty;
 
   PlaybackState copyWith({
@@ -399,6 +404,7 @@ class PlaybackState {
     bool? canSeek,
     bool? canSkip,
     String? localArtPath,
+    String? artUrl,
     int? sleepTimerSeconds,
     bool? sleepAfterSong,
     double? speed,
@@ -427,6 +433,7 @@ class PlaybackState {
         canSeek: canSeek ?? this.canSeek,
         canSkip: canSkip ?? this.canSkip,
         localArtPath: localArtPath ?? this.localArtPath,
+        artUrl: artUrl ?? this.artUrl,
         sleepTimerSeconds: sleepTimerSeconds ?? this.sleepTimerSeconds,
         sleepAfterSong: sleepAfterSong ?? this.sleepAfterSong,
         speed: speed ?? this.speed,
@@ -462,6 +469,7 @@ class PlaybackState {
         if (format.isNotEmpty) 'format': format,
         if (favorite) 'favorite': true,
         // localArtPath is intentionally NOT included.
+        if (artUrl != null) 'artUrl': artUrl,
       };
 
   /// Tolerant parser: missing or wrongly-typed fields fall back to defaults.
@@ -498,6 +506,8 @@ class PlaybackState {
           : 1.0,
       favorite: j['favorite'] == true,
       format: j['format'] is String ? j['format'] as String : '',
+      // Only a web link is taken as a cover.
+      artUrl: j['artUrl'] is String && (j['artUrl'] as String).startsWith(RegExp('https?://')) ? j['artUrl'] as String : null,
     );
   }
 }

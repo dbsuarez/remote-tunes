@@ -70,5 +70,5 @@ class RemoteSession implements PlaybackSession {
 
   @override
   Widget art(int? songId, {required double size, double? radius}) =>
-      RemoteArt(client: client, songId: songId, size: size, radius: radius);
+      RemoteArt(client: client, songId: songId, url: songId == null ? client.current.playback.artUrl : null, size: size, radius: radius);
 }

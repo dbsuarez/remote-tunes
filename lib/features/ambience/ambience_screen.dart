@@ -162,7 +162,11 @@ class _AmbienceScreenState extends ConsumerState<AmbienceScreen> {
         toneOf: ambience.toneOf,
         musicOptions: () => (together: ambience.playTogether, stopSong: ambience.stopPausesSong),
         setMusicOptions: ambience.setMusicOptions,
-        musicArt: (size) => LocalArt(path: core.valueOrNull?.engine.state.localArtPath, size: size, radius: 20),
+        musicArt: (size) => LocalArt(
+            path: core.valueOrNull?.engine.state.localArtPath,
+            url: core.valueOrNull?.engine.state.artUrl,
+            size: size,
+            radius: 20),
         listBanners: () => ambience.listBanners,
         setListBanners: ambience.setListBanners,
         pickFile: _pickSoundFile,

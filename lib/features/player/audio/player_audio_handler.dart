@@ -124,7 +124,7 @@ class RemoteTunesAudioHandler extends svc.BaseAudioHandler with svc.SeekHandler 
     final favorite = hasHeart && isFavorite!(songId);
     final key = '$hasHeart|$favorite|${s.songId}|${s.title}|${s.artist}|${s.album}|${s.durationSeconds}|'
         '${s.isPlaying}|${s.isLoading}|${s.queueIndex}|${s.queueLength}|${s.shuffleEnabled}|'
-        '${s.repeatMode}|${s.speed}|${s.localArtPath}|${s.canSkip}|$_keepAlive';
+        '${s.repeatMode}|${s.speed}|${s.localArtPath}|${s.artUrl}|${s.canSkip}|$_keepAlive';
     final now = DateTime.now();
     final expected = _lastPosition +
         (_lastPlaying ? (now.difference(_lastAt).inMilliseconds * _lastSpeed / 1000) : 0);
@@ -146,7 +146,9 @@ class RemoteTunesAudioHandler extends svc.BaseAudioHandler with svc.SeekHandler 
               duration: s.durationSeconds > 0
                   ? Duration(seconds: s.durationSeconds)
                   : null,
-              artUri: s.localArtPath != null ? Uri.file(s.localArtPath!) : null,
+              artUri: s.localArtPath != null
+                  ? Uri.file(s.localArtPath!)
+                  : (s.artUrl != null ? Uri.tryParse(s.artUrl!) : null),
             )
           : (_keepAlive ? _idleItem : null),
     );

@@ -91,14 +91,17 @@ class LocalSession implements PlaybackSession {
 
   @override
   Widget art(int? songId, {required double size, double? radius}) =>
-      LocalArt(path: _playback.localArtPath, size: size, radius: radius);
+      LocalArt(path: _playback.localArtPath, url: _playback.artUrl, size: size, radius: radius);
 }
 
 /// The cover of the song playing on this phone (a music note when it has none).
 class LocalArt extends StatelessWidget {
-  const LocalArt({super.key, required this.path, required this.size, this.radius});
+  const LocalArt({super.key, required this.path, this.url, required this.size, this.radius});
 
   final String? path;
+
+  /// The cover of an internet song, when there is no file (loaded from the web, and kept by the phone).
+  final String? url;
   final double size;
   final double? radius;
 
@@ -107,6 +110,22 @@ class LocalArt extends StatelessWidget {
     final r = radius ?? size / 5;
     final placeholder = DefaultArt.album(size: size, radius: r);
     final p = path;
+    final u = url;
+    if (p == null && u != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(r),
+        child: Image.network(
+          u,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          cacheWidth: (size * 2).round(),
+          gaplessPlayback: true,
+          errorBuilder: (_, __, ___) => placeholder,
+          loadingBuilder: (_, child, progress) => progress == null ? child : placeholder,
+        ),
+      );
+    }
     if (p == null) return placeholder;
     return ClipRRect(
       borderRadius: BorderRadius.circular(r),

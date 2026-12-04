@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
 import 'package:remote_tunes/data/repositories/library_repository.dart';
 import 'package:remote_tunes/features/cloud/cloud_config_store.dart';
@@ -236,6 +237,21 @@ void main() {
       await settle(tester);
       expect(find.text('Cloud Library'), findsOneWidget, reason: 'the settings opened');
       expect(r2.log, isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('the screen stays on while uploading, and is let go after', (tester) async {
+      final awake = <bool>[];
+      ScreenAwake.setFlag = (on) async => awake.add(on);
+      addTearDown(() => ScreenAwake.setFlag = (on) async {});
+      final a = await add('Hello', bytes: 300);
+      await open(tester, [a]);
+      await tester.tap(find.byKey(const Key('upload-go')));
+      await until(tester, find.text('Uploaded 1 song'));
+      expect(awake, [true, false]);
+      expect(ScreenAwake.holds, 0);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
       await finish(tester);
     });
 

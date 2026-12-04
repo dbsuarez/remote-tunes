@@ -70,6 +70,21 @@ void main() {
       expect(s.queueLength, 1);
     });
 
+    test('the cover link of an internet song is in the playback state (a web link, sent to Controllers); a song on the phone has none', () async {
+      await engine.playUrl('https://example.com/a.mp3', imageUrl: 'https://pub-1.r2.dev/art/a.jpg');
+      expect(engine.state.artUrl, 'https://pub-1.r2.dev/art/a.jpg');
+      final json = engine.state.toJson();
+      expect(json['artUrl'], 'https://pub-1.r2.dev/art/a.jpg');
+      expect(PlaybackState.fromJson(json).artUrl, 'https://pub-1.r2.dev/art/a.jpg');
+      expect(PlaybackState.fromJson({'artUrl': 'file:///private/art.jpg'}).artUrl, isNull, reason: 'only web links');
+      expect(PlaybackState.fromJson({'artUrl': 7}).artUrl, isNull);
+      await engine.playUrl('https://example.com/b.mp3');
+      expect(engine.state.artUrl, isNull, reason: 'a link without a cover');
+      expect(engine.state.toJson().containsKey('artUrl'), isFalse);
+      await engine.playSongs([local(1)]);
+      expect(engine.state.artUrl, isNull);
+    });
+
     test('a given title wins over the one guessed from the link', () async {
       await engine.playUrl('https://example.com/a.mp3', title: '  My Radio  ');
       expect(engine.state.title, 'My Radio');
