@@ -340,6 +340,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **The web page opens on its own player** (Play here) the first time; the switch at the top changes it and the choice is kept.
 - [ ] **Full-screen lyrics:** the lyrics button in the bar along the bottom (or the full-screen button on the Lyrics tab): only the words over a background; a tap shows play, previous, next, the queue, the background and the way out.
 - [ ] **Upload songs** (the cloud arrow at the top, when your keys are saved in this browser): pick songs from the computer, edit their details, upload; they appear in the lists afterwards.
+- [ ] **Editing a cloud song** (phone: Cloud Library > the song's menu > Edit info; web: the ⋮ of a song or of the song playing > *Edit details and cover…*): change the title, then *Change cover…*, pick a JPG or PNG, tick *Also for the other songs of this album* if you want, Save. Do the lists and the cover update (on the other phone too after a refresh)?
 - [ ] **Clicking another song while one plays** switches to it (it used to stay on the first).
 - [ ] If the covers do not show for the cloud songs, the bucket's CORS settings need the page's address (the same setting the web upload needs).
 - [ ] Make the window narrower than 960 px: the old narrow page comes back.

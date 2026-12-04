@@ -13,6 +13,7 @@ import 'cloud_config_store.dart';
 import 'cloud_history.dart';
 import 'cloud_models.dart';
 import 'cloud_pickers.dart';
+import 'cloud_song_edit.dart';
 import 'cloud_service.dart';
 import 'r2_client.dart';
 
@@ -279,9 +280,29 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
   }
 
   Future<void> _editInfo(CloudSong s) async {
-    final edited = await showDialog<CloudSong>(context: context, builder: (_) => _EditSongDialog(song: s));
-    if (edited == null || !mounted) return;
-    await _change((service) => service.updateSong(edited), done: 'Saved');
+    final config = ref.read(cloudConfigProvider).valueOrNull;
+    final pick = ref.read(cloudCoverPickerProvider);
+    final catalog = _catalog;
+    // The other songs of its album (a song with no album has none): the cover can go to them too.
+    final mates = catalog != null && isRealAlbum(s.album)
+        ? [for (final x in catalog.songsOfAlbum(CloudAlbum(title: s.album, artist: s.artist, songs: 0))) x.id]
+        : <String>[s.id];
+    final edit = await showDialog<CloudSongEdit>(
+      context: context,
+      builder: (ctx) => CloudSongEditDialog(
+        song: s,
+        coverUrl: s.artKey == null || config == null ? null : config.urlFor(s.artKey!),
+        pickCover: pick == null ? null : () => pick(ctx),
+        albumSongs: mates.length,
+      ),
+    );
+    if (edit == null || !mounted) return;
+    await _change((service) async {
+      var next = await service.updateSong(edit.song);
+      final cover = edit.cover;
+      if (cover != null) next = await service.setCover(edit.wholeAlbum ? mates : [s.id], cover);
+      return next;
+    }, done: 'Saved');
   }
 
   Future<void> _editSeveral(List<CloudSong> songs) async {
@@ -1164,109 +1185,6 @@ class _NameDialogState extends State<_NameDialog> {
 }
 
 /// Edits a cloud song's title, artist, album, genre, year and track.
-class _EditSongDialog extends StatefulWidget {
-  const _EditSongDialog({required this.song});
-
-  final CloudSong song;
-
-  @override
-  State<_EditSongDialog> createState() => _EditSongDialogState();
-}
-
-class _EditSongDialogState extends State<_EditSongDialog> {
-  late final _title = TextEditingController(text: widget.song.title);
-  late final _artist = TextEditingController(text: widget.song.artist);
-  late final _album = TextEditingController(text: widget.song.album);
-  late final _genre = TextEditingController(text: widget.song.genre);
-  late final _year = TextEditingController(text: widget.song.year?.toString() ?? '');
-  late final _track = TextEditingController(text: widget.song.track?.toString() ?? '');
-  String? _problem;
-
-  @override
-  void dispose() {
-    for (final c in [_title, _artist, _album, _genre, _year, _track]) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _save() {
-    final title = _title.text.trim();
-    final yearText = _year.text.trim();
-    final trackText = _track.text.trim();
-    final year = int.tryParse(yearText);
-    final track = int.tryParse(trackText);
-    String? problem;
-    if (title.isEmpty) {
-      problem = 'A song needs a title.';
-    } else if (yearText.isNotEmpty && (year == null || year < 1000 || year > 2999)) {
-      problem = 'The year is four digits, like 1999.';
-    } else if (trackText.isNotEmpty && (track == null || track < 1 || track > 999)) {
-      problem = 'The track is a number from 1 to 999.';
-    }
-    if (problem != null) {
-      setState(() => _problem = problem);
-      return;
-    }
-    Navigator.pop(
-      context,
-      widget.song.copyWith(
-        title: title,
-        artist: _artist.text.trim(),
-        album: _album.text.trim(),
-        genre: _genre.text.trim(),
-        year: year,
-        track: track,
-        clearYear: yearText.isEmpty,
-        clearTrack: trackText.isEmpty,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget field(String key, String label, TextEditingController c, {TextInputType? type}) => TextField(
-          key: Key(key),
-          controller: c,
-          keyboardType: type,
-          decoration: InputDecoration(labelText: label, isDense: true),
-        );
-    return AlertDialog(
-      title: const Text('Edit info'),
-      content: SizedBox(
-        width: 360,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              field('cloud-edit-title', 'Title', _title),
-              field('cloud-edit-artist', 'Artist', _artist),
-              field('cloud-edit-album', 'Album', _album),
-              field('cloud-edit-genre', 'Genre', _genre),
-              Row(
-                children: [
-                  Expanded(child: field('cloud-edit-year', 'Year', _year, type: TextInputType.number)),
-                  const SizedBox(width: 12),
-                  Expanded(child: field('cloud-edit-track', 'Track', _track, type: TextInputType.number)),
-                ],
-              ),
-              if (_problem != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_problem!, key: const Key('cloud-edit-problem'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(key: const Key('cloud-edit-save'), onPressed: _save, child: const Text('Save')),
-      ],
-    );
-  }
-}
-
 /// The details given to several songs at once (null: leave as it is).
 typedef _Shared = ({String? artist, String? album, String? genre, int? year});
 

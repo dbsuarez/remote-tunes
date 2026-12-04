@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.70 — Editing cloud songs
+- **Edit info** of a cloud song now also changes its **cover**: pick a JPG or PNG, see it, and give it to the other songs of the album too if you like. The same window on the phone and in the web player.
+- **Web player:** cloud songs can be edited (the ⋮ of a song, or the menu of the song playing: *Edit details and cover…*). It needs your R2 keys saved in that browser.
+
 ## 1.0.69 — Web player polish, karaoke playlists, plain release notes
 - **What's new** now lists what changed right here, in plain words, instead of links to GitHub.
 - **Web player:** it opens on its own player (your cloud songs) and the switch at the top changes to controlling a phone. A song now goes on to the next one when it ends. The full-screen lyrics move with the song. *Upload songs* is in the cloud studio. The song panel on the right has the cover, the heart, a menu (add to a playlist or the queue, go to the artist or the album), the lyrics preview, About the artist and Next in the queue, with the Now playing, Lyrics and Queue tabs kept. The bar along the bottom is a little shorter.

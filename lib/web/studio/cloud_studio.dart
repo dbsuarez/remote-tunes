@@ -10,6 +10,10 @@ import '../../features/cloud/cloud_config_store.dart';
 import '../../features/cloud/cloud_models.dart';
 import '../../features/cloud/cloud_pickers.dart';
 import '../../features/cloud/cloud_settings_screen.dart';
+import '../../core/utils/album_name.dart' show isRealAlbum;
+import '../../features/cloud/cloud_song_edit.dart';
+import '../../core/protocol/library_models.dart' show RemoteSong;
+import '../../features/cloud/r2_client.dart' show R2Exception;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
@@ -112,6 +116,57 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     if (mounted) await _load();
   }
 
+  /// Changes a song's details and cover (the same window as on the phone). It needs the keys, saved in this browser.
+  Future<void> _edit(RemoteSong row) async {
+    final player = _player;
+    final config = _config;
+    if (player == null || config == null) return;
+    final song = player.songOfId(row.id);
+    if (song == null) return;
+    if (!config.canWrite) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Set up editing first'),
+          content: const Text('Changing a song needs your Cloudflare R2 keys, saved in this browser only. Open the Cloud settings (the gear) to add them.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        ),
+      );
+      return;
+    }
+    final pick = ref.read(cloudCoverPickerProvider);
+    // The other songs of its album (a song with no album has none): the cover can go to them too.
+    final mates = isRealAlbum(song.album) ? [for (final x in player.catalog.songsOfAlbum(CloudAlbum(title: song.album, artist: song.artist, songs: 0))) x.id] : <String>[song.id];
+    final edit = await showDialog<CloudSongEdit>(
+      context: context,
+      builder: (ctx) => CloudSongEditDialog(
+        song: song,
+        coverUrl: song.artKey == null ? null : config.urlFor(song.artKey!),
+        pickCover: pick == null ? null : () => pick(ctx),
+        albumSongs: mates.length,
+      ),
+    );
+    if (edit == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    void said(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
+    try {
+      final service = await ref.read(cloudServiceProvider.future);
+      var next = await service.updateSong(edit.song);
+      final cover = edit.cover;
+      if (cover != null) next = await service.setCover(edit.wholeAlbum ? mates : [song.id], cover);
+      if (!mounted) return;
+      // The lists and the song playing show the change.
+      player.updateCatalog(next);
+      said('Saved.');
+    } on R2Exception catch (e) {
+      said(e.message);
+    } catch (_) {
+      said("That couldn't be saved. Try again.");
+    }
+  }
+
   Future<void> _settings() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSettingsScreen()));
     if (mounted) _load();
@@ -174,6 +229,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         session: player,
         brand: 'RemoteTunes Cloud',
         canEditPlaylists: false,
+        onEdit: _edit,
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
