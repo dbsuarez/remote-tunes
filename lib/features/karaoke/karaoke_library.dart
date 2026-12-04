@@ -145,12 +145,12 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
   Future<void> _sounds() async {
     final current = await _store.choice();
-    final hasBig = await _store.hasMuseScore();
+    final have = <SoundfontKind>{for (final f in downloadableFonts) if (await _store.hasFont(f)) f.kind};
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => _SoundsSheet(store: _store, current: current, hasBig: hasBig, engine: _engine),
+      builder: (ctx) => _SoundsSheet(store: _store, current: current, have: have, engine: _engine),
     );
   }
 
@@ -226,11 +226,11 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
 /// The choice of sounds: the one that comes with the app, the larger one to download, or a file of the owner's.
 class _SoundsSheet extends StatefulWidget {
-  const _SoundsSheet({required this.store, required this.current, required this.hasBig, required this.engine});
+  const _SoundsSheet({required this.store, required this.current, required this.have, required this.engine});
 
   final SoundfontStore store;
   final SoundfontChoice current;
-  final bool hasBig;
+  final Set<SoundfontKind> have;
   final KaraokeEngine engine;
 
   @override
@@ -239,7 +239,7 @@ class _SoundsSheet extends StatefulWidget {
 
 class _SoundsSheetState extends State<_SoundsSheet> {
   late SoundfontChoice _choice = widget.current;
-  late bool _hasBig = widget.hasBig;
+  late final Set<SoundfontKind> _have = {...widget.have};
   double? _done;
   bool _busy = false;
   String? _error;
@@ -249,17 +249,17 @@ class _SoundsSheetState extends State<_SoundsSheet> {
     if (mounted) setState(() => _choice = c);
   }
 
-  Future<void> _download() async {
+  Future<void> _download(DownloadableFont font) async {
     setState(() {
       _busy = true;
       _error = null;
       _done = 0;
     });
     try {
-      final c = await widget.store.downloadMuseScore((d) {
+      final c = await widget.store.downloadFont(font, (d) {
         if (mounted) setState(() => _done = d);
       });
-      _hasBig = true;
+      _have.add(font.kind);
       _choice = c;
     } on SoundfontException catch (e) {
       _error = e.message;
@@ -298,27 +298,28 @@ class _SoundsSheetState extends State<_SoundsSheet> {
           children: [
             Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text('Sounds for the songs', style: theme.textTheme.titleMedium)),
             radio(SoundfontKind.bundled, 'GeneralUser GS', 'Comes with the app, 32 MB.', onTap: () => _pick(SoundfontChoice.bundled)),
-            radio(
-              SoundfontKind.museScore,
-              'MuseScore General',
-              _hasBig ? 'Downloaded. A fuller sound.' : 'A fuller sound. A download of about 40 MB.',
-              trailing: _hasBig
-                  ? IconButton(
-                      key: const Key('karaoke-sf-delete'),
-                      tooltip: 'Delete the download',
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              await widget.store.deleteMuseScore();
-                              _hasBig = false;
-                              _choice = await widget.store.choice();
-                              if (mounted) setState(() {});
-                            },
-                    )
-                  : FilledButton(key: const Key('karaoke-sf-download'), onPressed: _busy ? null : _download, child: const Text('Download')),
-              onTap: _hasBig ? () async => _pick(SoundfontChoice(SoundfontKind.museScore, (await widget.store.museScoreFile()).path)) : null,
-            ),
+            for (final font in downloadableFonts)
+              radio(
+                font.kind,
+                font.name,
+                _have.contains(font.kind) ? 'Downloaded. ${font.blurb.split('. ').first}.' : font.blurb,
+                trailing: _have.contains(font.kind)
+                    ? IconButton(
+                        key: Key('karaoke-sf-delete-${font.kind.name}'),
+                        tooltip: 'Delete the download',
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                await widget.store.deleteFont(font);
+                                _have.remove(font.kind);
+                                _choice = await widget.store.choice();
+                                if (mounted) setState(() {});
+                              },
+                      )
+                    : FilledButton(key: Key('karaoke-sf-download-${font.kind.name}'), onPressed: _busy ? null : () => _download(font), child: const Text('Download')),
+                onTap: _have.contains(font.kind) ? () async => _pick(SoundfontChoice(font.kind, (await widget.store.fontFile(font)).path)) : null,
+              ),
             if (_busy) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinearProgressIndicator(key: const Key('karaoke-sf-progress'), value: _done)),
             if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(_error!, style: TextStyle(color: theme.colorScheme.error))),
             radio(

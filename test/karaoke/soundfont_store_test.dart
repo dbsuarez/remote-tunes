@@ -49,6 +49,35 @@ void main() {
     expect(await s.hasMuseScore(), isTrue);
   });
 
+  test('FluidR3 GM downloads from its own address (no plain fallback), and each font is its own choice', () async {
+    final urls = <String>[];
+    final s = store((url, to, progress) async {
+      urls.add(url);
+      if (url.startsWith('https')) {
+        if (url == fluidR3Font.url && urls.length > 1) throw const HandshakeException('refused');
+      }
+      await to.writeAsBytes(bytes);
+    });
+    final c = await s.downloadFont(fluidR3Font, (_) {});
+    expect(c.kind, SoundfontKind.fluidR3);
+    expect(urls, [fluidR3Font.url]);
+    expect(await s.hasFont(fluidR3Font), isTrue);
+    expect(await s.hasMuseScore(), isFalse);
+    expect((await s.choice()).kind, SoundfontKind.fluidR3);
+    await s.downloadFont(museScoreFont, (_) {});
+    expect((await s.choice()).kind, SoundfontKind.museScore);
+    await s.deleteFont(museScoreFont);
+    expect((await s.choice()).kind, SoundfontKind.bundled);
+    expect(await s.hasFont(fluidR3Font), isTrue, reason: 'the other one is kept');
+    final plain = <String>[];
+    final refused = store((url, to, progress) async {
+      plain.add(url);
+      throw const HandshakeException('refused');
+    });
+    await expectLater(refused.downloadFont(fluidR3Font, (_) {}), throwsA(isA<SoundfontException>()));
+    expect(plain, [fluidR3Font.url], reason: 'tried once, not by the plain address');
+  });
+
   test('a file with the wrong fingerprint is thrown away and said so', () async {
     final s = store((url, to, progress) async => to.writeAsBytes(bytes), sha: 'abc');
     await expectLater(s.downloadMuseScore((_) {}), throwsA(isA<SoundfontException>().having((e) => e.message, 'message', contains('not the right one'))));

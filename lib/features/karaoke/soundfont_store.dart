@@ -21,7 +21,48 @@ const museScoreFileName = 'MuseScore_General.sf3';
 /// shows it is the right file.
 const museScoreSha256 = '5b85b6c2c61d10b2b91cddd41efcce7b25cd31c8271d511c73afafbef20b6fa3';
 
-enum SoundfontKind { bundled, museScore, own }
+/// A soundfont that is downloaded when the owner asks.
+class DownloadableFont {
+  const DownloadableFont({required this.kind, required this.name, required this.blurb, required this.url, required this.fileName, required this.sha256, this.plainFallback = false});
+
+  final SoundfontKind kind;
+  final String name;
+  final String blurb;
+  final String url;
+  final String fileName;
+
+  /// The fingerprint the file must have.
+  final String sha256;
+
+  /// Fetched by the plain address when the phone refuses the secure one.
+  final bool plainFallback;
+}
+
+/// FluidR3 GM (the classic General MIDI bank, in the compact mono `.sf3` that MuseScore ships; a free licence that allows
+/// passing it on).
+const fluidR3Font = DownloadableFont(
+  kind: SoundfontKind.fluidR3,
+  name: 'FluidR3 GM',
+  blurb: 'The classic General MIDI sound. Compact: about 15 MB.',
+  url: 'https://github.com/musescore/MuseScore/raw/2.1/share/sound/FluidR3Mono_GM.sf3',
+  fileName: 'FluidR3Mono_GM.sf3',
+  sha256: 'cfcd66d89e8386823400eca64934b14fbea7bf48ba1f00d21189af1262794ec2',
+);
+
+/// MuseScore General, as above (the constants of its address and fingerprint).
+const museScoreFont = DownloadableFont(
+  kind: SoundfontKind.museScore,
+  name: 'MuseScore General',
+  blurb: 'A fuller sound. A download of about 40 MB.',
+  url: museScoreUrl,
+  fileName: museScoreFileName,
+  sha256: museScoreSha256,
+  plainFallback: true,
+);
+
+const downloadableFonts = [fluidR3Font, museScoreFont];
+
+enum SoundfontKind { bundled, fluidR3, museScore, own }
 
 /// Which sounds the player uses.
 class SoundfontChoice {
@@ -38,17 +79,17 @@ class SoundfontChoice {
 
   String get label => switch (kind) {
         SoundfontKind.bundled => 'GeneralUser GS (comes with the app)',
+        SoundfontKind.fluidR3 => 'FluidR3 GM (downloaded)',
         SoundfontKind.museScore => 'MuseScore General (downloaded)',
         SoundfontKind.own => path == null ? 'Your own file' : path!.split(RegExp(r'[\\/]')).last,
       };
 }
 
 class SoundfontStore {
-  SoundfontStore({Future<Directory> Function()? folder, this.download = _httpDownload, this.sha256Of = museScoreSha256})
-      : _folder = folder ?? _defaultFolder;
+  SoundfontStore({Future<Directory> Function()? folder, this.download = _httpDownload, this.sha256Of}) : _folder = folder ?? _defaultFolder;
 
-  /// The fingerprint the downloaded file must have (a test passes its own).
-  final String sha256Of;
+  /// The fingerprint every downloaded file must have, in place of its own (only a test sets it).
+  final String? sha256Of;
 
   static const _choiceKey = 'karaoke_soundfont';
   static const _ownKey = 'karaoke_soundfont_own';
@@ -63,23 +104,29 @@ class SoundfontStore {
     return dir.create(recursive: true);
   }
 
-  Future<File> museScoreFile() async => File('${(await _folder()).path}${Platform.pathSeparator}$museScoreFileName');
+  DownloadableFont? _fontOf(String? name) => downloadableFonts.where((f) => f.kind.name == name).firstOrNull;
 
-  Future<bool> hasMuseScore() async {
-    final f = await museScoreFile();
-    return f.existsSync() && f.lengthSync() > 1000000;
+  Future<File> fontFile(DownloadableFont f) async => File('${(await _folder()).path}${Platform.pathSeparator}${f.fileName}');
+
+  Future<bool> hasFont(DownloadableFont f) async {
+    final file = await fontFile(f);
+    return file.existsSync() && file.lengthSync() > 1000000;
   }
+
+  Future<File> museScoreFile() => fontFile(museScoreFont);
+
+  Future<bool> hasMuseScore() => hasFont(museScoreFont);
 
   /// What is chosen now; the bundled one when nothing was, or when the chosen file is gone.
   Future<SoundfontChoice> choice() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      switch (prefs.getString(_choiceKey)) {
-        case 'museScore' when await hasMuseScore():
-          return SoundfontChoice(SoundfontKind.museScore, (await museScoreFile()).path);
-        case 'own':
-          final path = prefs.getString(_ownKey);
-          if (path != null && File(path).existsSync()) return SoundfontChoice(SoundfontKind.own, path);
+      final saved = prefs.getString(_choiceKey);
+      final font = _fontOf(saved);
+      if (font != null && await hasFont(font)) return SoundfontChoice(font.kind, (await fontFile(font)).path);
+      if (saved == 'own') {
+        final path = prefs.getString(_ownKey);
+        if (path != null && File(path).existsSync()) return SoundfontChoice(SoundfontKind.own, path);
       }
     } catch (_) {}
     return SoundfontChoice.bundled;
@@ -93,23 +140,24 @@ class SoundfontStore {
     } catch (_) {}
   }
 
-  /// Downloads MuseScore General (kept only when it all came), and chooses it.
-  Future<SoundfontChoice> downloadMuseScore(void Function(double? done) progress) async {
-    final target = await museScoreFile();
+  /// Downloads a font (kept only when it all came and its fingerprint is right), and chooses it.
+  Future<SoundfontChoice> downloadFont(DownloadableFont font, void Function(double? done) progress) async {
+    final target = await fontFile(font);
     final part = File('${target.path}.part');
+    // A test passes its own fingerprint for the font it downloads.
+    final expected = sha256Of ?? font.sha256;
     try {
       if (part.existsSync()) part.deleteSync();
       try {
-        await download(museScoreUrl, part, progress);
-      } on HandshakeException {
-        // The secure connection was refused: the plain address, checked by the fingerprint below.
-        await download(museScoreUrl.replaceFirst('https://', 'http://'), part, progress);
+        await download(font.url, part, progress);
       } on TlsException {
-        await download(museScoreUrl.replaceFirst('https://', 'http://'), part, progress);
+        // HandshakeException is one of these: the secure connection was refused.
+        if (!font.plainFallback) rethrow;
+        await download(font.url.replaceFirst('https://', 'http://'), part, progress);
       }
       if (part.lengthSync() < 1000000) throw const SoundfontException('The download did not come through.');
       final fingerprint = (await sha256.bind(part.openRead()).first).toString();
-      if (fingerprint != sha256Of) throw const SoundfontException('The file that came is not the right one. Try again.');
+      if (fingerprint != expected) throw const SoundfontException('The file that came is not the right one. Try again.');
       if (target.existsSync()) target.deleteSync();
       part.renameSync(target.path);
     } catch (e) {
@@ -118,16 +166,20 @@ class SoundfontStore {
       } catch (_) {}
       throw e is SoundfontException ? e : SoundfontException('The download failed ($e).');
     }
-    final c = SoundfontChoice(SoundfontKind.museScore, target.path);
+    final c = SoundfontChoice(font.kind, target.path);
     await choose(c);
     return c;
   }
 
-  Future<void> deleteMuseScore() async {
-    final f = await museScoreFile();
+  Future<void> deleteFont(DownloadableFont font) async {
+    final f = await fontFile(font);
     if (f.existsSync()) f.deleteSync();
-    if ((await SharedPreferences.getInstance()).getString(_choiceKey) == 'museScore') await choose(SoundfontChoice.bundled);
+    if ((await SharedPreferences.getInstance()).getString(_choiceKey) == font.kind.name) await choose(SoundfontChoice.bundled);
   }
+
+  Future<SoundfontChoice> downloadMuseScore(void Function(double? done) progress) => downloadFont(museScoreFont, progress);
+
+  Future<void> deleteMuseScore() => deleteFont(museScoreFont);
 }
 
 class SoundfontException implements Exception {
