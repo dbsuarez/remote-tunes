@@ -7,6 +7,7 @@ Inspiration only: own look and own code, see [docs/15](15_UX_DESIGN_GUARDRAILS.m
 ---
 
 ## Not done
+- **Merge the repeated code** listed in [25_REDUNDANCY_AUDIT.md](25_REDUNDANCY_AUDIT.md) (order: the lyrics-stage follower, the formatters, the night screens, the name dialogs, the Now Playing options) and delete the unused code in its section B. Each as its own commit with the suite green.
 
 ### The owner's list of 2026-12-01 (built ones are ticked; none tried on a phone yet)
 - [x] **Sorting everywhere:** song lists (*Usual order, Title, Artist, Album, Newest, Oldest, Longest, Recently played*; remembered per kind of list), folders (*Name, Name Z to A, Most songs*) and the queue (*Title, Artist, Album, Longest*). Setting *Sorting the queue changes the play order* (on): off, only the view is sorted. Play all and tapping a song follow the order shown. From the other phone too (both need the update).

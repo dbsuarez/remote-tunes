@@ -4,6 +4,8 @@ A short map of how the code is put together and where things are, for starting a
 not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [04](04_NETWORK_PROTOCOL.md); what is built is in
 [20](20_NEXT_TASKS.md); what the owner has tried on a phone is in [19](19_PHONE_TEST_CHECKLIST.md).) Written 2026-12-05, at v1.0.70.
 
+**Before writing a helper, dialog or screen part, look in [25](25_REDUNDANCY_AUDIT.md): it lists what already exists in several copies (sizes, m:ss clocks, name dialogs, the lyrics-stage follower, the night screen) and what is unused.**
+
 ## One app, three ways to run it
 - **Player** (the phone that has the music): the app, `lib/main.dart`. It plays, keeps the library (Drift database), and serves
   Controllers.
