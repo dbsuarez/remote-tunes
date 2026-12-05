@@ -6,6 +6,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 ## 1.0.77 — Web skins, a collage cover
 - **Web player, skins:** a palette button in the top bar lists the app's skins (Midnight, Ember, Forest, Rose, Pure black, Mono...); the page changes at once and keeps your choice in the browser.
 - **Web player, the picture at the top of All songs and of a playlist** is now four covers put together in a square (the first four different albums; fewer albums fill it by going round).
+- **Help, trying the TV mode:** the guide (Menu > Help) has a short testing list for TV mode, with two phones or on a real TV.
 - **A phone can be the TV screen** (to try the TV mode without a TV): Karaoke > the TV button in the top bar.
 
 ## 1.0.76 — Play music on the TV

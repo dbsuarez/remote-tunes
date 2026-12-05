@@ -204,6 +204,25 @@ Moving bars under the cover. **Show or hide them with the button just left of th
 ## Karaoke on a TV
 RemoteTunes also runs on an Android TV: it opens by itself as a TV screen (a page with four digits). On the phone, open a karaoke song and tap the **TV button** (the cast icon). Pick the TV (or type its address), type the four digits once. The sound moves to the TV, the words show there very large, and the phone keeps its buttons (the TV's own remote works as well: an arrow brings the control bar, the media keys always work, Back hides the bar and then leaves). Tap the button again to play on the phone again. Both must be on the same Wi-Fi. Details: docs/26_TV_MODE.md.
 
+**Music too:** in Now Playing, the cast button (next to the volume) sends the player's music to the TV: the cover, the title and the words show big, the phone goes quiet and keeps being the controller. The TV's remote can pause, skip and seek.
+
+### Trying it out (testing guide)
+**A. With two phones, no TV needed**
+1. Both phones on the same Wi-Fi, both with this version.
+2. On the phone that will be the "TV": Karaoke > the **TV screen button** in the top bar (or Settings > *Use this device as a TV display*). It shows the waiting page: its name and four digits. Leave it open.
+3. On the other phone: open a karaoke song > the **TV button** > pick the "TV" > type the four digits. The sound and words should move to the other phone. Try play/pause, seek, speed and key, next song, then tap the button again (it must carry on here from the same second).
+4. Music: play a normal song > Now Playing > the cast button > pick the same screen. Check: cover and title big, words beside it (library songs), phone quiet, pause/seek/next from the phone, then stop casting (sound returns to the phone). Also try an internet or cloud song.
+5. Turn the "TV" phone's Wi-Fi off in the middle: the controlling phone must say so and play here again from where it was.
+
+**B. On the real TV**
+1. Put the APK on the TV (a USB stick, or "Send files to TV", or a downloader app) and install it. The release APK is for 64-bit (arm64) only; an older 32-bit TV will refuse it, so tell me if that happens.
+2. Open RemoteTunes from the TV's app list. It should detect the TV by itself and show the waiting page with the four digits. (If it opens as the normal app, use Settings > *Use this device as a TV display*.)
+3. The TV makes the karaoke sound itself, with the soundfont that comes with the app (the first song may take a moment to load). If a song is silent, tell me.
+4. On the phone do the same steps as in A, step 3 and 4.
+5. With the TV's remote: an arrow shows the bar, OK presses, the media keys (play/pause, fast forward, rewind) always work, Back hides the bar, then leaves.
+
+**What to watch for:** words and sound together (no drift), words big enough from 3 metres, the pairing digits asked only the first time, the TV found in the list (if not, "Type an address" with the TV's IP), and no stutter on the music cast over weak Wi-Fi.
+
 ## 9. Two phones
 
 ### Controlling another phone
