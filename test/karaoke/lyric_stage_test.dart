@@ -640,4 +640,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getBottomLeft(find.byKey(const Key('stage-two-lines'))).dy, down);
   });
+  testWidgets('a tall bar (rows of controls) is fully out of sight while hidden', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    backdrop = const StageBackdrop(kind: BackdropKind.plain, layout: StageLayout.twoLines);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LyricStage(
+          lines: lines(),
+          position: position,
+          backdrop: backdrop,
+          onBackdrop: (_) {},
+          onClose: () {},
+          title: 'A Song',
+          controls: const SizedBox(key: Key('tall-controls'), height: 220),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byKey(const Key('stage-close'))).dy, greaterThanOrEqualTo(800));
+    expect(tester.getTopLeft(find.byKey(const Key('tall-controls'))).dy, greaterThanOrEqualTo(800));
+  });
 }

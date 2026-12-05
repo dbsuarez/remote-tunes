@@ -7,6 +7,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **Karaoke shows the song's name at the start:** the title big, the artist under it, for the first seconds.
 - **Karaoke lists mark the song that is playing** (the songs list, the playlist pages, and the list inside the player, which also opens scrolled to it).
 - **Sideways player, lyrics background:** the button to choose a picture or a video was missing there; it is back (and it is in the upright full-screen lyrics too).
+- **Karaoke bar peeking at the bottom:** when hidden, the bar (it has speed and key rows) still showed its top edge over the two lines; it now hides completely.
 - **Karaoke, upright, two lines at the bottom:** the bar that slides up no longer covers the words (they rise above it), and its buttons fit a narrow phone.
 - **Inside:** the repeated code was merged (one follower for the lyrics words and clock, one set of size/time/date words, one name window, one night screen, one upload keys window), and code nothing used was removed. Nothing should look different; if something does, tell me. See docs/25.
 

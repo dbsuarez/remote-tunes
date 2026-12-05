@@ -131,7 +131,7 @@ class _LyricStageState extends State<LyricStage> {
   bool _songs = false;
   Timer? _hide;
   final _barKey = GlobalKey();
-  double _barHeight = 110;
+  double _barHeight = 260;
 
   /// How a line takes the song to it: a double tap (a single tap still brings up the bar), a single tap (then the bar comes
   /// with a long press), or not at all. The button in the bar goes round the three (kept between visits).
@@ -283,7 +283,8 @@ class _LyricStageState extends State<LyricStage> {
           duration: const Duration(milliseconds: 180),
           left: 0,
           right: 0,
-          bottom: _bar ? 0 : -140,
+          // Hidden means fully below the screen, whatever its height is (the karaoke bar has speed and key rows too).
+          bottom: _bar ? 0 : -(_barHeight + 24),
           child: IgnorePointer(
             ignoring: !_bar,
             child: Listener(
