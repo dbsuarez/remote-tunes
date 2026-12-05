@@ -8,12 +8,10 @@ import 'package:path/path.dart' as p;
 import '../../data/repositories/library_repository.dart';
 import '../../providers/library_providers.dart';
 import 'cloud_config_store.dart';
-import 'cloud_library_view.dart';
 import 'cloud_models.dart';
 import 'cloud_service.dart';
 import 'cloud_settings_screen.dart';
 import 'cloud_upload_ui.dart';
-import 'r2_client.dart';
 import '../../core/format.dart';
 
 /// A library song that could go to the cloud, with what is known about it before it does.
@@ -166,7 +164,6 @@ class _CloudUploadReviewState extends State<CloudUploadReview> {
     final theme = Theme.of(context);
     final chosen = [for (final c in widget.candidates) if (_ticked.contains(c.songId)) c];
     final total = chosen.fold<int>(0, (s, c) => s + c.size);
-    final over = widget.cloudBytes + total > CloudLibraryView.freeBytes;
     return AlertDialog(
       title: const Text('Upload to the cloud'),
       content: SizedBox(
@@ -212,18 +209,7 @@ class _CloudUploadReviewState extends State<CloudUploadReview> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              '${chosen.length} song${chosen.length == 1 ? '' : 's'} · ${formatBytes(total, mbDecimals: 1, gbDecimals: 2)}',
-              key: const Key('upload-total'),
-              style: theme.textTheme.titleSmall,
-            ),
-            if (over)
-              Text(
-                'That is more than the free 10 GB of R2 storage together with what is already there.',
-                key: const Key('upload-over'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            UploadReviewFooter(count: chosen.length, bytes: total, cloudBytes: widget.cloudBytes, totalKey: const Key('upload-total'), overKey: const Key('upload-over')),
           ],
         ),
       ),
@@ -244,34 +230,15 @@ Future<void> uploadSongsToCloud(BuildContext context, WidgetRef ref, List<int> i
   final config = await ref.read(cloudConfigProvider.future);
   if (!context.mounted) return;
   if (!config.canWrite) {
-    final open = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Set up uploading first'),
-        content: const Text(
-          'Uploading needs your Cloudflare R2 keys (kept on this phone only). Open the Cloud Library settings '
-          'to add them.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
-          FilledButton(key: const Key('upload-open-settings'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Open the settings')),
-        ],
-      ),
-    );
-    if (open == true && context.mounted) {
+    final open = await showUploadKeysNeeded(context, where: 'this phone', offerSettings: true);
+    if (open && context.mounted) {
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CloudSettingsScreen()));
     }
     return;
   }
 
   final service = await ref.read(cloudServiceProvider.future);
-  var catalog = const CloudCatalog();
-  String? note;
-  try {
-    catalog = await service.fetchCatalog();
-  } on R2Exception catch (e) {
-    note = 'Could not look at what is in the cloud (${e.message}) so duplicates are not checked.';
-  }
+  final (:catalog, :note) = await catalogForUpload(service);
   final candidates = await loadUploadCandidates(ref.read(libraryRepositoryProvider), ids, catalog);
   if (!context.mounted) return;
   if (candidates.isEmpty) return;

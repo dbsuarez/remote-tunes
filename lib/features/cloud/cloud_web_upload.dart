@@ -5,12 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../tagging/tag_cleanup.dart' show parseFileName;
 import 'cloud_config_store.dart';
-import 'cloud_library_view.dart';
 import 'cloud_models.dart';
 import 'cloud_pickers.dart';
 import 'cloud_service.dart';
 import 'cloud_upload_ui.dart';
-import 'r2_client.dart';
 import '../../core/format.dart';
 
 /// A song picked from the computer, with the details that will be uploaded with it. A browser cannot
@@ -164,7 +162,6 @@ class _CloudWebUploadReviewState extends State<CloudWebUploadReview> {
     final theme = Theme.of(context);
     final chosen = [for (final c in widget.candidates) if (c.ticked) c];
     final total = chosen.fold<int>(0, (s, c) => s + c.file.size);
-    final over = widget.cloudBytes + total > CloudLibraryView.freeBytes;
     return AlertDialog(
       title: const Text('Upload to the cloud'),
       content: SizedBox(
@@ -240,14 +237,7 @@ class _CloudWebUploadReviewState extends State<CloudWebUploadReview> {
                 },
               ),
             ),
-            const SizedBox(height: 8),
-            Text('${chosen.length} song${chosen.length == 1 ? '' : 's'} · ${formatBytes(total, mbDecimals: 1, gbDecimals: 2)}', key: const Key('web-upload-total'), style: theme.textTheme.titleSmall),
-            if (over)
-              Text(
-                'That is more than the free 10 GB of R2 storage together with what is already there.',
-                key: const Key('web-upload-over'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            UploadReviewFooter(count: chosen.length, bytes: total, cloudBytes: widget.cloudBytes, totalKey: const Key('web-upload-total'), overKey: const Key('web-upload-over')),
           ],
         ),
       ),
@@ -271,14 +261,7 @@ Future<void> uploadPickedSongs(BuildContext context, WidgetRef ref) async {
   final config = await ref.read(cloudConfigProvider.future);
   if (!context.mounted) return;
   if (!config.canWrite) {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Set up uploading first'),
-        content: const Text('Uploading needs your Cloudflare R2 keys, saved in this browser only. Open the Cloud Library settings (the gear) to add them.'),
-        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
-      ),
-    );
+    await showUploadKeysNeeded(context, where: 'this browser', how: 'Open the Cloud Library settings (the gear) to add them.');
     return;
   }
   final files = await pick();
@@ -296,13 +279,7 @@ Future<void> uploadPickedSongs(BuildContext context, WidgetRef ref) async {
     return;
   }
   final service = await ref.read(cloudServiceProvider.future);
-  var catalog = const CloudCatalog();
-  String? note;
-  try {
-    catalog = await service.fetchCatalog();
-  } on R2Exception catch (e) {
-    note = 'Could not look at what is in the cloud (${e.message}) so duplicates are not checked.';
-  }
+  final (:catalog, :note) = await catalogForUpload(service);
   if (!context.mounted) return;
   final uploads = await showWebUploadReview(context, buildWebCandidates(audio, catalog), cloudBytes: catalog.totalBytes);
   if (uploads == null || uploads.isEmpty || !context.mounted) return;

@@ -14,7 +14,7 @@ import '../../core/utils/album_name.dart' show isRealAlbum;
 import '../../features/cloud/cloud_song_edit.dart';
 import '../../core/protocol/library_models.dart' show RemoteSong;
 import '../../features/cloud/r2_client.dart' show R2Exception;
-import '../../features/cloud/cloud_upload_ui.dart' show runCloudUpload;
+import '../../features/cloud/cloud_upload_ui.dart' show catalogForUpload, runCloudUpload, showUploadKeysNeeded;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
@@ -259,7 +259,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           builder: (ctx) => AlertDialog(title: Text(title), content: Text(text), actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))]),
         );
     if (!config.canWrite) {
-      await say('Set up uploading first', 'Uploading needs your Cloudflare R2 keys, saved in this browser only. Switch to Online and open the Cloud Library settings (the gear) to add them.');
+      await showUploadKeysNeeded(context, where: 'this browser', how: 'Switch to Online and open the Cloud Library settings (the gear) to add them.');
       return;
     }
     if (read == null) {
@@ -267,13 +267,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
       return;
     }
     final service = await ref.read(cloudServiceProvider.future);
-    var catalog = const CloudCatalog();
-    String? note;
-    try {
-      catalog = await service.fetchCatalog();
-    } on R2Exception catch (e) {
-      note = 'Could not look at what is in the cloud (${e.message}) so duplicates are not checked.';
-    }
+    final (:catalog, :note) = await catalogForUpload(service);
     if (!mounted) return;
     final art = song.artKey == null ? null : _covers?.picture(song.artKey!);
     final picked = PickedFile(

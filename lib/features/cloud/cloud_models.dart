@@ -554,3 +554,6 @@ class CloudCors {
   }
 ]''';
 }
+
+/// The free storage of Cloudflare R2.
+const cloudFreeBytes = 10 * 1024 * 1024 * 1024;

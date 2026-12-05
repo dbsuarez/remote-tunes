@@ -62,7 +62,7 @@ class CloudLibraryView extends ConsumerStatefulWidget {
   static const maxRows = 300;
 
   /// The free R2 storage, for the "used" line.
-  static const freeBytes = 10 * 1024 * 1024 * 1024;
+  static const freeBytes = cloudFreeBytes;
 
   @override
   ConsumerState<CloudLibraryView> createState() => _CloudLibraryViewState();
