@@ -253,7 +253,7 @@ class _LyricStageState extends State<LyricStage> {
   }
 
   /// The room the cover takes at the top, upright (the words start below it).
-  static const _coverRoom = 190.0;
+  static const _coverRoom = 72.0;
 
   /// The parts to show for the way up this stage is held (the settings of the app; all of them where there are none).
   StageParts _partsOf(BuildContext context) {
@@ -329,39 +329,34 @@ class _LyricStageState extends State<LyricStage> {
             key: const Key('stage-cover'),
             top: 0,
             left: 0,
-            right: widget.portrait ? 0 : null,
+            right: 0,
             child: SafeArea(
               child: IgnorePointer(
+                // As in the old full-screen lyrics: the small cover on the left, the song's name and the artist under it beside it.
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: widget.portrait
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 110, height: 110, child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: 320, height: 320, child: widget.cover)))),
-                            const SizedBox(height: 8),
-                            if (widget.introTitle.isNotEmpty) _Outlined(spans: [TextSpan(text: widget.introTitle, style: const TextStyle(color: Colors.white))], fontSize: 20, weight: FontWeight.w800),
-                            if (widget.introArtist.isNotEmpty) _Outlined(spans: [TextSpan(text: widget.introArtist, style: const TextStyle(color: Colors.white70))], fontSize: 14, weight: FontWeight.w600),
-                          ],
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ClipRRect(borderRadius: BorderRadius.circular(10), child: SizedBox(width: 72, height: 72, child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: 320, height: 320, child: widget.cover)))),
-                            const SizedBox(width: 10),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 220),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (widget.introTitle.isNotEmpty) Text(widget.introTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 6, color: Colors.black)])),
-                                  if (widget.introArtist.isNotEmpty) Text(widget.introArtist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white70, shadows: [Shadow(blurRadius: 6, color: Colors.black)])),
-                                ],
-                              ),
-                            ),
-                          ],
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: widget.portrait ? double.infinity : 420),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 48, height: 48, child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: SizedBox(width: 320, height: 320, child: widget.cover))),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.introTitle.isNotEmpty) Text(widget.introTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700, shadows: const [Shadow(blurRadius: 6, color: Colors.black)])),
+                              if (widget.introArtist.isNotEmpty) Text(widget.introArtist, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70, shadows: const [Shadow(blurRadius: 6, color: Colors.black)])),
+                            ],
+                          ),
                         ),
+                      ],
+                    ),
+                    ),
+                  ),
                 ),
               ),
             ),

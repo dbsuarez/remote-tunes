@@ -662,4 +662,42 @@ void main() {
     expect(tester.getTopLeft(find.byKey(const Key('stage-close'))).dy, greaterThanOrEqualTo(800));
     expect(tester.getTopLeft(find.byKey(const Key('tall-controls'))).dy, greaterThanOrEqualTo(800));
   });
+
+  for (final (label, portrait, size) in [('upright', true, const Size(400, 800)), ('sideways', false, const Size(900, 420))]) {
+    testWidgets('the cover header ($label): the small cover on the left, the name and the artist beside it', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          stagePartsProvider.overrideWithValue((upright: StageParts.standardUpright, sideways: StageParts.standardUpright)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: LyricStage(
+              lines: lines(),
+              position: position,
+              backdrop: backdrop,
+              onBackdrop: (_) {},
+              onClose: () {},
+              portrait: portrait,
+              cover: const ColoredBox(color: Colors.red),
+              introTitle: 'Killing in the Name',
+              introArtist: 'Rage',
+            ),
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final cover = tester.getRect(find.descendant(of: find.byKey(const Key('stage-cover')), matching: find.byType(FittedBox)));
+      final title = tester.getRect(find.text('Killing in the Name'));
+      final artist = tester.getRect(find.text('Rage'));
+      expect(cover.size, const Size(48, 48));
+      expect(cover.right, lessThan(title.left), reason: 'the cover is on the left');
+      expect(artist.top, greaterThan(title.top), reason: 'the artist under the title');
+      expect(artist.left, title.left);
+      expect(title.top, lessThan(cover.bottom));
+    });
+  }
 }
