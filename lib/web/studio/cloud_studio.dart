@@ -17,6 +17,7 @@ import '../../features/cloud/r2_client.dart' show R2Exception;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
+import 'local_access.dart';
 import 'local_files.dart';
 import 'studio_shell.dart';
 
@@ -66,11 +67,42 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
   // The offline side: songs picked from this computer, played through the same studio.
   bool _local = false;
   CloudPlayer? _localPlayer;
+  final _localFiles = <String, LocalSongFile>{}; // song id -> the file it came from
+  CoverCache? _covers;
+  List<SavedFolder> _saved = [];
+  ({int done, int total})? _reading;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _initLocal();
+  }
+
+  /// Remembers which side the owner was on, and opens the folders remembered from last time if the browser still lets it.
+  Future<void> _initLocal() async {
+    final access = ref.read(localFolderAccessProvider);
+    final store = ref.read(localStoreProvider);
+    try {
+      final mode = await store.get('mode');
+      final saved = await access?.saved() ?? const <SavedFolder>[];
+      if (!mounted) return;
+      setState(() {
+        _saved = saved;
+        if (mode == 'offline' && _canLocal) _local = true;
+      });
+      if (mode == 'offline' && access != null) {
+        for (final f in saved) {
+          final scan = await access.open(f, prompt: false);
+          if (scan != null && mounted) await _ingest(scan.files);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _setLocal(bool v) {
+    setState(() => _local = v);
+    ref.read(localStoreProvider).put('mode', v ? 'offline' : 'online');
   }
 
   Future<void> _load() async {
@@ -108,19 +140,112 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     _player = null;
   }
 
-  /// Picks songs (or a folder) from the computer and puts them in the offline studio; more can be added later.
+  /// Reads the tags and covers of [files] (a few at a time, with a count shown) and puts the songs in the offline studio.
+  Future<void> _ingest(List<LocalSongFile> files) async {
+    final known = {for (final f in _localFiles.values) f.key};
+    final fresh = [for (final f in files) if (!known.contains(f.key)) f];
+    if (fresh.isEmpty || !mounted) return;
+    final covers = _covers ??= CoverCache(ref.read(localCoverUrlProvider));
+    final have = _localPlayer?.catalog.songs.length ?? 0;
+    setState(() => _reading = (done: 0, total: fresh.length));
+    final lib = await readLocalLibrary(
+      fresh,
+      store: ref.read(localStoreProvider),
+      covers: covers,
+      start: have,
+      progress: (d, t) {
+        if (mounted && (d % 10 == 0 || d == t)) setState(() => _reading = (done: d, total: t));
+      },
+    );
+    if (!mounted) return;
+    _localFiles.addAll(lib.files);
+    final player = _localPlayer;
+    if (player == null) {
+      _localPlayer = CloudPlayer(config: CloudConfig.local, catalog: lib.catalog, audio: widget.audio?.call());
+    } else {
+      player.updateCatalog(player.catalog.changed(add: lib.catalog.songs));
+    }
+    setState(() => _reading = null);
+  }
+
+  /// A folder (remembered for next time where the browser can) or songs from the computer.
   Future<void> _pickLocal({required bool folder}) async {
+    final access = ref.read(localFolderAccessProvider);
+    if (folder && access != null) {
+      final scan = await access.pick();
+      if (scan == null || !mounted) return;
+      _saved = await access.saved();
+      await _ingest(scan.files);
+      return;
+    }
     final pick = ref.read(localSongPickerProvider);
     if (pick == null) return;
     final files = await pick(folder: folder);
     if (files.isEmpty || !mounted) return;
-    final have = _localPlayer;
-    if (have == null) {
-      _localPlayer = CloudPlayer(config: CloudConfig.local, catalog: localCatalog(files), audio: widget.audio?.call());
-    } else {
-      have.updateCatalog(have.catalog.changed(add: localCatalog(files, start: have.catalog.songs.length).songs));
+    await _ingest(files);
+  }
+
+  Future<void> _openSaved(SavedFolder f) async {
+    final scan = await ref.read(localFolderAccessProvider)?.open(f);
+    if (!mounted) return;
+    if (scan == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text("${f.name} couldn't be opened: it was not allowed, or the folder is gone.")));
+      return;
     }
-    setState(() {});
+    await _ingest(scan.files);
+  }
+
+  Future<void> _forgetSaved(SavedFolder f) async {
+    final access = ref.read(localFolderAccessProvider);
+    await access?.forget(f);
+    final saved = await access?.saved() ?? const <SavedFolder>[];
+    if (mounted) setState(() => _saved = saved);
+  }
+
+  /// Changes a song's details and cover in the offline studio (the same window as online). It is kept in this browser, and the
+  /// file on the computer is never touched.
+  Future<void> _editLocal(RemoteSong row) async {
+    final player = _localPlayer;
+    if (player == null) return;
+    final song = player.songOfId(row.id);
+    if (song == null) return;
+    final pick = ref.read(cloudCoverPickerProvider);
+    final mates = isRealAlbum(song.album) ? [for (final x in player.catalog.songs) if (x.album == song.album && x.artist == song.artist) x] : [song];
+    final edit = await showDialog<CloudSongEdit>(
+      context: context,
+      builder: (ctx) => CloudSongEditDialog(
+        song: song,
+        coverUrl: song.artKey == null ? null : CloudConfig.local.urlFor(song.artKey!),
+        pickCover: pick == null ? null : () => pick(ctx),
+        albumSongs: mates.length,
+      ),
+    );
+    if (edit == null || !mounted) return;
+    final store = ref.read(localStoreProvider);
+    var catalog = player.catalog;
+    String? art;
+    final cover = edit.cover;
+    if (cover != null) {
+      final mime = pictureMime(cover);
+      art = (_covers ??= CoverCache(ref.read(localCoverUrlProvider))).urlFor(cover, mime);
+      for (final x in edit.wholeAlbum ? mates : [song]) {
+        final file = _localFiles[x.id];
+        if (file != null) await saveLocalCover(store, file.key, cover, mime);
+      }
+    }
+    final file = _localFiles[song.id];
+    final changed = edit.song.copyWith(artKey: edit.wholeAlbum || cover != null ? art : null);
+    if (file != null) await saveLocalEdit(store, file.key, changed);
+    catalog = catalog.withSong(changed);
+    if (cover != null && edit.wholeAlbum) {
+      for (final x in mates) {
+        if (x.id != song.id) catalog = catalog.withSong(x.copyWith(artKey: art));
+      }
+    }
+    if (!mounted) return;
+    player.updateCatalog(catalog);
   }
 
   /// Online (the Cloud Library) or offline (files from this computer). Only where the browser can pick files.
@@ -133,7 +258,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           ButtonSegment(value: true, icon: Icon(Icons.folder_open_rounded, size: 18), label: Text('Offline files')),
         ],
         selected: {_local},
-        onSelectionChanged: (v) => setState(() => _local = v.first),
+        onSelectionChanged: (v) => _setLocal(v.first),
       );
 
   bool get _canLocal => ref.read(localSongPickerProvider) != null;
@@ -240,12 +365,34 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
       );
 
   Widget _localBuild() {
+    final reading = _reading;
+    if (reading != null) {
+      return _message(Icons.library_music_rounded, 'Reading your songs… ${reading.done} of ${reading.total}', [
+        SizedBox(width: 260, child: LinearProgressIndicator(key: const Key('local-progress'), value: reading.total == 0 ? null : reading.done / reading.total)),
+      ]);
+    }
     final player = _localPlayer;
     if (player == null) {
-      return _message(Icons.folder_open_rounded, 'Play songs from this computer, with no cloud: pick some songs or a whole folder (Artist/Album/Song works best). Nothing is uploaded; the files stay on this computer and are forgotten when the page is closed.', [
-        FilledButton.icon(key: const Key('local-pick-folder'), onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.folder_open_rounded), label: const Text('Open a folder')),
-        OutlinedButton.icon(key: const Key('local-pick-songs'), onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.audio_file_outlined), label: const Text('Pick songs')),
-      ]);
+      final remember = ref.read(localFolderAccessProvider) != null;
+      return _message(
+        Icons.folder_open_rounded,
+        remember
+            ? 'Play songs from this computer, with no cloud: open a folder (Artist/Album/Song works best). The folder is remembered for next time. Nothing is uploaded; the files stay where they are.'
+            : 'Play songs from this computer, with no cloud: pick some songs or a whole folder (Artist/Album/Song works best). Nothing is uploaded; this browser cannot remember them, so they are forgotten when the page is closed.',
+        [
+          for (final f in _saved)
+            InputChip(
+              key: Key('local-saved-${f.id}'),
+              avatar: const Icon(Icons.folder_rounded, size: 18),
+              label: Text(f.name),
+              onPressed: () => _openSaved(f),
+              onDeleted: () => _forgetSaved(f),
+              deleteButtonTooltipMessage: 'Forget this folder',
+            ),
+          FilledButton.icon(key: const Key('local-pick-folder'), onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.folder_open_rounded), label: const Text('Open a folder')),
+          OutlinedButton.icon(key: const Key('local-pick-songs'), onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.audio_file_outlined), label: const Text('Pick songs')),
+        ],
+      );
     }
     return ListenableBuilder(
       listenable: player,
@@ -254,6 +401,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         session: player,
         brand: 'RemoteTunes (offline files)',
         canEditPlaylists: false,
+        onEdit: _editLocal,
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),

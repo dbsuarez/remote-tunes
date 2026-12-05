@@ -32,7 +32,7 @@ class CloudConfig {
   static const local = CloudConfig(publicUrl: 'local://this-computer');
 
   /// The public link of a file in the bucket (`songs/<id>.mp3`). A `blob:` key is a file picked in the browser: it is its own link.
-  String urlFor(String key) => key.startsWith('blob:') ? key : '$publicUrl/$key';
+  String urlFor(String key) => key.startsWith('blob:') || key.startsWith('data:') ? key : '$publicUrl/$key';
 
   CloudConfig copyWith({String? accountId, String? bucket, String? publicUrl, String? accessKeyId, String? secretKey}) =>
       CloudConfig(

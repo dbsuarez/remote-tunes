@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.72 — Studio engine: crossfade and a next song that always starts
+- **Studio engine:** **Crossfade now works** with it (Settings > Crossfade): the next song rises as the one playing falls, also when you press Next. It did nothing before.
+- **Studio engine:** if the sound of a song stops without the app being told it ended, the next song now starts after a second instead of the player staying silent.
+- **Web player, offline files** now read the tags and covers of MP3, FLAC and M4A, remember your folder (Chrome and Edge) so it opens again next visit, and edit songs and covers (kept in the browser; the files are never touched).
+
 ## 1.0.71 — New full-screen lyrics, web player offline
 - **Full-screen lyrics of Now Playing** now use the same screen as karaoke: a moving background, a picture or a video, the whole song scrolling or two lines at the bottom, and *Fit and move*. A tap on a line jumps the song. Words with no times are spread over the song with a note. Settings > Lyrics and online > *New full-screen lyrics* switches back to the old view if you prefer it.
 - **Full-screen lyrics bar** is shorter: full screen on the left, play/previous/next in the middle, queue and background on the right, all in one row, with the song title centred in a small line above.

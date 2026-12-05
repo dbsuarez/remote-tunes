@@ -5,6 +5,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
 import '../eq/eq_model.dart';
+import '../playback_log.dart';
 import 'audio_backend.dart';
 
 /// How one of the room sounds is made with SoLoud's reverb: how big the room is, how much the highs die
@@ -61,7 +62,7 @@ const studioEqMinimumDb = 1.0;
 
 /// The studio engine (experimental): plays with SoLoud instead of Android's media player, so the sound can
 /// go through its own effects (a real room reverb, bass boost). It plays files on this phone only, one
-/// after the other (no gapless, no crossfade), and has no equalizer or visualizer yet. The usual engine
+/// after the other (no gapless; a crossfade runs two voices), and has no visualizer yet. The usual engine
 /// stays the default; this one is chosen in Settings.
 class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   SoLoudBackend({bool equalizer = true, Future<void> Function(bool on)? onEqualizerChanged})
@@ -106,6 +107,18 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   double _speed = 1;
   Timer? _ticker;
   Future<void>? _starting;
+
+  // A fade into the next song: its own source and voice play under the old ones until the old one is gone.
+  Completer<bool>? _fade;
+  String? _fadePath;
+  AudioSource? _fadeSource;
+  SoundHandle? _fadeHandle;
+  Timer? _ramp;
+  double _t = 0;
+
+  // A voice being replaced, and the voice that vanished without a word: see the ticker.
+  bool _switching = false;
+  int _gone = 0;
   StreamSubscription<AudioInterruptionEvent>? _interruptions;
   StreamSubscription<void>? _unplugged;
   bool _interrupted = false;
@@ -184,17 +197,27 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   @override
   Future<void> setNext(String? filePath) async {}
 
-  @override
-  Future<Duration?> load(String filePath) async {
-    try {
-      return await _load(filePath);
-    } catch (_) {
-      // The sound device may have been taken by something else since the engine started (the karaoke synthesizer opens
-      // its own): the engine is started afresh, and the song tried once more.
-      await _restart();
-      return _load(filePath);
-    }
+  /// Changes of the voice (a song loading, the effects being applied) run one after the other: two at once could each start a
+  /// voice, and a voice left behind would stop the end of the song from ever being noticed.
+  Future<void> _voiceLock = Future<void>.value();
+
+  Future<T> _locked<T>(Future<T> Function() job) {
+    final run = _voiceLock.then((_) => job());
+    _voiceLock = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
   }
+
+  @override
+  Future<Duration?> load(String filePath) => _locked(() async {
+        try {
+          return await _load(filePath);
+        } catch (_) {
+          // The sound device may have been taken by something else since the engine started (the karaoke synthesizer opens
+          // its own): the engine is started afresh, and the song tried once more.
+          await _restart();
+          return _load(filePath);
+        }
+      });
 
   /// Lets the engine go and starts it again (a song that is loaded is dropped).
   Future<void> _restart() async {
@@ -232,10 +255,27 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   Future<void> _makeVoice({required bool paused, required Duration from}) async {
     final source = _source;
     if (source == null) return;
-    final old = _handle;
-    _ending = true;
-    if (old != null && _so.getIsValidVoiceHandle(old)) await _so.stop(old);
-    _ending = false;
+    _switching = true;
+    try {
+      final old = _handle;
+      _ending = true;
+      try {
+        if (old != null && _so.getIsValidVoiceHandle(old)) await _so.stop(old);
+      } finally {
+        _ending = false;
+      }
+      final handle = await _playOn(source, volume: _volume * _preamp * _headroom);
+      if (from > Duration.zero) _so.seek(handle, from);
+      _handle = handle;
+      _watchEnd(source, handle);
+      if (!paused) _so.setPause(handle, false);
+    } finally {
+      _switching = false;
+    }
+  }
+
+  /// Starts a voice of [source] (paused) with the effects that are on.
+  Future<SoundHandle> _playOn(AudioSource source, {required double volume}) async {
     final want = _wantedFilters();
     final f = source.filters;
     // A filter is only switched on or off when it is not already so (SoLoud refuses otherwise).
@@ -244,17 +284,29 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
     _setFilter(f.equalizerFilter.isActive, f.equalizerFilter.activate, f.equalizerFilter.deactivate, want.contains('eq'));
     _setFilter(f.limiterFilter.isActive, f.limiterFilter.activate, f.limiterFilter.deactivate, want.contains('limiter'));
     _setFilter(f.compressorFilter.isActive, f.compressorFilter.activate, f.compressorFilter.deactivate, want.contains('comp'));
-    final handle = await _so.play(source, volume: _volume * _preamp * _headroom, paused: true);
+    final handle = await _so.play(source, volume: volume, paused: true);
     _voiceFilters = want;
     _setParams(source, handle);
     if (_speed != 1) _so.setRelativePlaySpeed(handle, _speed);
-    if (from > Duration.zero) _so.seek(handle, from);
-    _handle = handle;
-    unawaited(source.allInstancesFinished.first.then((_) {
+    return handle;
+  }
+
+  /// Tells the app when the voice [handle] of [source] reaches the end of the song. It listens for that voice alone: "all voices of
+  /// the song have ended" would never come if another voice of it had been left behind.
+  void _watchEnd(AudioSource source, SoundHandle handle) {
+    late final StreamSubscription<StreamSoundEvent> sub;
+    sub = source.soundEvents.listen((e) {
+      if (e.event != SoundEventType.handleIsNoMoreValid || e.handle.id != handle.id) return;
+      unawaited(sub.cancel());
       // Only the end of the song, not a voice we stopped to change the effects.
-      if (!_ending && _source == source && _handle == handle) _finished();
-    }).catchError((Object _) {}));
-    if (!paused) _so.setPause(handle, false);
+      if (_ending || _source != source || _handle != handle) return;
+      // The song ran out while the next one was fading in: the next takes over now.
+      if (_fade != null) {
+        unawaited(_finishFade());
+        return;
+      }
+      _finished();
+    });
   }
 
   /// Sets what each filter of the voice does (the filters are already on the voice).
@@ -299,21 +351,21 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
 
   /// Applies the effects as they are now: a filter that is already on the voice is only set again; a
   /// different set of filters means a new voice from the same place (a very short break).
-  Future<void> _refreshEffects() async {
-    final source = _source, handle = _handle;
-    if (source == null || handle == null) return;
-    final want = _wantedFilters();
-    if (want.length == _voiceFilters.length && want.containsAll(_voiceFilters)) {
-      if (_so.getIsValidVoiceHandle(handle)) {
-        _setParams(source, handle);
-        _applyVolume();
-      }
-      return;
-    }
-    final was = _isPlaying;
-    final at = position;
-    await _makeVoice(paused: !was, from: at);
-  }
+  Future<void> _refreshEffects() => _locked(() async {
+        final source = _source, handle = _handle;
+        if (source == null || handle == null || _fade != null) return;
+        final want = _wantedFilters();
+        if (want.length == _voiceFilters.length && want.containsAll(_voiceFilters)) {
+          if (_so.getIsValidVoiceHandle(handle)) {
+            _setParams(source, handle);
+            _applyVolume();
+          }
+          return;
+        }
+        final was = _isPlaying;
+        final at = position;
+        await _makeVoice(paused: !was, from: at);
+      });
 
   static void _setFilter(bool active, void Function() activate, void Function() deactivate, bool on) {
     try {
@@ -333,6 +385,7 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   }
 
   Future<void> _drop() async {
+    await _cancelFade();
     _ticker?.cancel();
     _ticker = null;
     _ending = true;
@@ -381,8 +434,22 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
 
   void _startTicker() {
     _ticker?.cancel();
+    _gone = 0;
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      if (_isPlaying) _position.add(position);
+      if (!_isPlaying) return;
+      _position.add(position);
+      // A voice that is gone without the end being reported (the sound device changed, the event was missed) would leave
+      // the player silent for ever: after a moment the song counts as ended, so the next one starts.
+      final h = _handle;
+      if (h != null && !_switching && !_ending && _fade == null && !_so.getIsValidVoiceHandle(h)) {
+        if (++_gone >= 3) {
+          _gone = 0;
+          PlaybackLog.add('studio engine: the voice vanished without an end event; going on to the next song');
+          _finished();
+        }
+      } else {
+        _gone = 0;
+      }
     });
   }
 
@@ -393,6 +460,8 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
     await _takeFocus();
     if (!_so.getIsValidVoiceHandle(h)) return;
     _so.setPause(h, false);
+    final fh = _fadeHandle;
+    if (fh != null && _so.getIsValidVoiceHandle(fh)) _so.setPause(fh, false);
     _isPlaying = true;
     _playing.add(true);
     _startTicker();
@@ -402,6 +471,8 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   Future<void> pause() async {
     final h = _handle;
     if (h != null && _so.getIsValidVoiceHandle(h)) _so.setPause(h, true);
+    final fh = _fadeHandle;
+    if (fh != null && _so.getIsValidVoiceHandle(fh)) _so.setPause(fh, true);
     _ticker?.cancel();
     _ticker = null;
     if (_isPlaying) {
@@ -413,6 +484,8 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
 
   @override
   Future<void> seek(Duration position) async {
+    // Fading: the next song takes over now, and it is the one that is sought.
+    if (_fade != null) await _finishFade();
     final h = _handle;
     if (h != null && _so.getIsValidVoiceHandle(h)) _so.seek(h, position);
     _position.add(position);
@@ -428,6 +501,10 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
 
   void _applyVolume() {
     final h = _handle;
+    if (_fade != null) {
+      _applyFadeVolumes();
+      return;
+    }
     if (h != null && _so.getIsValidVoiceHandle(h)) _so.setVolume(h, _volume * _preamp * _headroom);
   }
 
@@ -436,13 +513,146 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
     _speed = speed.clamp(0.5, 2.0);
     final h = _handle;
     if (h != null && _so.getIsValidVoiceHandle(h)) _so.setRelativePlaySpeed(h, _speed);
+    final fh = _fadeHandle;
+    if (fh != null && _so.getIsValidVoiceHandle(fh)) _so.setRelativePlaySpeed(fh, _speed);
   }
 
   @override
-  bool get supportsCrossfade => false;
+  bool get supportsCrossfade => true;
 
+  /// Fades into [filePath]: it plays on its own voice, rising as the song playing falls (together they stay as loud as one),
+  /// and when the song playing is about to end (or at once when [immediate]) the fade starts. The answer comes when it is over.
   @override
-  Future<bool> crossfadeTo(String filePath, Duration length, {bool immediate = false}) async => false;
+  Future<bool> crossfadeTo(String filePath, Duration length, {bool immediate = false}) async {
+    if (_fade != null || length <= Duration.zero || _source == null || _handle == null) return false;
+    final done = Completer<bool>();
+    _fade = done;
+    _fadePath = filePath;
+    _t = 0;
+    AudioSource? next;
+    Future<bool> giveUp() async {
+      if (next != null) {
+        try {
+          await _so.disposeSource(next);
+        } catch (_) {}
+      }
+      if (identical(_fade, done)) _fade = null;
+      if (!done.isCompleted) done.complete(false);
+      return false;
+    }
+
+    try {
+      await _ready();
+      next = await _so.loadFile(filePath, mode: LoadMode.disk);
+    } catch (_) {
+      return giveUp();
+    }
+    if (!identical(_fade, done)) return giveUp();
+    // Timed to the end of the song playing: wait if there is time to spare, shorten the fade if loading took too long.
+    var fadeLength = length;
+    final source = _source;
+    if (!immediate && source != null) {
+      final total = _so.getLength(source);
+      if (total > Duration.zero) {
+        final remaining = total - position;
+        if (remaining > length + const Duration(milliseconds: 80)) {
+          await Future<void>.delayed(remaining - length);
+          if (!identical(_fade, done) || _source != source) return giveUp();
+        } else if (remaining < length) {
+          fadeLength = remaining > const Duration(milliseconds: 200) ? remaining : const Duration(milliseconds: 200);
+        }
+      }
+    }
+    try {
+      final handle = await _playOn(next, volume: 0);
+      if (!identical(_fade, done)) {
+        await _so.stop(handle);
+        return giveUp();
+      }
+      _fadeSource = next;
+      _fadeHandle = handle;
+      if (_isPlaying) _so.setPause(handle, false);
+    } catch (_) {
+      return giveUp();
+    }
+    const tick = Duration(milliseconds: 50);
+    final step = tick.inMilliseconds / fadeLength.inMilliseconds;
+    _ramp = Timer.periodic(tick, (timer) {
+      // While paused the fade waits where it is.
+      if (!_isPlaying) return;
+      _t = math.min(1.0, _t + step);
+      if (_t >= 1.0) {
+        timer.cancel();
+        unawaited(_finishFade());
+      } else {
+        _applyFadeVolumes();
+      }
+    });
+    return done.future;
+  }
+
+  /// Equal power: the two voices together stay as loud as one.
+  void _applyFadeVolumes() {
+    final base = _volume * _preamp * _headroom;
+    final out = _handle, into = _fadeHandle;
+    try {
+      if (out != null && _so.getIsValidVoiceHandle(out)) _so.setVolume(out, base * math.cos(_t * math.pi / 2));
+      if (into != null && _so.getIsValidVoiceHandle(into)) _so.setVolume(into, base * math.sin(_t * math.pi / 2));
+    } catch (_) {
+      // A voice that just ended.
+    }
+  }
+
+  /// The next song takes over: the old voice and its source go, the new one is the song now.
+  Future<void> _finishFade() async {
+    final fade = _fade, handle = _fadeHandle, source = _fadeSource, path = _fadePath;
+    if (fade == null || handle == null || source == null) return;
+    _ramp?.cancel();
+    _ramp = null;
+    final oldHandle = _handle, oldSource = _source;
+    _source = source;
+    _handle = handle;
+    _fade = null;
+    _fadeHandle = null;
+    _fadeSource = null;
+    _fadePath = null;
+    _t = 0;
+    _applyVolume();
+    _watchEnd(source, handle);
+    PlaybackLog.add('studio engine: the fade is done, the next song takes over');
+    try {
+      _duration.add(_so.getLength(source));
+    } catch (_) {}
+    _advanced.add(path);
+    if (!fade.isCompleted) fade.complete(true);
+    try {
+      if (oldHandle != null && _so.getIsValidVoiceHandle(oldHandle)) await _so.stop(oldHandle);
+      if (oldSource != null) await _so.disposeSource(oldSource);
+    } catch (_) {
+      // Already gone.
+    }
+  }
+
+  /// Forgets a fade that has not finished: its voice and source go, the song playing goes back to full volume.
+  Future<void> _cancelFade() async {
+    _ramp?.cancel();
+    _ramp = null;
+    final fade = _fade, handle = _fadeHandle, source = _fadeSource;
+    _fade = null;
+    _fadeHandle = null;
+    _fadeSource = null;
+    _fadePath = null;
+    _t = 0;
+    if (fade == null) return;
+    try {
+      if (handle != null && _so.getIsValidVoiceHandle(handle)) await _so.stop(handle);
+      if (source != null) await _so.disposeSource(source);
+    } catch (_) {
+      // Already gone.
+    }
+    if (!fade.isCompleted) fade.complete(false);
+    _applyVolume();
+  }
 
   /// The five bands the equalizer page starts with (the same anchors as its presets).
   @override

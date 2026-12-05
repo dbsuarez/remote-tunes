@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 
 import '../features/cloud/cloud_pickers.dart';
+import 'web_local_access.dart';
 
 /// Opens the browser's file chooser for songs. A song is read only when it is uploaded (one at a
 /// time), so picking hundreds does not fill the page's memory. Gives an empty list if nothing was chosen.
@@ -70,7 +71,7 @@ Future<List<LocalSongFile>> pickLocalSongs({required bool folder}) {
         if (!_audioExts.contains(ext)) continue;
         final rel = folder ? f.webkitRelativePath : '';
         final slash = rel.lastIndexOf('/');
-        out.add(LocalSongFile(name: f.name, url: web.URL.createObjectURL(f), folder: slash > 0 ? rel.substring(0, slash) : '', size: f.size));
+        out.add(fileToLocalSong(f, folder: slash > 0 ? rel.substring(0, slash) : ''));
       }
     }
     done.complete(out);

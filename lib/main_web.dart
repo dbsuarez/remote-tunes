@@ -7,7 +7,9 @@ import 'core/pairing_qr.dart';
 import 'features/cloud/cloud_pickers.dart';
 import 'providers/recent_links.dart';
 import 'web/web_app.dart';
+import 'web/studio/local_access.dart';
 import 'web/web_file_picker.dart';
+import 'web/web_local_access.dart';
 import 'web/web_storage.dart';
 
 /// Web Controller entry point (docs/17_WEB_CONTROLLER.md).
@@ -24,6 +26,7 @@ Future<void> main() async {
   SemanticsBinding.instance.ensureSemantics();
   final prefs = await SharedPreferences.getInstance();
   final storage = WebStorage(prefs);
+  final localStore = IdbLocalStore();
   // Opened from a Player's QR code? Read it before Flutter rewrites the address.
   final link = PairingQr.fromFragment(Uri.base.fragment);
   runApp(
@@ -36,6 +39,9 @@ Future<void> main() async {
         cloudSongPickerProvider.overrideWithValue(pickSongsFromComputer),
         cloudCoverPickerProvider.overrideWithValue((_) => pickCoverFromComputer()),
         localSongPickerProvider.overrideWithValue(pickLocalSongs),
+        localStoreProvider.overrideWithValue(localStore),
+        localFolderAccessProvider.overrideWithValue(canRememberFolders ? WebFolderAccess(localStore) : null),
+        localCoverUrlProvider.overrideWithValue(coverObjectUrl),
       ],
       child: const WebControllerApp(),
     ),

@@ -49,7 +49,10 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
     _subs.add(_backend.durationStream.listen(_onDuration));
     _subs.add(_backend.errorStream.listen(_onError));
     _subs.add(_backend.completedStream.listen((_) {
-      _serial(_onCompleted).catchError((Object _) {});
+      _serial(_onCompleted).catchError((Object e) {
+        // Said in Settings > Diagnostics: a song that ended and no next one started leaves this trace.
+        PlaybackLog.add('engine: going on after the song ended failed ($e)');
+      });
     }));
     _subs.add(_backend.advancedStream.listen((path) {
       _serial(() => _onAdvanced(path)).catchError((Object _) {});
@@ -1041,6 +1044,17 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
       }
     } on PlaybackException {
       // _startEntry already reset the state; nothing else to play.
+    } catch (e) {
+      // Something other than a playback problem went wrong while moving on (a screen that was listening, for example): the
+      // song after the one that ended must still start, so it is tried once more.
+      PlaybackLog.add('engine: moving on to the next song failed ($e); trying again');
+      try {
+        await _startEntry(next, autoplay: !last);
+      } on PlaybackException {
+        // Reported through state.
+      } catch (e2) {
+        PlaybackLog.add('engine: the second try failed too ($e2)');
+      }
     }
   }
 

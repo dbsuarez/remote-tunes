@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,9 +7,11 @@ import 'package:remote_tunes/features/cloud/cloud_config_store.dart';
 import 'package:remote_tunes/features/cloud/cloud_models.dart';
 import 'package:remote_tunes/features/cloud/cloud_pickers.dart';
 import 'package:remote_tunes/web/studio/cloud_studio.dart';
+import 'package:remote_tunes/web/studio/local_access.dart';
 import 'package:remote_tunes/web/studio/local_files.dart';
 
 import 'cloud_studio_test.dart' show FakeAudio;
+import 'tag_reader_test.dart' show flac, mp3;
 
 void main() {
   group('songs picked from this computer', () {
@@ -35,6 +39,50 @@ void main() {
     test('a picked file is its own link; a bucket file still joins the public address', () {
       expect(CloudConfig.local.urlFor('blob:https://x/abc'), 'blob:https://x/abc');
       expect(const CloudConfig(publicUrl: 'https://pub.r2.dev').urlFor('songs/1.mp3'), 'https://pub.r2.dev/songs/1.mp3');
+    });
+  });
+
+
+  group('reading the library of a folder', () {
+    LocalSongFile file(String name, Uint8List bytes, {String folder = ''}) =>
+        LocalSongFile(name: name, url: 'blob:x/$name', folder: folder, size: bytes.length, read: (s, e) async => bytes.sublist(s.clamp(0, bytes.length), e.clamp(0, bytes.length)));
+
+    test('tags and covers from the files replace the guesses from the names, and an album shares one cover address', () async {
+      var made = 0;
+      final covers = CoverCache((b, m) => 'blob:cover/${made++}');
+      final lib = await readLocalLibrary(
+        [file('x.mp3', mp3(), folder: 'A/B'), file('y.mp3', mp3(), folder: 'A/B'), file('z.flac', flac())],
+        store: MemoryLocalStore(),
+        covers: covers,
+      );
+      final songs = lib.catalog.songs;
+      expect(songs.map((e) => e.title), containsAll(['Roads', 'Song']));
+      final mp3Songs = songs.where((e) => e.title == 'Roads').toList();
+      expect(mp3Songs.length, 2);
+      expect(mp3Songs.first.artist, 'Portishead');
+      expect(mp3Songs.first.durationSeconds, 1);
+      expect(mp3Songs.first.artKey, mp3Songs.last.artKey, reason: 'the same picture is one address');
+      expect(made, 1, reason: 'the flac has the same picture bytes too');
+      expect(songs.every((e) => e.artKey != null), isTrue);
+      expect(lib.files.keys.toSet(), songs.map((e) => e.id).toSet());
+    });
+
+    test('what the owner changed is kept and put over the tags the next time', () async {
+      final store = MemoryLocalStore();
+      final covers = CoverCache((b, m) => 'blob:cover/${b.length}');
+      final f = file('x.mp3', mp3());
+      final first = (await readLocalLibrary([f], store: store, covers: covers)).catalog.songs.single;
+      await saveLocalEdit(store, f.key, first.copyWith(title: 'My title', artist: 'Me', year: 2020));
+      await saveLocalCover(store, f.key, Uint8List.fromList([0x89, 0x50, 1, 2, 3]), 'image/png');
+      final again = (await readLocalLibrary([f], store: store, covers: covers)).catalog.songs.single;
+      expect([again.title, again.artist, again.year, again.album], ['My title', 'Me', 2020, 'Dummy']);
+      expect(again.artKey, 'blob:cover/5', reason: 'the cover the owner chose, not the one in the file');
+    });
+
+    test('a file that cannot be read still gives a song from its name', () async {
+      final bad = LocalSongFile(name: 'Band - Tune.mp3', url: 'blob:x/1', read: (s, e) async => throw StateError('no'));
+      final lib = await readLocalLibrary([bad], store: MemoryLocalStore(), covers: CoverCache((b, m) => 'blob:c'));
+      expect([lib.catalog.songs.single.title, lib.catalog.songs.single.artist], ['Tune', 'Band']);
     });
   });
 
@@ -90,6 +138,33 @@ void main() {
       await tester.pump();
     });
 
+
+    testWidgets('a remembered folder is listed, opens with a tap, and the songs show with their tags', (tester) async {
+      tester.view.physicalSize = const Size(1300, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final access = _FakeAccess([LocalSongFile(name: 'x.mp3', url: 'blob:x/1', folder: 'Mine/Dummy', size: mp3().length, read: (s, e) async => mp3().sublist(s.clamp(0, mp3().length), e.clamp(0, mp3().length)))]);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          cloudConfigProvider.overrideWith((ref) async => const CloudConfig()),
+          localSongPickerProvider.overrideWithValue(({required bool folder}) async => const []),
+          localFolderAccessProvider.overrideWithValue(access),
+        ],
+        child: MaterialApp(theme: ThemeData.dark(), home: CloudStudio(audio: FakeAudio.new, modeSwitch: const SizedBox())),
+      ));
+      await settle(tester);
+      await tester.tap(find.text('Offline files'));
+      await settle(tester);
+      expect(find.byKey(const Key('local-saved-1')), findsOneWidget, reason: 'the folder from last time is there');
+      expect(access.opened, isEmpty, reason: 'nothing is read until it is tapped (the browser asks for permission then)');
+      await tester.tap(find.byKey(const Key('local-saved-1')));
+      await settle(tester);
+      expect(access.opened, ['Music']);
+      expect(find.text('Roads'), findsWidgets, reason: 'the title comes from the tag, not the file name');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
     testWidgets('the switch is not there where the browser cannot pick files', (tester) async {
       await tester.pumpWidget(ProviderScope(
         overrides: [cloudConfigProvider.overrideWith((ref) async => const CloudConfig())],
@@ -101,4 +176,27 @@ void main() {
       await tester.pump();
     });
   });
+}
+
+class _FakeAccess implements LocalFolderAccess {
+  _FakeAccess(this.files);
+
+  final List<LocalSongFile> files;
+  final opened = <String>[];
+
+  @override
+  Future<List<SavedFolder>> saved() async => const [SavedFolder(id: '1', name: 'Music')];
+
+  @override
+  Future<LocalFolderScan?> pick() async => LocalFolderScan(name: 'Music', files: files);
+
+  @override
+  Future<LocalFolderScan?> open(SavedFolder folder, {bool prompt = true}) async {
+    if (!prompt) return null;
+    opened.add(folder.name);
+    return LocalFolderScan(name: folder.name, files: files);
+  }
+
+  @override
+  Future<void> forget(SavedFolder folder) async {}
 }

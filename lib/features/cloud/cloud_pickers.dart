@@ -36,12 +36,21 @@ final cloudSongPickerProvider = Provider<Future<List<PickedFile>> Function()?>((
 /// A song file picked from this computer, to play in the browser without the cloud: [url] is a `blob:` address of the file,
 /// [folder] the folder it was in when a whole folder was picked (`Artist/Album`, empty for single files).
 class LocalSongFile {
-  const LocalSongFile({required this.name, required this.url, this.folder = '', this.size = 0});
+  const LocalSongFile({required this.name, required this.url, this.folder = '', this.size = 0, this.modified = 0, this.read});
 
   final String name;
   final String url;
   final String folder;
   final int size;
+
+  /// When the file was last changed (milliseconds), with its size and place: what tells the same song again.
+  final int modified;
+
+  /// Reads a slice of the file (the tags are read from the start or the end, not the whole file). Null: no tags.
+  final Future<Uint8List> Function(int start, int end)? read;
+
+  /// A name for this file that stays the same between visits (for edits kept in the browser).
+  String get key => '$folder/$name|$size';
 }
 
 /// Lets the user pick songs (or a whole folder) from the computer to play in the browser, offline (null: not offered here).

@@ -491,8 +491,8 @@ final List<_Group> _groups = [
           title: const Text('Studio engine (experimental)'),
           subtitle: const Text(
             'Plays the music with a different engine that can give it a real room sound (Equalizer page > Sound '
-            'effects). It plays songs on this phone only, one after another (no crossfade or gapless), and has no '
-            'equalizer or visualizer yet. Takes effect the next time the app starts; switch it off to go back.',
+            'effects). It plays songs on this phone only, one after another (crossfade works; no gapless), and has no '
+            'visualizer yet. Takes effect the next time the app starts; switch it off to go back.',
           ),
           value: c.s.studioEngine,
           onChanged: c.repo.setStudioEngine,
