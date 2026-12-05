@@ -7,11 +7,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
-import '../../core/lyrics/lrc.dart';
 import '../../core/protocol/library_models.dart';
 import '../../core/session/playback_session.dart';
 import '../../features/karaoke/lyric_stage.dart';
 import '../../features/karaoke/stage_backdrop.dart';
+import '../../features/karaoke/stage_lyrics.dart';
 
 /// The player as it is now, told to listeners each time it is updated (also when it is the same object that changed, as the
 /// cloud player is: a plain value notifier says nothing then, and the words would stand still).
@@ -43,76 +43,22 @@ class _WebLyricsStageState extends State<WebLyricsStage> with StageBackdropHolde
   @override
   bool get backdropForPlayer => true;
 
-  List<StageLine> _lines = const [];
-  bool _timed = true;
-  bool _loading = false;
-  int? _lyricsFor;
-  final _position = ValueNotifier<int>(0);
-  Timer? _clock;
-  int _baseMs = 0;
-  DateTime _baseAt = DateTime.now();
-  int _lastSecond = -1;
-  bool _playing = false;
+  final _words = StageLyricsFollower();
 
   @override
   void initState() {
     super.initState();
-    _clock = Timer.periodic(const Duration(milliseconds: 150), (_) {
-      _position.value = _baseMs + (_playing ? DateTime.now().difference(_baseAt).inMilliseconds.clamp(0, 1500) : 0);
-    });
+    _words.addListener(_wordsChanged);
   }
 
   @override
   void dispose() {
-    _clock?.cancel();
-    _position.dispose();
+    _words.dispose();
     super.dispose();
   }
 
-  /// Follows the position of the song (reported about once a second); the clock fills in between.
-  void _follow(PlaybackSession s) {
-    final p = s.state;
-    if (p.positionSeconds != _lastSecond || p.isPlaying != _playing) {
-      _lastSecond = p.positionSeconds;
-      _baseMs = p.positionSeconds * 1000;
-      _baseAt = DateTime.now();
-      _playing = p.isPlaying;
-      _position.value = _baseMs;
-    }
-    final id = p.songId;
-    if (id != null && id > 0 && id != _lyricsFor && !_loading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && id != _lyricsFor && !_loading) _load(s, id);
-      });
-    }
-  }
-
-  Future<void> _load(PlaybackSession s, int id) async {
-    _lyricsFor = id;
-    setState(() {
-      _loading = true;
-      _lines = const [];
-    });
-    var lines = <StageLine>[];
-    var timed = true;
-    try {
-      final l = await s.lyrics(id);
-      if (l.synced.isNotEmpty) {
-        lines = [for (final x in parseLrc(l.synced)) if (x.text.isNotEmpty) StageLine.whole(x.ms, x.text)];
-      } else if (l.plain.trim().isNotEmpty) {
-        // Not timed: the lines are spread over the song, which is only a guess.
-        final rows = l.plain.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-        final total = (s.state.durationSeconds > 0 ? s.state.durationSeconds : rows.length * 4) * 1000;
-        lines = [for (var i = 0; i < rows.length; i++) StageLine.whole((total * i / rows.length).round(), rows[i])];
-        timed = false;
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() {
-      _lines = lines;
-      _timed = timed;
-      _loading = false;
-    });
+  void _wordsChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -121,18 +67,18 @@ class _WebLyricsStageState extends State<WebLyricsStage> with StageBackdropHolde
         body: ValueListenableBuilder<PlaybackSession>(
           valueListenable: widget.live,
           builder: (context, s, _) {
-            _follow(s);
+            _words.follow(s);
             final p = s.state;
             return LyricStage(
-              lines: _lines,
-              position: _position,
+              lines: _words.lines,
+              position: _words.position,
               backdrop: backdrop,
               portrait: isUpright,
               onBackdrop: changeBackdrop,
               onBackdropSettings: reloadBackdrop,
               onClose: () => Navigator.of(context).maybePop(),
-              title: _timed || _lines.isEmpty ? p.title : '${p.title} · the words have no times, so they are only roughly in time',
-              emptyText: _loading ? 'Looking for the words…' : (p.songId == null ? 'Nothing is playing.' : 'No words found for this song.'),
+              title: _words.timed || _words.lines.isEmpty ? p.title : '${p.title} · the words have no times, so they are only roughly in time',
+              emptyText: _words.loading ? 'Looking for the words…' : (p.songId == null ? 'Nothing is playing.' : 'No words found for this song.'),
               songsLabel: 'Queue',
               songsPanel: (ctx, close) => _QueueList(live: widget.live, onPicked: close),
               transport: ValueListenableBuilder<PlaybackSession>(

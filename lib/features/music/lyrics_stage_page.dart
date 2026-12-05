@@ -2,14 +2,13 @@
 /// lines at the bottom, Fit and move), over the lyrics that the Now Playing card already has. A tap on a line jumps the song.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
 import '../karaoke/lyric_stage.dart';
 import '../karaoke/stage_backdrop.dart';
+import '../karaoke/stage_lyrics.dart';
 import 'lyrics_view.dart' show LyricsController, LyricsTick;
 
 class NowPlayingLyricsStage extends StatefulWidget {
@@ -29,11 +28,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
   @override
   bool get backdropForPlayer => true;
 
-  final _ms = ValueNotifier<int>(0);
-  Timer? _clock;
-  int _baseMs = 0;
-  DateTime _baseAt = DateTime.now();
-  bool _playing = false;
+  final _clock = StageClock();
 
   // The lines of the words, made again only when the lyrics are another.
   Object? _linesFor;
@@ -47,25 +42,17 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     widget.tick.addListener(_onTick);
     _onTick();
-    // The position comes about once a second: the clock fills in between.
-    _clock = Timer.periodic(const Duration(milliseconds: 150), (_) {
-      _ms.value = _baseMs + (_playing ? DateTime.now().difference(_baseAt).inMilliseconds.clamp(0, 1500) : 0);
-    });
   }
 
   void _onTick() {
     final t = widget.tick.value;
-    _baseMs = t.positionSeconds * 1000;
-    _baseAt = DateTime.now();
-    _playing = t.isPlaying;
-    _ms.value = _baseMs;
+    _clock.report(t.positionSeconds, t.isPlaying);
   }
 
   @override
   void dispose() {
     widget.tick.removeListener(_onTick);
-    _clock?.cancel();
-    _ms.dispose();
+    _clock.dispose();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     super.dispose();
   }
@@ -99,7 +86,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
             final credit = c.lyrics?.source ?? '';
             return LyricStage(
               lines: _lines,
-              position: _ms,
+              position: _clock.position,
               backdrop: backdrop,
               portrait: isUpright,
               onBackdrop: changeBackdrop,

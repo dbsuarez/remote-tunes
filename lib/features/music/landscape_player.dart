@@ -11,13 +11,13 @@ import 'package:flutter/services.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../core/haptics.dart';
-import '../../core/lyrics/lrc.dart';
 import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
 import '../../core/session/playback_session.dart';
 import '../../core/widgets/haptic_button.dart';
 import '../../core/widgets/playback_widgets.dart';
 import '../karaoke/lyric_stage.dart';
+import '../karaoke/stage_lyrics.dart';
 import '../karaoke/stage_backdrop.dart';
 import 'now_playing_controls.dart';
 
@@ -102,89 +102,34 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
 
   bool _lyricsOn = false;
   bool _full = false;
-  List<StageLine> _lines = const [];
-  bool _timed = true;
-  bool _lyricsLoading = false;
-  int? _lyricsFor;
-  final _position = ValueNotifier<int>(0);
-  Timer? _clock;
-  int _baseMs = 0;
-  DateTime _baseAt = DateTime.now();
-  int _lastSecond = -1;
-  bool _playing = false;
+  final _words = StageLyricsFollower();
 
   @override
   void initState() {
     super.initState();
+    _words.addListener(_wordsChanged);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _clock = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      _position.value = _baseMs + (_playing ? DateTime.now().difference(_baseAt).inMilliseconds : 0);
-    });
   }
 
   @override
   void dispose() {
-    _clock?.cancel();
-    _position.dispose();
+    _words.dispose();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
-  /// Follows the song's own position (it comes about once a second); the clock fills in between.
-  void _follow(PlaybackSession s) {
-    final p = s.state;
-    if (p.positionSeconds != _lastSecond || p.isPlaying != _playing) {
-      _lastSecond = p.positionSeconds;
-      _baseMs = p.positionSeconds * 1000;
-      _baseAt = DateTime.now();
-      _playing = p.isPlaying;
-      _position.value = _baseMs;
-    }
-    final id = p.songId;
-    // After this frame: it changes what is drawn.
-    if (_lyricsOn && id != null && id > 0 && id != _lyricsFor && !_lyricsLoading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_lyricsLoading && id != _lyricsFor) _loadLyrics(s, id);
-      });
-    }
-  }
-
-  Future<void> _loadLyrics(PlaybackSession s, int id) async {
-    _lyricsFor = id;
-    setState(() {
-      _lyricsLoading = true;
-      _lines = const [];
-    });
-    List<StageLine> lines = const [];
-    var timed = true;
-    try {
-      final l = await s.lyrics(id);
-      if (l.synced.isNotEmpty) {
-        lines = [for (final x in parseLrc(l.synced)) if (x.text.isNotEmpty) StageLine.whole(x.ms, x.text)];
-      } else if (l.plain.trim().isNotEmpty) {
-        // Not timed: the lines are spread over the song, which is only a guess.
-        final rows = l.plain.split(RegExp(r'\r?\n')).map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
-        final total = (s.state.durationSeconds > 0 ? s.state.durationSeconds : rows.length * 4) * 1000;
-        lines = [for (var i = 0; i < rows.length; i++) StageLine.whole((total * i / rows.length).round(), rows[i])];
-        timed = false;
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() {
-      _lines = lines;
-      _timed = timed;
-      _lyricsLoading = false;
-    });
+  void _wordsChanged() {
+    if (mounted) setState(() {});
   }
 
   void _toggleLyrics() {
     setState(() {
       _lyricsOn = !_lyricsOn;
       if (!_lyricsOn) _full = false;
-      _lyricsFor = _lyricsOn ? null : _lyricsFor;
     });
+    if (_lyricsOn) _words.forget();
     _turnable();
   }
 
@@ -203,8 +148,8 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
     final p = s.state;
     return LyricStage(
       embedded: embedded,
-      lines: _lines,
-      position: _position,
+      lines: _words.lines,
+      position: _words.position,
       backdrop: backdrop,
       portrait: isUpright,
       onBackdrop: changeBackdrop,
@@ -213,7 +158,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
       onClose: () => _setFull(false),
       onExpand: () => _setFull(true),
       title: p.title,
-      emptyText: _lyricsLoading ? 'Looking for the words…' : 'No words found for this song.',
+      emptyText: _words.loading ? 'Looking for the words…' : 'No words found for this song.',
       songsLabel: 'Queue',
       songsPanel: (ctx, close) => _QueuePanel(session: s, onPicked: close),
       transport: ValueListenableBuilder<PlaybackSession>(
@@ -245,7 +190,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
       child: ValueListenableBuilder<PlaybackSession>(
         valueListenable: widget.live,
         builder: (context, s, _) {
-          _follow(s);
+          _words.follow(s, load: _lyricsOn);
           if (_full) return Scaffold(backgroundColor: Colors.black, body: _stage(s, embedded: false));
           final p = s.state;
           final theme = Theme.of(context);
@@ -338,7 +283,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
                               IconButton(key: const Key('land-close'), tooltip: 'Back to upright', onPressed: widget.onClose, icon: const Icon(Icons.screen_rotation_alt_rounded)),
                             ],
                           ),
-                          if (_lyricsOn && !_timed && _lines.isNotEmpty)
+                          if (_lyricsOn && !_words.timed && _words.lines.isNotEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 6),
                               child: Text('These words have no times, so they are only roughly in time.', key: const Key('land-untimed'), style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
