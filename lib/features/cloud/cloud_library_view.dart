@@ -17,6 +17,7 @@ import 'cloud_song_edit.dart';
 import 'cloud_service.dart';
 import 'r2_client.dart';
 import '../../core/format.dart';
+import '../../core/widgets/name_dialog.dart';
 
 /// Plays or queues a cloud song: [audioUrl] is its public link, [imageUrl] its cover. Throws on
 /// failure; the screen shows the reason.
@@ -353,10 +354,8 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
     if (saved && mounted) setState(() => _order = null);
   }
 
-  Future<String?> _askName(String title, {String initial = ''}) => showDialog<String>(
-        context: context,
-        builder: (_) => _NameDialog(title: title, initial: initial),
-      );
+  Future<String?> _askName(String title, {String initial = ''}) =>
+      askName(context, title: title, initial: initial, fieldKey: const Key('cloud-name-field'), saveKey: const Key('cloud-name-save'));
 
   Future<void> _newPlaylist() async {
     final name = await _askName('New playlist');
@@ -1135,49 +1134,6 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
       ],
     );
   }
-}
-
-/// Asks for a playlist name (it owns its text field, so the field is let go only when the dialog is gone).
-class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.title, this.initial = ''});
-
-  final String title;
-  final String initial;
-
-  @override
-  State<_NameDialog> createState() => _NameDialogState();
-}
-
-class _NameDialogState extends State<_NameDialog> {
-  late final TextEditingController _field = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_field.text.trim().isNotEmpty) Navigator.pop(context, _field.text);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: TextField(
-          key: const Key('cloud-name-field'),
-          controller: _field,
-          autofocus: true,
-          maxLength: 60,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Playlist name'),
-          onSubmitted: (_) => _save(),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(key: const Key('cloud-name-save'), onPressed: _save, child: const Text('Save')),
-        ],
-      );
 }
 
 /// Edits a cloud song's title, artist, album, genre, year and track.

@@ -8,33 +8,11 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'karaoke_playlists.dart';
+import '../../core/widgets/name_dialog.dart';
 
 /// Asks for a name (null: cancelled).
-Future<String?> askPlaylistName(BuildContext context, {String title = 'New playlist', String initial = ''}) {
-  final controller = TextEditingController(text: initial);
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        key: const Key('kpl-name'),
-        controller: controller,
-        autofocus: true,
-        maxLength: 80,
-        decoration: const InputDecoration(hintText: 'Name'),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim().isEmpty ? null : v.trim()),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        FilledButton(
-          key: const Key('kpl-name-ok'),
-          onPressed: () => Navigator.pop(ctx, controller.text.trim().isEmpty ? null : controller.text.trim()),
-          child: const Text('OK'),
-        ),
-      ],
-    ),
-  );
-}
+Future<String?> askPlaylistName(BuildContext context, {String title = 'New playlist', String initial = ''}) =>
+    askName(context, title: title, initial: initial, hint: 'Name', maxLength: 80, saveLabel: 'OK', fieldKey: const Key('kpl-name'), saveKey: const Key('kpl-name-ok'));
 
 const _newList = '+new';
 

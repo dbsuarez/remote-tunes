@@ -130,6 +130,8 @@ class _LyricStageState extends State<LyricStage> {
   bool _bar = false;
   bool _songs = false;
   Timer? _hide;
+  final _barKey = GlobalKey();
+  double _barHeight = 110;
 
   /// How a line takes the song to it: a double tap (a single tap still brings up the bar), a single tap (then the bar comes
   /// with a long press), or not at all. The button in the bar goes round the three (kept between visits).
@@ -194,11 +196,21 @@ class _LyricStageState extends State<LyricStage> {
     if (mounted) _showBar();
   }
 
+  /// The bar's real height (from the last frame), so what rises above it clears it exactly.
+  void _measureBar() {
+    final h = (_barKey.currentContext?.findRenderObject() as RenderBox?)?.size.height;
+    if (h != null && h > 0 && (h - _barHeight).abs() > 1 && mounted) setState(() => _barHeight = h);
+  }
+
   @override
   Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureBar());
     final size = MediaQuery.sizeOf(context);
     final panelWidth = (size.width * 0.85).clamp(240.0, 360.0);
     final songsPanel = widget.embedded ? null : widget.songsPanel;
+    // The buttons on the sides: with buttons in the middle they share what is left equally (so those stay centred); with only a
+    // title they take what they need and the title gets the rest (a narrow phone has room for all of them).
+    Widget side(Alignment at, Widget child) => widget.transport != null ? Expanded(child: Align(alignment: at, child: child)) : child;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -209,12 +221,17 @@ class _LyricStageState extends State<LyricStage> {
           onTap: _songs ? () => _setSongs(false) : _toggleBar,
           onLongPress: _songs ? null : _toggleBar,
           child: SafeArea(
-            child: widget.backdrop.layout == StageLayout.twoLines
+            // With the two lines at the bottom the bar would cover them: they rise above it while it is up.
+            child: AnimatedPadding(
+              duration: const Duration(milliseconds: 180),
+              padding: EdgeInsets.only(bottom: _bar && widget.backdrop.layout == StageLayout.twoLines ? _barHeight : 0),
+              child: widget.backdrop.layout == StageLayout.twoLines
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
                     ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
                     : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double)))
                 : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double),
+            ),
           ),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.
@@ -272,6 +289,7 @@ class _LyricStageState extends State<LyricStage> {
             child: Listener(
               onPointerDown: (_) => _showBar(),
               child: Material(
+                key: _barKey,
                 color: Colors.black.withValues(alpha: 0.6),
                 child: SafeArea(
                   top: false,
@@ -288,26 +306,23 @@ class _LyricStageState extends State<LyricStage> {
                           ),
                         Row(
                           children: [
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: IconButton(
-                                  key: const Key('stage-close'),
-                                  tooltip: widget.embedded ? 'Full screen' : 'Close',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(widget.embedded ? Icons.fullscreen_rounded : Icons.fullscreen_exit_rounded),
-                                  onPressed: widget.embedded ? widget.onExpand : widget.onClose,
-                                ),
+                            side(
+                              Alignment.centerLeft,
+                              IconButton(
+                                key: const Key('stage-close'),
+                                tooltip: widget.embedded ? 'Full screen' : 'Close',
+                                visualDensity: VisualDensity.compact,
+                                icon: Icon(widget.embedded ? Icons.fullscreen_rounded : Icons.fullscreen_exit_rounded),
+                                onPressed: widget.embedded ? widget.onExpand : widget.onClose,
                               ),
                             ),
                             if (widget.transport != null)
                               widget.transport!
                             else
-                              Expanded(flex: 3, child: Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center)),
-                            Expanded(
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Row(
+                              Expanded(child: Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center)),
+                            side(
+                              Alignment.centerRight,
+                              Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (widget.onSeek != null)
@@ -326,7 +341,6 @@ class _LyricStageState extends State<LyricStage> {
                                       IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, visualDensity: VisualDensity.compact, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
                                     IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', visualDensity: VisualDensity.compact, icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
                                   ],
-                                ),
                               ),
                             ),
                           ],

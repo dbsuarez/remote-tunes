@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/protocol/library_models.dart';
 import 'music_source.dart';
+import '../../core/widgets/name_dialog.dart';
 
 /// Asks which playlist (or a new one) to add [ids] to, adds them, and says what
 /// happened. Returns true if songs were added to a playlist.
@@ -76,24 +77,4 @@ Future<bool> addSongsToPlaylistFlow(
   }
 }
 
-Future<String?> _askName(BuildContext context) {
-  final c = TextEditingController();
-  return showDialog<String>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('New playlist'),
-      content: TextField(
-        controller: c,
-        autofocus: true,
-        maxLength: 60,
-        textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(hintText: 'Playlist name'),
-        onSubmitted: (v) => Navigator.of(ctx).pop(v),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.of(ctx).pop(c.text), child: const Text('Save')),
-      ],
-    ),
-  );
-}
+Future<String?> _askName(BuildContext context) => askName(context, title: 'New playlist');

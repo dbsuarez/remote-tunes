@@ -8,6 +8,7 @@ import 'ambience_icons.dart';
 import 'ambience_models.dart';
 import 'ambience_sbg.dart' show ambienceSbgCategory;
 import 'ambience_style.dart';
+import '../../core/widgets/name_dialog.dart';
 
 /// "Play once · Play alone" of what is switched on.
 String ambienceSwitchWords({required bool once, required bool alone, required bool headphones, bool asIs = false}) => [
@@ -69,47 +70,7 @@ class _AmbienceSwitchesState extends State<AmbienceSwitches> {
 
 /// Asks for a name; null if cancelled.
 Future<String?> _askName(BuildContext context, String title, [String initial = '']) =>
-    showDialog<String>(context: context, builder: (_) => _NameField(title: title, initial: initial));
-
-class _NameField extends StatefulWidget {
-  const _NameField({required this.title, required this.initial});
-  final String title;
-  final String initial;
-
-  @override
-  State<_NameField> createState() => _NameFieldState();
-}
-
-class _NameFieldState extends State<_NameField> {
-  late final _text = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_text.text.trim().isNotEmpty) Navigator.pop(context, _text.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: TextField(
-          key: const Key('amb-category-name'),
-          controller: _text,
-          autofocus: true,
-          maxLength: 30,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (_) => _save(),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(key: const Key('amb-category-save'), onPressed: _save, child: const Text('Save')),
-        ],
-      );
-}
+    askName(context, title: title, initial: initial, hint: null, maxLength: 30, fieldKey: const Key('amb-category-name'), saveKey: const Key('amb-category-save'));
 
 /// Runs a change; a refusal is shown in plain words.
 Future<void> _try(BuildContext context, Future<void> Function() change) async {

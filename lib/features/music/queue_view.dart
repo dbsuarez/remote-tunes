@@ -9,6 +9,7 @@ import '../../core/song_sort.dart';
 import '../../core/widgets/playback_widgets.dart';
 import 'music_source.dart';
 import 'song_art.dart';
+import '../../core/widgets/name_dialog.dart';
 
 /// The play queue: tap to jump, drag the handle to reorder, remove entries,
 /// clear, shuffle and repeat. Used on both phones through [MusicSource].
@@ -217,36 +218,7 @@ class _QueueViewState extends State<QueueView> {
       'Nov',
       'Dec',
     ];
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) {
-        final c = TextEditingController(
-          text: 'Queue ${now.day} ${months[now.month - 1]}',
-        );
-        c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
-        return AlertDialog(
-          title: const Text('Save queue as a playlist'),
-          content: TextField(
-            controller: c,
-            autofocus: true,
-            maxLength: 60,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Playlist name'),
-            onSubmitted: (v) => Navigator.of(ctx).pop(v),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(c.text),
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    );
+    final name = await askName(context, title: 'Save queue as a playlist', initial: 'Queue ${now.day} ${months[now.month - 1]}', selectAll: true);
     if (name == null || !mounted) return;
     try {
       final r = await widget.source.saveQueueAsPlaylist(name);

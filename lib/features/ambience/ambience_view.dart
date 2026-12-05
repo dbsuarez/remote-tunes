@@ -29,6 +29,7 @@ import 'ambience_style.dart';
 import 'ambience_tone_editor.dart';
 import 'ambience_tones.dart';
 import '../../core/format.dart';
+import '../../core/widgets/name_dialog.dart';
 
 /// A group's own banner as the view needs it.
 typedef AmbienceBannerView = ({ImageProvider image, String? sourcePath, BannerFraming framing});
@@ -615,7 +616,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
         final dot = file.lastIndexOf('.');
         final name = await showDialog<String>(
           context: context,
-          builder: (_) => _NameDialog(title: 'Name this sound', initial: dot > 0 ? file.substring(0, dot) : file),
+          builder: (_) => _nameDialog(title: 'Name this sound', initial: dot > 0 ? file.substring(0, dot) : file),
         );
         if (name == null) return;
         await widget.owner!.addOwnSound(name, path, category: category);
@@ -813,7 +814,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       if (!mounted) return;
       final name = await showDialog<String>(
         context: context,
-        builder: (_) => _NameDialog(title: 'Rename this sound', initial: s.name, maxLength: 30),
+        builder: (_) => _nameDialog(title: 'Rename this sound', initial: s.name, maxLength: 30),
       );
       if (name != null) await _run(() => owner.rename!(s.id, name));
     } else if (choice == 'move') {
@@ -881,7 +882,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             final words = found.name.replaceFirst(RegExp(r'\.(wav|mp3|ogg|flac|aiff?|m4a)$', caseSensitive: false), '').trim();
             name = await showDialog<String>(
               context: screen,
-              builder: (_) => _NameDialog(
+              builder: (_) => _nameDialog(
                   title: 'Name this sound', initial: words.length > 30 ? words.substring(0, 30) : words, maxLength: 30),
             );
             if (name == null) return false;
@@ -1042,7 +1043,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     if (chosen.save) {
       final name = await showDialog<String>(
         context: context,
-        builder: (_) => _NameDialog(title: 'Name this mix', initial: _c.state.mixName ?? ''),
+        builder: (_) => _nameDialog(title: 'Name this mix', initial: _c.state.mixName ?? ''),
       );
       if (name != null) await _run(() => _c.saveMix(name));
     } else if (chosen.delete case final id?) {
@@ -2874,46 +2875,9 @@ class _Heading extends StatelessWidget {
       );
 }
 
-class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.title, this.initial = '', this.maxLength = 40});
-  final String title;
-  final String initial;
-  final int maxLength;
-
-  @override
-  State<_NameDialog> createState() => _NameDialogState();
-}
-
-class _NameDialogState extends State<_NameDialog> {
-  late final _field = TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _field.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    if (_field.text.trim().isNotEmpty) Navigator.pop(context, _field.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: TextField(
-          key: const Key('amb-name'),
-          controller: _field,
-          autofocus: true,
-          maxLength: widget.maxLength,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (_) => _save(),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(key: const Key('amb-name-save'), onPressed: _save, child: const Text('Save')),
-        ],
-      );
-}
+/// The name window of the Ambience screen (a sound, a mix).
+Widget _nameDialog({required String title, String initial = '', int maxLength = 40}) =>
+    NameDialog(title: title, initial: initial, hint: null, maxLength: maxLength, fieldKey: const Key('amb-name'), saveKey: const Key('amb-name-save'));
 
 class _MaxDialog extends StatefulWidget {
   const _MaxDialog({required this.initial});

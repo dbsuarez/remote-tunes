@@ -626,4 +626,18 @@ void main() {
       expect((await StageBackdrop.load(portrait: true)).dim, 0.2);
     });
   });
+  testWidgets('the two lines at the bottom rise above the bar while it is up, and come back down', (tester) async {
+    backdrop = const StageBackdrop(kind: BackdropKind.plain, layout: StageLayout.twoLines);
+    await open(tester, size: const Size(400, 800));
+    final down = tester.getBottomLeft(find.byKey(const Key('stage-two-lines'))).dy;
+    await tester.tap(find.byKey(const Key('stage-tap')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final barTop = tester.getTopLeft(find.byKey(const Key('stage-close'))).dy;
+    expect(tester.getBottomLeft(find.byKey(const Key('stage-two-lines'))).dy, lessThanOrEqualTo(barTop + 1), reason: 'not under the bar');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byKey(const Key('stage-two-lines'))).dy, down);
+  });
 }

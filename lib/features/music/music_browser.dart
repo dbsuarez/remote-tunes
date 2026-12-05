@@ -18,6 +18,7 @@ import '../../core/widgets/playback_widgets.dart';
 import 'music_source.dart';
 import 'song_art.dart';
 import 'song_info_dialog.dart';
+import '../../core/widgets/name_dialog.dart';
 
 enum _Scope {
   songs,
@@ -717,29 +718,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
     );
   }
 
-  Future<String?> _askName(String title, {String initial = ''}) {
-    final c = TextEditingController(text: initial);
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          maxLength: 60,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Playlist name'),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(c.text),
-              child: const Text('Save')),
-        ],
-      ),
-    );
-  }
+  Future<String?> _askName(String title, {String initial = ''}) => askName(context, title: title, initial: initial);
 
   Future<void> _newPlaylist() async {
     final name = await _askName('New playlist');
