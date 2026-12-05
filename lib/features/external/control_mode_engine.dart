@@ -125,6 +125,9 @@ class ControlModeEngine implements QueueAwareEngine, ControlModeCapable, GroupSy
   // ----------------------------------------------------- transport (delegated)
 
   @override
+  Future<void> setSilent(bool silent) => _local.setSilent(silent);
+
+  @override
   Future<void> play() => _active.play();
   @override
   Future<void> pause() => _active.pause();

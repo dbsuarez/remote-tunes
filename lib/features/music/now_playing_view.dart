@@ -63,8 +63,12 @@ class NowPlayingView extends StatefulWidget {
     this.lyricsRequests,
     this.visualizer,
     this.visualizerButton,
+    this.castButton,
     this.options = const NowPlayingOptions(),
   });
+
+  /// The button that sends the music to a TV (null: none, e.g. when controlling another phone).
+  final Widget? castButton;
 
   /// How this screen behaves (from the settings).
   final NowPlayingOptions options;
@@ -280,7 +284,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
       RepeatMode.one => Icons.repeat_one_rounded,
       _ => Icons.repeat_rounded,
     };
-    final count = widget.visualizerButton == null ? 6 : 7;
+    final count = 6 + (widget.visualizerButton == null ? 0 : 1) + (widget.castButton == null ? 0 : 1);
     return LayoutBuilder(
       builder: (context, box) {
         // Seven buttons need a little less room each on a narrow phone.
@@ -346,6 +350,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
               onSet: (m, finish) => _run(() => session.setSleepTimer(m, finishSong: finish)),
             ),
             if (widget.visualizerButton != null) widget.visualizerButton!,
+            if (widget.castButton != null) widget.castButton!,
             VolumeButton(
               volume: p.volume,
               enabled: enabled,

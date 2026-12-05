@@ -3,6 +3,9 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.76 — Play music on the TV
+- **Cast the player's music to a TV:** Now Playing has a cast button (next to the volume). Choose the TV (same Wi-Fi, RemoteTunes open on it; the four digits once), and the song plays on the TV with the cover, the title and the artist very large and the time. The phone stays the controller: its buttons, queue, seek and shuffle work as usual, its own speaker is silent, and the TV's remote asks the phone (play/pause, next, previous, 10 s). Tap the button again, or turn the TV off: the music comes back to the phone. Songs of the phone's library only for now (not internet links).
+
 ## 1.0.75 — Full-screen lyrics: your choice of parts
 - **Player buttons on the full-screen lyrics:** previous, play/pause and next are in the bar (player and karaoke; karaoke always shows previous and next).
 - **Choose what the full-screen lyrics show:** Settings > *What the full-screen lyrics show*, one switch per part (player buttons, song name, song list, background button, jump button, extra controls, song name at the start, cover art and title), separately for the phone upright and sideways.

@@ -8,16 +8,28 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:shelf/shelf.dart' show Request, Response;
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../karaoke/karaoke_engine.dart';
+import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
 import 'tv_protocol.dart';
 
 /// What the TV screen shows: nothing yet (the waiting page), or the song that the phone sent.
+/// A song of the phone's music playing on the TV.
+class TvCast {
+  const TvCast({required this.title, required this.artist, this.artUrl, this.durationMs = 0});
+
+  final String title;
+  final String artist;
+  final String? artUrl;
+  final int durationMs;
+}
+
 class TvDisplay extends ChangeNotifier {
   /// The phone that is connected, or null.
   String? phone;
@@ -26,6 +38,9 @@ class TvDisplay extends ChangeNotifier {
   bool done = false;
   int tick = 0;
   String? error;
+
+  /// The song of the phone's music that is playing on the TV, or null.
+  TvCast? cast;
 
   /// What the phone has set (the speed, and the key in semitones), to show on the TV.
   double tempo = 1;
@@ -51,6 +66,7 @@ class TvDisplayServer {
     this.advertise,
     this.tokens,
     this.onTokens,
+    this.castPlayer,
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
   })  : _newPin = newPin ?? _randomPin,
@@ -73,6 +89,9 @@ class TvDisplayServer {
   final String Function() _newPin;
   final Duration pollEvery;
 
+  /// Plays the music the phone casts (null: the TV only does karaoke).
+  final CastPlayer? castPlayer;
+
   /// The four digits the phone is asked for the first time.
   String pin;
   final display = TvDisplay();
@@ -89,7 +108,13 @@ class TvDisplayServer {
   int get port => _http?.port ?? 0;
 
   Future<int> start({int port = tvPort}) async {
-    final handler = webSocketHandler((WebSocketChannel channel, String? _) => _connected(channel));
+    // The phone's address is where the music is fetched from.
+    FutureOr<Response> handler(Request request) {
+      final info = request.context['shelf.io.connection_info'];
+      final remote = info is HttpConnectionInfo ? info.remoteAddress.address : '';
+      return webSocketHandler((WebSocketChannel channel, String? _) => _connected(channel, remote))(request);
+    }
+
     try {
       _http = await shelf_io.serve(handler, InternetAddress.anyIPv4, port);
     } on SocketException {
@@ -99,7 +124,7 @@ class TvDisplayServer {
     return _http!.port;
   }
 
-  void _connected(WebSocketChannel channel) {
+  void _connected(WebSocketChannel channel, String remote) {
     var allowed = false;
     channel.stream.listen(
       (frame) async {
@@ -134,7 +159,7 @@ class TvDisplayServer {
           return;
         }
         if (!identical(_phone, channel)) return;
-        await _command(m);
+        await _command(m, remote);
       },
       onDone: () {
         if (identical(_phone, channel)) unawaited(_leave());
@@ -164,6 +189,10 @@ class TvDisplayServer {
     try {
       await engine.stop();
     } catch (_) {}
+    try {
+      await castPlayer?.stop();
+    } catch (_) {}
+    display.cast = null;
     display
       ..phone = null
       ..file = null
@@ -191,7 +220,7 @@ class TvDisplayServer {
     } catch (_) {}
   }
 
-  Future<void> _command(Map<String, Object?> m) async {
+  Future<void> _command(Map<String, Object?> m, String remote) async {
     try {
       switch (m['t']) {
         case TvTo.load:
@@ -225,6 +254,12 @@ class TvDisplayServer {
           display.changed();
         case TvTo.gain:
           await engine.setGain((m['v'] as num).toDouble());
+        case TvTo.cast:
+          await _cast(m, remote);
+        case TvTo.castState:
+          await _castState(m);
+        case TvTo.castStop:
+          await _castStop();
         case TvTo.bye:
           await disconnect();
       }
@@ -237,6 +272,67 @@ class TvDisplayServer {
     }
   }
 
+  Future<void> _cast(Map<String, Object?> m, String remote) async {
+    final player = castPlayer;
+    if (player == null) {
+      _report('This TV cannot play music from the phone.');
+      return;
+    }
+    final host = remote.contains(':') ? '[$remote]' : remote;
+    String? url(Object? path) => path is String && path.isNotEmpty ? 'http://$host:${m['port']}$path?k=${m['key']}' : null;
+    // Karaoke is put away: the sound is the phone's music now.
+    if (display.file != null) {
+      try {
+        await engine.stop();
+      } catch (_) {}
+      display
+        ..file = null
+        ..playing = false;
+    }
+    display
+      ..cast = TvCast(
+        title: (m['title'] as String?) ?? '',
+        artist: (m['artist'] as String?) ?? '',
+        artUrl: url(m['art']),
+        durationMs: (m['durationMs'] as num?)?.toInt() ?? 0,
+      )
+      ..playing = m['playing'] == true
+      ..error = null;
+    display.position.value = (m['positionMs'] as num?)?.toInt() ?? 0;
+    display.changed();
+    await player.load(url(m['path'])!, startMs: display.position.value, play: m['playing'] == true);
+  }
+
+  Future<void> _castState(Map<String, Object?> m) async {
+    final player = castPlayer;
+    if (player == null || display.cast == null) return;
+    final playing = m['playing'] == true;
+    final at = (m['positionMs'] as num?)?.toInt() ?? 0;
+    // The phone's clock is the one: a TV that has drifted is moved back.
+    if ((player.positionMs - at).abs() > 1500) await player.seek(at);
+    if (playing != player.playing) {
+      if (playing) {
+        await player.play();
+      } else {
+        await player.pause();
+      }
+    }
+    display.playing = playing;
+    display.changed();
+  }
+
+  Future<void> _castStop() async {
+    if (display.cast == null) return;
+    try {
+      await castPlayer?.stop();
+    } catch (_) {}
+    display
+      ..cast = null
+      ..playing = false;
+    display.position.value = 0;
+    display.changed();
+  }
+
   void _report(String message) {
     display.error = message;
     display.changed();
@@ -244,6 +340,14 @@ class TvDisplayServer {
   }
 
   Future<void> _poll() async {
+    final player = castPlayer;
+    if (player != null && display.cast != null && _phone != null) {
+      display.position.value = player.positionMs;
+      final was = display.playing;
+      display.playing = player.playing;
+      if (was != display.playing) display.changed();
+      return;
+    }
     final file = display.file;
     if (_busy || file == null || _phone == null) return;
     _busy = true;
@@ -294,6 +398,7 @@ class TvDisplayServer {
     _timer?.cancel();
     _timer = null;
     await disconnect();
+    await castPlayer?.dispose();
     await _http?.close(force: true);
     _http = null;
     display.dispose();

@@ -1,3 +1,4 @@
+import '../tv/cast_button.dart';
 import '../music/song_art.dart';
 import '../../core/widgets/default_art.dart';
 import '../cloud/cloud_upload_flow.dart';
@@ -631,6 +632,7 @@ class _Active {
         lyricsRequests: lyricsRequests,
         // Shows or hides the visualizer without going to Settings.
         options: options,
+        castButton: CastButton(key: const ValueKey('cast-music-button'), engine: core.engine, library: core.library),
         visualizerButton: Builder(
           builder: (context) => HapticButton(
             kind: HapticKind.selection,

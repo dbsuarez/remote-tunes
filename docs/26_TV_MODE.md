@@ -50,3 +50,6 @@ The phone's `TvKaraokeEngine.state()` just returns the last `state` the TV sent,
 
 ## Not in this package
 Streaming audio from the phone; playing the phone's music (not karaoke) on the TV; several TVs at once; control from the TV's remote (the phone controls).
+
+## Music cast (added after v1.0.75)
+The normal player can cast too (cast button in Now Playing's quick actions). The phone stays the brain: `TvCastController` watches the engine, makes the phone's own speaker silent (`QueueAwareEngine.setSilent`), and tells the TV `cast` (which song, where, playing) and `castState` (every few seconds, and on pause or a jump). The TV fetches the song from the phone's `CastFileServer` (`/cast/audio/<id>`, `/cast/art/<id>`, a key for each cast, byte ranges) and plays it with `CastPlayer` (just_audio); the TV screen shows the cover large, the title, the artist and the time. The TV's remote asks the phone (`toggle`, `next`, `previous`, `seekBack`, `seekForward`). Not yet: internet or cloud songs (there is no file on the phone to give), lyrics on the TV, a gapless change of song on the TV.

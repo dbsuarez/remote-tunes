@@ -1,0 +1,194 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:remote_tunes/core/protocol/protocol.dart';
+import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/player/queue_aware_engine.dart';
+import 'package:remote_tunes/features/player/server/player_library.dart';
+import 'package:remote_tunes/features/tv/cast_file_server.dart';
+import 'package:remote_tunes/features/tv/cast_player.dart';
+import 'package:remote_tunes/features/tv/tv_cast_controller.dart';
+import 'package:remote_tunes/features/tv/tv_display_server.dart';
+import 'package:remote_tunes/features/tv/tv_link.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../karaoke/karaoke_session_test.dart' show FakeKaraokeEngine;
+
+class _Library implements PlayerLibrary {
+  _Library(this.file);
+  final File file;
+
+  @override
+  Future<File?> audioFileFor(int songId) async => songId == 1 ? file : null;
+
+  @override
+  Future<Uint8List?> artThumbnail(int songId, {int size = 96}) async => songId == 1 ? Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]) : null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Engine implements QueueAwareEngine {
+  final calls = <String>[];
+  final _states = StreamController<PlaybackState>.broadcast();
+  @override
+  PlaybackState state = const PlaybackState(songId: 1, title: 'One', artist: 'Band', durationSeconds: 200, positionSeconds: 5, isPlaying: true);
+
+  void emit(PlaybackState s) {
+    state = s;
+    _states.add(s);
+  }
+
+  @override
+  Stream<PlaybackState> get states => _states.stream;
+  @override
+  Future<void> setSilent(bool silent) async => calls.add('silent $silent');
+  @override
+  Future<void> toggle() async => calls.add('toggle');
+  @override
+  Future<void> next() async => calls.add('next');
+  @override
+  Future<void> previous() async => calls.add('previous');
+  @override
+  Future<void> seek(int s) async => calls.add('seek $s');
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CastPlayer implements CastPlayer {
+  final calls = <String>[];
+  @override
+  int positionMs = 0;
+  @override
+  bool playing = false;
+  @override
+  Future<void> load(String url, {int startMs = 0, bool play = true}) async {
+    calls.add('load $url @$startMs ${play ? 'play' : 'wait'}');
+    positionMs = startMs;
+    playing = play;
+  }
+
+  @override
+  Future<void> play() async {
+    calls.add('play');
+    playing = true;
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add('pause');
+    playing = false;
+  }
+
+  @override
+  Future<void> seek(int ms) async {
+    calls.add('seek $ms');
+    positionMs = ms;
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+    playing = false;
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+void main() {
+  late Directory dir;
+  late File song;
+
+  setUp(() {
+    HttpOverrides.global = null;
+    SharedPreferences.setMockInitialValues({});
+    dir = Directory.systemTemp.createTempSync('cast');
+    song = File('${dir.path}/one.mp3')..writeAsBytesSync(List<int>.generate(1000, (i) => i % 251));
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  test('the song is given only with the key, whole or by range; the cover too', () async {
+    final server = CastFileServer(_Library(song));
+    final port = await server.start();
+    final base = 'http://127.0.0.1:$port/cast';
+    expect((await http.get(Uri.parse('$base/audio/1'))).statusCode, 403);
+    expect((await http.get(Uri.parse('$base/audio/1?k=wrong'))).statusCode, 403);
+    final whole = await http.get(Uri.parse('$base/audio/1?k=${server.key}'));
+    expect(whole.statusCode, 200);
+    expect(whole.bodyBytes.length, 1000);
+    expect(whole.headers['content-type'], 'audio/mpeg');
+    final part = await http.get(Uri.parse('$base/audio/1?k=${server.key}'), headers: {'range': 'bytes=100-199'});
+    expect(part.statusCode, 206);
+    expect(part.bodyBytes, song.readAsBytesSync().sublist(100, 200));
+    expect(part.headers['content-range'], 'bytes 100-199/1000');
+    final tail = await http.get(Uri.parse('$base/audio/1?k=${server.key}'), headers: {'range': 'bytes=990-'});
+    expect(tail.bodyBytes.length, 10);
+    final last = await http.get(Uri.parse('$base/audio/1?k=${server.key}'), headers: {'range': 'bytes=-5'});
+    expect(last.bodyBytes.length, 5);
+    expect((await http.get(Uri.parse('$base/audio/1?k=${server.key}'), headers: {'range': 'bytes=5000-'})).statusCode, 416);
+    expect((await http.get(Uri.parse('$base/audio/2?k=${server.key}'))).statusCode, 404);
+    final art = await http.get(Uri.parse('$base/art/1?k=${server.key}'));
+    expect(art.headers['content-type'], 'image/png');
+    expect((await http.get(Uri.parse('$base/../etc?k=${server.key}'))).statusCode, anyOf(403, 404));
+    await server.stop();
+  });
+
+  test('casting: the TV is told the song and where it is; the phone goes silent; the remote asks the phone; stopping brings the sound back', () async {
+    final tvPlayer = _CastPlayer();
+    final tv = TvDisplayServer(
+      engine: FakeKaraokeEngine(),
+      store: SoundfontStore(folder: () async => throw UnimplementedError()),
+      name: 'Living room',
+      newPin: () => '1234',
+      pollEvery: const Duration(milliseconds: 20),
+      castPlayer: tvPlayer,
+    );
+    final port = await tv.start(port: 0);
+    final link = await TvLink.connect('127.0.0.1', port, phoneName: 'Phone', pin: '1234');
+    final engine = _Engine();
+    final files = CastFileServer(_Library(song));
+    final cast = TvCastController(engine: engine, server: files, link: link, resendEvery: const Duration(milliseconds: 100));
+    Future<void> until(bool Function() ok) async {
+      for (var i = 0; i < 100 && !ok(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(ok(), isTrue);
+    }
+
+    await cast.start();
+    expect(engine.calls, contains('silent true'));
+    await until(() => tvPlayer.calls.any((c) => c.startsWith('load')));
+    expect(tvPlayer.calls.first, 'load http://127.0.0.1:${files.port}/cast/audio/1?k=${files.key} @5000 play');
+    expect(tv.display.cast!.title, 'One');
+    expect(tv.display.cast!.artUrl, 'http://127.0.0.1:${files.port}/cast/art/1?k=${files.key}');
+
+    // Pause on the phone: the TV pauses.
+    engine.emit(engine.state.copyWith(isPlaying: false, positionSeconds: 6));
+    await until(() => !tvPlayer.playing);
+    // A jump on the phone: the TV moves.
+    engine.emit(engine.state.copyWith(isPlaying: false, positionSeconds: 100));
+    await until(() => tvPlayer.positionMs == 100000);
+    // Another song: the TV loads it.
+    engine.emit(engine.state.copyWith(songId: 7, title: 'Seven', positionSeconds: 0, isPlaying: true));
+    await until(() => tvPlayer.calls.any((c) => c.contains('/cast/audio/7')));
+    expect(tv.display.cast!.title, 'Seven');
+
+    // The TV's remote asks the phone.
+    tv.ask('toggle');
+    tv.ask('next');
+    tv.ask('seekForward');
+    await until(() => engine.calls.contains('next') && engine.calls.contains('toggle'));
+    expect(engine.calls, contains('seek 10'));
+
+    await cast.stop();
+    expect(engine.calls.last, 'silent false');
+    await until(() => tv.display.phone == null);
+    expect(tv.display.cast, isNull);
+    expect(tvPlayer.calls, contains('stop'));
+    await tv.stop();
+  });
+}

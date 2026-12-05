@@ -23,6 +23,7 @@ class LocalNowPlaying extends StatefulWidget {
     this.lyricsRequests,
     this.visualizer,
     this.visualizerButton,
+    this.castButton,
     this.options = const NowPlayingOptions(),
   });
 
@@ -30,6 +31,7 @@ class LocalNowPlaying extends StatefulWidget {
   final NowPlayingOptions options;
 
   final Widget? visualizerButton;
+  final Widget? castButton;
 
   final Widget Function(bool isPlaying)? visualizer;
   final Listenable? lyricsRequests;
@@ -104,6 +106,7 @@ class _LocalNowPlayingState extends State<LocalNowPlaying> {
       lyricsRequests: widget.lyricsRequests,
       visualizer: widget.visualizer,
       visualizerButton: widget.visualizerButton,
+      castButton: widget.castButton,
       options: widget.options,
     );
   }

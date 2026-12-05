@@ -15,6 +15,9 @@ class TvTo {
   static const tempo = 'tempo'; // v
   static const gain = 'gain'; // v
   static const bye = 'bye';
+  static const cast = 'cast'; // path, port, key, title, artist, art, durationMs, positionMs, playing: play this song of the phone's music
+  static const castState = 'castState'; // positionMs, playing
+  static const castStop = 'castStop';
   static const info = 'info'; // key (semitones): what the phone has set, for the TV to show
 }
 
@@ -26,7 +29,7 @@ class TvFrom {
   static const loaded = 'loaded';
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
-  static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown (the person pressed it on the TV's remote)
+  static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
 }
 
 /// The service name the TV is found by on the network.

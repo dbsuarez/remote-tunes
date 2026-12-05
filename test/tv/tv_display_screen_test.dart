@@ -85,6 +85,29 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('music cast from the phone: the cover, the song and the artist very large; the bar has only the player buttons', (tester) async {
+    await open(tester);
+    server.display
+      ..cast = const TvCast(title: 'Killing in the Name', artist: 'Rage', durationMs: 200000)
+      ..phone = 'Dan phone'
+      ..playing = true;
+    server.display.position.value = 65000;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-cast')), findsOneWidget);
+    expect(find.text('Killing in the Name'), findsOneWidget);
+    expect(find.text('Rage'), findsOneWidget);
+    expect(find.text('1:05 / 3:20'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('tv-next')), findsOneWidget);
+    expect(find.byKey(const Key('tv-slower')), findsNothing, reason: 'speed and key are karaoke only');
+    expect(find.byKey(const Key('tv-key-up')), findsNothing);
+    await tester.pump(const Duration(seconds: 7));
+    await close(tester);
+  });
+
   testWidgets('Back hides the bar first; then it sends the phone away and shows the waiting page', (tester) async {
     await open(tester);
     withSong();

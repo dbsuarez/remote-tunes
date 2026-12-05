@@ -8,6 +8,9 @@ import 'queue/playable_song.dart';
 /// engine is not queue-aware, so the server checks for this interface before
 /// accepting queue commands.
 abstract class QueueAwareEngine implements PlaybackEngine {
+  /// Makes this phone's speaker silent while the song plays on (a TV): the song, the queue and the position carry on as they are.
+  Future<void> setSilent(bool silent);
+
   /// Replaces the queue and starts playing [songs] at [startIndex].
   /// [startIndex] is the song picked to start. Null (no song picked, as with *Play all*): the first,
   /// or any of them when shuffle is on.

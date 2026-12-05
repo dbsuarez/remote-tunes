@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../controller/discovery.dart';
 import '../karaoke/karaoke_engine.dart' show KaraokeException;
 import 'tv_karaoke_engine.dart';
+import 'tv_link.dart';
 import 'tv_protocol.dart';
 
 const _knownKey = 'tv_known';
@@ -34,8 +35,8 @@ Future<void> _remember(String tv, String token) async {
   } catch (_) {}
 }
 
-/// Shows the TVs; gives the engine of the one chosen once the TV let this phone in, or null (nothing chosen, or it said no after saying why).
-Future<TvKaraokeEngine?> connectToTv(BuildContext context, {PlayerDiscovery? discovery}) async {
+/// Shows the TVs; gives the connection to the one chosen once the TV let this phone in, or null (nothing chosen, or it said no after saying why).
+Future<TvLink?> connectToTvLink(BuildContext context, {PlayerDiscovery? discovery}) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final choice = await showModalBottomSheet<DiscoveredPlayer>(
     context: context,
@@ -48,7 +49,7 @@ Future<TvKaraokeEngine?> connectToTv(BuildContext context, {PlayerDiscovery? dis
   try {
     if (token != null) {
       try {
-        return await TvKaraokeEngine.connect(choice.host, choice.port, phoneName: phone, token: token);
+        return await TvLink.connect(choice.host, choice.port, phoneName: phone, token: token);
       } on KaraokeException {
         // The TV forgot this phone (or it was another TV with the same name): the digits are asked.
         if (!context.mounted) return null;
@@ -57,13 +58,19 @@ Future<TvKaraokeEngine?> connectToTv(BuildContext context, {PlayerDiscovery? dis
     if (!context.mounted) return null;
     final pin = await _askPin(context, choice.name);
     if (pin == null) return null;
-    final engine = await TvKaraokeEngine.connect(choice.host, choice.port, phoneName: phone, pin: pin);
-    await _remember(choice.name, engine.token);
-    return engine;
+    final link = await TvLink.connect(choice.host, choice.port, phoneName: phone, pin: pin);
+    await _remember(choice.name, link.token);
+    return link;
   } on KaraokeException catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text(e.message)));
     return null;
   }
+}
+
+/// The same, for the karaoke player (the TV makes the karaoke sound).
+Future<TvKaraokeEngine?> connectToTv(BuildContext context, {PlayerDiscovery? discovery}) async {
+  final link = await connectToTvLink(context, discovery: discovery);
+  return link == null ? null : TvKaraokeEngine(link);
 }
 
 Future<String?> _askPin(BuildContext context, String tv) => showDialog<String>(

@@ -132,17 +132,18 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
-    final playing = _display.file != null;
+    final casting = _display.cast != null;
+    final playing = _display.file != null || casting;
     if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay || k == LogicalKeyboardKey.mediaPause) {
-      unawaited(_server.togglePlay());
+      casting ? _server.ask('toggle') : unawaited(_server.togglePlay());
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaFastForward) {
-      unawaited(_server.skip(tvSkipSeconds));
+      casting ? _server.ask('seekForward') : unawaited(_server.skip(tvSkipSeconds));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaRewind) {
-      unawaited(_server.skip(-tvSkipSeconds));
+      casting ? _server.ask('seekBack') : unawaited(_server.skip(-tvSkipSeconds));
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaTrackNext) {
@@ -201,10 +202,84 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         onKeyEvent: _onKey,
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null) : _song(d),
+          body: d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null) : _song(d),
         ),
       ),
     );
+  }
+
+  /// Music from the phone: the cover large, the song and the artist, how far it is. The remote's buttons ask the phone.
+  Widget _castView(TvDisplay d) {
+    final cast = d.cast!;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Container(decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF080A14), Color(0xFF1B1038)]))),
+        Center(
+          key: const Key('tv-cast'),
+          child: Padding(
+            padding: const EdgeInsets.all(48),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: SizedBox(
+                    width: 420,
+                    height: 420,
+                    child: cast.artUrl == null
+                        ? const ColoredBox(color: Colors.white12, child: Icon(Icons.music_note_rounded, size: 160, color: Colors.white54))
+                        : Image.network(cast.artUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.white12, child: Icon(Icons.music_note_rounded, size: 160, color: Colors.white54))),
+                  ),
+                ),
+                const SizedBox(width: 48),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(cast.title, key: const Key('tv-cast-title'), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 56, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 12),
+                      Text(cast.artist, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 34)),
+                      const SizedBox(height: 32),
+                      ValueListenableBuilder<int>(
+                        valueListenable: d.position,
+                        builder: (context, ms, _) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LinearProgressIndicator(value: cast.durationMs <= 0 ? null : (ms / cast.durationMs).clamp(0.0, 1.0), minHeight: 8, backgroundColor: Colors.white24),
+                            const SizedBox(height: 8),
+                            Text(cast.durationMs <= 0 ? _clock(ms) : '${_clock(ms)} / ${_clock(cast.durationMs)}', style: const TextStyle(color: Colors.white60, fontSize: 24)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: AnimatedSlide(
+            duration: const Duration(milliseconds: 200),
+            offset: _bar ? Offset.zero : const Offset(0, 1.2),
+            child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _back, cast: true),
+          ),
+        ),
+        if (d.phone != null && !_bar)
+          Positioned(left: 24, bottom: 12, child: IgnorePointer(child: Text('From ${d.phone}', style: const TextStyle(color: Colors.white38, fontSize: 18)))),
+      ],
+    );
+  }
+
+  static String _clock(int ms) {
+    final s = ms ~/ 1000;
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
   Widget _song(TvDisplay d) {
@@ -300,13 +375,16 @@ class _Waiting extends StatelessWidget {
 
 /// The buttons on the TV: the player's, the speed and the key. A strong ring shows which one the remote is on.
 class _TvBar extends StatelessWidget {
-  const _TvBar({required this.display, required this.server, required this.visible, required this.playFocus, required this.onBack});
+  const _TvBar({required this.display, required this.server, required this.visible, required this.playFocus, required this.onBack, this.cast = false});
 
   final TvDisplay display;
   final TvDisplayServer server;
   final bool visible;
   final FocusNode playFocus;
   final VoidCallback onBack;
+
+  /// Music from the phone: only the player's buttons, and each asks the phone.
+  final bool cast;
 
   @override
   Widget build(BuildContext context) {
@@ -323,10 +401,11 @@ class _TvBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               _TvButton(key: const Key('tv-previous'), icon: Icons.skip_previous_rounded, label: 'Previous', onPressed: () => server.ask('previous')),
-              _TvButton(key: const Key('tv-rewind'), icon: Icons.replay_10_rounded, label: '10 s', onPressed: () => server.skip(-tvSkipSeconds)),
-              _TvButton(key: const Key('tv-play'), icon: display.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, label: display.playing ? 'Pause' : 'Play', focusNode: playFocus, onPressed: server.togglePlay),
-              _TvButton(key: const Key('tv-forward'), icon: Icons.forward_10_rounded, label: '10 s', onPressed: () => server.skip(tvSkipSeconds)),
+              _TvButton(key: const Key('tv-rewind'), icon: Icons.replay_10_rounded, label: '10 s', onPressed: () => cast ? server.ask('seekBack') : server.skip(-tvSkipSeconds)),
+              _TvButton(key: const Key('tv-play'), icon: display.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, label: display.playing ? 'Pause' : 'Play', focusNode: playFocus, onPressed: () => cast ? server.ask('toggle') : server.togglePlay()),
+              _TvButton(key: const Key('tv-forward'), icon: Icons.forward_10_rounded, label: '10 s', onPressed: () => cast ? server.ask('seekForward') : server.skip(tvSkipSeconds)),
               _TvButton(key: const Key('tv-next'), icon: Icons.skip_next_rounded, label: 'Next', onPressed: () => server.ask('next')),
+              if (!cast) ...[
               const SizedBox(width: 24),
               _TvButton(key: const Key('tv-slower'), icon: Icons.remove_rounded, label: 'Slower', onPressed: () => server.ask('tempoDown')),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('$speed%', key: const Key('tv-speed'), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))),
@@ -335,6 +414,7 @@ class _TvBar extends StatelessWidget {
               _TvButton(key: const Key('tv-key-down'), icon: Icons.arrow_downward_rounded, label: 'Key', onPressed: () => server.ask('keyDown')),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('Key $key', key: const Key('tv-key'), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))),
               _TvButton(key: const Key('tv-key-up'), icon: Icons.arrow_upward_rounded, label: 'Key', onPressed: () => server.ask('keyUp')),
+              ],
               const SizedBox(width: 24),
               _TvButton(key: const Key('tv-stop'), icon: Icons.tv_off_rounded, label: 'Stop', onPressed: onBack),
             ],
