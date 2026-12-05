@@ -1,0 +1,46 @@
+/// What the phone and the TV say to each other (see docs/26_TV_MODE.md): one JSON object per text frame, `t` is the kind.
+library;
+
+import 'dart:convert';
+
+/// Phone to TV.
+class TvTo {
+  TvTo._();
+  static const hello = 'hello'; // name, pin or token
+  static const load = 'load'; // bytes (base64)
+  static const play = 'play';
+  static const pause = 'pause';
+  static const stop = 'stop';
+  static const seek = 'seek'; // tick
+  static const tempo = 'tempo'; // v
+  static const gain = 'gain'; // v
+  static const bye = 'bye';
+}
+
+/// TV to phone.
+class TvFrom {
+  TvFrom._();
+  static const welcome = 'welcome'; // token, tv
+  static const denied = 'denied'; // why
+  static const loaded = 'loaded';
+  static const state = 'state'; // playing, done, tick, total
+  static const error = 'error'; // message
+}
+
+/// The service name the TV is found by on the network.
+const tvServiceType = '_remotetunes-tv._tcp';
+
+/// The port a TV tries first (another is taken when it is busy).
+const tvPort = 8766;
+
+String tvEncode(String kind, [Map<String, Object?> data = const {}]) => jsonEncode({'t': kind, ...data});
+
+/// The message in [frame], or null when it is not one.
+Map<String, Object?>? tvDecode(Object? frame) {
+  if (frame is! String) return null;
+  try {
+    final m = jsonDecode(frame);
+    if (m is Map<String, dynamic> && m['t'] is String) return m;
+  } catch (_) {}
+  return null;
+}

@@ -1,0 +1,52 @@
+# RemoteTunes: TV mode (karaoke on an Android TV)
+
+Written 2026-12-05 from `docs/remotetunes-android-tv-karaoke-handoff.md`. Phases A, B and C of that handoff, as one package.
+
+## The one change from the handoff
+The handoff has the phone make the sound and stream PCM to the TV. **We do not do that**, because:
+- the phone's karaoke sound is made by FluidSynth inside `flutter_midi_pro`; the app cannot get the audio out of it (only a new synth written in Dart could, and it would be slow);
+- a stream needs a buffer, so the words would be late or the sound would stutter on a weak Wi-Fi.
+
+Instead **the TV runs RemoteTunes too** (it is the same Flutter app, in *TV mode*) and has its own synthesizer and soundfont.
+The phone sends **the .kar/.mid file itself** (usually under 100 KB, 4 MB at the most) and small commands. The TV makes the sound
+and shows the words from its own clock, so they are always together, nothing depends on the Wi-Fi once the song has arrived,
+and the quality is the same as on the phone. Tempo and key are just commands. Success criteria of the handoff are all met.
+
+## How it fits what exists (nothing is written twice)
+| Need | Reused | New |
+|---|---|---|
+| The player the phone shows | `KaraokePlayerScreen` / `KaraokeSession` are given a `KaraokeEngine` | `TvKaraokeEngine` (a `KaraokeEngine` that talks to the TV) |
+| The sound on the TV | `MidiProEngine`, `SoundfontStore`, `KaraokeSession` | nothing |
+| The words on the TV | `LyricStage` (backdrop, two lines / words, title at the start, parts settings) | `TvDisplayScreen` (waiting page + the stage) |
+| Finding the TV | `BonsoirPlayerDiscovery` pattern, `AppConstants.serviceType` | a second service type `_remotetunes-tv._tcp` (the discovery class gets a `type` parameter) |
+| The link | `shelf` + `shelf_web_socket` + `web_socket_channel` (as `PlayerServer`) | `TvDisplayServer`, `tv_protocol.dart` |
+| Pairing | the idea of trusted players | a 4-digit code shown on the TV, asked once; the phone keeps the TV's name and a token |
+
+## The messages (JSON text frames over one WebSocket)
+Phone to TV: `hello {name, pin | token}`, `load {bytes (base64), title}`, `play`, `pause`, `stop`, `seek {tick}`, `tempo {v}`, `gain {v}`, `bye`.
+TV to phone: `welcome {token, tv}`, `denied {why}`, `state {playing, done, tick, total}` (every 100 ms), `loaded`, `error {message}`.
+The phone's `TvKaraokeEngine.state()` just returns the last `state` the TV sent, so the phone's own player (words, bar, seek) follows the TV.
+
+## What the owner sees (UX)
+**On the phone**
+- Karaoke player: a *TV* button (cast icon) in the top bar and in the full-screen bar. Tap: a sheet lists the TVs found on the Wi-Fi (and "Type an address"). The first time, a box asks for the 4 digits shown on the TV. Then the sound moves to the TV (the phone goes quiet), the song carries on from the same second, and the cast icon is filled with the TV's name under it. Tap it again: *Play here again* (it carries on from the same second).
+- While on the TV the phone's buttons (play, seek, speed, key, next song) all work as usual: they are sent.
+- If the TV goes away (Wi-Fi, off) the phone says so and plays here again from where it was.
+
+**On the TV** (a remote with arrows and OK only; nothing needs typing)
+- Starts into a **waiting page**: big "RemoteTunes TV", the name of the TV, the 4-digit pairing code, and "Open Karaoke on your phone and tap the TV button".
+- When a song arrives: the song's name big, the artist under it (the same start as the phone), then the words very large, current line bright, next line dimmed, and the background chosen on the phone-style stage (the TV has its own background setting, kept on the TV). Nothing else on the screen: a thin line with the name of the phone at the bottom for the first seconds.
+- The back button goes back to the waiting page (the phone is told).
+- Text sizes are for a person 3 metres away: current line at least 56 sp on a 1080p screen (the stage scales by the screen height).
+
+**Turning TV mode on**: a TV is detected (it has the Leanback feature) and starts in TV mode by itself. Anywhere else: Settings > *Use this device as a TV display* (a switch) or the same page from the karaoke screen's menu: *Make this device a TV screen*.
+
+## Build order (each step: analyze, full tests, commit)
+1. Protocol + `TvKaraokeEngine` + `TvDisplayServer` (loopback test with a real socket, no phone needed). (A, B, C core)
+2. `TvDisplayScreen` (waiting page, the stage, back) + TV mode switch + Leanback manifest and banner. (A)
+3. The phone: discovery sheet, pairing box, the TV button, move the song across, return, lost link. (B, C)
+4. Docs (19 checklist, 20, 22 user guide, 24 code map), changelog.
+5. On a real TV: not possible here; the checklist in docs/19 lists what to try (the owner has a TV; a phone can also be used as the "TV" for a first check).
+
+## Not in this package
+Streaming audio from the phone; playing the phone's music (not karaoke) on the TV; several TVs at once; control from the TV's remote (the phone controls).
