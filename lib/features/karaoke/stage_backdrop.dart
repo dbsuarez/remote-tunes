@@ -133,22 +133,28 @@ class StageBackdrop {
     } catch (_) {}
   }
 
-  /// The background kept for this way up ([portrait]: the phone is upright).
-  static Future<StageBackdrop> load({bool portrait = false}) async {
+  /// The background kept for this way up ([portrait]: the phone is upright). The music player ([player]) has its own set,
+  /// apart from the karaoke one; until it is given one it shows the karaoke background.
+  static Future<StageBackdrop> load({bool portrait = false, bool player = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final split = prefs.getBool(_splitKey) ?? true;
-      final raw = (portrait && split ? prefs.getString(_portraitKey) : null) ?? prefs.getString(_key);
+      final sets = player ? const ['_player', ''] : const [''];
+      String? raw;
+      for (final set in sets) {
+        raw = (portrait && split ? prefs.getString('$_portraitKey$set') : null) ?? prefs.getString('$_key$set');
+        if (raw != null) break;
+      }
       if (raw != null) return fromJson(jsonDecode(raw));
     } catch (_) {}
     return const StageBackdrop();
   }
 
-  Future<void> save({bool portrait = false}) async {
+  Future<void> save({bool portrait = false, bool player = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final split = prefs.getBool(_splitKey) ?? true;
-      await prefs.setString(portrait && split ? _portraitKey : _key, jsonEncode(toJson()));
+      await prefs.setString('${portrait && split ? _portraitKey : _key}${player ? '_player' : ''}', jsonEncode(toJson()));
     } catch (_) {}
   }
 }
@@ -159,6 +165,9 @@ mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
   StageBackdrop backdrop = const StageBackdrop();
   bool? _upright;
 
+  /// True on the music player's screens: they keep backgrounds apart from the karaoke ones.
+  bool get backdropForPlayer => false;
+
   /// Whether the phone is held upright now.
   bool get isUpright => _upright ?? false;
 
@@ -168,7 +177,7 @@ mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
     final up = MediaQuery.orientationOf(context) == Orientation.portrait;
     if (up != _upright) {
       _upright = up;
-      StageBackdrop.load(portrait: up).then((b) {
+      StageBackdrop.load(portrait: up, player: backdropForPlayer).then((b) {
         if (mounted && _upright == up) setState(() => backdrop = b);
       });
     }
@@ -177,12 +186,12 @@ mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
   /// The owner changed the background: shown now, kept for this way up.
   void changeBackdrop(StageBackdrop b) {
     setState(() => backdrop = b);
-    b.save(portrait: isUpright);
+    b.save(portrait: isUpright, player: backdropForPlayer);
   }
 
   /// Read again (after the setting that gives each way up its own background was changed).
   Future<void> reloadBackdrop() async {
-    final b = await StageBackdrop.load(portrait: isUpright);
+    final b = await StageBackdrop.load(portrait: isUpright, player: backdropForPlayer);
     if (mounted) setState(() => backdrop = b);
   }
 }

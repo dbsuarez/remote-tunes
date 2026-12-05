@@ -2,6 +2,7 @@ import 'features/cloud/cloud_pickers.dart';
 import 'features/cloud/cloud_pickers_phone.dart';
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,8 @@ import 'app.dart';
 import 'data/repositories/drift_recent_links_store.dart';
 import 'features/group/group_follower_service.dart';
 import 'features/group/group_providers.dart';
+import 'features/karaoke/lyric_stage.dart' show backdropFilePickerProvider;
+import 'features/library/folder_browser.dart' show showFileBrowser;
 import 'providers/connection_providers.dart';
 import 'providers/library_providers.dart';
 import 'providers/recent_links.dart';
@@ -27,6 +30,16 @@ void main() {
         // The Cloud Library settings can be filled from a notes file picked on the phone.
         cloudNotesPickerProvider.overrideWithValue(pickNotesFile),
         cloudCoverPickerProvider.overrideWithValue(pickCoverFile),
+        // The lyrics background (a picture or a video) is chosen from the phone's files.
+        backdropFilePickerProvider.overrideWithValue(
+          (context, extensions, title) => showFileBrowser(
+            context,
+            title: title,
+            extensions: extensions,
+            needsAllFiles: true,
+            systemPicker: () async => (await FilePicker.platform.pickFiles(type: FileType.any))?.files.singleOrNull?.path,
+          ),
+        ),
         // Recent links live in the phone's database.
         recentLinksStoreProvider.overrideWith(
           (ref) => DriftRecentLinksStore(ref.watch(recentUrlsRepositoryProvider)),

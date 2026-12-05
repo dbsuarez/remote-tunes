@@ -233,13 +233,16 @@ void main() {
       expect(find.byType(NowPlayingLyricsStage), findsOneWidget, reason: 'sideways: the new view');
     });
 
-    testWidgets('a tap on a line jumps the song, as in the old view', (tester) async {
+    testWidgets('a tap on a line jumps the song, with a double tap', (tester) async {
       final seeks = <int>[];
       await open(tester, seeks: seeks);
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(NowPlayingLyricsStage), matching: find.text('Second line', findRichText: true)).last, warnIfMissed: false);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.descendant(of: find.byType(NowPlayingLyricsStage), matching: find.text('Second line', findRichText: true)).last, warnIfMissed: false);
       await tester.pump();
       expect(seeks, [20]);
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('words with no times are spread over the song and it says so', (tester) async {

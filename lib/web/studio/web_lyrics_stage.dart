@@ -40,6 +40,9 @@ class WebLyricsStage extends StatefulWidget {
 }
 
 class _WebLyricsStageState extends State<WebLyricsStage> with StageBackdropHolder<WebLyricsStage> {
+  @override
+  bool get backdropForPlayer => true;
+
   List<StageLine> _lines = const [];
   bool _timed = true;
   bool _loading = false;

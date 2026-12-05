@@ -97,6 +97,9 @@ class LandscapePlayer extends StatefulWidget {
 }
 
 class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHolder<LandscapePlayer> {
+  @override
+  bool get backdropForPlayer => true;
+
   bool _lyricsOn = false;
   bool _full = false;
   List<StageLine> _lines = const [];
@@ -176,11 +179,25 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
     });
   }
 
-  void _toggleLyrics() => setState(() {
-        _lyricsOn = !_lyricsOn;
-        if (!_lyricsOn) _full = false;
-        _lyricsFor = _lyricsOn ? null : _lyricsFor;
-      });
+  void _toggleLyrics() {
+    setState(() {
+      _lyricsOn = !_lyricsOn;
+      if (!_lyricsOn) _full = false;
+      _lyricsFor = _lyricsOn ? null : _lyricsFor;
+    });
+    _turnable();
+  }
+
+  /// The full-screen lyrics follow the phone when it is turned (upright has its own layout and background); the rest of this
+  /// screen is for sideways only.
+  void _setFull(bool on) {
+    setState(() => _full = on);
+    _turnable();
+  }
+
+  void _turnable() => SystemChrome.setPreferredOrientations(_full
+      ? const [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+      : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
 
   Widget _stage(PlaybackSession s, {required bool embedded}) {
     final p = s.state;
@@ -192,8 +209,8 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
       portrait: isUpright,
       onBackdrop: changeBackdrop,
       onBackdropSettings: reloadBackdrop,
-      onClose: () => setState(() => _full = false),
-      onExpand: () => setState(() => _full = true),
+      onClose: () => _setFull(false),
+      onExpand: () => _setFull(true),
       title: p.title,
       emptyText: _lyricsLoading ? 'Looking for the words…' : 'No words found for this song.',
       songsLabel: 'Queue',
@@ -222,7 +239,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
     return PopScope(
       canPop: !_full,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _full = false);
+        if (!didPop) _setFull(false);
       },
       child: ValueListenableBuilder<PlaybackSession>(
         valueListenable: widget.live,

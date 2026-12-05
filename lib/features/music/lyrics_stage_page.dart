@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
 import '../karaoke/lyric_stage.dart';
 import '../karaoke/stage_backdrop.dart';
@@ -25,6 +26,9 @@ class NowPlayingLyricsStage extends StatefulWidget {
 }
 
 class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with StageBackdropHolder<NowPlayingLyricsStage> {
+  @override
+  bool get backdropForPlayer => true;
+
   final _ms = ValueNotifier<int>(0);
   Timer? _clock;
   int _baseMs = 0;
@@ -39,6 +43,8 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
   @override
   void initState() {
     super.initState();
+    // Full-screen lyrics follow the phone when it is turned, upright or sideways.
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     widget.tick.addListener(_onTick);
     _onTick();
     // The position comes about once a second: the clock fills in between.
@@ -60,6 +66,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
     widget.tick.removeListener(_onTick);
     _clock?.cancel();
     _ms.dispose();
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     super.dispose();
   }
 
@@ -97,6 +104,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
               portrait: isUpright,
               onBackdrop: changeBackdrop,
               onBackdropSettings: reloadBackdrop,
+              pickFile: backdropPickerFor(context),
               onClose: () => Navigator.of(context).maybePop(),
               onSeek: _timed ? widget.onSeek : null,
               title: [

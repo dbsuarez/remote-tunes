@@ -6,7 +6,10 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 ## 1.0.72 — Lyrics backgrounds, Studio engine crossfade, offline web player
 - **Lyrics background, fit and move:** the whole picture or video is shown with a **frame in the shape of the screen** over it: what is inside the frame is what will be seen, the rest is darkened. Drag the frame to move it, pinch or drag a corner to zoom, *Fill the screen*, *Show it whole*, *Reset*, and *Preview* to see the result with the words.
 - **Upright and sideways can have their own background** (a switch in the background window, on by default; until you choose one upright it shows the same as sideways). Karaoke and the lyrics of Now Playing, on the phone and on the web.
-- **Tap to jump:** a button in the bar of the full-screen lyrics turns off jumping to a line when you tap it, so a tap brings the bar up. A long press brings the bar up in either case.
+- **Jump to a line with a double tap** (a single tap brings the bar up). The button in the bar goes round three ways: double tap, single tap, off. A long press brings the bar up in every case.
+- **The player and the karaoke have their own backgrounds** (each with an upright and a sideways one). The player shows the karaoke one until you choose its own.
+- **Choose a picture or video** for the background now works in the player's full-screen lyrics too, not only in karaoke.
+- **Full-screen lyrics follow the phone when it is turned**, upright or sideways, live.
 - **Upright full-screen lyrics of Now Playing** keep the old view, with the album art and the title (Settings > Lyrics and online > *New full-screen lyrics when upright* to use the new one there too). Sideways uses the new view.
 - **Long lines** of lyrics are no longer cut with "…": they wrap to as many lines as they need.
 - **The video background carries on** when the lyrics go full screen or back, instead of starting again.

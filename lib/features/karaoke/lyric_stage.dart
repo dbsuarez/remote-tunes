@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backdrop_fit.dart';
@@ -31,6 +32,20 @@ class StageLine {
 
   int get startMs => words.first.ms;
   String get text => words.map((w) => w.text).join();
+}
+
+/// How a phone chooses a picture or a video for the lyrics background (a file browser). Null where there is none (the web page).
+final backdropFilePickerProvider = Provider<Future<String?> Function(BuildContext context, Set<String> extensions, String title)?>((ref) => null);
+
+/// The chooser of [backdropFilePickerProvider] ready for [LyricStage.pickFile], or null when this app has none.
+Future<String?> Function(Set<String> extensions, String title)? backdropPickerFor(BuildContext context) {
+  try {
+    final pick = ProviderScope.containerOf(context, listen: false).read(backdropFilePickerProvider);
+    if (pick == null) return null;
+    return (extensions, title) => pick(context, extensions, title);
+  } catch (_) {
+    return null;
+  }
 }
 
 class LyricStage extends StatefulWidget {
@@ -100,29 +115,34 @@ class LyricStage extends StatefulWidget {
   State<LyricStage> createState() => _LyricStageState();
 }
 
+enum _SeekTap { double, single, off }
+
 class _LyricStageState extends State<LyricStage> {
   bool _bar = false;
   bool _songs = false;
   Timer? _hide;
 
-  /// Whether a tap on a line jumps the song there. When it does, a tap on the words cannot also bring up the bar: a long
-  /// press does, and this is the button in the bar that turns the jumping off (kept between visits).
-  bool _tapSeek = true;
+  /// How a line takes the song to it: a double tap (a single tap still brings up the bar), a single tap (then the bar comes
+  /// with a long press), or not at all. The button in the bar goes round the three (kept between visits).
+  _SeekTap _tapSeek = _SeekTap.double;
   static const _tapSeekKey = 'lyric_stage_tap_seek';
+  static const _tapModeKey = 'lyric_stage_tap_mode';
 
   @override
   void initState() {
     super.initState();
     SharedPreferences.getInstance().then((p) {
-      final on = p.getBool(_tapSeekKey) ?? true;
-      if (mounted && on != _tapSeek) setState(() => _tapSeek = on);
+      final name = p.getString(_tapModeKey);
+      // An older version only had on/off: off stays off; on becomes the new double tap.
+      final mode = _SeekTap.values.where((m) => m.name == name).firstOrNull ?? (p.getBool(_tapSeekKey) == false ? _SeekTap.off : _SeekTap.double);
+      if (mounted && mode != _tapSeek) setState(() => _tapSeek = mode);
     }).catchError((Object _) {});
   }
 
-  void _setTapSeek(bool on) {
-    setState(() => _tapSeek = on);
+  void _setTapSeek(_SeekTap mode) {
+    setState(() => _tapSeek = mode);
     _showBar();
-    SharedPreferences.getInstance().then((p) => p.setBool(_tapSeekKey, on)).catchError((Object _) => false);
+    SharedPreferences.getInstance().then((p) => p.setString(_tapModeKey, mode.name)).catchError((Object _) => false);
   }
 
   static const _barFor = Duration(seconds: 4);
@@ -184,8 +204,8 @@ class _LyricStageState extends State<LyricStage> {
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
                     ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
-                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: _tapSeek ? widget.onSeek : null)))
-                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek ? widget.onSeek : null),
+                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double)))
+                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double),
           ),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.
@@ -255,10 +275,14 @@ class _LyricStageState extends State<LyricStage> {
                                     if (widget.onSeek != null)
                                       IconButton(
                                         key: const Key('stage-tapseek'),
-                                        tooltip: _tapSeek ? 'Tap a line to jump: on (tap to turn off)' : 'Tap a line to jump: off (tap to turn on)',
+                                        tooltip: switch (_tapSeek) {
+                                          _SeekTap.double => 'Double-tap a line to jump (tap for single tap)',
+                                          _SeekTap.single => 'Tap a line to jump (tap to turn off)',
+                                          _SeekTap.off => 'Jumping to a line is off (tap to turn on)',
+                                        },
                                         visualDensity: VisualDensity.compact,
-                                        icon: Icon(_tapSeek ? Icons.touch_app_rounded : Icons.touch_app_outlined, color: _tapSeek ? null : Colors.white38),
-                                        onPressed: () => _setTapSeek(!_tapSeek),
+                                        icon: Icon(_tapSeek == _SeekTap.off ? Icons.touch_app_outlined : Icons.touch_app_rounded, color: _tapSeek == _SeekTap.off ? Colors.white38 : null),
+                                        onPressed: () => _setTapSeek(_SeekTap.values[(_tapSeek.index + 1) % _SeekTap.values.length]),
                                       ),
                                     if (songsPanel != null)
                                       IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, visualDensity: VisualDensity.compact, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
@@ -309,7 +333,7 @@ class _LyricStageState extends State<LyricStage> {
 /// dark band), the lines already sung stay above it a little dimmer, the ones to come are below, and each turns smoothly.
 /// A line that has been sung stays lit until the next one starts.
 class StageWords extends StatefulWidget {
-  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1, this.onSeek});
+  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1, this.onSeek, this.doubleTap = false});
 
   final List<StageLine> lines;
   final ValueListenable<int> position;
@@ -323,6 +347,9 @@ class StageWords extends StatefulWidget {
 
   /// A tap on a line asks to go to it (in whole seconds of the song); null: lines are not tapped.
   final ValueChanged<int>? onSeek;
+
+  /// A line is taken on a double tap, so a single tap goes on to whatever is behind (the bar).
+  final bool doubleTap;
 
   @override
   State<StageWords> createState() => _StageWordsState();
@@ -434,7 +461,8 @@ class _StageWordsState extends State<StageWords> {
       key: key,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: tap == null ? null : () => tap(line.startMs ~/ 1000),
+        onTap: tap == null || widget.doubleTap ? null : () => tap(line.startMs ~/ 1000),
+        onDoubleTap: tap == null || !widget.doubleTap ? null : () => tap(line.startMs ~/ 1000),
         child: AnimatedOpacity(
         duration: const Duration(milliseconds: 450),
         opacity: opacity,
@@ -469,7 +497,7 @@ class _StageWordsState extends State<StageWords> {
 /// after it under it; when the pair is sung the next pair comes. Only a band behind the lines is dark ([dim]), so the picture
 /// or video above can be watched.
 class StageTwoLines extends StatelessWidget {
-  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek});
+  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false});
 
   final List<StageLine> lines;
   final ValueListenable<int> position;
@@ -479,6 +507,9 @@ class StageTwoLines extends StatelessWidget {
   final Duration lead;
   final double fontScale;
   final ValueChanged<int>? onSeek;
+
+  /// A line is taken on a double tap, so a single tap goes on to whatever is behind (the bar).
+  final bool doubleTap;
 
   @override
   Widget build(BuildContext context) {
@@ -505,7 +536,8 @@ class StageTwoLines extends StatelessWidget {
           final tap = onSeek;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: tap == null ? null : () => tap(lines[i].startMs ~/ 1000),
+            onTap: tap == null || doubleTap ? null : () => tap(lines[i].startMs ~/ 1000),
+            onDoubleTap: tap == null || !doubleTap ? null : () => tap(lines[i].startMs ~/ 1000),
             child: _Outlined(
               key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null,
               spans: [for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? accent : Colors.white))],

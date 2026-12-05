@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/backdrop_fit.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
@@ -512,6 +513,95 @@ void main() {
       expect(engine.calls, contains('stop'));
       expect(find.byKey(const Key('karaoke-error')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+    });
+  });
+  group('the picture and video chooser outside karaoke', () {
+    testWidgets('is there when the app provides a file browser, and not otherwise', (tester) async {
+      Future<String?> Function(Set<String>, String)? got;
+      Future<String?> Function(Set<String>, String)? none;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [backdropFilePickerProvider.overrideWithValue((context, ext, title) async => '$title/${ext.length}')],
+        child: Builder(builder: (c) {
+          got = backdropPickerFor(c);
+          return const SizedBox();
+        }),
+      ));
+      expect(await got!({'jpg'}, 'Pick'), 'Pick/1');
+      await tester.pumpWidget(Builder(builder: (c) {
+        none = backdropPickerFor(c); // no ProviderScope at all
+        return const SizedBox();
+      }));
+      expect(none, isNull);
+      await tester.pumpWidget(ProviderScope(child: Builder(builder: (c) {
+        none = backdropPickerFor(c);
+        return const SizedBox();
+      })));
+      expect(none, isNull, reason: 'the web page has no browser');
+    });
+  });
+  group('jumping to a line', () {
+    Future<List<int>> host(WidgetTester tester) async {
+      final seeks = <int>[];
+      tester.view.physicalSize = const Size(900, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: LyricStage(lines: lines(), position: position, backdrop: backdrop, onBackdrop: (_) {}, onClose: () {}, title: 'A Song', onSeek: seeks.add),
+        ),
+      ));
+      await tester.pump();
+      await tester.pump();
+      return seeks;
+    }
+
+    Finder line() => find.text('Second line', findRichText: true).last;
+
+    testWidgets('a double tap jumps and a single tap brings up the bar', (tester) async {
+      final seeks = await host(tester);
+      await tester.tap(line());
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(seeks, isEmpty);
+      expect(tester.getTopLeft(find.byKey(const Key('stage-close'))).dy, lessThan(420), reason: 'the bar is up');
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.tap(line());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(line());
+      await tester.pumpAndSettle();
+      expect(seeks, [2]);
+    });
+
+    testWidgets('the button in the bar goes to single tap (a tap jumps) and then off', (tester) async {
+      final seeks = await host(tester);
+      await tester.longPress(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stage-tapseek')));
+      await tester.pumpAndSettle();
+      await tester.tap(line());
+      await tester.pumpAndSettle();
+      expect(seeks, [2]);
+      await tester.tap(find.byKey(const Key('stage-tapseek')));
+      await tester.pumpAndSettle();
+      await tester.tap(line());
+      await tester.pumpAndSettle();
+      expect(seeks, [2], reason: 'off: nothing more');
+    });
+  });
+  group('the player and the karaoke have their own backgrounds', () {
+    test('each way up of each keeps its own, and the player shows the karaoke one until it has its own', () async {
+      SharedPreferences.setMockInitialValues({});
+      const k = StageBackdrop(kind: BackdropKind.aurora, dim: 0.2);
+      const pl = StageBackdrop(kind: BackdropKind.plain, dim: 0.7);
+      await k.save();
+      expect((await StageBackdrop.load(player: true)).dim, 0.2, reason: 'nothing of its own yet');
+      await pl.save(player: true);
+      await pl.save(portrait: true, player: true);
+      expect((await StageBackdrop.load(player: true)).dim, 0.7);
+      expect((await StageBackdrop.load(portrait: true, player: true)).dim, 0.7);
+      expect((await StageBackdrop.load()).dim, 0.2, reason: 'the karaoke one is untouched');
+      expect((await StageBackdrop.load(portrait: true)).dim, 0.2);
     });
   });
 }
