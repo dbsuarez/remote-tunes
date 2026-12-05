@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.71 — New full-screen lyrics, web player offline
 - **Full-screen lyrics of Now Playing** now use the same screen as karaoke: a moving background, a picture or a video, the whole song scrolling or two lines at the bottom, and *Fit and move*. A tap on a line jumps the song. Words with no times are spread over the song with a note. Settings > Lyrics and online > *New full-screen lyrics* switches back to the old view if you prefer it.
+- **Full-screen lyrics bar** is shorter: full screen on the left, play/previous/next in the middle, queue and background on the right, all in one row, with the song title centred in a small line above.
 - **Web player, offline:** a switch at the top, **Online / Offline files**. Offline plays songs or a whole folder from this computer, with no cloud and no keys, in the same studio. Nothing is uploaded.
 
 ## 1.0.70 — Editing cloud songs

@@ -137,10 +137,10 @@ class _WebLyricsStageState extends State<WebLyricsStage> {
               emptyText: _loading ? 'Looking for the words…' : (p.songId == null ? 'Nothing is playing.' : 'No words found for this song.'),
               songsLabel: 'Queue',
               songsPanel: (ctx, close) => _QueueList(live: widget.live, onPicked: close),
-              controls: ValueListenableBuilder<PlaybackSession>(
+              transport: ValueListenableBuilder<PlaybackSession>(
                 valueListenable: widget.live,
                 builder: (context, s, _) => Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(key: const Key('web-stage-previous'), tooltip: 'Previous', onPressed: s.enabled ? s.previous : null, icon: const Icon(Icons.skip_previous_rounded)),
                     IconButton.filled(

@@ -192,7 +192,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
                         _switchTo(path);
                       },
                     ),
-            controls: ready ? _stageControls(context, session) : null,
+            transport: ready ? _stageTransport(session) : null,
+            controls: ready ? _stageExtras(context, session) : null,
           ),
           if (_error == null && (session == null || session.loading))
             const IgnorePointer(child: Center(child: CircularProgressIndicator())),
@@ -203,24 +204,28 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
     );
   }
 
-  /// What the bar of the full screen holds besides its buttons: play, speed and key.
-  Widget _stageControls(BuildContext context, KaraokeSession s) => ListenableBuilder(
+  /// The buttons in the middle of the full screen's bar: previous song, play, next song.
+  Widget _stageTransport(KaraokeSession s) => ListenableBuilder(
+        listenable: s,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_queue.length > 1) IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', onPressed: _hasPrevious ? () => _switchTo(_queue[_at - 1]) : null, icon: const Icon(Icons.skip_previous_rounded)),
+            IconButton.filled(
+              key: const Key('karaoke-play'),
+              tooltip: s.playing ? 'Pause' : 'Play',
+              onPressed: s.togglePlay,
+              icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            ),
+            if (_queue.length > 1) IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _hasNext ? () => _switchTo(_queue[_at + 1]) : null, icon: const Icon(Icons.skip_next_rounded)),
+          ],
+        ),
+      );
+
+  /// Under that row: volume, speed and key.
+  Widget _stageExtras(BuildContext context, KaraokeSession s) => ListenableBuilder(
         listenable: s,
         builder: (context, _) {
-          final play = IconButton.filled(
-            key: const Key('karaoke-play'),
-            tooltip: s.playing ? 'Pause' : 'Play',
-            onPressed: s.togglePlay,
-            icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-          );
-          final transport = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_queue.length > 1) IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', onPressed: _hasPrevious ? () => _switchTo(_queue[_at - 1]) : null, icon: const Icon(Icons.skip_previous_rounded)),
-              play,
-              if (_queue.length > 1) IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _hasNext ? () => _switchTo(_queue[_at + 1]) : null, icon: const Icon(Icons.skip_next_rounded)),
-            ],
-          );
           final tempo = _LiveSlider(
             label: 'Speed',
             valueText: '${s.tempo.toStringAsFixed(2)}×',
@@ -259,8 +264,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
             resetKey: const Key('karaoke-volume-reset'),
           );
           return MediaQuery.sizeOf(context).width >= 600
-              ? Row(children: [transport, Expanded(child: volume), Expanded(child: tempo), Expanded(child: key)])
-              : Column(children: [transport, volume, tempo, key]);
+              ? Row(children: [Expanded(child: volume), Expanded(child: tempo), Expanded(child: key)])
+              : Column(children: [volume, tempo, key]);
         },
       );
 

@@ -40,6 +40,7 @@ class LyricStage extends StatefulWidget {
     required this.backdrop,
     required this.onBackdrop,
     required this.onClose,
+    this.transport,
     this.title = '',
     this.songsPanel,
     this.songsLabel = 'Songs',
@@ -67,6 +68,9 @@ class LyricStage extends StatefulWidget {
 
   /// What goes in the bar besides the buttons: play, a speed, a key.
   final Widget? controls;
+
+  /// The play, previous and next buttons: they sit in the middle of the bar's one row, the buttons of the stage on its two sides.
+  final Widget? transport;
 
   /// Chooses a file of the kinds given, to use as a picture or video behind the words (null: only what the app has).
   final Future<String?> Function(Set<String> extensions, String title)? pickFile;
@@ -180,22 +184,47 @@ class _LyricStageState extends State<LyricStage> {
                 child: SafeArea(
                   top: false,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // With buttons in the middle the title is a small line of its own, centred; with none it fills the middle.
+                        if (widget.transport != null && widget.title.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                          ),
                         Row(
                           children: [
-                            IconButton(
-                              key: const Key('stage-close'),
-                              tooltip: widget.embedded ? 'Full screen' : 'Close',
-                              icon: Icon(widget.embedded ? Icons.fullscreen_rounded : Icons.fullscreen_exit_rounded),
-                              onPressed: widget.embedded ? widget.onExpand : widget.onClose,
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: IconButton(
+                                  key: const Key('stage-close'),
+                                  tooltip: widget.embedded ? 'Full screen' : 'Close',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(widget.embedded ? Icons.fullscreen_rounded : Icons.fullscreen_exit_rounded),
+                                  onPressed: widget.embedded ? widget.onExpand : widget.onClose,
+                                ),
+                              ),
                             ),
-                            Expanded(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center)),
-                            if (songsPanel != null)
-                              IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
-                            IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
+                            if (widget.transport != null)
+                              widget.transport!
+                            else
+                              Expanded(flex: 3, child: Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center)),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (songsPanel != null)
+                                      IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, visualDensity: VisualDensity.compact, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
+                                    IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', visualDensity: VisualDensity.compact, icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                         if (widget.controls != null) widget.controls!,

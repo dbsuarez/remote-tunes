@@ -203,10 +203,10 @@ class _LandscapePlayerState extends State<LandscapePlayer> {
       emptyText: _lyricsLoading ? 'Looking for the words…' : 'No words found for this song.',
       songsLabel: 'Queue',
       songsPanel: (ctx, close) => _QueuePanel(session: s, onPicked: close),
-      controls: ValueListenableBuilder<PlaybackSession>(
+      transport: ValueListenableBuilder<PlaybackSession>(
         valueListenable: widget.live,
         builder: (context, s, _) => Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(tooltip: 'Previous', onPressed: s.enabled ? s.previous : null, icon: const Icon(Icons.skip_previous_rounded)),
             IconButton.filled(
