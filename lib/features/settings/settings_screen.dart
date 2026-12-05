@@ -27,6 +27,8 @@ import '../../providers/providers.dart';
 import '../external/external_limits.dart';
 import '../home/widgets/connection_mode_selector.dart';
 import '../online/online_setup.dart';
+import '../karaoke/lyric_stage.dart' show StageParts;
+import 'stage_parts_panel.dart';
 
 /// One setting (or a few that belong together), with the words people look it up by.
 class _Entry {
@@ -989,6 +991,17 @@ final List<_Group> _groups = [
           subtitle: const Text('The full-screen lyrics of Now Playing use the view of the karaoke screens: a background (moving colours, a picture or a video of yours), the whole song or two lines at the bottom, and Fit and move. Off: the old view.'),
           value: c.s.lyricsStage,
           onChanged: c.repo.setLyricsStage,
+        ),
+      ),
+      _Entry(
+        id: 'lyrics-stage-parts',
+        title: 'What the full-screen lyrics show',
+        keywords: 'lyrics full screen fullscreen parts buttons play next previous title artist cover art album song name queue background jump upright portrait sideways landscape karaoke',
+        build: (c) => StagePartsPanel(
+          upright: StageParts.decode(c.s.stagePartsUpright, StageParts.standardUpright),
+          sideways: StageParts.decode(c.s.stagePartsSideways, StageParts.standard),
+          onUpright: (p) => c.repo.setStagePartsUpright(p.encode()),
+          onSideways: (p) => c.repo.setStagePartsSideways(p.encode()),
         ),
       ),
       _Entry(

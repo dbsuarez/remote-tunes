@@ -470,6 +470,9 @@ class NowPlayingViewState extends State<NowPlayingView> {
                               stageFullscreen: widget.options.lyricsStage,
                               stagePortrait: widget.options.lyricsStagePortrait,
                               onSeek: (s) => _run(() => session.seek(s)),
+                              onToggle: enabled ? () => _run(session.toggle) : null,
+                              onPrevious: enabled ? () => _run(session.previous) : null,
+                              onNext: enabled ? () => _run(session.next) : null,
                               // Top-left while the cover shows; the lyrics' fullscreen button
                               // has that corner when they show.
                               coverAction: _playlistButton(context, p),

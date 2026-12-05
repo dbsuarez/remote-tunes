@@ -12,13 +12,21 @@ import '../karaoke/stage_lyrics.dart';
 import 'lyrics_view.dart' show LyricsController, LyricsTick;
 
 class NowPlayingLyricsStage extends StatefulWidget {
-  const NowPlayingLyricsStage({super.key, required this.controller, required this.tick, this.onSeek});
+  const NowPlayingLyricsStage({super.key, required this.controller, required this.tick, this.onSeek, this.onToggle, this.onPrevious, this.onNext, this.cover});
 
   final LyricsController controller;
   final ValueListenable<LyricsTick> tick;
 
   /// Called with a position in seconds when a line is tapped.
   final ValueChanged<int>? onSeek;
+
+  /// The buttons of the player (null: none shown).
+  final VoidCallback? onToggle;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  /// The cover of the album, for the part of the full screen that shows it.
+  final Widget? cover;
 
   @override
   State<NowPlayingLyricsStage> createState() => _NowPlayingLyricsStageState();
@@ -94,6 +102,27 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
               pickFile: backdropPickerFor(context),
               onClose: () => Navigator.of(context).maybePop(),
               onSeek: _timed ? widget.onSeek : null,
+              cover: widget.cover,
+              introTitle: t.title,
+              introArtist: t.artist,
+              transport: widget.onToggle == null
+                  ? null
+                  : ValueListenableBuilder<LyricsTick>(
+                      valueListenable: widget.tick,
+                      builder: (context, t, _) => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(key: const Key('stage-previous'), tooltip: 'Previous', onPressed: widget.onPrevious, icon: const Icon(Icons.skip_previous_rounded)),
+                          IconButton.filled(
+                            key: const Key('stage-play'),
+                            tooltip: t.isPlaying ? 'Pause' : 'Play',
+                            onPressed: widget.onToggle,
+                            icon: Icon(t.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                          ),
+                          IconButton(key: const Key('stage-next'), tooltip: 'Next', onPressed: widget.onNext, icon: const Icon(Icons.skip_next_rounded)),
+                        ],
+                      ),
+                    ),
               title: [
                 if (t.title.isNotEmpty) t.title,
                 if (t.artist.isNotEmpty) t.artist,

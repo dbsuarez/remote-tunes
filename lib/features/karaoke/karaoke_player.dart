@@ -52,7 +52,13 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
   List<String> get _queue => widget.queue;
   int get _at => _queue.indexOf(_path);
   bool get _hasNext => _queue.length > 1 && _at >= 0 && _at < _queue.length - 1;
-  bool get _hasPrevious => _queue.length > 1 && _at > 0;
+
+  // The buttons for the previous and the next song: along the playlist being played, or else along the list the song came from
+  // (the song ends on its own at the end of a single song; the buttons only move when pressed).
+  List<String> get _nav => _queue.length > 1 ? _queue : widget.songs;
+  int get _navAt => _nav.indexOf(_path);
+  String? get _navPrevious => _navAt > 0 ? _nav[_navAt - 1] : null;
+  String? get _navNext => _navAt >= 0 && _navAt < _nav.length - 1 ? _nav[_navAt + 1] : null;
   String? _error;
   final _position = ValueNotifier<int>(0);
   List<StageLine> _stageLines = const [];
@@ -208,14 +214,14 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
         builder: (context, _) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_queue.length > 1) IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', onPressed: _hasPrevious ? () => _switchTo(_queue[_at - 1]) : null, icon: const Icon(Icons.skip_previous_rounded)),
+            IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', onPressed: _navPrevious == null ? null : () => _switchTo(_navPrevious!), icon: const Icon(Icons.skip_previous_rounded)),
             IconButton.filled(
               key: const Key('karaoke-play'),
               tooltip: s.playing ? 'Pause' : 'Play',
               onPressed: s.togglePlay,
               icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
             ),
-            if (_queue.length > 1) IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _hasNext ? () => _switchTo(_queue[_at + 1]) : null, icon: const Icon(Icons.skip_next_rounded)),
+            IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _navNext == null ? null : () => _switchTo(_navNext!), icon: const Icon(Icons.skip_next_rounded)),
           ],
         ),
       );
@@ -344,7 +350,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_queue.length > 1) IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', icon: const Icon(Icons.skip_previous_rounded), onPressed: _hasPrevious ? () => _switchTo(_queue[_at - 1]) : null),
+        IconButton(key: const Key('karaoke-prev-song'), tooltip: 'Previous song', icon: const Icon(Icons.skip_previous_rounded), onPressed: _navPrevious == null ? null : () => _switchTo(_navPrevious!)),
         IconButton(key: const Key('karaoke-back'), tooltip: 'Back 10 seconds', icon: const Icon(Icons.replay_10_rounded), onPressed: s.loading ? null : () => s.skip(-10)),
         IconButton.filled(
           key: const Key('karaoke-play'),
@@ -355,7 +361,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
         ),
         IconButton(key: const Key('karaoke-stop'), tooltip: 'Stop', icon: const Icon(Icons.stop_rounded), onPressed: s.loading ? null : s.stop),
         IconButton(key: const Key('karaoke-forward'), tooltip: 'Forward 10 seconds', icon: const Icon(Icons.forward_10_rounded), onPressed: s.loading ? null : () => s.skip(10)),
-        if (_queue.length > 1) IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', icon: const Icon(Icons.skip_next_rounded), onPressed: _hasNext ? () => _switchTo(_queue[_at + 1]) : null),
+        IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', icon: const Icon(Icons.skip_next_rounded), onPressed: _navNext == null ? null : () => _switchTo(_navNext!)),
       ],
     );
     final tempo = _slider(

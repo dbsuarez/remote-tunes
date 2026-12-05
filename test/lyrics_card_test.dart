@@ -23,6 +23,7 @@ Widget host(
   String artist = 'Rage',
   bool stage = false,
   bool stagePortrait = false,
+  List<String>? buttons,
 }) =>
     MaterialApp(
       theme: ThemeData.dark(useMaterial3: true),
@@ -41,6 +42,9 @@ Widget host(
             onSeek: onSeek,
             stageFullscreen: stage,
             stagePortrait: stagePortrait,
+            onToggle: buttons == null ? null : () => buttons.add('toggle'),
+            onPrevious: buttons == null ? null : () => buttons.add('previous'),
+            onNext: buttons == null ? null : () => buttons.add('next'),
           ),
         ),
       ),
@@ -202,7 +206,7 @@ void main() {
       await tester.tap(find.byKey(const Key('stage-tap')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('stage-backdrop')), findsOneWidget);
-      expect(find.textContaining('Killing in the Name'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('stage-title'))).data, contains('Killing in the Name'));
       expect(find.textContaining('Lyrics: LRCLIB'), findsOneWidget);
       await tester.tap(find.byKey(const Key('stage-close')));
       await tester.pumpAndSettle();
@@ -231,6 +235,22 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await openIn(const Size(800, 400), stagePortrait: false);
       expect(find.byType(NowPlayingLyricsStage), findsOneWidget, reason: 'sideways: the new view');
+    });
+
+    testWidgets('the usual player buttons are on the bar: previous, play, next', (tester) async {
+      final pressed = <String>[];
+      await tester.pumpWidget(host((id) async => synced, stage: true, buttons: pressed));
+      await show(tester);
+      await tester.tap(find.byTooltip('Show fullscreen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stage-previous')));
+      await tester.tap(find.byKey(const Key('stage-play')));
+      await tester.tap(find.byKey(const Key('stage-next')));
+      expect(pressed, ['previous', 'toggle', 'next']);
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('a tap on a line jumps the song, with a double tap', (tester) async {

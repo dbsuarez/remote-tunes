@@ -44,6 +44,8 @@ class SettingKeys {
   static const landscapeNowPlaying = 'landscape_now_playing';
   static const lyricsStage = 'lyrics_stage_fullscreen';
   static const lyricsStagePortrait = 'lyrics_stage_portrait';
+  static const stagePartsUpright = 'lyrics_stage_parts_upright';
+  static const stagePartsSideways = 'lyrics_stage_parts_sideways';
   static const skinId = 'skin_id';
   static const queueScrollToCurrent = 'queue_scroll_to_current';
   static const visualizer = 'visualizer';
@@ -123,7 +125,9 @@ class AppSettings {
     this.swipeNowPlaying = false,
     this.landscapeNowPlaying = true,
     this.lyricsStage = true,
-    this.lyricsStagePortrait = false,
+    this.lyricsStagePortrait = true,
+    this.stagePartsUpright,
+    this.stagePartsSideways,
     this.queueSortRewrites = true,
     this.skinId = Skin.defaultId,
     this.queueScrollToCurrent = true,
@@ -211,6 +215,10 @@ class AppSettings {
 
   /// The new full-screen lyrics also when the phone is upright (off: upright keeps the old view, with the cover and the title).
   final bool lyricsStagePortrait;
+
+  /// What the full-screen lyrics show, upright and sideways: the names of the parts (see `StagePart`), or null for the usual ones.
+  final String? stagePartsUpright;
+  final String? stagePartsSideways;
 
   /// Sorting the queue changes the play order (else only the view).
   final bool queueSortRewrites;
@@ -311,7 +319,9 @@ class AppSettings {
       swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
       landscapeNowPlaying: m[SettingKeys.landscapeNowPlaying] != 'false',
       lyricsStage: m[SettingKeys.lyricsStage] != 'false',
-      lyricsStagePortrait: m[SettingKeys.lyricsStagePortrait] == 'true',
+      lyricsStagePortrait: m[SettingKeys.lyricsStagePortrait] != 'false',
+      stagePartsUpright: m[SettingKeys.stagePartsUpright],
+      stagePartsSideways: m[SettingKeys.stagePartsSideways],
       queueSortRewrites: m[SettingKeys.queueSortRewrites] != 'false',
       skinId: m[SettingKeys.skinId] ?? Skin.defaultId,
       queueScrollToCurrent: m[SettingKeys.queueScrollToCurrent] != 'false',
@@ -486,6 +496,8 @@ class SettingsRepository {
   Future<void> setLandscapeNowPlaying(bool v) => _put(SettingKeys.landscapeNowPlaying, v.toString());
   Future<void> setLyricsStage(bool v) => _put(SettingKeys.lyricsStage, v.toString());
   Future<void> setLyricsStagePortrait(bool v) => _put(SettingKeys.lyricsStagePortrait, v.toString());
+  Future<void> setStagePartsUpright(String v) => _put(SettingKeys.stagePartsUpright, v);
+  Future<void> setStagePartsSideways(String v) => _put(SettingKeys.stagePartsSideways, v);
 
   Future<void> setSkipSilence(bool v) => _put(SettingKeys.skipSilence, v.toString());
   Future<void> setStudioEngine(bool v) => _put(SettingKeys.studioEngine, v.toString());

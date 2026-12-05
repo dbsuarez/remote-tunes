@@ -11,10 +11,11 @@ import 'app.dart';
 import 'data/repositories/drift_recent_links_store.dart';
 import 'features/group/group_follower_service.dart';
 import 'features/group/group_providers.dart';
-import 'features/karaoke/lyric_stage.dart' show backdropFilePickerProvider;
+import 'features/karaoke/lyric_stage.dart' show StageParts, backdropFilePickerProvider, stagePartsProvider;
 import 'features/library/folder_browser.dart' show showFileBrowser;
 import 'providers/connection_providers.dart';
 import 'providers/library_providers.dart';
+import 'providers/providers.dart' show settingsProvider;
 import 'providers/recent_links.dart';
 
 /// Nothing network-related (Supabase, discovery, audio) starts here: Local mode
@@ -31,6 +32,14 @@ void main() {
         cloudNotesPickerProvider.overrideWithValue(pickNotesFile),
         cloudCoverPickerProvider.overrideWithValue(pickCoverFile),
         // The lyrics background (a picture or a video) is chosen from the phone's files.
+        // What the full-screen lyrics show comes from the settings.
+        stagePartsProvider.overrideWith((ref) {
+          final s = ref.watch(settingsProvider).valueOrNull;
+          return (
+            upright: StageParts.decode(s?.stagePartsUpright, StageParts.standardUpright),
+            sideways: StageParts.decode(s?.stagePartsSideways, StageParts.standard),
+          );
+        }),
         backdropFilePickerProvider.overrideWithValue(
           (context, extensions, title) => showFileBrowser(
             context,

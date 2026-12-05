@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.75 — Full-screen lyrics: your choice of parts
+- **Player buttons on the full-screen lyrics:** previous, play/pause and next are in the bar (player and karaoke; karaoke always shows previous and next).
+- **Choose what the full-screen lyrics show:** Settings > *What the full-screen lyrics show*, one switch per part (player buttons, song name, song list, background button, jump button, extra controls, song name at the start, cover art and title), separately for the phone upright and sideways.
+- **Cover art and title** at the top of the upright full-screen lyrics (sideways: small, at the corner).
+- The new full-screen lyrics are now **on by default** upright too.
+- **Karaoke, two lines:** the lines now scroll up one at a time: when the second line is sung, it moves up and the next line appears under it.
+
 ## 1.0.74 — Karaoke bar fix
 - **Karaoke bar peeking at the bottom:** when hidden, the bar (it has speed and key rows) still showed its top edge over the two lines; it now hides completely.
 

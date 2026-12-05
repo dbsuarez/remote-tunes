@@ -204,9 +204,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
 
-    testWidgets('one song alone has no previous or next song buttons', (tester) async {
+    testWidgets('one song alone has the previous and next buttons, but they do nothing', (tester) async {
       await open(tester, FakeKaraokeEngine());
-      expect(find.byKey(const Key('karaoke-next-song')), findsNothing);
+      expect(tester.widget<IconButton>(find.byKey(const Key('karaoke-next-song'))).onPressed, isNull);
+      expect(tester.widget<IconButton>(find.byKey(const Key('karaoke-prev-song'))).onPressed, isNull);
       await done(tester);
     });
 

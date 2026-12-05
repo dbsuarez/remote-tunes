@@ -106,7 +106,15 @@ class CoverWithLyrics extends StatefulWidget {
     this.overlayAlignment = Alignment.center,
     this.stageFullscreen = false,
     this.stagePortrait = false,
+    this.onToggle,
+    this.onPrevious,
+    this.onNext,
   });
+
+  /// The usual player buttons on the full-screen lyrics (the new view): play or pause, previous, next.
+  final VoidCallback? onToggle;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
   /// The full-screen button opens the new view (the one of the karaoke screens, with backgrounds), not the old one.
   final bool stageFullscreen;
@@ -236,7 +244,7 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
     if (widget.stageFullscreen && (!upright || widget.stagePortrait)) {
       final id = widget.songId;
       if (id != null && id > 0) _lyrics.load(id);
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingLyricsStage(controller: _lyrics, tick: _tick, onSeek: widget.onSeek)));
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingLyricsStage(controller: _lyrics, tick: _tick, onSeek: widget.onSeek, onToggle: widget.onToggle, onPrevious: widget.onPrevious, onNext: widget.onNext, cover: widget.cover)));
       return;
     }
     Navigator.of(context).push(PageRouteBuilder<void>(

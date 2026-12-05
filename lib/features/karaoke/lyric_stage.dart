@@ -34,6 +34,58 @@ class StageLine {
   String get text => words.map((w) => w.text).join();
 }
 
+/// What the full-screen lyrics can show besides the words. The owner picks which, for the phone upright and for sideways
+/// (Settings > Lyrics and online > Full-screen lyrics).
+enum StagePart {
+  transport('The player buttons', 'Previous, play or pause, next, in the bar.'),
+  title('The song name in the bar', 'A small line with the song.'),
+  songs('The list of songs', 'The button for the queue or the songs.'),
+  background('The background button', 'To change the picture, video or colours.'),
+  tapJump('The jump button', 'The button that sets how a tap on a line jumps.'),
+  controls('Extra controls', 'Karaoke: speed and key.'),
+  intro('The song name at the start', 'Big title with the artist under it, for the first seconds.'),
+  cover('The cover art and the title', 'The picture of the album at the top, with the song and the artist.');
+
+  const StagePart(this.label, this.help);
+
+  final String label;
+  final String help;
+}
+
+/// The parts that are shown (for one way up).
+class StageParts {
+  const StageParts(this.on);
+
+  final Set<StagePart> on;
+
+  /// Everything is shown, except the cover (it takes room: the owner turns it on).
+  static const standard = StageParts({StagePart.transport, StagePart.title, StagePart.songs, StagePart.background, StagePart.tapJump, StagePart.controls, StagePart.intro});
+
+  /// Upright, the cover and the title are shown too (what the old upright view had).
+  static const standardUpright = StageParts({StagePart.transport, StagePart.title, StagePart.songs, StagePart.background, StagePart.tapJump, StagePart.controls, StagePart.intro, StagePart.cover});
+
+  bool has(StagePart p) => on.contains(p);
+
+  StageParts toggled(StagePart p, bool shown) {
+    final next = {...on};
+    shown ? next.add(p) : next.remove(p);
+    return StageParts(next);
+  }
+
+  /// Kept as the names of the parts that are shown, separated by commas.
+  String encode() => [for (final p in StagePart.values) if (on.contains(p)) p.name].join(',');
+
+  /// The parts of [text] (null or empty text: [fallback]).
+  static StageParts decode(String? text, StageParts fallback) {
+    if (text == null) return fallback;
+    final names = text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+    return StageParts({for (final p in StagePart.values) if (names.contains(p.name)) p});
+  }
+}
+
+/// Which parts show, for upright and for sideways. The phone app fills it from the settings; the web page has these.
+final stagePartsProvider = Provider<({StageParts upright, StageParts sideways})>((ref) => (upright: StageParts.standardUpright, sideways: StageParts.standard));
+
 /// How a phone chooses a picture or a video for the lyrics background (a file browser). Null where there is none (the web page).
 final backdropFilePickerProvider = Provider<Future<String?> Function(BuildContext context, Set<String> extensions, String title)?>((ref) => null);
 
@@ -62,6 +114,7 @@ class LyricStage extends StatefulWidget {
     this.title = '',
     this.introTitle = '',
     this.introArtist = '',
+    this.cover,
     this.songsPanel,
     this.songsLabel = 'Songs',
     this.controls,
@@ -91,6 +144,9 @@ class LyricStage extends StatefulWidget {
   /// The song's name (big) and its artist (under it), shown over the words at the start of the song. Empty: not shown.
   final String introTitle;
   final String introArtist;
+
+  /// The picture of the album, for the *cover art and title* part (with [introTitle] and [introArtist] beside it). Null: none.
+  final Widget? cover;
 
   /// How long into the song they stay (they fade out at the end of it).
   static const introFor = Duration(seconds: 8);
@@ -196,6 +252,19 @@ class _LyricStageState extends State<LyricStage> {
     if (mounted) _showBar();
   }
 
+  /// The room the cover takes at the top, upright (the words start below it).
+  static const _coverRoom = 190.0;
+
+  /// The parts to show for the way up this stage is held (the settings of the app; all of them where there are none).
+  StageParts _partsOf(BuildContext context) {
+    try {
+      final p = ProviderScope.containerOf(context, listen: false).read(stagePartsProvider);
+      return widget.portrait ? p.upright : p.sideways;
+    } catch (_) {
+      return widget.portrait ? StageParts.standardUpright : StageParts.standard;
+    }
+  }
+
   /// The bar's real height (from the last frame), so what rises above it clears it exactly.
   void _measureBar() {
     final h = (_barKey.currentContext?.findRenderObject() as RenderBox?)?.size.height;
@@ -207,10 +276,13 @@ class _LyricStageState extends State<LyricStage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureBar());
     final size = MediaQuery.sizeOf(context);
     final panelWidth = (size.width * 0.85).clamp(240.0, 360.0);
-    final songsPanel = widget.embedded ? null : widget.songsPanel;
+    final parts = _partsOf(context);
+    final songsPanel = widget.embedded || !parts.has(StagePart.songs) ? null : widget.songsPanel;
+    final transport = parts.has(StagePart.transport) ? widget.transport : null;
+    final showCover = parts.has(StagePart.cover) && widget.cover != null && !widget.embedded;
     // The buttons on the sides: with buttons in the middle they share what is left equally (so those stay centred); with only a
     // title they take what they need and the title gets the rest (a narrow phone has room for all of them).
-    Widget side(Alignment at, Widget child) => widget.transport != null ? Expanded(child: Align(alignment: at, child: child)) : child;
+    Widget side(Alignment at, Widget child) => transport != null ? Expanded(child: Align(alignment: at, child: child)) : child;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -224,7 +296,10 @@ class _LyricStageState extends State<LyricStage> {
             // With the two lines at the bottom the bar would cover them: they rise above it while it is up.
             child: AnimatedPadding(
               duration: const Duration(milliseconds: 180),
-              padding: EdgeInsets.only(bottom: _bar && widget.backdrop.layout == StageLayout.twoLines ? _barHeight : 0),
+              padding: EdgeInsets.only(
+                top: showCover && widget.portrait && widget.backdrop.layout != StageLayout.twoLines ? _coverRoom : 0,
+                bottom: _bar && widget.backdrop.layout == StageLayout.twoLines ? _barHeight : 0,
+              ),
               child: widget.backdrop.layout == StageLayout.twoLines
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
@@ -249,7 +324,49 @@ class _LyricStageState extends State<LyricStage> {
               },
             ),
           ),
-        if (widget.introTitle.isNotEmpty)
+        if (showCover)
+          Positioned(
+            key: const Key('stage-cover'),
+            top: 0,
+            left: 0,
+            right: widget.portrait ? 0 : null,
+            child: SafeArea(
+              child: IgnorePointer(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: widget.portrait
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 110, height: 110, child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: 320, height: 320, child: widget.cover)))),
+                            const SizedBox(height: 8),
+                            if (widget.introTitle.isNotEmpty) _Outlined(spans: [TextSpan(text: widget.introTitle, style: const TextStyle(color: Colors.white))], fontSize: 20, weight: FontWeight.w800),
+                            if (widget.introArtist.isNotEmpty) _Outlined(spans: [TextSpan(text: widget.introArtist, style: const TextStyle(color: Colors.white70))], fontSize: 14, weight: FontWeight.w600),
+                          ],
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ClipRRect(borderRadius: BorderRadius.circular(10), child: SizedBox(width: 72, height: 72, child: FittedBox(fit: BoxFit.cover, child: SizedBox(width: 320, height: 320, child: widget.cover)))),
+                            const SizedBox(width: 10),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 220),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (widget.introTitle.isNotEmpty) Text(widget.introTitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 6, color: Colors.black)])),
+                                  if (widget.introArtist.isNotEmpty) Text(widget.introArtist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white70, shadows: [Shadow(blurRadius: 6, color: Colors.black)])),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          ),
+        if (widget.introTitle.isNotEmpty && parts.has(StagePart.intro) && !showCover)
           Positioned.fill(
             child: IgnorePointer(
               child: ValueListenableBuilder<int>(
@@ -300,7 +417,7 @@ class _LyricStageState extends State<LyricStage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // With buttons in the middle the title is a small line of its own, centred; with none it fills the middle.
-                        if (widget.transport != null && widget.title.isNotEmpty)
+                        if (transport != null && widget.title.isNotEmpty && parts.has(StagePart.title))
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             child: Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Colors.white70)),
@@ -317,16 +434,16 @@ class _LyricStageState extends State<LyricStage> {
                                 onPressed: widget.embedded ? widget.onExpand : widget.onClose,
                               ),
                             ),
-                            if (widget.transport != null)
-                              widget.transport!
+                            if (transport != null)
+                              transport
                             else
-                              Expanded(child: Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center)),
+                              Expanded(child: parts.has(StagePart.title) ? Text(widget.title, key: const Key('stage-title'), maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center) : const SizedBox.shrink()),
                             side(
                               Alignment.centerRight,
                               Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (widget.onSeek != null)
+                                    if (widget.onSeek != null && parts.has(StagePart.tapJump))
                                       IconButton(
                                         key: const Key('stage-tapseek'),
                                         tooltip: switch (_tapSeek) {
@@ -340,13 +457,14 @@ class _LyricStageState extends State<LyricStage> {
                                       ),
                                     if (songsPanel != null)
                                       IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, visualDensity: VisualDensity.compact, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
-                                    IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', visualDensity: VisualDensity.compact, icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
+                                    if (parts.has(StagePart.background))
+                                      IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', visualDensity: VisualDensity.compact, icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
                                   ],
                               ),
                             ),
                           ],
                         ),
-                        if (widget.controls != null) widget.controls!,
+                        if (widget.controls != null && parts.has(StagePart.controls)) widget.controls!,
                       ],
                     ),
                   ),
@@ -579,9 +697,9 @@ class StageTwoLines extends StatelessWidget {
           if (lines[i].startMs <= ms) active = i;
           if (lines[i].startMs - lead.inMilliseconds <= ms) focus = i;
         }
-        // The pair the lines belong to: 0 and 1, 2 and 3...
-        final pair = focus ~/ 2;
-        final first = pair * 2;
+        // The line being sung and the one after it: when the second of the two is sung, they scroll up (it becomes the first and
+        // the next one shows under it), and so on.
+        final first = focus;
         Widget line(int i) {
           if (i >= lines.length) return SizedBox(height: big * 1.3);
           final words = lines[i].words;
@@ -607,9 +725,21 @@ class StageTwoLines extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(color: Colors.black.withValues(alpha: dim), borderRadius: BorderRadius.circular(20)),
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
+            duration: const Duration(milliseconds: 350),
+            switchInCurve: Curves.easeOutCubic,
+            // The new two lines rise from below; the old ones go up and away.
+            transitionBuilder: (child, animation) {
+              final entering = child.key == ValueKey(first);
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(begin: Offset(0, entering ? 0.5 : -0.5), end: Offset.zero).animate(animation),
+                  child: child,
+                ),
+              );
+            },
             child: Column(
-              key: ValueKey(pair),
+              key: ValueKey(first),
               mainAxisSize: MainAxisSize.min,
               children: [line(first), const SizedBox(height: 6), line(first + 1)],
             ),
