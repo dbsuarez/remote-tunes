@@ -170,6 +170,20 @@ void main() {
       expect(player.queue.first.id, 'c', reason: 'it starts with the song chosen');
     });
 
+    test('shuffle play with no song chosen starts with any song, not always the first', () async {
+      await player.setShuffle(true);
+      final firsts = <String>{};
+      for (var i = 0; i < 40; i++) {
+        await player.source.playSongs([1, 2, 3, 4]);
+        firsts.add(player.queue.first.id);
+        expect(player.queue.map((x) => x.id).toSet(), {'a', 'b', 'c', 'd'});
+      }
+      expect(firsts.length, greaterThan(1));
+      await player.setShuffle(false);
+      await player.source.playSongs([1, 2, 3, 4]);
+      expect(player.queue.first.id, 'a', reason: 'without shuffle it is the first');
+    });
+
     test('seek, volume, pause and play go to the sound', () async {
       await player.source.playSongs([1]);
       audio.calls.clear();

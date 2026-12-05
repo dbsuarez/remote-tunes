@@ -196,10 +196,10 @@ class StudioLibrary extends ChangeNotifier {
     if (!_gone) notifyListeners();
   }
 
-  /// Plays the shown songs, from [start] (or the first).
+  /// Plays the shown songs, from [start] (or the first; with shuffle on, from any of them).
   Future<void> play({int? start}) async {
     if (songs.isEmpty) return;
-    await source.playSongs([for (final s in songs) s.id], startSongId: start ?? songs.first.id);
+    await source.playSongs([for (final s in songs) s.id], startSongId: start);
   }
 
   @override

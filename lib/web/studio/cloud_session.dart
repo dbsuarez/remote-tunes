@@ -270,7 +270,8 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
     if (songs.isEmpty) return;
     final indexes = [for (final s in songs) _catalog.songs.indexOf(s)].where((i) => i >= 0).toList();
     if (indexes.isEmpty) return;
-    final first = start == null ? indexes.first : _catalog.songs.indexOf(start);
+    // With no song chosen: the first, or any of them when shuffle is on (shuffle play must not always begin with the same song).
+    final first = start != null ? _catalog.songs.indexOf(start) : (_shuffle ? indexes[_random.nextInt(indexes.length)] : indexes.first);
     if (_shuffle) {
       final rest = [...indexes]..remove(first);
       rest.shuffle(_random);

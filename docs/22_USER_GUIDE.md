@@ -201,6 +201,9 @@ Moving bars under the cover. **Show or hide them with the button just left of th
 
 ---
 
+## Karaoke on a TV
+RemoteTunes also runs on an Android TV: it opens by itself as a TV screen (a page with four digits). On the phone, open a karaoke song and tap the **TV button** (the cast icon). Pick the TV (or type its address), type the four digits once. The sound moves to the TV, the words show there very large, and the phone keeps its buttons (the TV's own remote works as well: an arrow brings the control bar, the media keys always work, Back hides the bar and then leaves). Tap the button again to play on the phone again. Both must be on the same Wi-Fi. Details: docs/26_TV_MODE.md.
+
 ## 9. Two phones
 
 ### Controlling another phone
