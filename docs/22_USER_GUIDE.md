@@ -215,7 +215,7 @@ RemoteTunes also runs on an Android TV: it opens by itself as a TV screen (a pag
 5. Turn the "TV" phone's Wi-Fi off in the middle: the controlling phone must say so and play here again from where it was.
 
 **B. On the real TV**
-1. Put the APK on the TV (a USB stick, or "Send files to TV", or a downloader app) and install it. The release APK is for 64-bit (arm64) only; an older 32-bit TV will refuse it, so tell me if that happens.
+1. Put the APK on the TV (a USB stick, or "Send files to TV", or a downloader app) and install it. Each release has two APKs: choose the one ending `armeabi-v7a-release.apk` for a 32-bit TV (most TVs), `arm64-v8a-release.apk` for a 64-bit one (if one is refused, try the other).
 2. Open RemoteTunes from the TV's app list. It should detect the TV by itself and show the waiting page with the four digits. (If it opens as the normal app, use Settings > *Use this device as a TV display*.)
 3. The TV makes the karaoke sound itself, with the soundfont that comes with the app (the first song may take a moment to load). If a song is silent, tell me.
 4. On the phone do the same steps as in A, step 3 and 4.

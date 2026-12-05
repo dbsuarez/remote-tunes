@@ -4,6 +4,7 @@ Each version has its own heading, `## version — a short title`, and a list of 
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
 ## 1.0.77 — Web skins, a collage cover
+- **A 32-bit APK too:** each release now has an APK for 32-bit devices (many TVs) as well as the 64-bit one; phones update with the matching file by themselves.
 - **Web player, skins:** a palette button in the top bar lists the app's skins (Midnight, Ember, Forest, Rose, Pure black, Mono...); the page changes at once and keeps your choice in the browser.
 - **Web player, the picture at the top of All songs and of a playlist** is now four covers put together in a square (the first four different albums; fewer albums fill it by going round).
 - **Help, trying the TV mode:** the guide (Menu > Help) has a short testing list for TV mode, with two phones or on a real TV.
