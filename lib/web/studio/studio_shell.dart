@@ -208,7 +208,7 @@ class _Panel extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: ColoredBox(color: const Color(0xFF121212), child: child),
+          child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: child),
         ),
       );
 }
@@ -249,7 +249,7 @@ class _TopBar extends StatelessWidget {
                 prefixIcon: const Icon(Icons.search_rounded),
                 isDense: true,
                 filled: true,
-                fillColor: const Color(0xFF242424),
+                fillColor: theme.colorScheme.surfaceContainerHigh,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
               ),
             ),
@@ -281,7 +281,7 @@ class _TopBar extends StatelessWidget {
                   prefixIcon: const Icon(Icons.search_rounded),
                   isDense: true,
                   filled: true,
-                  fillColor: const Color(0xFF242424),
+                  fillColor: theme.colorScheme.surfaceContainerHigh,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
                 ),
               ),
@@ -563,7 +563,7 @@ class _SongsPanelState extends State<_SongsPanel> {
         final playingHere = p.isPlaying && lib.songs.any((s) => s.id == p.songId);
         return Container(
           decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [primary.withValues(alpha: 0.28), const Color(0xFF121212)], stops: const [0, 0.45]),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [primary.withValues(alpha: 0.28), theme.scaffoldBackgroundColor], stops: const [0, 0.45]),
           ),
           child: CustomScrollView(
             controller: _scroll,
@@ -577,8 +577,8 @@ class _SongsPanelState extends State<_SongsPanel> {
                       Container(
                         width: 140,
                         height: 140,
-                        decoration: BoxDecoration(color: const Color(0xFF2A2A2A), borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
-                        child: lib.songs.isNotEmpty ? widget.session.art(lib.songs.first.id, size: 140, radius: 8) : const Icon(Icons.library_music_rounded, size: 56),
+                        decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
+                        child: lib.songs.isNotEmpty ? CoverCollage(songs: lib.songs, session: widget.session, size: 140) : const Icon(Icons.library_music_rounded, size: 56),
                       ),
                       const SizedBox(width: 20),
                       Expanded(
@@ -998,7 +998,7 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
         padding: const EdgeInsets.only(top: 14),
         child: Material(
           key: key,
-          color: color ?? const Color(0xFF1E1E1E),
+          color: color ?? Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: Padding(padding: const EdgeInsets.all(16), child: SizedBox(width: double.infinity, child: child))),
         ),
@@ -1279,7 +1279,7 @@ class _PlayerBar extends StatelessWidget {
     if (compact) {
       return Container(
         key: const Key('bar-compact'),
-        color: const Color(0xFF181818),
+        color: Theme.of(context).colorScheme.surface,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1425,6 +1425,56 @@ class _PlayerBar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The picture at the top of a list: the covers of its first songs put together in a square (four different albums when there are
+/// that many; with fewer, they repeat so the square is full; one album, just its cover).
+class CoverCollage extends StatelessWidget {
+  const CoverCollage({super.key, required this.songs, required this.session, required this.size});
+
+  final List<RemoteSong> songs;
+  final PlaybackSession session;
+  final double size;
+
+  /// The first songs that have a different cover (the songs of one album share one), at most four.
+  static List<RemoteSong> distinct(List<RemoteSong> songs) {
+    final seen = <String>{};
+    final out = <RemoteSong>[];
+    for (final s in songs) {
+      if (seen.add('${s.album.toLowerCase()}|${s.artist.toLowerCase()}')) out.add(s);
+      if (out.length == 4) break;
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final covers = distinct(songs);
+    if (covers.length <= 1) return session.art(songs.first.id, size: size, radius: 8);
+    // Two or three covers: the square is filled by going round them again.
+    final tiles = [for (final i in switch (covers.length) { 2 => const [0, 1, 1, 0], 3 => const [0, 1, 2, 0], _ => const [0, 1, 2, 3] }) covers[i]];
+    final half = size / 2;
+    return ClipRRect(
+      key: const Key('studio-cover-collage'),
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Column(
+          children: [
+            for (var row = 0; row < 2; row++)
+              Expanded(
+                child: Row(
+                  children: [
+                    for (var col = 0; col < 2; col++) Expanded(child: SizedBox.expand(child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: SizedBox(width: half, height: half, child: session.art(tiles[row * 2 + col].id, size: half))))),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

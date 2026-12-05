@@ -21,6 +21,7 @@ import '../features/cloud/cloud_settings_screen.dart';
 import '../features/cloud/cloud_web_upload.dart';
 import 'studio/cloud_studio.dart';
 import 'studio/studio_shell.dart';
+import 'web_skin.dart';
 import 'web_storage.dart';
 import '../core/widgets/room_code_field.dart';
 
@@ -62,16 +63,17 @@ final webControllerStateProvider = StreamProvider<ControllerClientState>((ref) a
 });
 
 /// RemoteTunes Web: a Controller only (it never plays music itself).
-class WebControllerApp extends StatelessWidget {
+class WebControllerApp extends ConsumerWidget {
   const WebControllerApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = AppTheme.dark(skin: ref.watch(webSkinProvider));
     return MaterialApp(
       title: 'RemoteTunes Web',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark(),
-      darkTheme: AppTheme.dark(),
+      theme: theme,
+      darkTheme: theme,
       themeMode: ThemeMode.dark,
       // The address after # may hold a pairing link, not a screen name.
       initialRoute: '/',
@@ -189,6 +191,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
       return CloudStudio(
         modeSwitch: modeSwitch,
         actions: [
+          const WebSkinButton(),
           IconButton(
             key: const Key('web-cloud'),
             tooltip: 'Manage the Cloud Library',
@@ -204,6 +207,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
         brand: state.playerName != null ? 'RemoteTunes · ${state.playerName}' : 'RemoteTunes Web',
         modeSwitch: modeSwitch,
         actions: [
+          const WebSkinButton(),
           IconButton(
             key: const Key('web-cloud'),
             tooltip: 'Cloud Library',

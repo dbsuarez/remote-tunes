@@ -3,8 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.76 — Play music on the TV
+## 1.0.77 — Web skins, a collage cover
+- **Web player, skins:** a palette button in the top bar lists the app's skins (Midnight, Ember, Forest, Rose, Pure black, Mono...); the page changes at once and keeps your choice in the browser.
+- **Web player, the picture at the top of All songs and of a playlist** is now four covers put together in a square (the first four different albums; fewer albums fill it by going round).
 - **A phone can be the TV screen** (to try the TV mode without a TV): Karaoke > the TV button in the top bar.
+
+## 1.0.76 — Play music on the TV
 - **Cast the player's music to a TV:** Now Playing has a cast button (next to the volume). Choose the TV (same Wi-Fi, RemoteTunes open on it; the four digits once), and the song plays on the TV with the cover, the title and the artist very large and the time. The phone stays the controller: its buttons, queue, seek and shuffle work as usual, its own speaker is silent, and the TV's remote asks the phone (play/pause, next, previous, 10 s). Tap the button again, or turn the TV off: the music comes back to the phone. Internet and Cloud Library songs go too (the TV fetches them itself). The words are shown big beside the cover when the song has them, and the next song is got ready on the TV so the change is quick.
 
 ## 1.0.75 — Full-screen lyrics: your choice of parts

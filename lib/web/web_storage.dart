@@ -48,6 +48,13 @@ class WebStorage {
   static const _kLinkSeq = 'rt.web.recent_links_seq';
 
   static const defaultDeviceName = 'Web Controller';
+  static const _kSkin = 'rt.web.skin';
+
+  /// The skin chosen for the page (the id of one of the app's skins).
+  String? get skinId => _prefs.getString(_kSkin);
+
+  Future<void> setSkinId(String id) => _prefs.setString(_kSkin, id);
+
   static const _kPlayHere = 'rt.web.play_here';
 
   /// Whether the studio plays the Cloud Library in this browser (true, the way it opens) or controls the Player (false).
