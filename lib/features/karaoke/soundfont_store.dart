@@ -140,10 +140,6 @@ class SoundfontStore {
     return file.existsSync() && file.lengthSync() > 1000000;
   }
 
-  Future<File> museScoreFile() => fontFile(museScoreFont);
-
-  Future<bool> hasMuseScore() => hasFont(museScoreFont);
-
   /// What is chosen now; the bundled one when nothing was, or when the chosen file is gone.
   Future<SoundfontChoice> choice() async {
     try {
@@ -223,9 +219,6 @@ class SoundfontStore {
     if ((await SharedPreferences.getInstance()).getString(_choiceKey) == font.kind.name) await choose(SoundfontChoice.bundled);
   }
 
-  Future<SoundfontChoice> downloadMuseScore(void Function(double? done) progress) => downloadFont(museScoreFont, progress);
-
-  Future<void> deleteMuseScore() => deleteFont(museScoreFont);
 }
 
 class SoundfontException implements Exception {

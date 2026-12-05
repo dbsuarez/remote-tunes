@@ -128,22 +128,6 @@ void main() {
     expect(await repo.songsByIds([]), isEmpty);
   });
 
-  test('duplicate detection uses title, artist, album, duration and size', () async {
-    await add('Same', duration: 100, size: 5);
-    Future<bool> dup({int d = 100, int s = 5, String t = 'Same'}) =>
-        repo.hasDuplicate(
-          title: t,
-          artist: 'Artist A',
-          album: 'Album X',
-          durationSeconds: d,
-          fileSizeBytes: s,
-        );
-    expect(await dup(), isTrue);
-    expect(await dup(d: 101), isFalse);
-    expect(await dup(s: 6), isFalse);
-    expect(await dup(t: 'Different'), isFalse);
-  });
-
   test('albums share one art file', () async {
     await add('One', art: '/art/a.jpg');
     await add('Two');
@@ -157,18 +141,6 @@ void main() {
     expect(removed!.title, 'Gone');
     expect(await repo.songById(id), isNull);
     expect(await repo.removeSong(id), isNull);
-  });
-
-  test('watchSongs emits updates', () async {
-    final stream = repo.watchSongs();
-    final first = await stream.first;
-    expect(first, isEmpty);
-    final expectation = expectLater(
-      stream,
-      emitsThrough(predicate<List<Song>>((l) => l.length == 1)),
-    );
-    await add('Live');
-    await expectation;
   });
 
   test('mapping hides nothing the Player needs and nothing a Controller must not see',

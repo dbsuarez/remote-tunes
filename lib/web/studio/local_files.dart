@@ -12,15 +12,6 @@ import '../../features/cloud/cloud_pickers.dart';
 import 'local_access.dart';
 import 'tag_reader.dart';
 
-/// The songs for [files], from their names only (no tags read). [start] is how many songs the studio already has, so ids stay different.
-CloudCatalog localCatalog(List<LocalSongFile> files, {int start = 0}) {
-  final songs = <CloudSong>[];
-  for (final f in files) {
-    songs.add(_song(f, 'local-${start + songs.length}'));
-  }
-  return CloudCatalog(songs);
-}
-
 CloudSong _song(LocalSongFile f, String id) {
   final dot = f.name.lastIndexOf('.');
   var base = dot > 0 ? f.name.substring(0, dot) : f.name;

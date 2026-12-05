@@ -171,7 +171,7 @@ void main() {
       final rec = Float64List((fs * 12).round());
       final at = (2.5 * fs).round();
       rec.setRange(at, at + tmpl.length, tmpl);
-      final r = locateOne(rec, tmpl, fs)!;
+      final r = Correlator(rec, fs, tmpl.length).locate(tmpl)!;
       expect(r.startSeconds, closeTo(2.5, 0.0001));
       expect(r.confidence, greaterThan(minConfidence));
     });

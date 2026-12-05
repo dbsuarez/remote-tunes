@@ -19,7 +19,3 @@ final settingsProvider = StreamProvider<AppSettings>((ref) {
   return ref.watch(settingsRepositoryProvider).watch();
 });
 
-/// Paired-controller history. Empty in Phase 0 (no pairing yet).
-final connectionHistoryProvider = StreamProvider<List<PairedController>>((ref) {
-  return ref.watch(settingsRepositoryProvider).watchConnectionHistory();
-});

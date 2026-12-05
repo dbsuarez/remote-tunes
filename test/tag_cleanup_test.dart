@@ -465,14 +465,6 @@ void main() {
         expect((r.applied, r.covers), (1, 0));
       });
 
-      test('clearing forgets what was found', () async {
-        await add('A', '/m/A.mp3');
-        await service.findSuggestions(lookup);
-        expect(await service.clearSuggestions(), 1);
-        lookup.asked.clear();
-        await service.findSuggestions(lookup);
-        expect(lookup.asked, ['A']);
-      });
     });
   });
 }

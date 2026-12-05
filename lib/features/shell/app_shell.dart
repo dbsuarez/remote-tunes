@@ -269,15 +269,21 @@ class _AppShellState extends ConsumerState<AppShell> {
       });
     }
 
+    final settings = ref.watch(settingsProvider).valueOrNull;
+    final nowPlayingOptions = NowPlayingOptions(
+      swipeSongs: settings?.swipeNowPlaying ?? false,
+      landscape: settings?.landscapeNowPlaying ?? true,
+      lyricsStage: settings?.lyricsStage ?? true,
+      lyricsStagePortrait: settings?.lyricsStagePortrait ?? false,
+      visualizerOnCover: settings?.visualizerOnCover ?? false,
+      visualizerPosition: VisualizerCoverPosition.parse(settings?.visualizerCoverPosition).alignment,
+    );
     final _Active? active;
     if (remote) {
       active = _Active.remote(ref, client, conn,
           goLibrary: () => setState(() => _tab = 1),
           lyricsRequests: _lyricsRequests,
-          swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
-          landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
-          lyricsStage: ref.watch(settingsProvider).valueOrNull?.lyricsStage ?? true,
-          lyricsStagePortrait: ref.watch(settingsProvider).valueOrNull?.lyricsStagePortrait ?? false,
+          options: nowPlayingOptions,
           suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     } else {
       final core = ref.watch(playerCoreProvider);
@@ -287,14 +293,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               goLibrary: () => setState(() => _tab = 1),
               lyricsRequests: _lyricsRequests,
               visualizer: ref.watch(settingsProvider).valueOrNull?.visualizerEnabled ?? false,
-              visualizerOnCover: ref.watch(settingsProvider).valueOrNull?.visualizerOnCover ?? false,
-              visualizerPosition: VisualizerCoverPosition.parse(
-                      ref.watch(settingsProvider).valueOrNull?.visualizerCoverPosition)
-                  .alignment,
-              swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
-              landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
-              lyricsStage: ref.watch(settingsProvider).valueOrNull?.lyricsStage ?? true,
-              lyricsStagePortrait: ref.watch(settingsProvider).valueOrNull?.lyricsStagePortrait ?? false,
+              options: nowPlayingOptions,
               suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     }
 
@@ -503,10 +502,7 @@ class _Active {
     ControllerClientState conn, {
     required VoidCallback goLibrary,
     Listenable? lyricsRequests,
-    bool swipe = false,
-    bool landscape = false,
-    bool lyricsStage = false,
-    bool lyricsStagePortrait = false,
+    NowPlayingOptions options = const NowPlayingOptions(),
     bool suggestions = true,
   }) {
     final session = RemoteSession(client: client, connection: conn);
@@ -542,10 +538,7 @@ class _Active {
               : null,
           // This phone can play the same song, in sync.
           extras: GroupCard(enabled: enabled),
-          swipeSongs: swipe,
-          landscape: landscape,
-          lyricsStage: lyricsStage,
-          lyricsStagePortrait: lyricsStagePortrait,
+          options: options,
           onOpenLibrary: goLibrary,
           lyricsRequests: lyricsRequests,
         ),
@@ -619,12 +612,7 @@ class _Active {
       {required VoidCallback goLibrary,
       Listenable? lyricsRequests,
       bool visualizer = false,
-      bool visualizerOnCover = false,
-      Alignment visualizerPosition = Alignment.bottomCenter,
-      bool swipe = false,
-      bool landscape = false,
-      bool lyricsStage = false,
-      bool lyricsStagePortrait = false,
+      NowPlayingOptions options = const NowPlayingOptions(),
       bool suggestions = true}) {
     final playback = ref.watch(playerPlaybackProvider).valueOrNull ?? core.engine.state;
     final source = LocalMusicSource(core.library, core.engine);
@@ -642,12 +630,7 @@ class _Active {
         onOpenLibrary: goLibrary,
         lyricsRequests: lyricsRequests,
         // Shows or hides the visualizer without going to Settings.
-        visualizerOnCover: visualizerOnCover,
-        visualizerPosition: visualizerPosition,
-        swipeSongs: swipe,
-        landscape: landscape,
-        lyricsStage: lyricsStage,
-        lyricsStagePortrait: lyricsStagePortrait,
+        options: options,
         visualizerButton: Builder(
           builder: (context) => HapticButton(
             kind: HapticKind.selection,

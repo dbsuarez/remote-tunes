@@ -207,13 +207,6 @@ class Correlator {
   }
 }
 
-/// Finds where [template] starts inside [recording] (both at [sampleRate] Hz).
-Alignment? locateOne(Float64List recording, Float64List template, int sampleRate,
-    {double? from, double? to}) {
-  return Correlator(recording, sampleRate, template.length)
-      .locate(template, from: from, to: to);
-}
-
 /// Works out how much later (+) or earlier (-) this phone sounded than the
 /// Player, from a mono microphone recording of the Auto-align track
 /// ([CalibrationTrack]) played as described there.

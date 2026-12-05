@@ -27,13 +27,13 @@ void main() {
       await to.writeAsBytes(bytes);
     });
     expect((await s.choice()).kind, SoundfontKind.bundled);
-    final c = await s.downloadMuseScore((_) {});
+    final c = await s.downloadFont(museScoreFont, (_) {});
     expect(c.kind, SoundfontKind.museScore);
     expect(urls, [museScoreUrl]);
-    expect(await s.hasMuseScore(), isTrue);
+    expect(await s.hasFont(museScoreFont), isTrue);
     expect((await s.choice()).kind, SoundfontKind.museScore);
-    await s.deleteMuseScore();
-    expect(await s.hasMuseScore(), isFalse);
+    await s.deleteFont(museScoreFont);
+    expect(await s.hasFont(museScoreFont), isFalse);
     expect((await s.choice()).kind, SoundfontKind.bundled);
   });
 
@@ -44,9 +44,9 @@ void main() {
       if (url.startsWith('https')) throw const HandshakeException('Handshake error in client');
       await to.writeAsBytes(bytes);
     });
-    await s.downloadMuseScore((_) {});
+    await s.downloadFont(museScoreFont, (_) {});
     expect(urls, [museScoreUrl, museScoreUrl.replaceFirst('https://', 'http://')]);
-    expect(await s.hasMuseScore(), isTrue);
+    expect(await s.hasFont(museScoreFont), isTrue);
   });
 
   test('FluidR3 GM downloads from its own address (no plain fallback), and each font is its own choice', () async {
@@ -62,7 +62,7 @@ void main() {
     expect(c.kind, SoundfontKind.fluidR3);
     expect(urls, [fluidR3Font.url]);
     expect(await s.hasFont(fluidR3Font), isTrue);
-    expect(await s.hasMuseScore(), isFalse);
+    expect(await s.hasFont(museScoreFont), isFalse);
     expect((await s.choice()).kind, SoundfontKind.fluidR3);
     await s.downloadFont(museScoreFont, (_) {});
     expect((await s.choice()).kind, SoundfontKind.museScore);
@@ -80,9 +80,9 @@ void main() {
 
   test('a file with the wrong fingerprint is thrown away and said so', () async {
     final s = store((url, to, progress) async => to.writeAsBytes(bytes), sha: 'abc');
-    await expectLater(s.downloadMuseScore((_) {}), throwsA(isA<SoundfontException>().having((e) => e.message, 'message', contains('not the right one'))));
-    expect(await s.hasMuseScore(), isFalse);
-    expect(File('${(await s.museScoreFile()).path}.part').existsSync(), isFalse);
+    await expectLater(s.downloadFont(museScoreFont, (_) {}), throwsA(isA<SoundfontException>().having((e) => e.message, 'message', contains('not the right one'))));
+    expect(await s.hasFont(museScoreFont), isFalse);
+    expect(File('${(await s.fontFile(museScoreFont)).path}.part').existsSync(), isFalse);
   });
 
   test('a download that fails leaves nothing behind', () async {
@@ -90,7 +90,7 @@ void main() {
       await to.writeAsBytes([1, 2, 3]);
       throw const SocketException('gone');
     });
-    await expectLater(s.downloadMuseScore((_) {}), throwsA(isA<SoundfontException>()));
-    expect(await s.hasMuseScore(), isFalse);
+    await expectLater(s.downloadFont(museScoreFont, (_) {}), throwsA(isA<SoundfontException>()));
+    expect(await s.hasFont(museScoreFont), isFalse);
   });
 }

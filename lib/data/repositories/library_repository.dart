@@ -648,30 +648,6 @@ class LibraryRepository {
         updates: {_db.songs},
       );
 
-  /// True if an equivalent song is already in the library (used to skip
-  /// duplicates when importing copied files, whose paths always differ).
-  Future<bool> hasDuplicate({
-    required String title,
-    required String artist,
-    required String album,
-    int? durationSeconds,
-    int? fileSizeBytes,
-  }) async {
-    final rows = await _db.customSelect(
-      'SELECT 1 FROM songs WHERE title = ? AND artist = ? AND album = ? '
-      'AND IFNULL(duration_seconds, -1) = ? AND IFNULL(file_size_bytes, -1) = ? '
-      'LIMIT 1',
-      variables: [
-        Variable<String>(title),
-        Variable<String>(artist),
-        Variable<String>(album),
-        Variable<int>(durationSeconds ?? -1),
-        Variable<int>(fileSizeBytes ?? -1),
-      ],
-    ).get();
-    return rows.isNotEmpty;
-  }
-
   /// Album art already stored for this artist+album, so songs of one album
   /// share a single image file.
   Future<String?> albumArtFor(String artist, String album) async {
@@ -821,19 +797,6 @@ class LibraryRepository {
       return 'ORDER BY album COLLATE NOCASE, COALESCE(track_number, 9999), title COLLATE NOCASE, id';
     }
     return 'ORDER BY title COLLATE NOCASE, artist COLLATE NOCASE, id';
-  }
-
-  /// Live list of songs (Player library screen).
-  Stream<List<Song>> watchSongs({String query = ''}) {
-    final f = _songFilter(query: query);
-    return _db
-        .customSelect(
-          'SELECT * FROM songs ${f.where} ${_songOrder()}',
-          variables: f.vars,
-          readsFrom: {_db.songs},
-        )
-        .watch()
-        .map((rows) => [for (final r in rows) _db.songs.map(r.data)]);
   }
 
   Future<LibraryPage<Song>> songs({

@@ -186,12 +186,6 @@ class KaraokeSession extends ChangeNotifier {
     return at;
   }
 
-  /// How many words of line [index] have been sung.
-  int wordsSung(int index) {
-    if (index < 0 || index >= file.lines.length) return 0;
-    return file.lines[index].words.where((w) => w.tick <= tick).length;
-  }
-
   @override
   void dispose() {
     _gone = true;

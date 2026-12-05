@@ -121,20 +121,17 @@ void main() {
     next.dispose();
   });
 
-  test('the line and the words sung follow the ticks', () async {
+  test('the line follows the ticks', () async {
     await s.start(SoundfontChoice.bundled);
     expect(s.file.lines.length, 5);
     engine.tick = 0;
     await s.refresh();
     expect(s.lineIndex, 0);
-    expect(s.wordsSung(0), 1);
     engine.tick = 480;
     await s.refresh();
-    expect(s.wordsSung(0), 2);
     engine.tick = 960 - 100;
     await s.refresh();
     expect(s.lineIndex, 1, reason: 'a line shows a beat before it is sung');
-    expect(s.wordsSung(1), 0);
     engine.tick = 2000;
     await s.refresh();
     expect(s.lineIndex, 2);

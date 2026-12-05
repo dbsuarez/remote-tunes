@@ -442,6 +442,4 @@ class TagCleanupService {
         variables: [Variable<String>(status)]);
   }
 
-  /// Forgets what was found, so the next search asks about every song again.
-  Future<int> clearSuggestions() => db.customUpdate('DELETE FROM tag_suggestions');
 }

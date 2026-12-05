@@ -22,6 +22,36 @@ import 'queue_peek.dart';
 ///
 /// It works on a [PlaybackSession], so it does not matter whether the music is
 /// on this phone or on another one.
+/// How Now Playing behaves, from the settings (passed down as one thing, not eight).
+class NowPlayingOptions {
+  const NowPlayingOptions({
+    this.swipeSongs = false,
+    this.landscape = false,
+    this.lyricsStage = false,
+    this.lyricsStagePortrait = false,
+    this.visualizerOnCover = false,
+    this.visualizerPosition = Alignment.bottomCenter,
+  });
+
+  /// A sideways swipe changes the song.
+  final bool swipeSongs;
+
+  /// Turning the phone on its side opens the sideways player (and a button on the cover does too).
+  final bool landscape;
+
+  /// The full-screen lyrics are the new view (with backgrounds), not the old one.
+  final bool lyricsStage;
+
+  /// ... and also with the phone upright (else upright keeps the old view, with the cover and the title).
+  final bool lyricsStagePortrait;
+
+  /// The visualizer goes over the dimmed cover, and gives way to the lyrics.
+  final bool visualizerOnCover;
+
+  /// Where on the cover the visualizer sits (when it is on the cover).
+  final Alignment visualizerPosition;
+}
+
 class NowPlayingView extends StatefulWidget {
   const NowPlayingView({
     super.key,
@@ -32,31 +62,11 @@ class NowPlayingView extends StatefulWidget {
     this.lyricsRequests,
     this.visualizer,
     this.visualizerButton,
-    this.visualizerOnCover = false,
-    this.visualizerPosition = Alignment.bottomCenter,
-    this.swipeSongs = false,
-    this.landscape = false,
-    this.lyricsStage = false,
-    this.lyricsStagePortrait = false,
+    this.options = const NowPlayingOptions(),
   });
 
-  /// The full-screen lyrics are the new view (with backgrounds), not the old one.
-  final bool lyricsStage;
-
-  /// ... and also with the phone upright (else upright keeps the old view, with the cover and the title).
-  final bool lyricsStagePortrait;
-
-  /// Turning the phone on its side opens the sideways player (and a button on the cover does too).
-  final bool landscape;
-
-  /// A sideways swipe changes the song.
-  final bool swipeSongs;
-
-  /// Where on the cover the visualizer sits (when it is on the cover).
-  final Alignment visualizerPosition;
-
-  /// The visualizer goes over the dimmed cover, and gives way to the lyrics.
-  final bool visualizerOnCover;
+  /// How this screen behaves (from the settings).
+  final NowPlayingOptions options;
 
   /// A button in the row of quick actions, to the left of the volume button, that shows or
   /// hides the visualizer (null: none, e.g. when controlling another phone).
@@ -99,9 +109,9 @@ class NowPlayingViewState extends State<NowPlayingView> {
   }
 
   void _watchTilt() {
-    if (widget.landscape && _tilt == null) {
+    if (widget.options.landscape && _tilt == null) {
       _tilt = TiltWatcher(onChange: _tilted)..start();
-    } else if (!widget.landscape && _tilt != null) {
+    } else if (!widget.options.landscape && _tilt != null) {
       _tilt!.stop();
       _tilt = null;
     }
@@ -109,7 +119,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
 
   /// The phone was turned on its side (or stood up again). It only counts while this screen is the one in view.
   void _tilted(bool sideways) {
-    if (!mounted || !widget.landscape) return;
+    if (!mounted || !widget.options.landscape) return;
     if (sideways) {
       final inView = TickerMode.of(context) && (ModalRoute.of(context)?.isCurrent ?? true);
       if (inView && !_sidewaysOpen && !widget.session.state.isExternal) _openSideways(byTilt: true);
@@ -154,7 +164,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
   Widget _nightButton() => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.landscape && !widget.session.state.isExternal)
+          if (widget.options.landscape && !widget.session.state.isExternal)
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: Material(
@@ -426,7 +436,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
                   // Fitted to the screen: it only scrolls on a very small one, or to what is below (the
                   // other phone's "Play on this phone too").
                   SwipeSongs(
-                    enabled: widget.swipeSongs && enabled && p.canSkip,
+                    enabled: widget.options.swipeSongs && enabled && p.canSkip,
                     onNext: () => _run(session.next),
                     onPrevious: () => _run(session.previous),
                     child: SingleChildScrollView(
@@ -457,19 +467,19 @@ class NowPlayingViewState extends State<NowPlayingView> {
                               isPlaying: p.isPlaying,
                               enabled: enabled,
                               fetch: session.lyrics,
-                              stageFullscreen: widget.lyricsStage,
-                              stagePortrait: widget.lyricsStagePortrait,
+                              stageFullscreen: widget.options.lyricsStage,
+                              stagePortrait: widget.options.lyricsStagePortrait,
                               onSeek: (s) => _run(() => session.seek(s)),
                               // Top-left while the cover shows; the lyrics' fullscreen button
                               // has that corner when they show.
                               coverAction: _playlistButton(context, p),
                               cornerAction: _nightButton(),
-                              overlayAlignment: widget.visualizerPosition,
-                              overlay: widget.visualizerOnCover && widget.visualizer != null
+                              overlayAlignment: widget.options.visualizerPosition,
+                              overlay: widget.options.visualizerOnCover && widget.visualizer != null
                                   ? widget.visualizer!(p.isPlaying)
                                   : null,
                             ),
-                            underCover: widget.visualizer != null && !widget.visualizerOnCover
+                            underCover: widget.visualizer != null && !widget.options.visualizerOnCover
                                 ? Padding(
                                     padding: const EdgeInsets.only(top: 8),
                                     child: widget.visualizer!(p.isPlaying),

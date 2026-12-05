@@ -16,24 +16,28 @@ import 'tag_reader_test.dart' show flac, mp3;
 
 void main() {
   group('songs picked from this computer', () {
-    test('the details come from the folders and the file name', () {
-      final c = localCatalog(const [
+    Future<CloudCatalog> localCatalog(List<LocalSongFile> files, {int start = 0}) async =>
+        (await readLocalLibrary(files, store: MemoryLocalStore(), covers: CoverCache((b, m) => 'blob:c'), start: start)).catalog;
+
+    test('the details come from the folders and the file name', () async {
+      final c = await localCatalog(const [
         LocalSongFile(name: '03 - Roads.mp3', url: 'blob:x/1', folder: 'Portishead/Dummy', size: 10),
         LocalSongFile(name: 'Daft Punk - One More Time.flac', url: 'blob:x/2'),
         LocalSongFile(name: 'plain.wav', url: 'blob:x/3', folder: 'Mixes'),
       ]);
       expect(c.songs.map((s) => s.id).toSet().length, 3, reason: 'every song has its own id');
-      final a = c.songs[0];
+      CloudSong named(String t) => c.songs.firstWhere((s) => s.title == t);
+      final a = named('Roads');
       expect([a.title, a.artist, a.album, a.track, a.audioKey, a.sizeBytes], ['Roads', 'Portishead', 'Dummy', 3, 'blob:x/1', 10]);
-      final b = c.songs[1];
+      final b = named('One More Time');
       expect([b.title, b.artist, b.album], ['One More Time', 'Daft Punk', '']);
-      final d = c.songs[2];
+      final d = named('plain');
       expect([d.title, d.artist, d.album], ['plain', '', 'Mixes']);
     });
 
-    test('more songs added later get ids that do not clash', () {
-      final first = localCatalog(const [LocalSongFile(name: 'a.mp3', url: 'blob:x/1')]);
-      final more = localCatalog(const [LocalSongFile(name: 'b.mp3', url: 'blob:x/2')], start: first.songs.length);
+    test('more songs added later get ids that do not clash', () async {
+      final first = await localCatalog(const [LocalSongFile(name: 'a.mp3', url: 'blob:x/1')]);
+      final more = await localCatalog(const [LocalSongFile(name: 'b.mp3', url: 'blob:x/2')], start: first.songs.length);
       expect(first.changed(add: more.songs).songs.map((s) => s.id).toSet().length, 2);
     });
 

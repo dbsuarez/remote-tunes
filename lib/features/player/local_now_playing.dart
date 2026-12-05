@@ -23,29 +23,11 @@ class LocalNowPlaying extends StatefulWidget {
     this.lyricsRequests,
     this.visualizer,
     this.visualizerButton,
-    this.visualizerOnCover = false,
-    this.visualizerPosition = Alignment.bottomCenter,
-    this.swipeSongs = false,
-    this.landscape = false,
-    this.lyricsStage = false,
-    this.lyricsStagePortrait = false,
+    this.options = const NowPlayingOptions(),
   });
 
-  /// The full-screen lyrics are the new view.
-  final bool lyricsStage;
-  final bool lyricsStagePortrait;
-
-  /// The phone turned on its side opens the sideways player.
-  final bool landscape;
-
-  /// A sideways swipe changes the song.
-  final bool swipeSongs;
-
-
-  final Alignment visualizerPosition;
-
-  /// Draw the visualizer over the dimmed cover (and not at the same time as the lyrics).
-  final bool visualizerOnCover;
+  /// How Now Playing behaves (from the settings).
+  final NowPlayingOptions options;
 
   final Widget? visualizerButton;
 
@@ -122,12 +104,7 @@ class _LocalNowPlayingState extends State<LocalNowPlaying> {
       lyricsRequests: widget.lyricsRequests,
       visualizer: widget.visualizer,
       visualizerButton: widget.visualizerButton,
-      visualizerOnCover: widget.visualizerOnCover,
-      swipeSongs: widget.swipeSongs,
-      landscape: widget.landscape,
-      lyricsStage: widget.lyricsStage,
-      lyricsStagePortrait: widget.lyricsStagePortrait,
-      visualizerPosition: widget.visualizerPosition,
+      options: widget.options,
     );
   }
 }
