@@ -15,6 +15,7 @@ import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_playlist_ui.dart';
+import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
@@ -181,6 +182,12 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       appBar: AppBar(
         title: const Text('Karaoke'),
         actions: [
+          IconButton(
+            key: const Key('karaoke-tv-screen'),
+            tooltip: 'Use this device as a TV screen',
+            icon: const Icon(Icons.tv_rounded),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
+          ),
           IconButton(key: const Key('karaoke-sounds'), tooltip: 'Sounds', icon: const Icon(Icons.piano_rounded), onPressed: _sounds),
           IconButton(key: const Key('karaoke-folder'), tooltip: 'Choose the folder', icon: const Icon(Icons.folder_open_rounded), onPressed: _chooseFolder),
         ],
