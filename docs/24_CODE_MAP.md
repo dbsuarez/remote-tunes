@@ -1,0 +1,84 @@
+# RemoteTunes: code map
+
+A short map of how the code is put together and where things are, for starting a session without searching the whole project. It is
+not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [04](04_NETWORK_PROTOCOL.md); what is built is in
+[20](20_NEXT_TASKS.md); what the owner has tried on a phone is in [19](19_PHONE_TEST_CHECKLIST.md).) Written 2026-12-05, at v1.0.70.
+
+## One app, three ways to run it
+- **Player** (the phone that has the music): the app, `lib/main.dart`. It plays, keeps the library (Drift database), and serves
+  Controllers.
+- **Controller**: the same app on another phone, driving a Player over local Wi-Fi or an online relay (Supabase).
+- **Web**: `lib/main_web.dart` → `lib/web/`. A browser page (GitHub Pages) that is a Controller, and can also play the owner's
+  **Cloud Library** (songs in his own Cloudflare R2 bucket) in the browser. It must not use phone-only code (`dart:io`, drift,
+  just_audio's platform parts...): `test/web_safety_test.dart` checks the web import graph.
+
+## Folders of `lib/`
+| Folder | What is in it |
+|---|---|
+| `core/` | Things shared everywhere and free of UI state: the protocol (`protocol/`), models, the router (`router/app_router.dart`, go_router), theme and skins, `session/playback_session.dart`, lyrics parsing (`lyrics/lrc.dart`), widgets used by many screens |
+| `data/` | The Drift database (`database/`) and repositories (`settings_repository.dart`, `library_repository.dart`) |
+| `providers/` | Riverpod providers: `connection_providers.dart` (the player core, the Controller client), `library_providers.dart`, `shell_providers.dart` |
+| `features/` | One folder per feature (below) |
+| `web/` | The web page: `web_app.dart`, `web_storage.dart`, and `studio/` (the three-panel studio) |
+
+## Features (`lib/features/`)
+- **`player/`**: playback on the Player. `player_core.dart` (what lives as long as the app), `queue_playback_engine.dart` (the queue
+  and everything about a song changing), `audio/` (the sound itself, see below), `eq/` (equalizer, effects), `server/` (the
+  WebSocket and relay server that answers Controllers), `local_session.dart`, `lyrics_service.dart`, `sleep_timer.dart`.
+- **`controller/`**: the Controller side: `controller_client.dart` (connection and commands), `remote_session.dart`.
+- **`music/`**: the library screens and Now Playing: `now_playing_view.dart`, `music_source.dart` (see below), `lyrics_view.dart`,
+  `landscape_player.dart` (the sideways Now Playing), queue and search screens.
+- **`library/`**: importing, scanning folders, the file browser (`folder_browser.dart`), tags.
+- **`ambience/`**: Ambience (layered sounds), **Journeys** (binaural/isochronic/solfeggio over time) and **SBG sessions**.
+  `ambience_controller.dart` is the brain, `ambience_view.dart` the screen (both very large), `ambience_phone.dart` the SoLoud
+  engine and files, `ambience_commands.dart` + `ambience_remote.dart` the remote control of it, `ambience_journey_*`, `ambience_sbg_*`.
+- **`karaoke/`**: `.kar`/`.mid` songs: `midi_file.dart` (reader, key change), `karaoke_engine.dart` (FluidSynth through
+  `flutter_midi_pro`), `karaoke_session.dart`, `karaoke_player.dart`, `karaoke_library.dart`, `karaoke_playlists.dart`,
+  `soundfont_store.dart`; and the **full-screen words**: `lyric_stage.dart` (`LyricStage`, `StageWords`, `StageTwoLines`),
+  `stage_backdrop.dart` (moving colours, picture, video, placement), `backdrop_fit.dart`. The stage is also used by the sideways player,
+  the web studio and the full-screen lyrics of Now Playing.
+- **`cloud/`**: the Cloud Library: `cloud_service.dart` (catalog `catalog.json` + files in R2), `r2_client.dart`, `sigv4.dart`,
+  `cloud_library_view.dart` (the page), `cloud_song_edit.dart`, `cloud_web_upload.dart`.
+- **`shell/`**: `app_shell.dart` (tabs, drawer, mini player), help, launcher shortcuts. **`settings/`**, **`update/`** (self-update from
+  GitHub Releases; `assets/changelog.md` is what *What's new* shows and the release notes), **`online_library/`** (Jamendo), **`group/`**
+  (group play), **`insights/`**, **`backup/`**, **`tagging/`**, **`external/`** (other music apps).
+
+## The pieces that connect things (learn these first)
+- **`PlaybackSession`** (`core/session/`): what a Now Playing screen drives: state, play/pause/seek/next, lyrics, cover. Three
+  implementations: `LocalSession` (this phone), `RemoteSession` (another phone) and `CloudPlayer` (the browser, `web/studio/`).
+- **`MusicSource`** (`features/music/music_source.dart`): the library and the queue behind a screen (songs, playlists, artists,
+  albums, queue). `LocalMusicSource`, `RemoteMusicSource`, `CloudMusicSource`. A screen written against these two works for all three.
+- **`AudioBackend`** (`player/audio/audio_backend.dart`): what makes the Player's sound: `JustAudioBackend` (+ `CrossfadeBackend` with two
+  of them) or `SoLoudBackend` (the **Studio engine**, chosen in Settings at start). Android effects (equalizer, bass boost, reverb)
+  are in `EffectsSupport.kt` / `LoudnessSupport.kt` under `android/`.
+- **`AmbienceEngine` / `AmbienceFiles` / `PcmSynth`** (Ambience), **`KaraokeEngine`** (karaoke), **`BrowserAudio`** (web): the small
+  interfaces that keep the real audio out of the logic, so tests use fakes.
+- **`PlayerCore`** (`player/player_core.dart`) is created by `playerCoreProvider`; the server answers Controllers from it.
+
+## How the web studio is built (`lib/web/studio/`)
+`StudioShell` (three resizable panels, top bar, bottom bar, narrow pages) is written only against `PlaybackSession` + `MusicSource`.
+`web_app.dart` shows it over a phone (`RemoteSession`) or over the cloud (`CloudStudio` → `CloudPlayer` → `BrowserAudio`/just_audio).
+Panel widths: `panel_layout.dart`. Full-screen lyrics: `web_lyrics_stage.dart` (`LiveSession` tells it of every change). Plan: [23](23_WEB_STUDIO_PLAN.md).
+
+## Working here
+- **Run things** (Windows, PowerShell): `fvm flutter analyze`, `fvm flutter test --timeout 120s -r failures-only` (about 2,500 tests,
+  a few minutes; set `$env:TEMP`/`$env:TMP` to `D:\tmp`), then stop `flutter_tester`/`dart` processes. A trial on the phone:
+  `powershell -NoProfile -File tool\preview.ps1` (builds, installs over the app, keeps data). A look at the web studio with made-up songs:
+  `tool/studio_demo/`.
+- **Release:** the version comes from the git tag (`v1.0.N`); the Release workflow builds the APK and uses `assets/changelog.md`
+  for the notes; `pages.yml` deploys the web page on a push to `main`. **Tag and push only when the owner says "push and tag".**
+- **Docs to keep in step with a change:** `19` (what to try on a phone), `20` (what is built), `22` (the owner's guide, also shown in
+  Help), `assets/changelog.md` (a new heading per version).
+- **Never commit** the untracked owner docs (`docs/remotetunes-*.md`, `docs/sleep_timer/`) or the git-ignored secrets
+  (`docs/Freesound.txt`, `cloudflare_r2.txt`, `jamendo.txt`): add files by name, not `git add docs`.
+
+## Things that have bitten
+- Tests: animations that never stop (`Aurora`, fireflies) make `pumpAndSettle` time out: tests use a plain background and
+  `test/flutter_test_config.dart` holds some still. A `rootBundle` read kept from an earlier test never answers (`evict` it).
+  Real file or network work needs `tester.runAsync`. A lazy list builds only what is on screen: scroll to it before looking for it.
+- Shell: a backslash escape (`\n`) inside a heredoc becomes a real character; write such files with the editor tool. Files here use CRLF
+  on disk: edit with scripts that keep it.
+- The web graph: anything imported by `main_web.dart` must be web-safe (`dart:io` only in the allow-list of `web_safety_test.dart`).
+- Android: the phone's equalizer can be missing (never let it stop a song); the karaoke synthesizer and SoLoud both ship codec
+  libraries (`pickFirsts` in `android/app/build.gradle.kts`); `AndroidManifest` no longer locks portrait (the app does in `main.dart`).
+- Very large files worth splitting some day: `ambience_view.dart` (3,600 lines), `ambience_controller.dart` (1,900), `studio_shell.dart` (1,400).

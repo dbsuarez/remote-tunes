@@ -1,5 +1,7 @@
 # RemoteTunes — Architecture (v2)
 
+> This page is about the connection between the phones. How the code is laid out (folders, the main interfaces, how to work in it) is in [24_CODE_MAP.md](24_CODE_MAP.md).
+
 ## Overview
 Offline-first, online-optional.
 
