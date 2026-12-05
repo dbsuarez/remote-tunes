@@ -28,10 +28,12 @@ class LocalNowPlaying extends StatefulWidget {
     this.swipeSongs = false,
     this.landscape = false,
     this.lyricsStage = false,
+    this.lyricsStagePortrait = false,
   });
 
   /// The full-screen lyrics are the new view.
   final bool lyricsStage;
+  final bool lyricsStagePortrait;
 
   /// The phone turned on its side opens the sideways player.
   final bool landscape;
@@ -124,6 +126,7 @@ class _LocalNowPlayingState extends State<LocalNowPlaying> {
       swipeSongs: widget.swipeSongs,
       landscape: widget.landscape,
       lyricsStage: widget.lyricsStage,
+      lyricsStagePortrait: widget.lyricsStagePortrait,
       visualizerPosition: widget.visualizerPosition,
     );
   }

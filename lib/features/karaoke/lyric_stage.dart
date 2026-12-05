@@ -455,7 +455,6 @@ class _StageWordsState extends State<StageWords> {
                 ],
                 fontSize: big,
                 weight: FontWeight.w800,
-                maxLines: 3,
               ),
             ),
           ),
@@ -512,7 +511,6 @@ class StageTwoLines extends StatelessWidget {
               spans: [for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? accent : Colors.white))],
               fontSize: big,
               weight: FontWeight.w800,
-              maxLines: 2,
             ),
           );
         }
@@ -537,15 +535,14 @@ class StageTwoLines extends StatelessWidget {
   }
 }
 
-/// Words with a thin dark outline and a shadow: readable on a bright picture or a busy video.
+/// Words with a thin dark outline and a shadow: readable on a bright picture or a busy video. A long line goes on to as many
+/// lines as it needs: the words are never cut short.
 class _Outlined extends StatelessWidget {
-  const _Outlined({super.key, required this.spans, required this.fontSize, required this.weight, this.maxLines = 2});
+  const _Outlined({super.key, required this.spans, required this.fontSize, required this.weight});
 
   final List<TextSpan> spans;
   final double fontSize;
   final FontWeight weight;
-  final int maxLines;
-
   @override
   Widget build(BuildContext context) {
     final stroke = Paint()
@@ -558,12 +555,10 @@ class _Outlined extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        Text.rich(root(base.copyWith(foreground: stroke)), textAlign: TextAlign.center, maxLines: maxLines, overflow: TextOverflow.ellipsis),
+        Text.rich(root(base.copyWith(foreground: stroke)), textAlign: TextAlign.center),
         Text.rich(
           root(base.copyWith(shadows: const [Shadow(blurRadius: 8, color: Colors.black54)])),
           textAlign: TextAlign.center,
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

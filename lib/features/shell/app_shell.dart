@@ -277,6 +277,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
           landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
           lyricsStage: ref.watch(settingsProvider).valueOrNull?.lyricsStage ?? true,
+          lyricsStagePortrait: ref.watch(settingsProvider).valueOrNull?.lyricsStagePortrait ?? false,
           suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     } else {
       final core = ref.watch(playerCoreProvider);
@@ -293,6 +294,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
               landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
               lyricsStage: ref.watch(settingsProvider).valueOrNull?.lyricsStage ?? true,
+              lyricsStagePortrait: ref.watch(settingsProvider).valueOrNull?.lyricsStagePortrait ?? false,
               suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     }
 
@@ -504,6 +506,7 @@ class _Active {
     bool swipe = false,
     bool landscape = false,
     bool lyricsStage = false,
+    bool lyricsStagePortrait = false,
     bool suggestions = true,
   }) {
     final session = RemoteSession(client: client, connection: conn);
@@ -542,6 +545,7 @@ class _Active {
           swipeSongs: swipe,
           landscape: landscape,
           lyricsStage: lyricsStage,
+          lyricsStagePortrait: lyricsStagePortrait,
           onOpenLibrary: goLibrary,
           lyricsRequests: lyricsRequests,
         ),
@@ -620,6 +624,7 @@ class _Active {
       bool swipe = false,
       bool landscape = false,
       bool lyricsStage = false,
+      bool lyricsStagePortrait = false,
       bool suggestions = true}) {
     final playback = ref.watch(playerPlaybackProvider).valueOrNull ?? core.engine.state;
     final source = LocalMusicSource(core.library, core.engine);
@@ -642,6 +647,7 @@ class _Active {
         swipeSongs: swipe,
         landscape: landscape,
         lyricsStage: lyricsStage,
+        lyricsStagePortrait: lyricsStagePortrait,
         visualizerButton: Builder(
           builder: (context) => HapticButton(
             kind: HapticKind.selection,

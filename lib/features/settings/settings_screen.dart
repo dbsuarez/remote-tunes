@@ -992,6 +992,20 @@ final List<_Group> _groups = [
         ),
       ),
       _Entry(
+        id: 'lyrics-stage-portrait',
+        title: 'New full-screen lyrics when upright',
+        keywords: 'lyrics full screen portrait upright cover album art title old new now playing',
+        build: (c) => SwitchListTile(
+          key: const Key('lyrics-stage-portrait'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.stay_current_portrait_rounded),
+          title: const Text('New full-screen lyrics when upright'),
+          subtitle: const Text('Off: with the phone upright, the full-screen lyrics keep the old view, with the album art and the title of the song. Sideways always uses the new one (when it is on).'),
+          value: c.s.lyricsStagePortrait,
+          onChanged: c.repo.setLyricsStagePortrait,
+        ),
+      ),
+      _Entry(
         id: 'cloud',
         title: 'Cloud Library',
         keywords: 'cloud library r2 cloudflare upload songs bucket keys storage',

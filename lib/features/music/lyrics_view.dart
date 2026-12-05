@@ -105,10 +105,14 @@ class CoverWithLyrics extends StatefulWidget {
     this.overlay,
     this.overlayAlignment = Alignment.center,
     this.stageFullscreen = false,
+    this.stagePortrait = false,
   });
 
   /// The full-screen button opens the new view (the one of the karaoke screens, with backgrounds), not the old one.
   final bool stageFullscreen;
+
+  /// The new view also with the phone upright: off, upright uses the old view (the cover and the title with the words).
+  final bool stagePortrait;
 
   /// Where [overlay] sits on the cover.
   final Alignment overlayAlignment;
@@ -228,7 +232,8 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
 
   void _fullscreen() {
     Haptics.selection();
-    if (widget.stageFullscreen) {
+    final upright = MediaQuery.orientationOf(context) == Orientation.portrait;
+    if (widget.stageFullscreen && (!upright || widget.stagePortrait)) {
       final id = widget.songId;
       if (id != null && id > 0) _lyrics.load(id);
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingLyricsStage(controller: _lyrics, tick: _tick, onSeek: widget.onSeek)));

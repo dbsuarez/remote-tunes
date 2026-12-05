@@ -3,7 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.72 — Studio engine: crossfade and a next song that always starts
+## 1.0.72 — Lyrics backgrounds, Studio engine crossfade, offline web player
+- **Lyrics background, fit and move:** the whole picture or video is shown with a **frame in the shape of the screen** over it: what is inside the frame is what will be seen, the rest is darkened. Drag the frame to move it, pinch or drag a corner to zoom, *Fill the screen*, *Show it whole*, *Reset*, and *Preview* to see the result with the words.
+- **Upright and sideways can have their own background** (a switch in the background window, on by default; until you choose one upright it shows the same as sideways). Karaoke and the lyrics of Now Playing, on the phone and on the web.
+- **Tap to jump:** a button in the bar of the full-screen lyrics turns off jumping to a line when you tap it, so a tap brings the bar up. A long press brings the bar up in either case.
+- **Upright full-screen lyrics of Now Playing** keep the old view, with the album art and the title (Settings > Lyrics and online > *New full-screen lyrics when upright* to use the new one there too). Sideways uses the new view.
+- **Long lines** of lyrics are no longer cut with "…": they wrap to as many lines as they need.
+- **The video background carries on** when the lyrics go full screen or back, instead of starting again.
 - **Studio engine:** **Crossfade now works** with it (Settings > Crossfade): the next song rises as the one playing falls, also when you press Next. It did nothing before.
 - **Studio engine:** if the sound of a song stops without the app being told it ended, the next song now starts after a second instead of the player staying silent.
 - **Web player, offline files** now read the tags and covers of MP3, FLAC and M4A, remember your folder (Chrome and Edge) so it opens again next visit, and edit songs and covers (kept in the browser; the files are never touched).

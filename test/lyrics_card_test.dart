@@ -22,6 +22,7 @@ Widget host(
   String title = 'Killing in the Name',
   String artist = 'Rage',
   bool stage = false,
+  bool stagePortrait = false,
 }) =>
     MaterialApp(
       theme: ThemeData.dark(useMaterial3: true),
@@ -39,6 +40,7 @@ Widget host(
             fetch: fetch,
             onSeek: onSeek,
             stageFullscreen: stage,
+            stagePortrait: stagePortrait,
           ),
         ),
       ),
@@ -206,6 +208,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NowPlayingLyricsStage), findsNothing);
       expect(find.byType(LyricsCard), findsOneWidget, reason: 'back on the card');
+    });
+
+    testWidgets('held upright it keeps the old view (the cover and the title) unless the upright setting is on; sideways always has the new one', (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      Future<void> openIn(Size size, {required bool stagePortrait}) async {
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(host((id) async => synced, position: 13, stage: true, stagePortrait: stagePortrait));
+        await show(tester);
+        await tester.tap(find.byTooltip('Show fullscreen'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+
+      await openIn(const Size(400, 800), stagePortrait: false);
+      expect(find.byType(LyricsLightbox), findsOneWidget, reason: 'upright: the old view, with the album art and the title');
+      expect(find.byType(NowPlayingLyricsStage), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await openIn(const Size(400, 800), stagePortrait: true);
+      expect(find.byType(NowPlayingLyricsStage), findsOneWidget, reason: 'upright, with the setting on');
+      await tester.pumpWidget(const SizedBox());
+      await openIn(const Size(800, 400), stagePortrait: false);
+      expect(find.byType(NowPlayingLyricsStage), findsOneWidget, reason: 'sideways: the new view');
     });
 
     testWidgets('a tap on a line jumps the song, as in the old view', (tester) async {

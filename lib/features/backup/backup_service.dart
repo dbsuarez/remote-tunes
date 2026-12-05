@@ -100,6 +100,7 @@ class BackupService {
     SettingKeys.swipeNowPlaying,
     SettingKeys.landscapeNowPlaying,
     SettingKeys.lyricsStage,
+    SettingKeys.lyricsStagePortrait,
     SettingKeys.queueSortRewrites,
     // So a phone set up again from its backup is itself again.
     SettingKeys.deviceName,

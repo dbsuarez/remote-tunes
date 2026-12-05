@@ -3,6 +3,7 @@
 /// layer on top keeps the words readable; how dark is the owner's to set.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -287,6 +288,57 @@ class _AuroraState extends State<_Aurora> with SingleTickerProviderStateMixin {
   }
 }
 
+/// The videos in use, one player for each file however many places show it: the lyrics going full screen or back, a preview
+/// opening over them, then change which widget shows the video but not the video, which carries on where it was. A player
+/// nobody shows any more is let go after a moment, not at once (the new view is often built just after the old one is gone).
+class _VideoPool {
+  static final _entries = <String, _PoolEntry>{};
+
+  static Future<VideoPlayerController> acquire(String path) {
+    final e = _entries.putIfAbsent(path, () => _PoolEntry(path));
+    e.refs++;
+    e.letGo?.cancel();
+    e.letGo = null;
+    return e.ready;
+  }
+
+  static void release(String path) {
+    final e = _entries[path];
+    if (e == null) return;
+    if (--e.refs > 0) return;
+    e.letGo?.cancel();
+    e.letGo = Timer(const Duration(seconds: 4), () {
+      if (e.refs > 0) return;
+      _entries.remove(path);
+      e.ready.then((c) => c.dispose(), onError: (Object _) {});
+    });
+  }
+}
+
+class _PoolEntry {
+  _PoolEntry(String path) {
+    ready = () async {
+      // Mixed with the other sound: the song must not stop because a video is behind the words.
+      final c = VideoPlayerController.file(File(path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+      try {
+        await c.initialize();
+        await c.setVolume(0);
+        await c.setLooping(true);
+        await c.play();
+      } catch (_) {
+        await c.dispose();
+        _VideoPool._entries.remove(path);
+        rethrow;
+      }
+      return c;
+    }();
+  }
+
+  late final Future<VideoPlayerController> ready;
+  int refs = 0;
+  Timer? letGo;
+}
+
 /// A video file, silent and over and over, covering its space.
 class _LoopingVideo extends StatefulWidget {
   const _LoopingVideo({super.key, required this.path, this.fit = BoxFit.cover, this.onSize});
@@ -313,15 +365,14 @@ class _LoopingVideoState extends State<_LoopingVideo> {
 
   Future<void> _start() async {
     try {
-      // Mixed with the other sound: the song must not stop because a video is behind the words.
-      final c = VideoPlayerController.file(File(widget.path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+      final c = await _VideoPool.acquire(widget.path);
+      if (!mounted) {
+        _VideoPool.release(widget.path);
+        return;
+      }
       _c = c;
-      await c.initialize();
       widget.onSize?.call(c.value.size);
-      await c.setVolume(0);
-      await c.setLooping(true);
-      await c.play();
-      if (mounted) setState(() {});
+      setState(() {});
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
@@ -329,7 +380,7 @@ class _LoopingVideoState extends State<_LoopingVideo> {
 
   @override
   void dispose() {
-    _c?.dispose();
+    if (_c != null || !_failed) _VideoPool.release(widget.path);
     super.dispose();
   }
 
