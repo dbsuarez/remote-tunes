@@ -65,6 +65,12 @@ abstract class LocalFolderAccess {
   Future<void> forget(SavedFolder folder);
 }
 
+/// Whether the studio opened on the offline side last time (read when the page starts, so it opens on the right side at once).
+final studioOfflineStartProvider = Provider<bool>((ref) => false);
+
+/// Remembers which side the studio is on, for the next visit.
+final studioOfflineSaveProvider = Provider<void Function(bool offline)>((ref) => (_) {});
+
 /// Where the offline studio keeps edits, covers and which folders to open (memory unless the page provides a real one).
 final localStoreProvider = Provider<LocalStore>((ref) => MemoryLocalStore());
 

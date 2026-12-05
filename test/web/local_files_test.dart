@@ -165,6 +165,26 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('the studio opens on the side it was on last time, and remembers a change', (tester) async {
+      final saved = <bool>[];
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          cloudConfigProvider.overrideWith((ref) async => const CloudConfig()),
+          localSongPickerProvider.overrideWithValue(({required bool folder}) async => const []),
+          studioOfflineStartProvider.overrideWithValue(true),
+          studioOfflineSaveProvider.overrideWithValue(saved.add),
+        ],
+        child: MaterialApp(theme: ThemeData.dark(), home: CloudStudio(audio: FakeAudio.new, modeSwitch: const SizedBox())),
+      ));
+      await tester.pump();
+      expect(find.byKey(const Key('local-pick-folder')), findsOneWidget, reason: 'offline from the very first frame');
+      await tester.tap(find.text('Online'));
+      await settle(tester);
+      expect(saved, [false]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
     testWidgets('the switch is not there where the browser cannot pick files', (tester) async {
       await tester.pumpWidget(ProviderScope(
         overrides: [cloudConfigProvider.overrideWith((ref) async => const CloudConfig())],

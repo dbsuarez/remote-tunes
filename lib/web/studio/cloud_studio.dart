@@ -65,7 +65,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
   bool _loading = true;
 
   // The offline side: songs picked from this computer, played through the same studio.
-  bool _local = false;
+  late bool _local = ref.read(studioOfflineStartProvider) && _canLocal;
   CloudPlayer? _localPlayer;
   final _localFiles = <String, LocalSongFile>{}; // song id -> the file it came from
   CoverCache? _covers;
@@ -82,16 +82,11 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
   /// Remembers which side the owner was on, and opens the folders remembered from last time if the browser still lets it.
   Future<void> _initLocal() async {
     final access = ref.read(localFolderAccessProvider);
-    final store = ref.read(localStoreProvider);
     try {
-      final mode = await store.get('mode');
       final saved = await access?.saved() ?? const <SavedFolder>[];
       if (!mounted) return;
-      setState(() {
-        _saved = saved;
-        if (mode == 'offline' && _canLocal) _local = true;
-      });
-      if (mode == 'offline' && access != null) {
+      setState(() => _saved = saved);
+      if (_local && access != null) {
         for (final f in saved) {
           final scan = await access.open(f, prompt: false);
           if (scan != null && mounted) await _ingest(scan.files);
@@ -102,7 +97,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
 
   void _setLocal(bool v) {
     setState(() => _local = v);
-    ref.read(localStoreProvider).put('mode', v ? 'offline' : 'online');
+    ref.read(studioOfflineSaveProvider)(v);
   }
 
   Future<void> _load() async {
