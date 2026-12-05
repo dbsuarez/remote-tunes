@@ -15,6 +15,7 @@ import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_playlist_ui.dart';
+import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
 import 'soundfont_store.dart';
 
@@ -256,6 +257,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                                 _open(path);
                               } else if (v == 'playlist') {
                                 addSongsToKaraokePlaylist(context, _playlists, [path]);
+                              } else if (v == 'tags') {
+                                editKaraokeTags(context, path);
                               } else if (v == 'all') {
                                 // Everything shown now, from this song on, one after the other.
                                 _open(path, queue: shown);
@@ -264,6 +267,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                             itemBuilder: (_) => [
                               const PopupMenuItem(value: 'play', child: Text('Play')),
                               const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
+                              const PopupMenuItem(value: 'tags', child: Text('Edit title and artist')),
                               const PopupMenuItem(value: 'all', child: Text('Play this list from here')),
                             ],
                           ),

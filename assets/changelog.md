@@ -8,6 +8,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **Choose what the full-screen lyrics show:** Settings > *What the full-screen lyrics show*, one switch per part (player buttons, song name, song list, background button, jump button, extra controls, song name at the start, cover art and title), separately for the phone upright and sideways.
 - **Cover art and title** at the top of the upright full-screen lyrics (sideways: small, at the corner).
 - The new full-screen lyrics are now **on by default** upright too.
+- **Edit the title and artist of a karaoke song:** in the karaoke list, ⋮ > *Edit title and artist*. It is written into the .kar or .mid file itself (the music and the words are not touched), and shows in the player.
 - **Karaoke, two lines:** the lines now scroll up one at a time: when the second line is sung, it moves up and the next line appears under it.
 
 ## 1.0.74 — Karaoke bar fix

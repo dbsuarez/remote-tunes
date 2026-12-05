@@ -41,6 +41,7 @@ Uint8List smf({int ppq = 480, List<(int, int, String)> metas = const [], int not
 }
 
 void main() {
+  tagsTests();
   test('words come from Lyric events, a / starts a new line, and the tempo gives the seconds', () {
     final f = MidiFile.parse(smf(metas: [
       for (var i = 0; i < 4; i++) (i * 100, 5, i == 0 ? 'Hel' : 'lo '),
@@ -100,6 +101,12 @@ void main() {
         if (m.hasLyrics) words++;
         expect(m.totalSeconds, greaterThan(5), reason: f.path);
         expect(m.transposed(-3).length, m.bytes.length);
+        // Writing a name keeps the words, the length and the timing of every real file.
+        final t = MidiFile.parse(m.withTags(title: 'Changed', artist: 'Someone'));
+        expect(t.title, 'Changed', reason: f.path);
+        expect(t.artist, 'Someone', reason: f.path);
+        expect(t.lines.map((l) => l.text).toList(), m.lines.map((l) => l.text).toList(), reason: f.path);
+        expect(t.totalTicks, m.totalTicks, reason: f.path);
       } on MidiFormatException catch (e) {
         refused.add('${f.uri.pathSegments.last}: ${e.message}');
       }
@@ -110,4 +117,47 @@ void main() {
     expect(read, greaterThanOrEqualTo(files.length - 3));
     expect(words, greaterThanOrEqualTo(read - 5));
   }, skip: present ? false : 'the karaoke files are not in this checkout');
+}
+
+void tagsTests() {
+  group('title and artist written into the file', () {
+    // Words are in the Lyric events; the @T lines come first in the same track.
+    Uint8List withLines(List<String> at) => smf(metas: [
+          for (final t in at) (0, 1, t),
+          for (var i = 0; i < 8; i++) (100 + i * 10, 5, 'la '),
+        ]);
+
+    test('the @T lines are replaced; the music and the words stay', () {
+      final f = MidiFile.parse(withLines(['@KMIDI KARAOKE FILE', '@TOld title', '@TOld artist', '@TKaraoke']));
+      final out = MidiFile.parse(f.withTags(title: 'New title', artist: 'New artist'));
+      expect(out.title, 'New title');
+      expect(out.artist, 'New artist');
+      expect(out.lines.map((l) => l.text), f.lines.map((l) => l.text));
+      expect(out.totalTicks, f.totalTicks);
+      expect(out.secondsAt(480), f.secondsAt(480));
+    });
+
+    test('a file with no @T lines gets them, after the @ lines at the start', () {
+      final f = MidiFile.parse(withLines(['@KMIDI KARAOKE FILE']));
+      final out = MidiFile.parse(f.withTags(title: 'Song', artist: 'Band'));
+      expect(out.title, 'Song');
+      expect(out.artist, 'Band');
+      expect(out.lines.map((l) => l.text), f.lines.map((l) => l.text));
+    });
+
+    test('a file with nothing at all gets them too, and an empty artist is left out', () {
+      final f = MidiFile.parse(smf(metas: [for (var i = 0; i < 8; i++) (i * 10, 5, 'la ')]));
+      final out = MidiFile.parse(f.withTags(title: 'Only title', artist: ''), fallbackTitle: 'x');
+      expect(out.title, 'Only title');
+      expect(out.artist, '');
+    });
+
+    test('it can be done twice, and letters outside ASCII are kept', () {
+      final f = MidiFile.parse(withLines(['@TOld']));
+      final once = MidiFile.parse(f.withTags(title: 'Señorita', artist: 'Ñandú'));
+      final twice = MidiFile.parse(once.withTags(title: 'Señorita 2', artist: 'Ñandú'));
+      expect(twice.title, 'Señorita 2');
+      expect(twice.artist, 'Ñandú');
+    });
+  });
 }

@@ -105,6 +105,152 @@ class MidiFile {
     return out;
   }
 
+  /// The same file with a new title and artist: the `@T` lines of the first track (the first is the title, the second the artist; a
+  /// third, the kind of file, stays as it is). Nothing else changes: the music and the words are copied as they are. A line is
+  /// left out when its text is empty; with no `@T` lines the new ones go after the `@` lines at the start of the file.
+  Uint8List withTags({required String title, required String artist}) {
+    final data = ByteData.sublistView(bytes);
+    // The tracks (where each chunk starts, where its events start and end) and their events.
+    final chunks = <({int at, int start, int end, List<({int delta, Uint8List body, bool isAt, bool isTitleLine})> events})>[];
+    var at = 8 + data.getUint32(4);
+    final count = data.getUint16(10);
+    while (chunks.length < count && at + 8 <= bytes.length && String.fromCharCodes(bytes.sublist(at, at + 4)) == 'MTrk') {
+      final start = at + 8;
+      final wanted = start + data.getUint32(at + 4);
+      final end = wanted > bytes.length ? bytes.length : wanted;
+      chunks.add((at: at, start: start, end: end, events: _scan(start, end)));
+      at = wanted;
+    }
+    if (chunks.isEmpty) throw const MidiFormatException('That MIDI file has no track to put the name in.');
+    // The track that has the `@T` lines now; with none, the first.
+    final target = chunks.firstWhere((c) => c.events.any((e) => e.isTitleLine), orElse: () => chunks.first);
+    final events = target.events;
+    final end = target.end;
+
+    Uint8List line(String text) {
+      final one = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final words = utf8.encode('@T$one');
+      return Uint8List.fromList([0xFF, 0x01, ..._variable(words.length), ...words]);
+    }
+
+    final fresh = [if (title.trim().isNotEmpty || artist.trim().isNotEmpty) line(title), if (artist.trim().isNotEmpty) line(artist)];
+    final firstT = events.indexWhere((e) => e.isTitleLine);
+    var insertAt = firstT;
+    if (insertAt < 0) {
+      insertAt = 0;
+      while (insertAt < events.length && events[insertAt].isAt) {
+        insertAt++;
+      }
+    }
+
+    final out = BytesBuilder();
+    var carry = 0;
+    var replaced = 0;
+    void put(int delta, List<int> body) {
+      out.add(_variable(delta));
+      out.add(body);
+    }
+
+    void insertNew() {
+      for (final body in fresh) {
+        put(0, body);
+      }
+    }
+
+    if (insertAt == 0 && firstT < 0) insertNew();
+    for (var n = 0; n < events.length; n++) {
+      final e = events[n];
+      if (e.isTitleLine && replaced < 2) {
+        // The first two lines are the ones that are replaced (their time goes on to the next event).
+        if (replaced == 0 && fresh.isNotEmpty) {
+          put(e.delta, fresh.first);
+          for (final body in fresh.skip(1)) {
+            put(0, body);
+          }
+        } else {
+          carry += e.delta;
+        }
+        replaced++;
+        continue;
+      }
+      put(e.delta + carry, e.body);
+      carry = 0;
+      if (firstT < 0 && n + 1 == insertAt) insertNew();
+    }
+    final track = out.toBytes();
+    final head = BytesBuilder()
+      ..add(bytes.sublist(0, target.at))
+      ..add([0x4D, 0x54, 0x72, 0x6B])
+      ..add([track.length >> 24 & 0xFF, track.length >> 16 & 0xFF, track.length >> 8 & 0xFF, track.length & 0xFF])
+      ..add(track)
+      ..add(bytes.sublist(end));
+    return head.toBytes();
+  }
+
+  /// The events of the track whose bytes are [start] to [end]: when each comes after the one before, its bytes as they are, and
+  /// whether it is a `@` text line and whether a `@T` one.
+  List<({int delta, Uint8List body, bool isAt, bool isTitleLine})> _scan(int start, int end) {
+    final events = <({int delta, Uint8List body, bool isAt, bool isTitleLine})>[];
+    var i = start;
+    var running = 0;
+    int variable() {
+      var v = 0;
+      for (var n = 0; n < 4 && i < end; n++) {
+        final c = bytes[i++];
+        v = (v << 7) | (c & 0x7f);
+        if (c & 0x80 == 0) break;
+      }
+      return v;
+    }
+
+    const damaged = MidiFormatException('That MIDI file is damaged, so its name was not changed.');
+    while (i < end) {
+      final delta = variable();
+      if (i >= end) break;
+      final from = i;
+      var isAt = false;
+      var isT = false;
+      final status = bytes[i];
+      if (status == 0xFF) {
+        final type = i + 1 < end ? bytes[i + 1] : 0;
+        i += 2;
+        final len = variable();
+        if (i + len > end) throw damaged;
+        if (type == 0x01 && len > 0 && bytes[i] == 0x40) {
+          isAt = true;
+          isT = len >= 2 && bytes[i + 1] == 0x54;
+        }
+        i += len;
+      } else if (status == 0xF0 || status == 0xF7) {
+        i += 1;
+        i += variable();
+      } else {
+        var kind = status;
+        if (status & 0x80 != 0) {
+          running = status;
+          i += 1;
+        } else {
+          kind = running;
+          if (kind == 0) throw damaged;
+        }
+        i += ((kind & 0xF0) == 0xC0 || (kind & 0xF0) == 0xD0) ? 1 : 2;
+      }
+      if (i > end) throw damaged;
+      events.add((delta: delta, body: Uint8List.sublistView(bytes, from, i), isAt: isAt, isTitleLine: isT));
+    }
+    return events;
+  }
+
+  static List<int> _variable(int value) {
+    final out = [value & 0x7F];
+    var v = value >> 7;
+    while (v > 0) {
+      out.insert(0, (v & 0x7F) | 0x80);
+      v >>= 7;
+    }
+    return out;
+  }
+
   /// The largest file that is read (they are small; this keeps a wrong file from being read whole).
   static const mostBytes = 4 * 1024 * 1024;
 
