@@ -3,14 +3,19 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.73 — Karaoke title and lists, tidier inside
+- **Karaoke shows the song's name at the start:** the title big, the artist under it, for the first seconds.
+- **Karaoke lists mark the song that is playing** (the songs list, the playlist pages, and the list inside the player, which also opens scrolled to it).
+- **Sideways player, lyrics background:** the button to choose a picture or a video was missing there; it is back (and it is in the upright full-screen lyrics too).
+- **Karaoke, upright, two lines at the bottom:** the bar that slides up no longer covers the words (they rise above it), and its buttons fit a narrow phone.
+- **Inside:** the repeated code was merged (one follower for the lyrics words and clock, one set of size/time/date words, one name window, one night screen, one upload keys window), and code nothing used was removed. Nothing should look different; if something does, tell me. See docs/25.
+
 ## 1.0.72 — Lyrics backgrounds, Studio engine crossfade, offline web player
 - **Lyrics background, fit and move:** the whole picture or video is shown with a **frame in the shape of the screen** over it: what is inside the frame is what will be seen, the rest is darkened. Drag the frame to move it, pinch or drag a corner to zoom, *Fill the screen*, *Show it whole*, *Reset*, and *Preview* to see the result with the words.
 - **Upright and sideways can have their own background** (a switch in the background window, on by default; until you choose one upright it shows the same as sideways). Karaoke and the lyrics of Now Playing, on the phone and on the web.
 - **Jump to a line with a double tap** (a single tap brings the bar up). The button in the bar goes round three ways: double tap, single tap, off. A long press brings the bar up in every case.
 - **The player and the karaoke have their own backgrounds** (each with an upright and a sideways one). The player shows the karaoke one until you choose its own.
 - **Choose a picture or video** for the background now works in the player's full-screen lyrics too (sideways and upright), not only in karaoke.
-- **Karaoke shows the song's name at the start:** the title big, the artist under it, for the first seconds.
-- **Karaoke lists mark the song that is playing** (the songs list, the playlist pages, and the list inside the player, which also opens scrolled to it).
 - **Full-screen lyrics follow the phone when it is turned**, upright or sideways, live.
 - **Web player, offline: upload a song to the cloud.** The song menu has *Upload to the cloud…*: the same review as the online page, filled with the details and cover you edited here, then the same upload (the file is read in slices as it goes up).
 - **Upright full-screen lyrics of Now Playing** keep the old view, with the album art and the title (Settings > Lyrics and online > *New full-screen lyrics when upright* to use the new one there too). Sideways uses the new view.

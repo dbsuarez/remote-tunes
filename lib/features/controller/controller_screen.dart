@@ -18,6 +18,7 @@ import 'discovery.dart';
 import '../../core/pairing_qr.dart';
 import 'qr_scan_screen.dart';
 import 'trusted_players.dart';
+import '../../core/widgets/room_code_field.dart';
 
 /// Controller flow in one screen: find a Player -> enter code -> dashboard.
 class ControllerScreen extends ConsumerStatefulWidget {
@@ -524,23 +525,10 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
             ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
       const SizedBox(height: 12),
-      TextField(
+      RoomCodeField(
         controller: _room,
         enabled: !connecting,
-        textCapitalization: TextCapitalization.characters,
-        autocorrect: false,
-        enableSuggestions: false,
-        maxLength: 12,
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\- ]')),
-        ],
-        decoration: InputDecoration(
-          labelText: 'Room code',
-          hintText: 'ABCD-2345',
-          errorText: _roomError,
-          errorMaxLines: 3,
-          counterText: '',
-        ),
+        errorText: _roomError,
         onChanged: (_) {
           if (_roomError != null) setState(() => _roomError = null);
         },

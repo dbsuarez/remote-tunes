@@ -39,6 +39,27 @@ String formatTotalTime(int seconds) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$rr' : '$m:$rr';
 }
 
+/// "Opening the stream…" with a bar while a song loads, and the reason when it could not play.
+List<Widget> _loadingAndError(ThemeData theme, PlaybackState s) => [
+      if (s.isLoading) ...[
+        const SizedBox(height: 12),
+        const LinearProgressIndicator(),
+        const SizedBox(height: 4),
+        Text('Opening the stream…', style: theme.textTheme.bodySmall),
+      ],
+      if (s.error.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 18, color: theme.colorScheme.error),
+            const SizedBox(width: 8),
+            Expanded(child: Text(s.error, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))),
+          ],
+        ),
+      ],
+    ];
+
 /// Title, artist and a seek bar. Seek is sent on release, not while dragging
 /// (docs/05_UI_UX_SPEC.md).
 class NowPlayingCard extends StatefulWidget {
@@ -213,30 +234,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                 if (widget.trailing != null) widget.trailing!,
               ],
             ),
-            if (s.isLoading) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(),
-              const SizedBox(height: 4),
-              Text('Opening the stream…', style: theme.textTheme.bodySmall),
-            ],
-            if (s.error.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.error_outline_rounded,
-                      size: 18, color: theme.colorScheme.error),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      s.error,
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: theme.colorScheme.error),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+            ..._loadingAndError(theme, s),
             const SizedBox(height: 8),
             Slider(
               value: position,
@@ -367,26 +365,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
                       ? Text('Track ${s.queueIndex + 1} of ${s.queueLength}', style: muted)
                       : const SizedBox.shrink(),
         ),
-        if (s.isLoading) ...[
-          const SizedBox(height: 12),
-          const LinearProgressIndicator(),
-          const SizedBox(height: 4),
-          Text('Opening the stream…', style: theme.textTheme.bodySmall),
-        ],
-        if (s.error.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.error_outline_rounded, size: 18, color: theme.colorScheme.error),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(s.error,
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
-              ),
-            ],
-          ),
-        ],
+        ..._loadingAndError(theme, s),
         if (widget.actions != null) ...[
           SizedBox(height: short ? 2 : 8),
           widget.actions!,

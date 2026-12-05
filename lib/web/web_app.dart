@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/models/enums.dart';
@@ -23,6 +22,7 @@ import '../features/cloud/cloud_web_upload.dart';
 import 'studio/cloud_studio.dart';
 import 'studio/studio_shell.dart';
 import 'web_storage.dart';
+import '../core/widgets/room_code_field.dart';
 
 /// The browser's storage. Overridden in `main_web.dart` (and in tests).
 final webStorageProvider = Provider<WebStorage>(
@@ -417,23 +417,10 @@ class _ConnectPanelState extends State<ConnectPanel> {
           ),
           const SizedBox(height: 16),
         ],
-        TextField(
+        RoomCodeField(
           controller: _room,
           autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          autocorrect: false,
-          enableSuggestions: false,
-          maxLength: 12,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9\- ]')),
-          ],
-          decoration: InputDecoration(
-            labelText: 'Room code',
-            hintText: 'ABCD-2345',
-            errorText: _roomError,
-            errorMaxLines: 3,
-            counterText: '',
-          ),
+          errorText: _roomError,
           onChanged: (_) {
             if (_roomError != null) setState(() => _roomError = null);
           },

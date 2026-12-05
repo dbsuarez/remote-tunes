@@ -1,7 +1,7 @@
 # RemoteTunes: redundancy audit
 
-Written 2026-12-05 (after v1.0.72). Nothing in this list has been changed yet: it is the list of what to merge, so each item can be
-done on its own, with the tests (`fvm flutter test`) as the safety net. How it was found: a script that looks for the same eight
+Written 2026-12-05 (after v1.0.72), and **done the same day (v1.0.73)** except where an item says *left*. The notes below say what was
+found; the status line at the end of each says what was done. The tests (`fvm flutter test`) were the safety net. How it was found: a script that looks for the same eight
 lines in two places (`lib/`, not generated files), a script that looks for declarations that nothing else uses, and reading the
 hits. The owner's worry was right: several things were written a second (and third) time instead of reused. Most of the copies are
 from the lyrics stage and the web studio, which were built fast.
@@ -91,6 +91,15 @@ function, delete both). `fill_middle.dart` overrides and `debugDropConnection` a
 ## D. Big files worth splitting (not duplicates, but they hide them)
 `ambience_view.dart` (3600 lines), `music_browser.dart` (2100), `ambience_controller.dart` (1900), `player_server.dart` (1870),
 `settings_screen.dart` (1780). Duplicates are most likely to hide here; split by screen section when touching them.
+
+## Status (v1.0.73)
+- A1 done: `lib/features/karaoke/stage_lyrics.dart` (`StageLyricsFollower`, `StageClock`, `stageLinesOf`).
+- A2 done: `lib/core/widgets/night_shell.dart` (`NightShell`); both night screens are thin.
+- A3 done: `lib/core/format.dart` (`formatBytes`, `twoDigits`, `formatDay`, `formatDayTime`); m:ss clocks use `formatDuration`/`formatTotalTime`. (`sigv4.dart` keeps its own padding on purpose.)
+- A4 done: `lib/core/widgets/name_dialog.dart` (`askName`, `NameDialog`) replaces seven name windows; upload: `catalogForUpload`, `showUploadKeysNeeded`, `UploadReviewFooter` in `cloud_upload_ui.dart`. *Left:* the phone and the web review lists themselves (they differ: ticks only vs editable fields).
+- A5 done: `NowPlayingOptions` in `now_playing_view.dart`, built once in `app_shell.dart`.
+- A6 done: `RoomCodeField`, the loading/error block of the player card. *Left:* the cover-picking part of the song-info and group-info windows, the end-of-song bookkeeping of the audio backends, the selection bars of the music lists (each is entangled with its own state; merge when one of them is next changed).
+- B done: removed `connectionHistoryProvider`, `watchSongs`, `hasDuplicate`, `locateOne`, `wordsSung`, `clearSuggestions`, `localCatalog` and the four MuseScore wrappers (tests moved to the general calls). *Kept:* `selectApp` (the plumbing for choosing which app External Control follows; no button yet), `copyWithAmbient` and `journeyFileBytes` (used by many tests as helpers).
 
 ## Suggested order
 A1 (biggest, and caused real bugs) → A3 (mechanical, safe) → A2 → A4 → A5 → B → A6. Each as its own commit with the full suite green.
