@@ -9,6 +9,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **Cover art and title** at the top of the upright full-screen lyrics (sideways: small, at the corner).
 - The new full-screen lyrics are now **on by default** upright too.
 - **Edit the title and artist of a karaoke song:** in the karaoke list, ⋮ > *Edit title and artist*. It is written into the .kar or .mid file itself (the music and the words are not touched), and shows in the player.
+- **Player, full-screen lyrics held upright:** the queue (the button that slides it in from the right) is there too, and its songs now show their album art (upright and sideways). The cover header is the old one: the small cover on the left, the song name and the artist beside it.
 - **Karaoke on a TV:** install RemoteTunes on an Android TV (it opens by itself as a TV screen, run with the TV's remote). On the phone, in the karaoke player tap the TV button, choose the TV, type the four digits shown on it (once). The words show very large on the TV, the TV plays the sound, and the phone keeps the controls. The TV's remote works too: any arrow brings the buttons (play, 10 s back/forward, next/previous song, speed, key), the media keys always work, Back hides them. Tap the button again to play on the phone again. No screen casting.
 - **Web, shuffle play:** it always began with the first song of the list; it now begins with any song.
 - **Karaoke, two lines:** the lines now scroll up one at a time: when the second line is sung, it moves up and the next line appears under it.

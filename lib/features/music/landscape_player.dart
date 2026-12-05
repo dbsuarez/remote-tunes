@@ -12,7 +12,6 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../../core/haptics.dart';
 import '../../core/models/enums.dart';
-import '../../core/protocol/library_models.dart';
 import '../../core/session/playback_session.dart';
 import '../../core/widgets/haptic_button.dart';
 import '../../core/widgets/playback_widgets.dart';
@@ -20,6 +19,7 @@ import '../karaoke/lyric_stage.dart';
 import '../karaoke/stage_lyrics.dart';
 import '../karaoke/stage_backdrop.dart';
 import 'now_playing_controls.dart';
+import 'stage_queue_panel.dart';
 
 /// Tells when the phone is turned on its side or stood up again, from its accelerometer. A turn counts only when it
 /// has lasted a moment, so a shake does not open anything. Lying flat says nothing.
@@ -163,7 +163,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
       title: p.title,
       emptyText: _words.loading ? 'Looking for the words…' : 'No words found for this song.',
       songsLabel: 'Queue',
-      songsPanel: (ctx, close) => _QueuePanel(session: s, onPicked: close),
+      songsPanel: (ctx, close) => StageQueuePanel(session: s, onPicked: close),
       transport: ValueListenableBuilder<PlaybackSession>(
         valueListenable: widget.live,
         builder: (context, s, _) => Row(
@@ -331,46 +331,4 @@ class _Seek extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The queue, to slide in over the full-screen lyrics: a tap plays that song.
-class _QueuePanel extends StatefulWidget {
-  const _QueuePanel({required this.session, required this.onPicked});
-
-  final PlaybackSession session;
-  final VoidCallback onPicked;
-
-  @override
-  State<_QueuePanel> createState() => _QueuePanelState();
-}
-
-class _QueuePanelState extends State<_QueuePanel> {
-  late final Future<QueueSnapshot> _queue = widget.session.source.loadQueue();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<QueueSnapshot>(
-        future: _queue,
-        builder: (context, snap) {
-          final q = snap.data;
-          if (q == null) return const Center(child: CircularProgressIndicator());
-          return ListView.builder(
-            itemCount: q.items.length,
-            itemBuilder: (context, i) {
-              final it = q.items[i];
-              return ListTile(
-                key: ValueKey('land-queue-${it.queueItemId}'),
-                dense: true,
-                selected: it.isCurrent,
-                leading: Icon(it.isCurrent ? Icons.graphic_eq_rounded : Icons.music_note_rounded),
-                title: Text(it.song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(it.song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                onTap: () {
-                  widget.session.source.playQueueItem(it.queueItemId);
-                  widget.onPicked();
-                },
-              );
-            },
-          );
-        },
-      );
 }

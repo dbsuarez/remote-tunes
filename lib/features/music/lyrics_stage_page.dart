@@ -12,7 +12,7 @@ import '../karaoke/stage_lyrics.dart';
 import 'lyrics_view.dart' show LyricsController, LyricsTick;
 
 class NowPlayingLyricsStage extends StatefulWidget {
-  const NowPlayingLyricsStage({super.key, required this.controller, required this.tick, this.onSeek, this.onToggle, this.onPrevious, this.onNext, this.cover});
+  const NowPlayingLyricsStage({super.key, required this.controller, required this.tick, this.onSeek, this.onToggle, this.onPrevious, this.onNext, this.cover, this.queuePanel});
 
   final LyricsController controller;
   final ValueListenable<LyricsTick> tick;
@@ -27,6 +27,9 @@ class NowPlayingLyricsStage extends StatefulWidget {
 
   /// The cover of the album, for the part of the full screen that shows it.
   final Widget? cover;
+
+  /// The queue that slides in from the right (null: no button for it).
+  final Widget Function(BuildContext context, VoidCallback close)? queuePanel;
 
   @override
   State<NowPlayingLyricsStage> createState() => _NowPlayingLyricsStageState();
@@ -103,6 +106,8 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
               onClose: () => Navigator.of(context).maybePop(),
               onSeek: _timed ? widget.onSeek : null,
               cover: widget.cover,
+              songsLabel: 'Queue',
+              songsPanel: widget.queuePanel,
               introTitle: t.title,
               introArtist: t.artist,
               transport: widget.onToggle == null

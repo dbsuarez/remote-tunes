@@ -24,6 +24,7 @@ Widget host(
   bool stage = false,
   bool stagePortrait = false,
   List<String>? buttons,
+  bool queue = false,
 }) =>
     MaterialApp(
       theme: ThemeData.dark(useMaterial3: true),
@@ -45,6 +46,7 @@ Widget host(
             onToggle: buttons == null ? null : () => buttons.add('toggle'),
             onPrevious: buttons == null ? null : () => buttons.add('previous'),
             onNext: buttons == null ? null : () => buttons.add('next'),
+            queuePanel: queue ? (ctx, close) => ListTile(key: const Key('a-queue-song'), title: const Text('Next one'), onTap: close) : null,
           ),
         ),
       ),
@@ -212,6 +214,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NowPlayingLyricsStage), findsNothing);
       expect(find.byType(LyricsCard), findsOneWidget, reason: 'back on the card');
+    });
+
+    testWidgets('the queue slides in over the full-screen lyrics held upright too', (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      await tester.pumpWidget(host((id) async => synced, position: 13, stage: true, stagePortrait: true, queue: true));
+      await show(tester);
+      await tester.tap(find.byTooltip('Show fullscreen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('stage-songs')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('stage-songs')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('a-queue-song')), findsOneWidget);
     });
 
     testWidgets('held upright it keeps the old view (the cover and the title) unless the upright setting is on; sideways always has the new one', (tester) async {

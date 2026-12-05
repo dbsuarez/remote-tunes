@@ -109,7 +109,11 @@ class CoverWithLyrics extends StatefulWidget {
     this.onToggle,
     this.onPrevious,
     this.onNext,
+    this.queuePanel,
   });
+
+  /// The queue that slides in on the full-screen lyrics (null: none).
+  final Widget Function(BuildContext context, VoidCallback close)? queuePanel;
 
   /// The usual player buttons on the full-screen lyrics (the new view): play or pause, previous, next.
   final VoidCallback? onToggle;
@@ -244,7 +248,7 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
     if (widget.stageFullscreen && (!upright || widget.stagePortrait)) {
       final id = widget.songId;
       if (id != null && id > 0) _lyrics.load(id);
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingLyricsStage(controller: _lyrics, tick: _tick, onSeek: widget.onSeek, onToggle: widget.onToggle, onPrevious: widget.onPrevious, onNext: widget.onNext, cover: widget.cover)));
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingLyricsStage(controller: _lyrics, tick: _tick, onSeek: widget.onSeek, onToggle: widget.onToggle, onPrevious: widget.onPrevious, onNext: widget.onNext, cover: widget.cover, queuePanel: widget.queuePanel)));
       return;
     }
     Navigator.of(context).push(PageRouteBuilder<void>(

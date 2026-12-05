@@ -1,3 +1,4 @@
+import 'stage_queue_panel.dart';
 import 'playlist_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -473,6 +474,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
                               onToggle: enabled ? () => _run(session.toggle) : null,
                               onPrevious: enabled ? () => _run(session.previous) : null,
                               onNext: enabled ? () => _run(session.next) : null,
+                              queuePanel: p.isExternal ? null : (ctx, close) => StageQueuePanel(session: session, onPicked: close),
                               // Top-left while the cover shows; the lyrics' fullscreen button
                               // has that corner when they show.
                               coverAction: _playlistButton(context, p),

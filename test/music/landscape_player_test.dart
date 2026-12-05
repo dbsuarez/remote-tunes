@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,9 @@ class _Source implements MusicSource {
         RemoteQueueItem(queueItemId: 1, song: RemoteSong.fromJson({'id': 1, 'title': 'First', 'artist': 'A'}), isCurrent: true),
         RemoteQueueItem(queueItemId: 2, song: RemoteSong.fromJson({'id': 2, 'title': 'Second', 'artist': 'B'}), isCurrent: false),
       ]);
+
+  @override
+  Future<Uint8List?> artFor(int songId, {int size = 96}) async => null;
 
   @override
   Future<void> playQueueItem(int id) async => played.add(id);
