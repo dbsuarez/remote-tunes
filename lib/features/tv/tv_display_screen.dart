@@ -49,6 +49,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   Timer? _hide;
   List<StageLine> _lines = const [];
   Object? _linesFor;
+  Object? _castLinesFor;
+  List<StageLine> _castStage = const [];
   final _tokens = <String>{};
   static const _tokensKey = 'tv_tokens';
   PlayerAdvertiser? _advertiser;
@@ -211,10 +213,75 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   /// Music from the phone: the cover large, the song and the artist, how far it is. The remote's buttons ask the phone.
   Widget _castView(TvDisplay d) {
     final cast = d.cast!;
+    if (!identical(d.castLines, _castLinesFor)) {
+      _castLinesFor = d.castLines;
+      _castStage = [for (final (ms, text) in d.castLines) StageLine.whole(ms, text)];
+    }
+    final withWords = _castStage.isNotEmpty;
     return Stack(
       fit: StackFit.expand,
       children: [
         Container(decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF080A14), Color(0xFF1B1038)]))),
+        if (withWords)
+          Row(
+            key: const Key('tv-cast'),
+            children: [
+              SizedBox(
+                width: 520,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(48, 48, 0, 48),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: SizedBox(
+                          width: 320,
+                          height: 320,
+                          child: cast.artUrl == null
+                              ? const ColoredBox(color: Colors.white12, child: Icon(Icons.music_note_rounded, size: 120, color: Colors.white54))
+                              : Image.network(cast.artUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.white12, child: Icon(Icons.music_note_rounded, size: 120, color: Colors.white54))),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      Text(cast.title, key: const Key('tv-cast-title'), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      Text(cast.artist, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 24)),
+                      const SizedBox(height: 20),
+                      ValueListenableBuilder<int>(
+                        valueListenable: d.position,
+                        builder: (context, ms, _) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LinearProgressIndicator(value: cast.durationMs <= 0 ? null : (ms / cast.durationMs).clamp(0.0, 1.0), minHeight: 6, backgroundColor: Colors.white24),
+                            const SizedBox(height: 6),
+                            Text(cast.durationMs <= 0 ? _clock(ms) : '${_clock(ms)} / ${_clock(cast.durationMs)}', style: const TextStyle(color: Colors.white60, fontSize: 20)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ProviderScope(
+                  overrides: [stagePartsProvider.overrideWithValue((upright: _noParts, sideways: _noParts))],
+                  child: LyricStage(
+                    key: const Key('tv-cast-words'),
+                    lines: _castStage,
+                    position: d.position,
+                    backdrop: backdrop,
+                    onBackdrop: changeBackdrop,
+                    onBackdropSettings: reloadBackdrop,
+                    onClose: () {},
+                    emptyText: '',
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
         Center(
           key: const Key('tv-cast'),
           child: Padding(
@@ -326,6 +393,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   }
 
   static const _onlyIntro = StageParts({StagePart.intro});
+  static const _noParts = StageParts({});
 }
 
 /// The page before a phone is connected: what to do, and the four digits.

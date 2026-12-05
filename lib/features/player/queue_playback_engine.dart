@@ -399,6 +399,12 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
   }
 
   @override
+  PlayableSong? get currentSong => _queue.current?.song;
+
+  @override
+  PlayableSong? get upcomingSong => _queue.peekNext()?.song;
+
+  @override
   int? get nextLibrarySongId {
     final next = _queue.peekNext();
     return next?.song.libraryId;

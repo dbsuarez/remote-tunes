@@ -11,6 +11,10 @@ abstract class QueueAwareEngine implements PlaybackEngine {
   /// Makes this phone's speaker silent while the song plays on (a TV): the song, the queue and the position carry on as they are.
   Future<void> setSilent(bool silent);
 
+  /// The song playing (a file of this phone, or an internet address), and the one that will follow it: what a TV is given to play.
+  PlayableSong? get currentSong;
+  PlayableSong? get upcomingSong;
+
   /// Replaces the queue and starts playing [songs] at [startIndex].
   /// [startIndex] is the song picked to start. Null (no song picked, as with *Play all*): the first,
   /// or any of them when shuffle is on.

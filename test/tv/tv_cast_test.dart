@@ -4,8 +4,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/player/queue/playable_song.dart';
 import 'package:remote_tunes/features/player/queue_aware_engine.dart';
 import 'package:remote_tunes/features/player/server/player_library.dart';
 import 'package:remote_tunes/features/tv/cast_file_server.dart';
@@ -25,6 +27,9 @@ class _Library implements PlayerLibrary {
   Future<File?> audioFileFor(int songId) async => songId == 1 ? file : null;
 
   @override
+  Future<RemoteLyrics> lyrics(int songId) async => songId == 1 ? const RemoteLyrics(found: true, synced: '[00:01.00]Hello there\n[00:05.00]Second line') : const RemoteLyrics();
+
+  @override
   Future<Uint8List?> artThumbnail(int songId, {int size = 96}) async => songId == 1 ? Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]) : null;
 
   @override
@@ -41,6 +46,14 @@ class _Engine implements QueueAwareEngine {
     state = s;
     _states.add(s);
   }
+
+  PlayableSong? song = const PlayableSong(id: 1, title: 'One', artist: 'Band', album: 'A', filePath: '/m/one.mp3');
+  PlayableSong? upcoming = const PlayableSong(id: 2, title: 'Two', artist: 'Band', album: 'A', filePath: '/m/two.mp3');
+
+  @override
+  PlayableSong? get currentSong => song;
+  @override
+  PlayableSong? get upcomingSong => upcoming;
 
   @override
   Stream<PlaybackState> get states => _states.stream;
@@ -70,6 +83,9 @@ class _CastPlayer implements CastPlayer {
     positionMs = startMs;
     playing = play;
   }
+
+  @override
+  Future<void> preload(String url) async => calls.add('preload $url');
 
   @override
   Future<void> play() async {
@@ -151,7 +167,7 @@ void main() {
     final link = await TvLink.connect('127.0.0.1', port, phoneName: 'Phone', pin: '1234');
     final engine = _Engine();
     final files = CastFileServer(_Library(song));
-    final cast = TvCastController(engine: engine, server: files, link: link, resendEvery: const Duration(milliseconds: 100));
+    final cast = TvCastController(engine: engine, server: files, link: link, library: _Library(song), resendEvery: const Duration(milliseconds: 100));
     Future<void> until(bool Function() ok) async {
       for (var i = 0; i < 100 && !ok(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -164,6 +180,11 @@ void main() {
     await until(() => tvPlayer.calls.any((c) => c.startsWith('load')));
     expect(tvPlayer.calls.first, 'load http://127.0.0.1:${files.port}/cast/audio/1?k=${files.key} @5000 play');
     expect(tv.display.cast!.title, 'One');
+    // The words arrive after, and the next song is got ready.
+    await until(() => tv.display.castLines.length == 2);
+    expect(tv.display.castLines.first, (1000, 'Hello there'));
+    await until(() => tvPlayer.calls.any((c) => c.startsWith('preload')));
+    expect(tvPlayer.calls.firstWhere((c) => c.startsWith('preload')), 'preload http://127.0.0.1:${files.port}/cast/audio/2?k=${files.key}');
     expect(tv.display.cast!.artUrl, 'http://127.0.0.1:${files.port}/cast/art/1?k=${files.key}');
 
     // Pause on the phone: the TV pauses.
@@ -173,9 +194,18 @@ void main() {
     engine.emit(engine.state.copyWith(isPlaying: false, positionSeconds: 100));
     await until(() => tvPlayer.positionMs == 100000);
     // Another song: the TV loads it.
+    engine.song = const PlayableSong(id: 7, title: 'Seven', artist: 'Band', album: 'A', filePath: '/m/seven.mp3');
     engine.emit(engine.state.copyWith(songId: 7, title: 'Seven', positionSeconds: 0, isPlaying: true));
     await until(() => tvPlayer.calls.any((c) => c.contains('/cast/audio/7')));
     expect(tv.display.cast!.title, 'Seven');
+
+    // An internet or cloud song is given to the TV by its own address.
+    engine.song = const PlayableSong.stream(url: 'https://cdn.example/a/b.mp3', title: 'Cloud song', imageUrl: 'https://cdn.example/a/b.jpg');
+    engine.emit(engine.state.copyWith(songId: null, title: 'Cloud song', positionSeconds: 0, isPlaying: true));
+    await until(() => tvPlayer.calls.any((c) => c.contains('cdn.example/a/b.mp3')));
+    expect(tvPlayer.calls.last, 'load https://cdn.example/a/b.mp3 @0 play');
+    expect(tv.display.cast!.artUrl, 'https://cdn.example/a/b.jpg');
+    expect(tv.display.castLines, isEmpty, reason: 'no words to look up for an internet song');
 
     // The TV's remote asks the phone.
     tv.ask('toggle');

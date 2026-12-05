@@ -45,7 +45,7 @@ class _CastButtonState extends State<CastButton> {
     }
     final link = await widget.connect(context);
     if (link == null || !mounted) return;
-    final cast = TvCastController(engine: widget.engine, server: CastFileServer(widget.library), link: link);
+    final cast = TvCastController(engine: widget.engine, server: CastFileServer(widget.library), link: link, library: widget.library);
     setState(() => _cast = cast);
     await cast.start();
     unawaited(cast.link.lost.then((_) {

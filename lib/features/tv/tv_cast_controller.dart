@@ -7,23 +7,30 @@ import 'dart:async';
 
 import '../../core/protocol/protocol.dart';
 import '../player/queue_aware_engine.dart';
+import '../karaoke/stage_lyrics.dart';
+import '../player/queue/playable_song.dart';
+import '../player/server/player_library.dart';
 import 'cast_file_server.dart';
 import 'tv_link.dart';
 import 'tv_protocol.dart';
 
 class TvCastController {
-  TvCastController({required this.engine, required this.server, required this.link, this.resendEvery = const Duration(seconds: 4)});
+  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.resendEvery = const Duration(seconds: 4)});
 
   final QueueAwareEngine engine;
   final CastFileServer server;
   final TvLink link;
+
+  /// Where the words of a song come from.
+  final PlayerLibrary library;
   final Duration resendEvery;
 
   StreamSubscription<PlaybackState>? _states;
   StreamSubscription<Map<String, Object?>>? _asks;
   Timer? _timer;
   bool _on = false;
-  int? _songId;
+  String? _songKey;
+  String? _readyKey;
   bool _playing = false;
 
   // Where the song was last told to the TV, and when: the position it should be at now, to see a jump.
@@ -49,32 +56,41 @@ class TvCastController {
 
   int _expectedMs() => _refMs + (_playing ? DateTime.now().difference(_refAt).inMilliseconds : 0);
 
+  /// How the TV gets [song]: a file of this phone from this phone's server, an internet or cloud song from its own address.
+  Map<String, Object?> _where(PlayableSong song) => song.isUrl
+      ? {'url': song.url}
+      : {'path': '/cast/audio/${song.id}', 'port': server.port, 'key': server.key};
+
+  /// What is told to know a song by: its address, or its library number.
+  String _keyOf(PlayableSong song) => song.isUrl ? song.url! : 'lib:${song.id}';
+
   void _changed(PlaybackState s) {
     if (!_on) return;
-    final id = s.songId;
-    if (id == null || id <= 0) {
-      // Not a song of this phone's library (a link): there is nothing for the TV to fetch.
-      if (_songId != null) link.send(TvTo.castStop);
-      _songId = null;
+    final song = engine.currentSong;
+    if (song == null || (!song.isUrl && song.id <= 0)) {
+      // Nothing the TV could fetch (a file opened from another app).
+      if (_songKey != null) link.send(TvTo.castStop);
+      _songKey = null;
       return;
     }
     final ms = s.positionSeconds * 1000;
-    if (id != _songId) {
-      _songId = id;
+    final key = _keyOf(song);
+    if (key != _songKey) {
+      _songKey = key;
       _playing = s.isPlaying;
       _refMs = ms;
       _refAt = DateTime.now();
       link.send(TvTo.cast, {
-        'path': '/cast/audio/$id',
-        'port': server.port,
-        'key': server.key,
+        ..._where(song),
         'title': s.title,
         'artist': s.artist,
-        'art': '/cast/art/$id',
+        if (song.isUrl) 'artUrl': song.imageUrl else 'art': '/cast/art/${song.id}',
         'durationMs': s.durationSeconds * 1000,
         'positionMs': ms,
         'playing': s.isPlaying,
       });
+      unawaited(_sendLyrics(song, key, s.durationSeconds));
+      _sendNext();
       return;
     }
     final jumped = (ms - _expectedMs()).abs() > 2500;
@@ -84,11 +100,37 @@ class TvCastController {
       _refAt = DateTime.now();
       link.send(TvTo.castState, {'positionMs': ms, 'playing': s.isPlaying});
     }
+    _sendNext();
+  }
+
+  /// The words of a library song, for the TV to show big (internet songs have none to look up).
+  Future<void> _sendLyrics(PlayableSong song, String key, int durationSeconds) async {
+    if (song.isUrl) return;
+    try {
+      final found = stageLinesOf(await library.lyrics(song.id), durationSeconds);
+      if (!_on || _songKey != key || found.lines.isEmpty) return;
+      link.send(TvTo.castLyrics, {
+        'timed': found.timed,
+        'lines': [for (final l in found.lines) [l.startMs, l.text]],
+      });
+    } catch (_) {
+      // No words: the TV shows the cover.
+    }
+  }
+
+  /// The song that follows is got ready on the TV, so the change is quick.
+  void _sendNext() {
+    final next = engine.upcomingSong;
+    if (next == null || (!next.isUrl && next.id <= 0)) return;
+    final key = _keyOf(next);
+    if (key == _readyKey) return;
+    _readyKey = key;
+    link.send(TvTo.castNext, _where(next));
   }
 
   /// Every few seconds the TV is told where the song is, so it does not drift away.
   void _resend() {
-    if (!_on || _songId == null) return;
+    if (!_on || _songKey == null) return;
     final s = engine.state;
     _playing = s.isPlaying;
     _refMs = s.positionSeconds * 1000;

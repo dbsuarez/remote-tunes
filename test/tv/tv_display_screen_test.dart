@@ -108,6 +108,24 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('music cast with words: the cover and the song on the left, the words very large on the right', (tester) async {
+    await open(tester);
+    server.display
+      ..cast = const TvCast(title: 'Killing in the Name', artist: 'Rage', durationMs: 200000)
+      ..castLines = const [(1000, 'First words'), (5000, 'Second words')]
+      ..phone = 'Dan phone'
+      ..playing = true;
+    server.display.position.value = 1500;
+    server.display.changed();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('tv-cast-words')), findsOneWidget);
+    expect(find.text('Killing in the Name'), findsOneWidget);
+    expect(find.text('First words', findRichText: true), findsWidgets);
+    await tester.pump(const Duration(seconds: 7));
+    await close(tester);
+  });
+
   testWidgets('Back hides the bar first; then it sends the phone away and shows the waiting page', (tester) async {
     await open(tester);
     withSong();

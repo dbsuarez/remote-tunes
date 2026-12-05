@@ -42,6 +42,10 @@ class TvDisplay extends ChangeNotifier {
   /// The song of the phone's music that is playing on the TV, or null.
   TvCast? cast;
 
+  /// Its words with the time each line is sung, in milliseconds (empty: none found).
+  List<(int, String)> castLines = const [];
+  bool castTimed = true;
+
   /// What the phone has set (the speed, and the key in semitones), to show on the TV.
   double tempo = 1;
   int key = 0;
@@ -260,6 +264,10 @@ class TvDisplayServer {
           await _castState(m);
         case TvTo.castStop:
           await _castStop();
+        case TvTo.castNext:
+          await _castNext(m, remote);
+        case TvTo.castLyrics:
+          _castLyrics(m);
         case TvTo.bye:
           await disconnect();
       }
@@ -280,6 +288,12 @@ class TvDisplayServer {
     }
     final host = remote.contains(':') ? '[$remote]' : remote;
     String? url(Object? path) => path is String && path.isNotEmpty ? 'http://$host:${m['port']}$path?k=${m['key']}' : null;
+    // A song of the phone is fetched from the phone; an internet or cloud song from where it is.
+    final songUrl = m['url'] is String ? m['url'] as String : url(m['path']);
+    if (songUrl == null) {
+      _report('That song has no address the TV can play.');
+      return;
+    }
     // Karaoke is put away: the sound is the phone's music now.
     if (display.file != null) {
       try {
@@ -293,14 +307,36 @@ class TvDisplayServer {
       ..cast = TvCast(
         title: (m['title'] as String?) ?? '',
         artist: (m['artist'] as String?) ?? '',
-        artUrl: url(m['art']),
+        artUrl: m['artUrl'] is String ? m['artUrl'] as String : url(m['art']),
         durationMs: (m['durationMs'] as num?)?.toInt() ?? 0,
       )
       ..playing = m['playing'] == true
-      ..error = null;
+      ..error = null
+      ..castLines = const [];
     display.position.value = (m['positionMs'] as num?)?.toInt() ?? 0;
     display.changed();
-    await player.load(url(m['path'])!, startMs: display.position.value, play: m['playing'] == true);
+    await player.load(songUrl, startMs: display.position.value, play: m['playing'] == true);
+  }
+
+  Future<void> _castNext(Map<String, Object?> m, String remote) async {
+    final player = castPlayer;
+    if (player == null) return;
+    final host = remote.contains(':') ? '[$remote]' : remote;
+    final path = m['path'];
+    final url = m['url'] is String ? m['url'] as String : (path is String ? 'http://$host:${m['port']}$path?k=${m['key']}' : null);
+    if (url != null) await player.preload(url);
+  }
+
+  void _castLyrics(Map<String, Object?> m) {
+    if (display.cast == null) return;
+    final raw = m['lines'];
+    display.castLines = [
+      if (raw is List)
+        for (final e in raw)
+          if (e is List && e.length == 2 && e[0] is num && e[1] is String) ((e[0] as num).toInt(), e[1] as String),
+    ];
+    display.castTimed = m['timed'] != false;
+    display.changed();
   }
 
   Future<void> _castState(Map<String, Object?> m) async {
@@ -328,6 +364,7 @@ class TvDisplayServer {
     } catch (_) {}
     display
       ..cast = null
+      ..castLines = const []
       ..playing = false;
     display.position.value = 0;
     display.changed();

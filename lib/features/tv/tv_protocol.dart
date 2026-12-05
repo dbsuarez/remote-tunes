@@ -18,6 +18,8 @@ class TvTo {
   static const cast = 'cast'; // path, port, key, title, artist, art, durationMs, positionMs, playing: play this song of the phone's music
   static const castState = 'castState'; // positionMs, playing
   static const castStop = 'castStop';
+  static const castNext = 'castNext'; // path, port, key | url: the song that follows, to be got ready
+  static const castLyrics = 'castLyrics'; // lines: [[ms, text], ...] of the song that is playing
   static const info = 'info'; // key (semitones): what the phone has set, for the TV to show
 }
 
