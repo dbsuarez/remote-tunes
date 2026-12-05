@@ -8,6 +8,7 @@ import '../../providers/providers.dart';
 import '../music/local_music_source.dart';
 import 'insights_charts.dart';
 import 'insights_data.dart';
+import '../../core/format.dart';
 
 const insightsBooksKey = 'insights.leaveAudiobooks';
 const insightsGenresKey = 'insights.leaveGenres';
@@ -458,12 +459,6 @@ class LibraryView extends StatelessWidget {
   final LibraryInsights insights;
   final InsightPlay onPlay;
 
-  static String _size(int bytes) {
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(0)} MB';
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = insights;
@@ -483,7 +478,7 @@ class LibraryView extends StatelessWidget {
     final stats = [
       _Stat('Songs', '${d.songs}'),
       _Stat('Play time', formatTotalTime(d.seconds), note: '${(d.seconds / 3600).toStringAsFixed(1)} hours'),
-      _Stat('Size', d.bytes > 0 ? _size(d.bytes) : '-'),
+      _Stat('Size', d.bytes > 0 ? formatBytes(d.bytes) : '-'),
       _Stat('Artists', '${d.artists}'),
       _Stat('Albums', '${d.albums}'),
       _Stat('Played this week', '${d.playedThisWeek}'),

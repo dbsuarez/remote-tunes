@@ -10,6 +10,8 @@ import 'ambience_journey_builder.dart';
 import 'ambience_journey_goals.dart' show feelingJourneys;
 import 'ambience_models.dart';
 import 'ambience_tones.dart' show isAmbienceTone;
+import '../../core/format.dart';
+import '../../core/widgets/playback_widgets.dart';
 
 /// "Balance · 528 Hz".
 String journeyHzName(double hz) {
@@ -22,12 +24,6 @@ String journeyHzName(double hz) {
 String _range(double from, double to) {
   String n(double v) => v.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
   return '${n(from)}–${n(to)} min';
-}
-
-String _clock(double seconds) {
-  final s = seconds.round().clamp(0, 1 << 30);
-  final m = s ~/ 60;
-  return '$m:${(s % 60).toString().padLeft(2, '0')}';
 }
 
 /// How the background layer behaves in a stage, in words.
@@ -550,8 +546,8 @@ class _Now extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(_clock(elapsed), style: theme.textTheme.labelSmall),
-                Text(_clock(j.totalSeconds), style: theme.textTheme.labelSmall),
+                Text(formatDuration(elapsed.round()), style: theme.textTheme.labelSmall),
+                Text(formatDuration((j.totalSeconds).round()), style: theme.textTheme.labelSmall),
               ],
             ),
           ),
@@ -644,8 +640,6 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
     }
   }
 
-  static String _size(int bytes) => bytes < 1024 * 1024 ? '${(bytes / 1024).round()} KB' : '${(bytes / (1024 * 1024)).round()} MB';
-
   static String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 2) return 'just now';
@@ -663,7 +657,7 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Delete ${files.length} made journey${files.length == 1 ? '' : 's'}?'),
-        content: Text('This frees ${_size(room)}. Each is made again, in a few seconds, the next time it is played.'),
+        content: Text('This frees ${formatBytes(room)}. Each is made again, in a few seconds, the next time it is played.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(key: const Key('made-delete-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
@@ -725,7 +719,7 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                             child: Align(
                               alignment: Alignment.centerLeft,
-                              child: Text('${list.length} made, ${_size(total)} together. Tick the ones to delete.',
+                              child: Text('${list.length} made, ${formatBytes(total)} together. Tick the ones to delete.',
                                   key: const Key('made-total'), style: theme.textTheme.bodySmall),
                             ),
                           ),
@@ -738,7 +732,7 @@ class _MadeJourneysScreenState extends State<MadeJourneysScreen> {
                                     value: _chosen.contains(m.file),
                                     onChanged: _busy ? null : (v) => setState(() => v == true ? _chosen.add(m.file) : _chosen.remove(m.file)),
                                     title: Text(m.tone == null ? m.name : '${m.name} · ${m.tone!.short}${m.hz == null ? '' : ' ${m.hz!.round()} Hz'}'),
-                                    subtitle: Text('${_size(m.bytes)} · played ${_ago(m.used)}'),
+                                    subtitle: Text('${formatBytes(m.bytes)} · played ${_ago(m.used)}'),
                                   ),
                               ],
                             ),

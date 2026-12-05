@@ -18,6 +18,7 @@ import 'cloud_lock.dart';
 import 'backup_models.dart';
 import 'backup_service.dart';
 import 'match_by_hand.dart';
+import '../../core/format.dart';
 
 /// Where backup files are saved to and read from (replaced in tests).
 abstract class BackupPicker {
@@ -195,7 +196,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       final file = await writeAmbienceBackup(ambience, folder, missing: missing);
       await ref.read(settingsRepositoryProvider).writeValue(backupFolderKey, folder);
       final size = await file.length();
-      _say(describeBackup(file.uri.pathSegments.last, _size(size), missing));
+      _say(describeBackup(file.uri.pathSegments.last, formatBytes(size, mbDecimals: 1), missing));
     } catch (_) {
       _say("Ambience couldn't be saved there. Try the Download folder.");
     } finally {
@@ -252,8 +253,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       }
       final bytes = data.encode();
       final d = data.created;
-      String two(int n) => n.toString().padLeft(2, '0');
-      final name = 'RemoteTunes-${d.year}-${two(d.month)}-${two(d.day)}.rtbackup';
+      final name = 'RemoteTunes-${formatDay(d)}.rtbackup';
       if (!mounted) return;
       final saved = await ref.read(backupPickerProvider).save(context, name, bytes);
       if (!mounted) return;
@@ -265,7 +265,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           builder: (ctx) => AlertDialog(
             title: const Text('Backup saved'),
             content: Text(
-              '$name\n\n${_describe(data)}\n\nSize: ${_size(bytes.length)}. '
+              '$name\n\n${_describe(data)}\n\nSize: ${formatBytes(bytes.length, mbDecimals: 1)}. '
               'Copy it to the other phone, then use "Restore from a backup" there.',
             ),
             actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
@@ -400,10 +400,6 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     }
   }
 
-  static String _size(int bytes) => bytes < 1024 * 1024
-      ? '${(bytes / 1024).toStringAsFixed(0)} KB'
-      : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-
   static String _describe(BackupData d) {
     String n(int c, String one, [String? many]) => '$c ${c == 1 ? one : (many ?? '${one}s')}';
     return [
@@ -467,7 +463,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               subtitle: Text(ref.watch(backupArtSummaryProvider).maybeWhen(
                   data: (a) => a.count == 0
                       ? 'No covers found'
-                      : '${a.count} cover${a.count == 1 ? '' : 's'}, about ${_size(a.bytes)}',
+                      : '${a.count} cover${a.count == 1 ? '' : 's'}, about ${formatBytes(a.bytes, mbDecimals: 1)}',
                   orElse: () => 'Covers from the files and the art finder')),
               value: _art,
               onChanged: (v) => setState(() => _art = v),

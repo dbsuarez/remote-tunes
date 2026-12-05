@@ -11,6 +11,7 @@ import 'cloud_pickers.dart';
 import 'cloud_service.dart';
 import 'cloud_upload_ui.dart';
 import 'r2_client.dart';
+import '../../core/format.dart';
 
 /// A song picked from the computer, with the details that will be uploaded with it. A browser cannot
 /// read the tags inside the file, so they start from the file name (`01 - Artist - Title.mp3`) and are
@@ -146,8 +147,6 @@ class _CloudWebUploadReviewState extends State<CloudWebUploadReview> {
     super.dispose();
   }
 
-  static String _size(int b) => b < 1024 * 1024 * 1024 ? '${(b / (1024 * 1024)).toStringAsFixed(1)} MB' : '${(b / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
-
   /// Puts what was typed in a "for all" field into every ticked song (an empty field changes nothing).
   void _fillAll() {
     setState(() {
@@ -215,7 +214,7 @@ class _CloudWebUploadReviewState extends State<CloudWebUploadReview> {
                               ),
                               Expanded(
                                 child: Text(
-                                  '${c.file.name} · ${_size(c.file.size)}${c.duplicate != null ? ' · seems to be in the cloud already' : ''}',
+                                  '${c.file.name} · ${formatBytes(c.file.size, mbDecimals: 1, gbDecimals: 2)}${c.duplicate != null ? ' · seems to be in the cloud already' : ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall,
@@ -242,7 +241,7 @@ class _CloudWebUploadReviewState extends State<CloudWebUploadReview> {
               ),
             ),
             const SizedBox(height: 8),
-            Text('${chosen.length} song${chosen.length == 1 ? '' : 's'} · ${_size(total)}', key: const Key('web-upload-total'), style: theme.textTheme.titleSmall),
+            Text('${chosen.length} song${chosen.length == 1 ? '' : 's'} · ${formatBytes(total, mbDecimals: 1, gbDecimals: 2)}', key: const Key('web-upload-total'), style: theme.textTheme.titleSmall),
             if (over)
               Text(
                 'That is more than the free 10 GB of R2 storage together with what is already there.',

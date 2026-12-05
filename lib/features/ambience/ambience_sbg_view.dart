@@ -9,6 +9,7 @@ import '../../core/widgets/empty_state.dart';
 import 'ambience_icons.dart';
 import 'ambience_models.dart';
 import 'ambience_sbg.dart';
+import '../../core/widgets/playback_widgets.dart';
 
 /// How strong a folder says its sessions are, from the mildest, so the list is in that order (others come after, A to Z).
 const _strengthOrder = ['weak', 'mild', 'semi-moderate', 'moderate', 'semi-strong', 'strong', 'very strong', 'strongest', 'extreme'];
@@ -16,11 +17,6 @@ const _strengthOrder = ['weak', 'mild', 'semi-moderate', 'moderate', 'semi-stron
 int _rank(String strength) {
   final at = _strengthOrder.indexOf(strength.toLowerCase());
   return at < 0 ? _strengthOrder.length : at;
-}
-
-String _clock(int seconds) {
-  final s = seconds.clamp(0, 1 << 30);
-  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
 /// The buttons at the top are small, so they leave the screen to the list.
@@ -727,7 +723,7 @@ class _SbgPageState extends State<SbgPage> {
                   key: Key('sbg-progress-${s.id}'),
                   value: left == null || (_total[s.id] ?? 0) == 0 ? null : (1 - left / _total[s.id]!).clamp(0.0, 1.0),
                 ),
-                if (left != null) Text('${_clock(left)} left', key: Key('sbg-left-${s.id}'), style: theme.textTheme.labelSmall),
+                if (left != null) Text('${formatDuration(left)} left', key: Key('sbg-left-${s.id}'), style: theme.textTheme.labelSmall),
               ],
             ],
           ),
@@ -810,7 +806,7 @@ class _SbgPageState extends State<SbgPage> {
                       value: left == null || (_total[s.id] ?? 0) == 0 ? null : (1 - left / _total[s.id]!).clamp(0.0, 1.0),
                     ),
                     if (left != null)
-                      Text('${_clock(left)} left', key: Key('sbg-left-${s.id}'), style: theme.textTheme.labelSmall),
+                      Text('${formatDuration(left)} left', key: Key('sbg-left-${s.id}'), style: theme.textTheme.labelSmall),
                   ],
                 ),
               ),

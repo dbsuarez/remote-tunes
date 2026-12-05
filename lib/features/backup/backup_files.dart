@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import '../../providers/providers.dart' show settingsRepositoryProvider;
 import '../library/folder_browser.dart';
+import '../../core/format.dart';
 
 /// The folder backups were last saved to, kept between runs.
 const backupFolderKey = 'backup_folder';
@@ -167,16 +168,12 @@ class _BackupFilesScreenState extends ConsumerState<BackupFilesScreen> with Widg
     await _load();
   }
 
-  static String _size(int bytes) =>
-      bytes < 1024 * 1024 ? '${(bytes / 1024).ceil()} KB' : '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final folder = _folder;
     final files = _files;
-    String two(int n) => n.toString().padLeft(2, '0');
-    String when(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+    String when(DateTime d) => formatDayTime(d);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Saved backups'),
@@ -229,7 +226,7 @@ class _BackupFilesScreenState extends ConsumerState<BackupFilesScreen> with Widg
                             key: ValueKey('backup-file-${file.name}'),
                             leading: Icon(ambience ? Icons.spa_rounded : Icons.library_music_rounded),
                             title: Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                            subtitle: Text('${ambience ? 'Ambience' : 'Library'} · ${when(file.changed)} · ${_size(file.bytes)}'),
+                            subtitle: Text('${ambience ? 'Ambience' : 'Library'} · ${when(file.changed)} · ${formatBytes(file.bytes, mbDecimals: 1)}'),
                             onTap: () => Navigator.pop(context, file.path),
                             trailing: PopupMenuButton<String>(
                               key: ValueKey('backup-menu-${file.name}'),

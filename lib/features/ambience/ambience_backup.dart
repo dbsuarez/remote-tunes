@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import '../../providers/connection_providers.dart' show playerCoreProvider;
 import '../library/folder_browser.dart';
 import 'ambience_controller.dart';
+import '../../core/format.dart';
 
 const ambienceBackupExtension = 'rtambience';
 
@@ -24,8 +25,7 @@ Future<File> writeAmbienceBackup(AmbienceController ambience, String folder, {Da
   final content = await ambience.exportData();
   missing?.addAll(content.missing);
   final d = now ?? DateTime.now();
-  String two(int n) => n.toString().padLeft(2, '0');
-  final base = 'RemoteTunes-Ambience-${d.year}-${two(d.month)}-${two(d.day)}';
+  final base = 'RemoteTunes-Ambience-${formatDay(d)}';
   var file = File(p.join(folder, '$base.$ambienceBackupExtension'));
   for (var n = 2; await file.exists(); n++) {
     file = File(p.join(folder, '$base ($n).$ambienceBackupExtension'));

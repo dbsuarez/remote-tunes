@@ -28,6 +28,7 @@ import 'ambience_night.dart';
 import 'ambience_style.dart';
 import 'ambience_tone_editor.dart';
 import 'ambience_tones.dart';
+import '../../core/format.dart';
 
 /// A group's own banner as the view needs it.
 typedef AmbienceBannerView = ({ImageProvider image, String? sourcePath, BannerFraming framing});
@@ -186,8 +187,7 @@ String _timerLabel(int minutes) => minutes < 60 ? '$minutes min' : '${minutes ~/
 
 String _left(int seconds) {
   final h = seconds ~/ 3600, m = (seconds % 3600) ~/ 60, s = seconds % 60;
-  String two(int v) => v.toString().padLeft(2, '0');
-  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+  return h > 0 ? '$h:${twoDigits(m)}:${twoDigits(s)}' : '$m:${twoDigits(s)}';
 }
 
 /// The Ambience screen: sounds as tiles to switch on, each with its volume; play, stop, the volume of
@@ -1745,7 +1745,6 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
     final state = _c.state;
     final folder = owner?.watchedFolder?.call();
     String onOff(bool v) => v ? 'on' : 'off';
-    String two(int n) => n.toString().padLeft(2, '0');
     final music = owner?.musicOptions?.call();
     final schedule = owner?.schedule?.call() ?? state.schedule;
     final own = owner?.banners?.of(ambienceBackgroundKey);
@@ -1786,7 +1785,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
             icon: Icons.alarm_rounded,
             title: 'Bedtime schedule',
             subtitle: schedule.enabled
-                ? 'Starts at ${two(schedule.hour)}:${two(schedule.minute)}'
+                ? 'Starts at ${twoDigits(schedule.hour)}:${twoDigits(schedule.minute)}'
                     '${state.mixes.where((m) => m.id == schedule.mixId).map((m) => ' with ${m.name}').firstOrNull ?? ''}'
                 : 'Off',
             keywords: 'sleep timer alarm bedtime night start automatically',

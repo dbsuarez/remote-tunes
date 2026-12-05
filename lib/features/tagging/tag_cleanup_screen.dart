@@ -8,6 +8,7 @@ import '../settings/album_art_dialog.dart';
 import 'tag_cleanup.dart';
 import 'tag_cleanup_service.dart';
 import 'tag_review_screen.dart';
+import '../../core/format.dart';
 
 final tagCleanupServiceProvider = Provider<TagCleanupService>((ref) {
   return TagCleanupService(
@@ -138,8 +139,7 @@ class _TagCleanupScreenState extends ConsumerState<TagCleanupScreen> {
   }
 
   static String _when(DateTime d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+    return formatDayTime(d);
   }
 
   Widget _row(String label, int n) => Padding(

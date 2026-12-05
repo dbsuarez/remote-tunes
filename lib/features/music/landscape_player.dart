@@ -309,15 +309,13 @@ class _Seek extends StatelessWidget {
   final PlaybackSession session;
   final bool enabled;
 
-  static String _clock(int seconds) => '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
-
   @override
   Widget build(BuildContext context) {
     final p = session.state;
     final total = p.durationSeconds <= 0 ? 1 : p.durationSeconds;
     return Row(
       children: [
-        SizedBox(width: 40, child: Text(_clock(p.positionSeconds), style: Theme.of(context).textTheme.bodySmall)),
+        SizedBox(width: 40, child: Text(formatDuration(p.positionSeconds), style: Theme.of(context).textTheme.bodySmall)),
         Expanded(
           child: Slider(
             key: const Key('land-seek'),
@@ -326,7 +324,7 @@ class _Seek extends StatelessWidget {
             onChanged: enabled && p.canSeek && p.durationSeconds > 0 ? (v) => session.seek(v.round()) : null,
           ),
         ),
-        SizedBox(width: 40, child: Text(_clock(p.durationSeconds), textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall)),
+        SizedBox(width: 40, child: Text(formatDuration(p.durationSeconds), textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall)),
       ],
     );
   }

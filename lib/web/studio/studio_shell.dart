@@ -16,17 +16,10 @@ import '../../core/session/playback_session.dart';
 import 'panel_layout.dart';
 import 'studio_library.dart';
 import 'web_lyrics_stage.dart';
+import '../../core/widgets/playback_widgets.dart';
 
 /// Below this width the studio gives way to the narrow page.
 const studioMinWidth = 960.0;
-
-String _clock(int seconds) {
-  final s = seconds < 0 ? 0 : seconds;
-  final h = s ~/ 3600;
-  final m = (s % 3600) ~/ 60;
-  final sec = s % 60;
-  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}' : '$m:${sec.toString().padLeft(2, '0')}';
-}
 
 String _long(int seconds) {
   final h = seconds ~/ 3600;
@@ -783,7 +776,7 @@ class _SongRowState extends State<_SongRow> {
                 ),
               ),
               Expanded(flex: 3, child: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
-              SizedBox(width: 56, child: Text(_clock(s.durationSeconds), textAlign: TextAlign.right, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
+              SizedBox(width: 56, child: Text(formatTotalTime(s.durationSeconds), textAlign: TextAlign.right, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
               SizedBox(
                 width: 32,
                 child: _over || _menuOpen
@@ -1392,7 +1385,7 @@ class _PlayerBar extends StatelessWidget {
                     ),
                     Row(
                       children: [
-                        SizedBox(width: 44, child: Text(_clock(p.positionSeconds), key: const Key('bar-time'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
+                        SizedBox(width: 44, child: Text(formatTotalTime(p.positionSeconds), key: const Key('bar-time'), textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
                         Expanded(
                           // A short line: the bar along the bottom keeps to a modest height.
                           child: SliderTheme(
@@ -1405,7 +1398,7 @@ class _PlayerBar extends StatelessWidget {
                             ),
                           ),
                         ),
-                        SizedBox(width: 44, child: Text(_clock(p.durationSeconds), textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
+                        SizedBox(width: 44, child: Text(formatTotalTime(p.durationSeconds), textAlign: TextAlign.center, style: theme.textTheme.bodySmall)),
                       ],
                     ),
                   ],

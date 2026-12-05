@@ -16,6 +16,7 @@ import 'lyric_stage.dart';
 import 'midi_file.dart';
 import 'stage_backdrop.dart';
 import 'soundfont_store.dart';
+import '../../core/widgets/playback_widgets.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
   const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong});
@@ -137,11 +138,6 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
     s?.dispose();
     if (!_awake.isCompleted) _awake.complete();
     super.dispose();
-  }
-
-  static String _clock(double seconds) {
-    final s = seconds.round().clamp(0, 1 << 30);
-    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
   @override
@@ -325,7 +321,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
     final shownValue = _dragging ? _dragValue : s.tick.toDouble();
     final position = Row(
       children: [
-        SizedBox(width: 44, child: Text(_clock(f.secondsAt(shownValue.round())), key: const Key('karaoke-time'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
+        SizedBox(width: 44, child: Text(formatDuration((f.secondsAt(shownValue.round())).round()), key: const Key('karaoke-time'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
         Expanded(
           child: Slider(
             key: const Key('karaoke-position'),
@@ -341,7 +337,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
             },
           ),
         ),
-        SizedBox(width: 44, child: Text(_clock(total), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
+        SizedBox(width: 44, child: Text(formatDuration(total.round()), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall)),
       ],
     );
     final transport = Row(

@@ -16,6 +16,7 @@ import 'cloud_pickers.dart';
 import 'cloud_song_edit.dart';
 import 'cloud_service.dart';
 import 'r2_client.dart';
+import '../../core/format.dart';
 
 /// Plays or queues a cloud song: [audioUrl] is its public link, [imageUrl] its cover. Throws on
 /// failure; the screen shows the reason.
@@ -432,11 +433,6 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
 
   // -------------------------------------------------------------------- build
 
-  static String _size(int bytes) {
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(0)} MB';
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-  }
-
   static String _count(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
   @override
@@ -469,7 +465,7 @@ class _CloudLibraryViewState extends ConsumerState<CloudLibraryView> {
                     catalog == null
                         ? 'Your cloud songs'
                         : '${_count(catalog.songs.length, 'song')}'
-                            '${catalog.totalBytes > 0 ? ' · ${_size(catalog.totalBytes)} of ${_size(CloudLibraryView.freeBytes)} free' : ''}',
+                            '${catalog.totalBytes > 0 ? ' · ${formatBytes(catalog.totalBytes)} of ${formatBytes(CloudLibraryView.freeBytes)} free' : ''}',
                     key: const Key('cloud-summary'),
                     style: theme.textTheme.titleSmall,
                   ),

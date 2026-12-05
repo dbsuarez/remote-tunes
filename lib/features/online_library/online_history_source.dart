@@ -1,5 +1,6 @@
 import '../../core/protocol/library_models.dart';
 import '../controller/controller_client.dart';
+import '../../core/format.dart';
 
 /// What the history screen needs from the Player. The history is kept on the
 /// Player phone; entries are played again by id (the stream link never leaves
@@ -44,10 +45,9 @@ class ClientHistorySource implements OnlineHistorySource {
 String playedLabel(DateTime now, int secondsSinceEpoch) {
   if (secondsSinceEpoch <= 0) return '';
   final t = DateTime.fromMillisecondsSinceEpoch(secondsSinceEpoch * 1000);
-  String two(int n) => n.toString().padLeft(2, '0');
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(t.year, t.month, t.day);
-  final time = '${two(t.hour)}:${two(t.minute)}';
+  final time = '${twoDigits(t.hour)}:${twoDigits(t.minute)}';
   final diff = today.difference(day).inDays;
   if (diff == 0) return 'Today $time';
   if (diff == 1) return 'Yesterday $time';

@@ -14,6 +14,7 @@ import 'cloud_service.dart';
 import 'cloud_settings_screen.dart';
 import 'cloud_upload_ui.dart';
 import 'r2_client.dart';
+import '../../core/format.dart';
 
 /// A library song that could go to the cloud, with what is known about it before it does.
 class UploadCandidate {
@@ -160,8 +161,6 @@ class CloudUploadReview extends StatefulWidget {
 class _CloudUploadReviewState extends State<CloudUploadReview> {
   late final Set<int> _ticked = {for (final c in widget.candidates) if (c.tickedByDefault) c.songId};
 
-  static String _size(int b) => b < 1024 * 1024 * 1024 ? '${(b / (1024 * 1024)).toStringAsFixed(1)} MB' : '${(b / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -201,7 +200,7 @@ class _CloudUploadReviewState extends State<CloudUploadReview> {
                         [
                           if (c.artist.isNotEmpty) c.artist else 'no artist',
                           if (c.album.isNotEmpty) c.album,
-                          if (c.canUpload) _size(c.size),
+                          if (c.canUpload) formatBytes(c.size, mbDecimals: 1, gbDecimals: 2),
                           if (c.problem != null) c.problem!,
                           if (c.duplicate != null) 'seems to be in the cloud already',
                         ].join(' · '),
@@ -215,7 +214,7 @@ class _CloudUploadReviewState extends State<CloudUploadReview> {
             ),
             const SizedBox(height: 8),
             Text(
-              '${chosen.length} song${chosen.length == 1 ? '' : 's'} · ${_size(total)}',
+              '${chosen.length} song${chosen.length == 1 ? '' : 's'} · ${formatBytes(total, mbDecimals: 1, gbDecimals: 2)}',
               key: const Key('upload-total'),
               style: theme.textTheme.titleSmall,
             ),
