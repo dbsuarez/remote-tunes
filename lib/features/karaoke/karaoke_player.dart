@@ -18,7 +18,7 @@ import 'stage_backdrop.dart';
 import 'soundfont_store.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
-  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile});
+  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong});
 
   final String path;
 
@@ -27,6 +27,9 @@ class KaraokePlayerScreen extends StatefulWidget {
 
   /// A playlist being played: the songs in the order they play. One ends and the next starts (empty: one song).
   final List<String> queue;
+
+  /// Told which song is playing now (at the start, and each time another one is chosen on this screen).
+  final ValueChanged<String>? onSong;
 
   /// Chooses a picture or video file for behind the words.
   final Future<String?> Function(Set<String> extensions, String title)? pickFile;
@@ -67,6 +70,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
       DeviceOrientation.landscapeRight,
     ]);
     unawaited(ScreenAwake.during(() => _awake.future));
+    widget.onSong?.call(_path);
     _open();
   }
 
@@ -104,6 +108,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
   /// Plays another song of the list, here and now.
   Future<void> _switchTo(String path) async {
     if (path == _path) return;
+    widget.onSong?.call(path);
     final old = _session;
     setState(() {
       _session = null;
@@ -175,6 +180,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
             onBackdropSettings: reloadBackdrop,
             onClose: () => _setFull(false),
             title: session?.file.title ?? songNameOf(_path),
+            introTitle: (session?.file.title ?? '').isNotEmpty ? session!.file.title : songNameOf(_path),
+            introArtist: session?.file.artist ?? '',
             emptyText: ready ? 'This song has no words in it.' : '',
             pickFile: widget.pickFile,
             songsPanel: (_queue.isEmpty ? widget.songs : _queue).isEmpty
@@ -512,6 +519,21 @@ class _SongsPanel extends StatefulWidget {
 
 class _SongsPanelState extends State<_SongsPanel> {
   String _words = '';
+  static const _rowHeight = 48.0;
+
+  // Opens with the song that is playing in view (it is marked as the selected one).
+  late final ScrollController _scroll = ScrollController(initialScrollOffset: _offsetOfCurrent());
+
+  double _offsetOfCurrent() {
+    final at = widget.songs.indexOf(widget.current);
+    return at <= 2 ? 0 : (at - 2) * _rowHeight;
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -534,6 +556,8 @@ class _SongsPanelState extends State<_SongsPanel> {
         ),
         Expanded(
           child: ListView.builder(
+            controller: _scroll,
+            itemExtent: _rowHeight,
             itemCount: shown.length,
             itemBuilder: (context, i) {
               final path = shown[i];

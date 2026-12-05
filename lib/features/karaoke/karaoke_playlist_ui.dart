@@ -4,6 +4,7 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import 'karaoke_playlists.dart';
@@ -81,7 +82,7 @@ Future<bool> addSongsToKaraokePlaylist(BuildContext context, KaraokePlaylists li
 
 /// One playlist's page.
 class KaraokePlaylistScreen extends StatelessWidget {
-  const KaraokePlaylistScreen({super.key, required this.lists, required this.id, required this.nameOf, required this.onPlay, this.random});
+  const KaraokePlaylistScreen({super.key, required this.lists, required this.id, required this.nameOf, required this.onPlay, this.random, this.playing});
 
   final KaraokePlaylists lists;
   final String id;
@@ -92,6 +93,9 @@ class KaraokePlaylistScreen extends StatelessWidget {
   /// Plays [queue] from [start] (the songs in the order they are to play).
   final void Function(List<String> queue, int start) onPlay;
   final math.Random? random;
+
+  /// The song playing now, marked in the list.
+  final ValueListenable<String?>? playing;
 
   @override
   Widget build(BuildContext context) {
@@ -165,9 +169,12 @@ class KaraokePlaylistScreen extends StatelessWidget {
                         onReorder: (from, to) => lists.move(id, from, to),
                         itemBuilder: (context, i) {
                           final path = list.songs[i];
-                          return ListTile(
+                          return ValueListenableBuilder<String?>(
                             key: ValueKey('kpl-song-$path'),
-                            leading: Text('${i + 1}', style: theme.textTheme.bodySmall),
+                            valueListenable: playing ?? ValueNotifier<String?>(null),
+                            builder: (context, now, _) => ListTile(
+                            selected: path == now,
+                            leading: path == now ? const Icon(Icons.graphic_eq_rounded) : Text('${i + 1}', style: theme.textTheme.bodySmall),
                             title: Text(nameOf(path), maxLines: 1, overflow: TextOverflow.ellipsis),
                             onTap: () => onPlay(list.songs, i),
                             trailing: Row(
@@ -176,6 +183,7 @@ class KaraokePlaylistScreen extends StatelessWidget {
                                 IconButton(key: ValueKey('kpl-remove-$path'), tooltip: 'Take out of the playlist', icon: const Icon(Icons.close_rounded), onPressed: () => lists.remove(id, path)),
                                 ReorderableDragStartListener(index: i, child: Padding(key: ValueKey('kpl-drag-$path'), padding: const EdgeInsets.all(12), child: const Icon(Icons.drag_handle_rounded))),
                               ],
+                            ),
                             ),
                           );
                         },

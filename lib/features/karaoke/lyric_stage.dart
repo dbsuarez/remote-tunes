@@ -60,6 +60,8 @@ class LyricStage extends StatefulWidget {
     this.onBackdropSettings,
     this.transport,
     this.title = '',
+    this.introTitle = '',
+    this.introArtist = '',
     this.songsPanel,
     this.songsLabel = 'Songs',
     this.controls,
@@ -85,6 +87,13 @@ class LyricStage extends StatefulWidget {
   /// Told when the background sheet was closed without a choice but its settings changed: the background is read again.
   final VoidCallback? onBackdropSettings;
   final String title;
+
+  /// The song's name (big) and its artist (under it), shown over the words at the start of the song. Empty: not shown.
+  final String introTitle;
+  final String introArtist;
+
+  /// How long into the song they stay (they fade out at the end of it).
+  static const introFor = Duration(seconds: 8);
 
   /// The list of songs that slides in (null: no button for it). It is given a function that closes it.
   final Widget Function(BuildContext context, VoidCallback close)? songsPanel;
@@ -221,6 +230,35 @@ class _LyricStageState extends State<LyricStage> {
               onHorizontalDragUpdate: (d) {
                 if (d.delta.dx < -6) _setSongs(true);
               },
+            ),
+          ),
+        if (widget.introTitle.isNotEmpty)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ValueListenableBuilder<int>(
+                valueListenable: widget.position,
+                builder: (context, ms, _) => AnimatedOpacity(
+                  key: const Key('stage-intro'),
+                  duration: const Duration(milliseconds: 700),
+                  opacity: ms < LyricStage.introFor.inMilliseconds ? 1 : 0,
+                  child: Align(
+                    alignment: const Alignment(0, -0.3),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 32),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _Outlined(spans: [TextSpan(text: widget.introTitle, style: const TextStyle(color: Colors.white))], fontSize: widget.portrait ? 34 : 44, weight: FontWeight.w900),
+                          if (widget.introArtist.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            _Outlined(spans: [TextSpan(text: widget.introArtist, style: const TextStyle(color: Colors.white70))], fontSize: widget.portrait ? 20 : 26, weight: FontWeight.w600),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         // The bar.

@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/core/models/enums.dart';
 import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/core/session/playback_session.dart';
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show backdropFilePickerProvider;
 import 'package:remote_tunes/features/music/landscape_player.dart';
 import 'package:remote_tunes/features/music/music_source.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -184,6 +186,28 @@ void main() {
       await tester.tap(find.byKey(const Key('land-lyrics-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('land-cover')), findsOneWidget);
+    });
+
+    testWidgets('the background window of the lyrics offers a picture or a video where the app has a file browser', (tester) async {
+      session = _Session(playing(position: 2), lyricsAre: const RemoteLyrics(found: true, synced: '[00:00.00] First words'));
+      tester.view.physicalSize = const Size(900, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      live = ValueNotifier(session);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [backdropFilePickerProvider.overrideWithValue((context, ext, title) async => null)],
+        child: MaterialApp(home: LandscapePlayer(live: live, onClose: () {})),
+      ));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('land-lyrics-button')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stage-backdrop')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bd-picture')), findsOneWidget);
+      expect(find.byKey(const Key('bd-video')), findsOneWidget);
     });
 
     testWidgets('words with no times are spread over the song and it says so; none found says that', (tester) async {

@@ -46,6 +46,9 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   final _search = TextEditingController();
   final _playlists = KaraokePlaylists();
 
+  /// The song last opened in the player (kept up to date as songs are changed there): marked in the lists.
+  final _playing = ValueNotifier<String?>(null);
+
   /// 0: the songs; 1: the playlists.
   int _tab = 0;
   String _words = '';
@@ -64,6 +67,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   @override
   void dispose() {
     _playlists.dispose();
+    _playing.dispose();
     _search.dispose();
     unawaited(_engine.release());
     super.dispose();
@@ -142,6 +146,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         store: _store,
         songs: _songs,
         queue: queue,
+        onSong: (p) => _playing.value = p,
         pickFile: (extensions, title) => showFileBrowser(
           context,
           title: title,
@@ -229,14 +234,17 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                   if (_scanning) const LinearProgressIndicator(),
                   if (_message != null) Padding(padding: const EdgeInsets.all(16), child: Text(_message!)),
                   Expanded(
-                    child: ListView.builder(
+                    child: ValueListenableBuilder<String?>(
+                      valueListenable: _playing,
+                      builder: (context, playing, _) => ListView.builder(
                       key: const Key('karaoke-list'),
                       itemCount: shown.length,
                       itemBuilder: (context, i) {
                         final path = shown[i];
                         return ListTile(
                           key: ValueKey('karaoke-song-$path'),
-                          leading: const Icon(Icons.music_note_rounded),
+                          selected: path == playing,
+                          leading: Icon(path == playing ? Icons.graphic_eq_rounded : Icons.music_note_rounded),
                           title: Text(songNameOf(path), maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(p.basename(p.dirname(path)), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                           onTap: () => _open(path),
@@ -261,6 +269,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                           ),
                         );
                       },
+                    ),
                     ),
                   ),
                 ],
@@ -310,6 +319,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                                 lists: _playlists,
                                 id: l.id,
                                 nameOf: songNameOf,
+                                playing: _playing,
                                 onPlay: (queue, start) => _open(queue[start], queue: queue),
                               ),
                             )),

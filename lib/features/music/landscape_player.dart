@@ -209,6 +209,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
       portrait: isUpright,
       onBackdrop: changeBackdrop,
       onBackdropSettings: reloadBackdrop,
+      pickFile: backdropPickerFor(context),
       onClose: () => _setFull(false),
       onExpand: () => _setFull(true),
       title: p.title,

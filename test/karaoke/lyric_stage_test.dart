@@ -539,6 +539,28 @@ void main() {
       expect(none, isNull, reason: 'the web page has no browser');
     });
   });
+  group('the name of the song at the start', () {
+    testWidgets('the title (big) and the artist under it show at the start and are gone later', (tester) async {
+      tester.view.physicalSize = const Size(900, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: LyricStage(lines: lines(), position: position, backdrop: backdrop, onBackdrop: (_) {}, onClose: () {}, introTitle: 'Big Song', introArtist: 'The Band'),
+        ),
+      ));
+      await tester.pump();
+      double opacity() => tester.widget<AnimatedOpacity>(find.byKey(const Key('stage-intro'))).opacity;
+      expect(find.text('Big Song', findRichText: true), findsWidgets);
+      expect(find.text('The Band', findRichText: true), findsWidgets);
+      expect(tester.getCenter(find.text('Big Song', findRichText: true).first).dy, lessThan(tester.getCenter(find.text('The Band', findRichText: true).first).dy), reason: 'the artist is under the title');
+      expect(opacity(), 1);
+      position.value = 9000;
+      await tester.pump();
+      expect(opacity(), 0);
+    });
+  });
+
   group('jumping to a line', () {
     Future<List<int>> host(WidgetTester tester) async {
       final seeks = <int>[];
