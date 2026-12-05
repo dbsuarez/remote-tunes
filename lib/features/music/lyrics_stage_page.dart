@@ -24,8 +24,7 @@ class NowPlayingLyricsStage extends StatefulWidget {
   State<NowPlayingLyricsStage> createState() => _NowPlayingLyricsStageState();
 }
 
-class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> {
-  StageBackdrop _backdrop = const StageBackdrop();
+class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with StageBackdropHolder<NowPlayingLyricsStage> {
   final _ms = ValueNotifier<int>(0);
   Timer? _clock;
   int _baseMs = 0;
@@ -40,9 +39,6 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> {
   @override
   void initState() {
     super.initState();
-    StageBackdrop.load().then((b) {
-      if (mounted) setState(() => _backdrop = b);
-    });
     widget.tick.addListener(_onTick);
     _onTick();
     // The position comes about once a second: the clock fills in between.
@@ -97,11 +93,10 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> {
             return LyricStage(
               lines: _lines,
               position: _ms,
-              backdrop: _backdrop,
-              onBackdrop: (b) {
-                setState(() => _backdrop = b);
-                b.save();
-              },
+              backdrop: backdrop,
+              portrait: isUpright,
+              onBackdrop: changeBackdrop,
+              onBackdropSettings: reloadBackdrop,
               onClose: () => Navigator.of(context).maybePop(),
               onSeek: _timed ? widget.onSeek : null,
               title: [

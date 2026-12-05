@@ -43,7 +43,7 @@ class StageBackdrop {
 
   final StageLayout layout;
 
-  /// How a picture or video sits, how much it is zoomed (0.3 to 5), and how far it is moved (as a part of the width and of the
+  /// How a picture or video sits, how much it is zoomed (0.1 to 5), and how far it is moved (as a part of the width and of the
   /// height of the screen, -2 to 2).
   final BackdropFit fit;
   final double zoom;
@@ -56,7 +56,10 @@ class StageBackdrop {
   /// Whether this kind has a picture or video to place.
   bool get hasMedia => kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset;
 
-  static const zoomRange = (min: 0.3, max: 5.0);
+  static const zoomRange = (min: 0.1, max: 5.0);
+
+  /// How far it can be moved, in screens.
+  static const moveMost = 10.0;
 
   static const defaultDim = 0.45;
 
@@ -67,8 +70,8 @@ class StageBackdrop {
         layout: layout ?? this.layout,
         fit: fit ?? this.fit,
         zoom: (zoom ?? this.zoom).clamp(zoomRange.min, zoomRange.max),
-        dx: (dx ?? this.dx).clamp(-2.0, 2.0),
-        dy: (dy ?? this.dy).clamp(-2.0, 2.0),
+        dx: (dx ?? this.dx).clamp(-moveMost, moveMost),
+        dy: (dy ?? this.dy).clamp(-moveMost, moveMost),
       );
 
   Map<String, dynamic> toJson() => {
@@ -91,8 +94,8 @@ class StageBackdrop {
     final fit = BackdropFit.values.where((f) => f.name == j['f']).firstOrNull ?? BackdropFit.fill;
     double number(Object? v, double def, double min, double max) => v is num && v.isFinite ? v.toDouble().clamp(min, max) : def;
     final zoom = number(j['z'], 1, zoomRange.min, zoomRange.max);
-    final dx = number(j['x'], 0, -2, 2);
-    final dy = number(j['y'], 0, -2, 2);
+    final dx = number(j['x'], 0, -moveMost, moveMost);
+    final dy = number(j['y'], 0, -moveMost, moveMost);
     // A picture or video needs its file.
     if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
       return StageBackdrop(dim: dim, layout: layout);
@@ -110,19 +113,76 @@ class StageBackdrop {
   static const videoExtensions = {'mp4', 'mkv', 'webm', 'mov', '3gp', 'm4v'};
 
   static const _key = 'lyric_stage_backdrop';
+  static const _portraitKey = 'lyric_stage_backdrop_portrait';
+  static const _splitKey = 'lyric_stage_backdrop_split';
 
-  static Future<StageBackdrop> load() async {
+  /// Whether the phone standing up has a background of its own (the one it is turned sideways keeps the first). On by default:
+  /// until a background is chosen upright, both show the same one.
+  static Future<bool> splitByOrientation() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_key);
+      return (await SharedPreferences.getInstance()).getBool(_splitKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  static Future<void> setSplitByOrientation(bool on) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_splitKey, on);
+    } catch (_) {}
+  }
+
+  /// The background kept for this way up ([portrait]: the phone is upright).
+  static Future<StageBackdrop> load({bool portrait = false}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final split = prefs.getBool(_splitKey) ?? true;
+      final raw = (portrait && split ? prefs.getString(_portraitKey) : null) ?? prefs.getString(_key);
       if (raw != null) return fromJson(jsonDecode(raw));
     } catch (_) {}
     return const StageBackdrop();
   }
 
-  Future<void> save() async {
+  Future<void> save({bool portrait = false}) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(_key, jsonEncode(toJson()));
+      final prefs = await SharedPreferences.getInstance();
+      final split = prefs.getBool(_splitKey) ?? true;
+      await prefs.setString(portrait && split ? _portraitKey : _key, jsonEncode(toJson()));
     } catch (_) {}
+  }
+}
+
+/// For a screen that shows the lyrics stage: keeps [backdrop] for the way the phone is held, loads the other one when it is
+/// turned, and saves a change where it belongs.
+mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
+  StageBackdrop backdrop = const StageBackdrop();
+  bool? _upright;
+
+  /// Whether the phone is held upright now.
+  bool get isUpright => _upright ?? false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final up = MediaQuery.orientationOf(context) == Orientation.portrait;
+    if (up != _upright) {
+      _upright = up;
+      StageBackdrop.load(portrait: up).then((b) {
+        if (mounted && _upright == up) setState(() => backdrop = b);
+      });
+    }
+  }
+
+  /// The owner changed the background: shown now, kept for this way up.
+  void changeBackdrop(StageBackdrop b) {
+    setState(() => backdrop = b);
+    b.save(portrait: isUpright);
+  }
+
+  /// Read again (after the setting that gives each way up its own background was changed).
+  Future<void> reloadBackdrop() async {
+    final b = await StageBackdrop.load(portrait: isUpright);
+    if (mounted) setState(() => backdrop = b);
   }
 }
 
@@ -229,10 +289,13 @@ class _AuroraState extends State<_Aurora> with SingleTickerProviderStateMixin {
 
 /// A video file, silent and over and over, covering its space.
 class _LoopingVideo extends StatefulWidget {
-  const _LoopingVideo({super.key, required this.path, this.fit = BoxFit.cover});
+  const _LoopingVideo({super.key, required this.path, this.fit = BoxFit.cover, this.onSize});
 
   final String path;
   final BoxFit fit;
+
+  /// Told the size of the video once it is known.
+  final ValueChanged<Size>? onSize;
 
   @override
   State<_LoopingVideo> createState() => _LoopingVideoState();
@@ -254,6 +317,7 @@ class _LoopingVideoState extends State<_LoopingVideo> {
       final c = VideoPlayerController.file(File(widget.path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
       _c = c;
       await c.initialize();
+      widget.onSize?.call(c.value.size);
       await c.setVolume(0);
       await c.setLooping(true);
       await c.play();
@@ -278,5 +342,55 @@ class _LoopingVideoState extends State<_LoopingVideo> {
       clipBehavior: Clip.hardEdge,
       child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c)),
     );
+  }
+}
+
+/// The picture or video of [backdrop] shown whole, as it is, to be marked: tells its size once known.
+class BackdropMediaView extends StatefulWidget {
+  const BackdropMediaView({super.key, required this.backdrop, required this.onSize});
+
+  final StageBackdrop backdrop;
+  final ValueChanged<Size> onSize;
+
+  @override
+  State<BackdropMediaView> createState() => _BackdropMediaViewState();
+}
+
+class _BackdropMediaViewState extends State<BackdropMediaView> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  @override
+  void initState() {
+    super.initState();
+    final b = widget.backdrop;
+    final ImageProvider? image = switch (b.kind) {
+      BackdropKind.asset => AssetImage(b.path!),
+      BackdropKind.picture => FileImage(File(b.path!)),
+      _ => null,
+    };
+    if (image != null) {
+      _stream = image.resolve(ImageConfiguration.empty);
+      _listener = ImageStreamListener((info, _) => widget.onSize(Size(info.image.width.toDouble(), info.image.height.toDouble())), onError: (_, __) {});
+      _stream!.addListener(_listener!);
+    }
+  }
+
+  @override
+  void dispose() {
+    final l = _listener;
+    if (l != null) _stream?.removeListener(l);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.backdrop;
+    return switch (b.kind) {
+      BackdropKind.asset => Image.asset(b.path!, fit: BoxFit.fill, errorBuilder: (_, __, ___) => const SizedBox()),
+      BackdropKind.picture => Image.file(File(b.path!), fit: BoxFit.fill, errorBuilder: (_, __, ___) => const SizedBox()),
+      BackdropKind.video => _LoopingVideo(key: ValueKey(b.path), path: b.path!, fit: BoxFit.fill, onSize: widget.onSize),
+      _ => const SizedBox(),
+    };
   }
 }

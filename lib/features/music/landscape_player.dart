@@ -96,10 +96,9 @@ class LandscapePlayer extends StatefulWidget {
   State<LandscapePlayer> createState() => _LandscapePlayerState();
 }
 
-class _LandscapePlayerState extends State<LandscapePlayer> {
+class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHolder<LandscapePlayer> {
   bool _lyricsOn = false;
   bool _full = false;
-  StageBackdrop _backdrop = const StageBackdrop();
   List<StageLine> _lines = const [];
   bool _timed = true;
   bool _lyricsLoading = false;
@@ -116,9 +115,6 @@ class _LandscapePlayerState extends State<LandscapePlayer> {
     super.initState();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    StageBackdrop.load().then((b) {
-      if (mounted) setState(() => _backdrop = b);
-    });
     _clock = Timer.periodic(const Duration(milliseconds: 200), (_) {
       _position.value = _baseMs + (_playing ? DateTime.now().difference(_baseAt).inMilliseconds : 0);
     });
@@ -192,11 +188,10 @@ class _LandscapePlayerState extends State<LandscapePlayer> {
       embedded: embedded,
       lines: _lines,
       position: _position,
-      backdrop: _backdrop,
-      onBackdrop: (b) {
-        setState(() => _backdrop = b);
-        b.save();
-      },
+      backdrop: backdrop,
+      portrait: isUpright,
+      onBackdrop: changeBackdrop,
+      onBackdropSettings: reloadBackdrop,
       onClose: () => setState(() => _full = false),
       onExpand: () => setState(() => _full = true),
       title: p.title,

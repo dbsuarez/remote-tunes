@@ -211,8 +211,8 @@ void main() {
     final b = await StageBackdrop.load();
     expect((b.fit, b.zoom, b.dx, b.dy), (BackdropFit.whole, 2.5, -0.3, 0.2));
     expect(b.isPlaced, isFalse);
-    final odd = StageBackdrop.fromJson({'k': 'picture', 'p': '/p.jpg', 'z': 99, 'x': 'nope', 'y': -9, 'f': 'weird'});
-    expect((odd.zoom, odd.dx, odd.dy, odd.fit), (5.0, 0.0, -2.0, BackdropFit.fill));
+    final odd = StageBackdrop.fromJson({'k': 'picture', 'p': '/p.jpg', 'z': 99, 'x': 'nope', 'y': -99, 'f': 'weird'});
+    expect((odd.zoom, odd.dx, odd.dy, odd.fit), (5.0, 0.0, -StageBackdrop.moveMost, BackdropFit.fill));
     final old = StageBackdrop.fromJson({'k': 'picture', 'p': '/p.jpg'});
     expect(old.isPlaced, isTrue);
     expect(const StageBackdrop().copyWith(zoom: 0.01).zoom, StageBackdrop.zoomRange.min);
@@ -234,7 +234,7 @@ void main() {
     expect(find.byKey(const Key('stage-placed')), findsNothing);
   });
 
-  testWidgets('the preview: pinch to zoom, drag to move, fill, show whole, reset, and Done gives the placement (Cancel gives nothing)', (tester) async {
+  testWidgets('the frame: it marks what is seen; pinch to zoom, drag to move, fill, show whole, reset, preview, and Done gives the placement (Cancel gives nothing)', (tester) async {
     tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -254,32 +254,55 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fit-hint')), findsOneWidget);
-    expect(find.text('This is how the words will look', findRichText: true), findsWidgets, reason: 'the words are shown on it');
-    // Two fingers apart: bigger.
-    final a = await tester.startGesture(const Offset(350, 200), pointer: 1);
-    final b = await tester.startGesture(const Offset(450, 200), pointer: 2);
-    await a.moveTo(const Offset(250, 200));
-    await b.moveTo(const Offset(550, 200));
+    expect(find.byKey(const Key('fit-frame')), findsOneWidget, reason: 'the frame over the whole picture');
+    expect(find.byKey(const Key('fit-seen')), findsOneWidget);
+
+    Future<double> scaleInPreview() async {
+      await tester.tap(find.byKey(const Key('fit-preview')));
+      await tester.pumpAndSettle();
+      expect(find.text('This is how the words will look', findRichText: true), findsWidgets, reason: 'the words are shown on the result');
+      final t = find.byKey(const Key('stage-placed'));
+      final v = t.evaluate().isEmpty ? 1.0 : tester.widget<Transform>(t).transform.getMaxScaleOnAxis();
+      await tester.tap(find.byKey(const Key('fit-back')));
+      await tester.pumpAndSettle();
+      return v;
+    }
+
+    Future<double> shiftInPreview() async {
+      await tester.tap(find.byKey(const Key('fit-preview')));
+      await tester.pumpAndSettle();
+      final t = find.byKey(const Key('stage-placed'));
+      final v = t.evaluate().isEmpty ? 0.0 : tester.widget<Transform>(t).transform.getTranslation().x;
+      await tester.tap(find.byKey(const Key('fit-back')));
+      await tester.pumpAndSettle();
+      return v;
+    }
+
+    expect(await scaleInPreview(), 1.0, reason: 'where it starts, nothing is done to it');
+    // Two fingers apart: zoomed in (the frame gets smaller).
+    final a = await tester.startGesture(const Offset(350, 190), pointer: 1);
+    final b = await tester.startGesture(const Offset(450, 190), pointer: 2);
+    await a.moveTo(const Offset(250, 190));
+    await b.moveTo(const Offset(550, 190));
     await a.up();
     await b.up();
     await tester.pumpAndSettle();
-    final zoomed = tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform.getMaxScaleOnAxis();
-    expect(zoomed, greaterThan(1.5));
-    // One finger moves it.
-    final before = tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform.getTranslation().x;
-    await tester.dragFrom(const Offset(400, 100), const Offset(80, 0));
+    expect(await scaleInPreview(), greaterThan(1.5));
+    // One finger moves the frame: it shows more of the right, so the picture goes left.
+    final before = await shiftInPreview();
+    await tester.dragFrom(const Offset(400, 190), const Offset(60, 0));
     await tester.pumpAndSettle();
-    expect(tester.widget<Transform>(find.byKey(const Key('stage-placed'))).transform.getTranslation().x, greaterThan(before + 40));
+    expect(await shiftInPreview(), lessThan(before - 20));
     // Reset puts it back.
     await tester.tap(find.byKey(const Key('fit-reset')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('stage-placed')), findsNothing);
+    expect(await scaleInPreview(), 1.0);
     // Show whole, then Done.
     await tester.tap(find.byKey(const Key('fit-whole')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('fit-done')));
     await tester.pumpAndSettle();
-    expect(result!.fit, BackdropFit.whole);
+    expect(result!.zoom, lessThan(1), reason: 'the whole picture is seen, smaller, with bars where it does not fill');
     expect(closed, isTrue);
     // Cancel gives nothing.
     closed = false;
@@ -288,6 +311,46 @@ void main() {
     await tester.tap(find.byKey(const Key('fit-cancel')));
     await tester.pumpAndSettle();
     expect(result, isNull);
+  });
+
+  group('the frame and the placement it stands for', () {
+    const media = Size(1920, 1080);
+
+    test('fill is the frame that just covers the screen, and it is where a picture starts', () {
+      for (final aspect in [9 / 20, 20 / 9, 1.0]) {
+        final f = CropFrame.fill(media, aspect);
+        final b = f.applyTo(const StageBackdrop(kind: BackdropKind.picture, path: 'x'), media, aspect);
+        expect(b.isPlaced, isTrue, reason: 'aspect $aspect');
+        final back = CropFrame.of(b, media, aspect);
+        expect([back.cx, back.cy, back.w].map((e) => e.toStringAsFixed(4)), [f.cx, f.cy, f.w].map((e) => e.toStringAsFixed(4)));
+      }
+    });
+
+    test('a frame turns into a placement and back, for any size and place of it', () {
+      const aspect = 9 / 20;
+      final wide = CropFrame.fill(media, aspect).w;
+      for (final f in [CropFrame(0.3, 0.6, wide / 2), CropFrame(0.8, 0.2, wide / 4), CropFrame(0.5, 0.5, wide * 1.4)]) {
+        final b = f.applyTo(const StageBackdrop(kind: BackdropKind.picture, path: 'x'), media, aspect);
+        final back = CropFrame.of(b, media, aspect);
+        expect([back.cx, back.cy, back.w].map((e) => e.toStringAsFixed(3)), [f.cx, f.cy, f.w].map((e) => e.toStringAsFixed(3)));
+      }
+    });
+
+    test('a smaller frame is zoomed in; the frame can never be zoomed past the limits', () {
+      const aspect = 20 / 9;
+      final fill = CropFrame.fill(media, aspect);
+      final b = CropFrame(0.5, 0.5, fill.w / 2).applyTo(const StageBackdrop(kind: BackdropKind.picture, path: 'x'), media, aspect);
+      expect(b.zoom, closeTo(2, 0.01));
+      final tiny = CropFrame(0.5, 0.5, 0.0001).clamped(media, aspect);
+      expect(tiny.w, closeTo(fill.w / StageBackdrop.zoomRange.max, 1e-9));
+    });
+
+    test('show whole is a frame that holds all of the picture', () {
+      const aspect = 9 / 20;
+      final whole = CropFrame.whole(media, aspect);
+      expect(whole.w, greaterThanOrEqualTo(1.0));
+      expect(whole.height(media, aspect), greaterThanOrEqualTo(1.0));
+    });
   });
 
   testWidgets('the sheet opens the preview for a picture (not for the moving colours), and a new picture starts in its place', (tester) async {
@@ -304,13 +367,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fit-hint')), findsOneWidget);
     await tester.tap(find.byKey(const Key('fit-whole')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('fit-done')));
     await tester.pumpAndSettle();
     expect(find.textContaining('(changed)'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('bd-done')));
     await tester.tap(find.byKey(const Key('bd-done')));
     await tester.pumpAndSettle();
-    expect(backdrop.fit, BackdropFit.whole);
+    expect(backdrop.zoom, lessThan(1));
     // Another picture starts where a picture starts.
     await tester.tap(find.byKey(const Key('stage-backdrop')));
     await tester.pumpAndSettle();

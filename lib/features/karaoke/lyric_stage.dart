@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backdrop_fit.dart';
 import 'stage_backdrop.dart';
@@ -40,6 +41,8 @@ class LyricStage extends StatefulWidget {
     required this.backdrop,
     required this.onBackdrop,
     required this.onClose,
+    this.portrait = false,
+    this.onBackdropSettings,
     this.transport,
     this.title = '',
     this.songsPanel,
@@ -60,6 +63,12 @@ class LyricStage extends StatefulWidget {
   final StageBackdrop backdrop;
   final ValueChanged<StageBackdrop> onBackdrop;
   final VoidCallback onClose;
+
+  /// The phone is held upright (the background chosen is then the upright one, if it has its own).
+  final bool portrait;
+
+  /// Told when the background sheet was closed without a choice but its settings changed: the background is read again.
+  final VoidCallback? onBackdropSettings;
   final String title;
 
   /// The list of songs that slides in (null: no button for it). It is given a function that closes it.
@@ -96,6 +105,26 @@ class _LyricStageState extends State<LyricStage> {
   bool _songs = false;
   Timer? _hide;
 
+  /// Whether a tap on a line jumps the song there. When it does, a tap on the words cannot also bring up the bar: a long
+  /// press does, and this is the button in the bar that turns the jumping off (kept between visits).
+  bool _tapSeek = true;
+  static const _tapSeekKey = 'lyric_stage_tap_seek';
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      final on = p.getBool(_tapSeekKey) ?? true;
+      if (mounted && on != _tapSeek) setState(() => _tapSeek = on);
+    }).catchError((Object _) {});
+  }
+
+  void _setTapSeek(bool on) {
+    setState(() => _tapSeek = on);
+    _showBar();
+    SharedPreferences.getInstance().then((p) => p.setBool(_tapSeekKey, on)).catchError((Object _) => false);
+  }
+
   static const _barFor = Duration(seconds: 4);
 
   @override
@@ -126,9 +155,13 @@ class _LyricStageState extends State<LyricStage> {
     final chosen = await showModalBottomSheet<StageBackdrop>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => BackdropSheet(current: widget.backdrop, pickFile: widget.pickFile),
+      builder: (ctx) => BackdropSheet(current: widget.backdrop, pickFile: widget.pickFile, portrait: widget.portrait),
     );
-    if (chosen != null) widget.onBackdrop(chosen);
+    if (chosen != null) {
+      widget.onBackdrop(chosen);
+    } else {
+      widget.onBackdropSettings?.call();
+    }
     if (mounted) _showBar();
   }
 
@@ -145,13 +178,14 @@ class _LyricStageState extends State<LyricStage> {
           key: const Key('stage-tap'),
           behavior: HitTestBehavior.opaque,
           onTap: _songs ? () => _setSongs(false) : _toggleBar,
+          onLongPress: _songs ? null : _toggleBar,
           child: SafeArea(
             child: widget.backdrop.layout == StageLayout.twoLines
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
                     ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
-                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: widget.onSeek)))
-                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: widget.onSeek),
+                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: _tapSeek ? widget.onSeek : null)))
+                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek ? widget.onSeek : null),
           ),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.
@@ -218,6 +252,14 @@ class _LyricStageState extends State<LyricStage> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (widget.onSeek != null)
+                                      IconButton(
+                                        key: const Key('stage-tapseek'),
+                                        tooltip: _tapSeek ? 'Tap a line to jump: on (tap to turn off)' : 'Tap a line to jump: off (tap to turn on)',
+                                        visualDensity: VisualDensity.compact,
+                                        icon: Icon(_tapSeek ? Icons.touch_app_rounded : Icons.touch_app_outlined, color: _tapSeek ? null : Colors.white38),
+                                        onPressed: () => _setTapSeek(!_tapSeek),
+                                      ),
                                     if (songsPanel != null)
                                       IconButton(key: const Key('stage-songs'), tooltip: widget.songsLabel, visualDensity: VisualDensity.compact, icon: const Icon(Icons.queue_music_rounded), onPressed: () => _setSongs(true)),
                                     IconButton(key: const Key('stage-backdrop'), tooltip: 'Background', visualDensity: VisualDensity.compact, icon: const Icon(Icons.wallpaper_rounded), onPressed: _chooseBackdrop),
@@ -530,9 +572,12 @@ class _Outlined extends StatelessWidget {
 
 /// The choice of what is behind the words, and how dark it is.
 class BackdropSheet extends StatefulWidget {
-  const BackdropSheet({super.key, required this.current, this.pickFile});
+  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false});
 
   final StageBackdrop current;
+
+  /// The phone is held upright now.
+  final bool portrait;
   final Future<String?> Function(Set<String> extensions, String title)? pickFile;
 
   @override
@@ -541,6 +586,15 @@ class BackdropSheet extends StatefulWidget {
 
 class _BackdropSheetState extends State<BackdropSheet> {
   late StageBackdrop _b = widget.current;
+  bool _split = true;
+
+  @override
+  void initState() {
+    super.initState();
+    StageBackdrop.splitByOrientation().then((v) {
+      if (mounted) setState(() => _split = v);
+    });
+  }
 
   void _use(StageBackdrop b) => setState(() => _b = b);
 
@@ -563,7 +617,19 @@ class _BackdropSheetState extends State<BackdropSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Behind the words', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 10),
+            SwitchListTile(
+              key: const Key('bd-split'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Upright and sideways have their own'),
+              subtitle: Text(_split ? (widget.portrait ? 'Changing the background for the phone upright. Turn it sideways for the other one.' : 'Changing the background for the phone sideways. Hold it upright for the other one.') : 'One background for both.'),
+              value: _split,
+              onChanged: (v) {
+                setState(() => _split = v);
+                StageBackdrop.setSplitByOrientation(v);
+              },
+            ),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -596,7 +662,7 @@ class _BackdropSheetState extends State<BackdropSheet> {
                     icon: const Icon(Icons.open_with_rounded, size: 18),
                     label: Text(_b.isPlaced ? 'Fit and move the picture…' : 'Fit and move the picture… (changed)'),
                     onPressed: () async {
-                      final placed = await Navigator.of(context).push<StageBackdrop>(MaterialPageRoute(builder: (_) => BackdropFitScreen(backdrop: _b)));
+                      final placed = await Navigator.of(context).push<StageBackdrop>(MaterialPageRoute(builder: (_) => BackdropFitScreen(backdrop: _b, portrait: widget.portrait)));
                       if (placed != null) _use(placed);
                     },
                   ),

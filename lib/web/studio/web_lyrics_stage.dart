@@ -39,8 +39,7 @@ class WebLyricsStage extends StatefulWidget {
   State<WebLyricsStage> createState() => _WebLyricsStageState();
 }
 
-class _WebLyricsStageState extends State<WebLyricsStage> {
-  StageBackdrop _backdrop = const StageBackdrop();
+class _WebLyricsStageState extends State<WebLyricsStage> with StageBackdropHolder<WebLyricsStage> {
   List<StageLine> _lines = const [];
   bool _timed = true;
   bool _loading = false;
@@ -55,9 +54,6 @@ class _WebLyricsStageState extends State<WebLyricsStage> {
   @override
   void initState() {
     super.initState();
-    StageBackdrop.load().then((b) {
-      if (mounted) setState(() => _backdrop = b);
-    });
     _clock = Timer.periodic(const Duration(milliseconds: 150), (_) {
       _position.value = _baseMs + (_playing ? DateTime.now().difference(_baseAt).inMilliseconds.clamp(0, 1500) : 0);
     });
@@ -127,11 +123,10 @@ class _WebLyricsStageState extends State<WebLyricsStage> {
             return LyricStage(
               lines: _lines,
               position: _position,
-              backdrop: _backdrop,
-              onBackdrop: (b) {
-                setState(() => _backdrop = b);
-                b.save();
-              },
+              backdrop: backdrop,
+              portrait: isUpright,
+              onBackdrop: changeBackdrop,
+              onBackdropSettings: reloadBackdrop,
               onClose: () => Navigator.of(context).maybePop(),
               title: _timed || _lines.isEmpty ? p.title : '${p.title} · the words have no times, so they are only roughly in time',
               emptyText: _loading ? 'Looking for the words…' : (p.songId == null ? 'Nothing is playing.' : 'No words found for this song.'),

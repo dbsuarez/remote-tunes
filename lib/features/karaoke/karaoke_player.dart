@@ -40,7 +40,7 @@ class KaraokePlayerScreen extends StatefulWidget {
   State<KaraokePlayerScreen> createState() => _KaraokePlayerScreenState();
 }
 
-class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
+class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBackdropHolder<KaraokePlayerScreen> {
   KaraokeSession? _session;
   late String _path = widget.path;
   bool _advancing = false;
@@ -53,7 +53,6 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
   final _position = ValueNotifier<int>(0);
   List<StageLine> _stageLines = const [];
   bool _full = false;
-  StageBackdrop _backdrop = const StageBackdrop();
   final _awake = Completer<void>();
   bool _dragging = false;
   double _dragValue = 0;
@@ -68,9 +67,6 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
       DeviceOrientation.landscapeRight,
     ]);
     unawaited(ScreenAwake.during(() => _awake.future));
-    StageBackdrop.load().then((b) {
-      if (mounted) setState(() => _backdrop = b);
-    });
     _open();
   }
 
@@ -173,11 +169,10 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> {
           LyricStage(
             lines: ready ? _stageLines : const [],
             position: _position,
-            backdrop: _backdrop,
-            onBackdrop: (b) {
-              setState(() => _backdrop = b);
-              b.save();
-            },
+            backdrop: backdrop,
+            portrait: isUpright,
+            onBackdrop: changeBackdrop,
+            onBackdropSettings: reloadBackdrop,
             onClose: () => _setFull(false),
             title: session?.file.title ?? songNameOf(_path),
             emptyText: ready ? 'This song has no words in it.' : '',
