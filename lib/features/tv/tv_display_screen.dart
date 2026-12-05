@@ -413,27 +413,34 @@ class _Waiting extends StatelessWidget {
       decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF080A14), Color(0xFF1B1038)])),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(48),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.mic_external_on_rounded, size: 96, color: Colors.white.withValues(alpha: 0.9)),
-              const SizedBox(height: 16),
-              Text('RemoteTunes TV', style: theme.displayMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              Text(name, style: theme.headlineSmall?.copyWith(color: Colors.white70)),
-              const SizedBox(height: 40),
-              Text('On your phone, open Karaoke, play a song and tap the TV button.', textAlign: TextAlign.center, style: theme.headlineSmall?.copyWith(color: Colors.white)),
-              const SizedBox(height: 24),
-              Text('Ask for the code:', style: theme.titleLarge?.copyWith(color: Colors.white70)),
-              const SizedBox(height: 8),
-              Text(pin, key: const Key('tv-pin'), style: const TextStyle(color: Colors.white, fontSize: 96, fontWeight: FontWeight.w900, letterSpacing: 24)),
-              if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(error!, key: const Key('tv-error'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
-              if (onLeave != null) ...[
-                const SizedBox(height: 32),
-                _TvButton(key: const Key('tv-leave'), icon: Icons.arrow_back_rounded, label: 'Back', onPressed: onLeave!),
-              ],
-            ],
+          padding: const EdgeInsets.all(24),
+          // A small screen (a phone used as the TV) shrinks all of it to fit, so the code is always seen.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.mic_external_on_rounded, size: 96, color: Colors.white.withValues(alpha: 0.9)),
+                  const SizedBox(height: 16),
+                  Text('RemoteTunes TV', style: theme.displayMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  Text(name, style: theme.headlineSmall?.copyWith(color: Colors.white70)),
+                  const SizedBox(height: 40),
+                  Text('On your phone, open Karaoke, play a song and tap the TV button.', textAlign: TextAlign.center, style: theme.headlineSmall?.copyWith(color: Colors.white)),
+                  const SizedBox(height: 24),
+                  Text('Ask for the code:', style: theme.titleLarge?.copyWith(color: Colors.white70)),
+                  const SizedBox(height: 8),
+                  Text(pin, key: const Key('tv-pin'), style: const TextStyle(color: Colors.white, fontSize: 96, fontWeight: FontWeight.w900, letterSpacing: 24)),
+                  if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(error!, key: const Key('tv-error'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
+                  if (onLeave != null) ...[
+                    const SizedBox(height: 32),
+                    _TvButton(key: const Key('tv-leave'), icon: Icons.arrow_back_rounded, label: 'Back', onPressed: onLeave!),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
