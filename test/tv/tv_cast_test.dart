@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
+import 'package:remote_tunes/features/group/group_native.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/player/queue/playable_song.dart';
 import 'package:remote_tunes/features/player/queue_aware_engine.dart';
@@ -121,6 +122,7 @@ void main() {
 
   setUp(() {
     HttpOverrides.global = null;
+    TvLink.keepAwake = NoGroupNative();
     SharedPreferences.setMockInitialValues({});
     dir = Directory.systemTemp.createTempSync('cast');
     song = File('${dir.path}/one.mp3')..writeAsBytesSync(List<int>.generate(1000, (i) => i % 251));

@@ -171,7 +171,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     } else if (_display.phone != null) {
       unawaited(_server.disconnect());
     } else if (widget.exitable) {
-      Navigator.of(context).maybePop();
+      // pop(), not maybePop(): this screen's PopScope refuses a pop, which would only call _back again, for ever.
+      Navigator.of(context).pop();
     } else {
       SystemNavigator.pop();
     }

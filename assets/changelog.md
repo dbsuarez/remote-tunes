@@ -4,6 +4,8 @@ Each version has its own heading, `## version — a short title`, and a list of 
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
 ## 1.0.77 — Web skins, a collage cover
+- **A phone used as the TV screen can be left again:** the Back button on the page crashed the app and the phone's back did nothing; both go back to the karaoke list now. The waiting page also shrinks to fit a phone, so the code is seen.
+- **The TV stays connected when the phone is locked:** while a TV is linked, the phone keeps its processor and Wi-Fi awake, so locking the screen no longer drops the TV.
 - **A 32-bit APK too:** each release now has an APK for 32-bit devices (many TVs) as well as the 64-bit one; phones update with the matching file by themselves. It also installs on older Android (6 and up) so an old TV box such as the Mi Box can run the TV screen; on a phone nothing changes (the phone features need Android 10).
 - **Web player, skins:** a palette button in the top bar lists the app's skins (Midnight, Ember, Forest, Rose, Pure black, Mono...); the page changes at once and keeps your choice in the browser.
 - **Web player, the picture at the top of All songs and of a playlist** is now four covers put together in a square (the first four different albums; fewer albums fill it by going round).

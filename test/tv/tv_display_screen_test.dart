@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -124,6 +126,31 @@ void main() {
     expect(find.text('First words', findRichText: true), findsWidgets);
     await tester.pump(const Duration(seconds: 7));
     await close(tester);
+  });
+
+  testWidgets('a phone used as the TV can be left: the Back button and the system back both return to the page before', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: key,
+      home: const Scaffold(body: Text('the list')),
+    ));
+    Future<void> openIt() async {
+      unawaited(key.currentState!.push(MaterialPageRoute<void>(builder: (_) => TvDisplayScreen(server: server))));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('tv-waiting')), findsOneWidget);
+    }
+
+    await openIt();
+    await tester.tap(find.byKey(const Key('tv-leave')));
+    await tester.pumpAndSettle();
+    expect(find.text('the list'), findsOneWidget);
+    await openIt();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('the list'), findsOneWidget);
   });
 
   testWidgets('Back hides the bar first; then it sends the phone away and shows the waiting page', (tester) async {

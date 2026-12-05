@@ -6,11 +6,19 @@ import 'dart:async';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../group/group_native.dart';
 import '../karaoke/karaoke_engine.dart' show KaraokeException;
 import 'tv_protocol.dart';
 
 class TvLink {
-  TvLink._(this._channel, this.tv, this.token, this._sub);
+  TvLink._(this._channel, this.tv, this.token, this._sub) {
+    // With the screen locked the phone would stop its network and the TV would lose it: keep the processor and the Wi-Fi awake
+    // for as long as the link lives.
+    unawaited(keepAwake.setLocks(enabled: true));
+  }
+
+  /// What keeps the phone awake while it is linked to a TV (replaced in tests).
+  static GroupNative keepAwake = MethodChannelGroupNative();
 
   final WebSocketChannel _channel;
   final StreamSubscription<dynamic> _sub;
@@ -81,7 +89,9 @@ class TvLink {
   }
 
   void _gone() {
-    if (!_lost.isCompleted) _lost.complete();
+    if (_lost.isCompleted) return;
+    _lost.complete();
+    unawaited(keepAwake.setLocks(enabled: false));
   }
 
   void send(String kind, [Map<String, Object?> data = const {}]) {
