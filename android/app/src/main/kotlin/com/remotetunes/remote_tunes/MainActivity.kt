@@ -18,6 +18,7 @@ class MainActivity : AudioServiceActivity() {
     private var openWithSupport: OpenWithSupport? = null
     private var effectsSupport: EffectsSupport? = null
     private var loudnessSupport: LoudnessSupport? = null
+    private var tvSupport: TvSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +69,7 @@ class MainActivity : AudioServiceActivity() {
         openWithSupport = OpenWithSupport(this, flutterEngine.dartExecutor.binaryMessenger)
         effectsSupport = EffectsSupport(flutterEngine.dartExecutor.binaryMessenger)
         loudnessSupport = LoudnessSupport(flutterEngine.dartExecutor.binaryMessenger)
+        tvSupport = TvSupport(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {

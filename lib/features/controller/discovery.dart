@@ -41,6 +41,11 @@ abstract class PlayerDiscovery {
 bool _isIpv4(String s) => RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(s);
 
 class BonsoirPlayerDiscovery implements PlayerDiscovery {
+  /// [type] is the kind of service looked for (the TV screens have their own).
+  BonsoirPlayerDiscovery({this.type = AppConstants.serviceType});
+
+  final String type;
+
   @override
   Stream<List<DiscoveredPlayer>> discover() {
     late final StreamController<List<DiscoveredPlayer>> controller;
@@ -58,7 +63,7 @@ class BonsoirPlayerDiscovery implements PlayerDiscovery {
       onListen: () async {
         controller.add(const []);
         try {
-          final d = BonsoirDiscovery(type: AppConstants.serviceType);
+          final d = BonsoirDiscovery(type: type);
           discovery = d;
           await d.initialize();
           sub = d.eventStream!.listen((event) {

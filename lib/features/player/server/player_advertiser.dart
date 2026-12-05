@@ -19,6 +19,10 @@ abstract class PlayerAdvertiser {
 }
 
 class BonsoirPlayerAdvertiser implements PlayerAdvertiser {
+  /// [type] is the kind of service told to the network (the TV screen has its own).
+  BonsoirPlayerAdvertiser({this.type = AppConstants.serviceType});
+
+  final String type;
   BonsoirBroadcast? _broadcast;
 
   @override
@@ -31,7 +35,7 @@ class BonsoirPlayerAdvertiser implements PlayerAdvertiser {
     await stop();
     final service = BonsoirService(
       name: name,
-      type: AppConstants.serviceType,
+      type: type,
       port: port,
       attributes: {
         'v': AppConstants.protocolVersion.toString(),

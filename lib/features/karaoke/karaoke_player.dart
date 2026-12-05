@@ -14,12 +14,14 @@ import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_session.dart';
 import 'lyric_stage.dart';
 import 'midi_file.dart';
+import '../tv/tv_karaoke_engine.dart';
+import '../tv/tv_picker.dart';
 import 'stage_backdrop.dart';
 import 'soundfont_store.dart';
 import '../../core/widgets/playback_widgets.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
-  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong});
+  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong, this.connectTv});
 
   final String path;
 
@@ -37,6 +39,9 @@ class KaraokePlayerScreen extends StatefulWidget {
   final KaraokeEngine engine;
   final SoundfontStore store;
 
+  /// Finds a TV and connects to it (null: no TV button is shown). The phone passes [connectToTv]; a test its own.
+  final Future<TvKaraokeEngine?> Function(BuildContext context)? connectTv;
+
   /// The file's bytes when they are already in hand (tests); otherwise they are read from [path].
   final Uint8List? bytes;
 
@@ -47,6 +52,12 @@ class KaraokePlayerScreen extends StatefulWidget {
 class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBackdropHolder<KaraokePlayerScreen> {
   KaraokeSession? _session;
   late String _path = widget.path;
+
+  /// What makes the sound: this phone's, or a TV's while the words are shown there.
+  late KaraokeEngine _engine = widget.engine;
+  TvKaraokeEngine? get _tv => _engine is TvKaraokeEngine ? _engine as TvKaraokeEngine : null;
+  StreamSubscription<String>? _asks;
+  int _toldKey = 0;
   bool _advancing = false;
 
   List<String> get _queue => widget.queue;
@@ -86,13 +97,17 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
       final bytes = (_path == widget.path ? widget.bytes : null) ?? await File(_path).readAsBytes();
       final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: songNameOf(_path));
       if (!mounted) return;
-      final session = KaraokeSession(engine: widget.engine, file: file);
+      final session = KaraokeSession(engine: _engine, file: file);
       // The words with the time each is sung in the song (not in ticks, which follow the speed).
       _stageLines = [
         for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
       ];
       _position.value = 0;
       session.addListener(() {
+        if (session.key != _toldKey) {
+          _toldKey = session.key;
+          _tv?.tellKey(session.key);
+        }
         _position.value = (file.secondsAt(session.tick) * 1000).round();
         // The song ended: the next one of the playlist follows after a moment.
         if (session.done && _hasNext && !_advancing) {
@@ -104,7 +119,14 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
         }
       });
       setState(() => _session = session);
-      await session.start(await widget.store.choice());
+      await session.start(await widget.store.choice(), fromTick: _resumeAt);
+      _resumeAt = 0;
+      if (_carryTempo != 1) await session.setTempo(_carryTempo);
+      if (_carryKey != 0) await session.setKey(_carryKey);
+      _carryTempo = 1;
+      _carryKey = 0;
+      _toldKey = 0;
+      _tv?.tellKey(session.key);
     } on MidiFormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -113,6 +135,78 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
   }
 
   /// Plays another song of the list, here and now.
+  /// The tick to start the next session from (moving the sound to a TV, or back, goes on from the same place).
+  int _resumeAt = 0;
+  double _carryTempo = 1;
+  int _carryKey = 0;
+
+  /// The sound goes to a TV: the song carries on from the same second, there.
+  Future<void> _toTv() async {
+    final connect = widget.connectTv;
+    final old = _session;
+    if (connect == null || old == null) return;
+    final tv = await connect(context);
+    if (tv == null || !mounted) {
+      await tv?.release();
+      return;
+    }
+    await _moveTo(tv);
+    _asks = tv.asks.listen(_asked);
+    unawaited(tv.lost.then((_) {
+      if (!mounted || !identical(_engine, tv)) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('The TV went away. Playing here again.')));
+      unawaited(_backHere());
+    }));
+  }
+
+  /// The sound comes back to this phone.
+  Future<void> _backHere() async {
+    final tv = _tv;
+    if (tv == null) return;
+    await _asks?.cancel();
+    _asks = null;
+    await _moveTo(widget.engine);
+    await tv.release();
+  }
+
+  /// Another engine makes the sound from now on, from where the song is.
+  Future<void> _moveTo(KaraokeEngine engine) async {
+    final old = _session;
+    _resumeAt = old?.tick ?? 0;
+    _carryTempo = old?.tempo ?? 1;
+    _carryKey = old?.key ?? 0;
+    try {
+      await _engine.stop();
+    } catch (_) {}
+    old?.dispose();
+    if (!mounted) return;
+    setState(() {
+      _session = null;
+      _engine = engine;
+    });
+    await _open();
+  }
+
+  /// What was pressed on the TV's remote that only this phone keeps.
+  void _asked(String what) {
+    final s = _session;
+    if (s == null || s.loading) return;
+    switch (what) {
+      case 'next':
+        if (_navNext != null) unawaited(_switchTo(_navNext!));
+      case 'previous':
+        if (_navPrevious != null) unawaited(_switchTo(_navPrevious!));
+      case 'tempoUp':
+        unawaited(s.setTempo((s.tempo + 0.1).clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh)));
+      case 'tempoDown':
+        unawaited(s.setTempo((s.tempo - 0.1).clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh)));
+      case 'keyUp':
+        unawaited(s.setKey(s.key + 1).then((_) => _tv?.tellKey(s.key)));
+      case 'keyDown':
+        unawaited(s.setKey(s.key - 1).then((_) => _tv?.tellKey(s.key)));
+    }
+  }
+
   Future<void> _switchTo(String path) async {
     if (path == _path) return;
     widget.onSong?.call(path);
@@ -123,7 +217,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
       _error = null;
     });
     try {
-      await widget.engine.stop();
+      await _engine.stop();
     } catch (_) {}
     old?.dispose();
     await _open();
@@ -140,8 +234,10 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
     _position.dispose();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     final s = _session;
-    if (s != null) unawaited(widget.engine.stop().catchError((_) {}));
+    if (s != null) unawaited(_engine.stop().catchError((_) {}));
     s?.dispose();
+    unawaited(_asks?.cancel());
+    if (_tv != null) unawaited(_tv!.release());
     if (!_awake.isCompleted) _awake.complete();
     super.dispose();
   }
@@ -222,6 +318,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
               icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
             ),
             IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _navNext == null ? null : () => _switchTo(_navNext!), icon: const Icon(Icons.skip_next_rounded)),
+            if (widget.connectTv != null) _tvButton(),
           ],
         ),
       );
@@ -273,12 +370,21 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
         },
       );
 
+  /// The TV button: tap to choose a TV; while the song is on one, tap to play it here again.
+  Widget _tvButton() => IconButton(
+        key: const Key('karaoke-tv'),
+        tooltip: _tv == null ? 'Show on a TV' : 'On ${_tv!.tv}: tap to play here again',
+        icon: Icon(_tv == null ? Icons.cast_rounded : Icons.cast_connected_rounded),
+        onPressed: _session == null ? null : (_tv == null ? _toTv : _backHere),
+      );
+
   Widget _normal(BuildContext context, KaraokeSession? session) {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 44,
         title: Text(session?.file.title ?? songNameOf(_path), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (widget.connectTv != null) _tvButton(),
           IconButton(key: const Key('karaoke-full'), tooltip: 'Full screen', icon: const Icon(Icons.fullscreen_rounded), onPressed: session == null ? null : () => _setFull(true)),
           if (session != null && session.file.artist.isNotEmpty)
             Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: Text(session.file.artist, style: Theme.of(context).textTheme.bodySmall))),

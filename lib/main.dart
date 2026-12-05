@@ -13,6 +13,8 @@ import 'features/group/group_follower_service.dart';
 import 'features/group/group_providers.dart';
 import 'features/karaoke/lyric_stage.dart' show StageParts, backdropFilePickerProvider, stagePartsProvider;
 import 'features/library/folder_browser.dart' show showFileBrowser;
+import 'features/tv/tv_app.dart';
+import 'features/tv/tv_device.dart';
 import 'providers/connection_providers.dart';
 import 'providers/library_providers.dart';
 import 'providers/providers.dart' show settingsProvider;
@@ -21,8 +23,14 @@ import 'providers/recent_links.dart';
 /// Nothing network-related (Supabase, discovery, audio) starts here: Local mode
 /// must work with no internet (docs/00_PROJECT_OVERVIEW.md). Those start only
 /// when the user opens Player or Controller mode.
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A television shows the karaoke words that a phone sends it, and nothing else.
+  final device = await tvDeviceInfo();
+  if (device.tv) {
+    runApp(TvApp(name: device.name));
+    return;
+  }
   // Phones stay upright (the manifest locks it too).
   SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
   runApp(

@@ -1,3 +1,4 @@
+import '../../core/network_addresses.dart';
 import '../player/playback_log.dart';
 import '../update/update_controller.dart';
 import 'dart:io';
@@ -151,22 +152,6 @@ class DiagnosticsInfo {
   }
 }
 
-Future<List<String>> _localAddresses() async {
-  try {
-    final interfaces = await NetworkInterface.list(
-      type: InternetAddressType.IPv4,
-      includeLoopback: false,
-    );
-    return [
-      for (final i in interfaces)
-        for (final a in i.addresses)
-          if (!a.isLinkLocal) a.address,
-    ];
-  } catch (_) {
-    return const [];
-  }
-}
-
 final diagnosticsProvider = FutureProvider.autoDispose<DiagnosticsInfo>((ref) async {
   final db = ref.watch(databaseProvider);
   final settings = await ref.watch(settingsRepositoryProvider).load();
@@ -220,7 +205,7 @@ final diagnosticsProvider = FutureProvider.autoDispose<DiagnosticsInfo>((ref) as
     externalControlEnabled: settings.externalAppControlEnabled,
     notificationAccess: access,
     port: settings.lastPlayerPort,
-    addresses: await _localAddresses(),
+    addresses: await localIpv4Addresses(),
     songs: await count('SELECT COUNT(*) AS c FROM songs'),
     favorites: await count('SELECT COUNT(*) AS c FROM songs WHERE favorite = 1'),
     playlists: await count('SELECT COUNT(*) AS c FROM playlists'),

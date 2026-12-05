@@ -1,3 +1,4 @@
+import '../../../core/network_addresses.dart';
 import '../../../core/song_sort.dart';
 import 'dart:async';
 import '../../ambience/ambience_commands.dart';
@@ -326,7 +327,7 @@ class PlayerServer {
     _running = true;
     // Keep a local-start problem visible when the Player carries on online.
     if (server != null) _error = null;
-    _addresses = server != null ? await _localAddresses() : const [];
+    _addresses = server != null ? await localIpv4Addresses() : const [];
     _engineSub = engine.states.listen(_onEngineState);
     _newTicket();
     _staleTimer = Timer.periodic(
@@ -1832,22 +1833,6 @@ class PlayerServer {
       diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
     }
     return diff == 0;
-  }
-
-  Future<List<String>> _localAddresses() async {
-    try {
-      final interfaces = await NetworkInterface.list(
-        type: InternetAddressType.IPv4,
-        includeLoopback: false,
-      );
-      return [
-        for (final i in interfaces)
-          for (final a in i.addresses)
-            if (!a.isLinkLocal) a.address,
-      ];
-    } catch (_) {
-      return const [];
-    }
   }
 }
 

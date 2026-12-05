@@ -27,6 +27,10 @@ class TvDisplay extends ChangeNotifier {
   int tick = 0;
   String? error;
 
+  /// What the phone has set (the speed, and the key in semitones), to show on the TV.
+  double tempo = 1;
+  int key = 0;
+
   /// Where the song is, in milliseconds of the song (the words are timed in these).
   final position = ValueNotifier<int>(0);
 
@@ -46,6 +50,7 @@ class TvDisplayServer {
     required this.name,
     this.advertise,
     this.tokens,
+    this.onTokens,
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
   })  : _newPin = newPin ?? _randomPin,
@@ -62,6 +67,9 @@ class TvDisplayServer {
 
   /// The phones that have been let in before (by the token they were given); kept by the caller between runs.
   final Set<String>? tokens;
+
+  /// Told when a phone was let in for the first time, to keep the tokens for the next run.
+  final void Function(Set<String> tokens)? onTokens;
   final String Function() _newPin;
   final Duration pollEvery;
 
@@ -107,6 +115,7 @@ class TvDisplayServer {
           } else if (entered is String && entered == pin) {
             give = base64Url.encode(List<int>.generate(18, (_) => math.Random.secure().nextInt(256)));
             _tokens.add(give);
+            onTokens?.call(_tokens);
           } else {
             // Too many wrong codes: another code is made, so it cannot be guessed by trying.
             if (++_wrong >= 5) {
@@ -160,7 +169,9 @@ class TvDisplayServer {
       ..file = null
       ..playing = false
       ..done = false
-      ..tick = 0;
+      ..tick = 0
+      ..tempo = 1
+      ..key = 0;
     display.position.value = 0;
     display.changed();
   }
@@ -206,7 +217,12 @@ class TvDisplayServer {
         case TvTo.seek:
           await engine.seek((m['tick'] as num).toInt());
         case TvTo.tempo:
-          await engine.setTempo((m['v'] as num).toDouble());
+          display.tempo = (m['v'] as num).toDouble();
+          display.changed();
+          await engine.setTempo(display.tempo);
+        case TvTo.info:
+          display.key = (m['key'] as num?)?.toInt() ?? 0;
+          display.changed();
         case TvTo.gain:
           await engine.setGain((m['v'] as num).toDouble());
         case TvTo.bye:
@@ -248,6 +264,31 @@ class TvDisplayServer {
       _busy = false;
     }
   }
+
+  /// Play or pause, from the TV's remote (the phone reads it back in the next state).
+  Future<void> togglePlay() async {
+    if (display.file == null) return;
+    try {
+      if (display.playing) {
+        await engine.pause();
+      } else {
+        if (display.done) await engine.stop();
+        await engine.play();
+      }
+    } catch (_) {}
+  }
+
+  /// Moves the song [seconds] (negative: back), from the TV's remote.
+  Future<void> skip(double seconds) async {
+    final file = display.file;
+    if (file == null) return;
+    try {
+      await engine.seek(file.tickAt(file.secondsAt(display.tick) + seconds));
+    } catch (_) {}
+  }
+
+  /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.
+  void ask(String what) => _send(tvEncode(TvFrom.ask, {'what': what}));
 
   Future<void> stop() async {
     _timer?.cancel();

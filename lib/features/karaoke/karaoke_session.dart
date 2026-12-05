@@ -47,8 +47,8 @@ class KaraokeSession extends ChangeNotifier {
   static const tempoHigh = 2.0;
   static const keyMost = 6;
 
-  /// Makes the sounds ready, loads the song and starts it.
-  Future<void> start(SoundfontChoice choice) async {
+  /// Makes the sounds ready, loads the song and starts it (from [fromTick], with the speed that is set).
+  Future<void> start(SoundfontChoice choice, {int fromTick = 0}) async {
     loading = true;
     error = null;
     notifyListeners();
@@ -59,6 +59,11 @@ class KaraokeSession extends ChangeNotifier {
       await engine.prepare(choice);
       await engine.setGain(gainOf(volume));
       await engine.load(file.bytes);
+      if (tempo != 1) await engine.setTempo(tempo);
+      if (fromTick > 0) {
+        await engine.seek(fromTick);
+        tick = fromTick;
+      }
       await engine.play();
       playing = true;
       _poll();

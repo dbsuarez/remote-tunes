@@ -33,6 +33,10 @@ class TvKaraokeEngine implements KaraokeEngine {
   KaraokeState _state = const KaraokeState();
   Completer<void>? _loading;
   final _lost = Completer<void>();
+  final _asks = StreamController<String>.broadcast();
+
+  /// What the person pressed on the TV's remote that the phone must do (`TvFrom.ask`: next, previous, tempoUp, tempoDown, keyUp, keyDown).
+  Stream<String> get asks => _asks.stream;
 
   /// Completes when the TV is gone (turned off, the Wi-Fi went, or the person on the TV went back).
   Future<void> get lost => _lost.future;
@@ -91,6 +95,9 @@ class TvKaraokeEngine implements KaraokeEngine {
     switch (m['t']) {
       case TvFrom.state:
         _state = KaraokeState(playing: m['playing'] == true, done: m['done'] == true, tick: (m['tick'] as num?)?.toInt() ?? 0, totalTicks: (m['total'] as num?)?.toInt() ?? 0);
+      case TvFrom.ask:
+        final what = m['what'];
+        if (what is String) _asks.add(what);
       case TvFrom.loaded:
         _loading?.complete();
         _loading = null;
@@ -149,6 +156,9 @@ class TvKaraokeEngine implements KaraokeEngine {
   @override
   Future<void> setTempo(double factor) async => _send(TvTo.tempo, {'v': factor});
 
+  /// Tells the TV the key the song is in (it is shown there).
+  void tellKey(int semitones) => _send(TvTo.info, {'key': semitones});
+
   @override
   Future<void> setGain(double gain) async => _send(TvTo.gain, {'v': gain});
 
@@ -163,5 +173,6 @@ class TvKaraokeEngine implements KaraokeEngine {
       await _channel.sink.close();
     } catch (_) {}
     if (!_lost.isCompleted) _lost.complete();
+    await _asks.close();
   }
 }

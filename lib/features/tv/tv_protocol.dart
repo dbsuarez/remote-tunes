@@ -15,6 +15,7 @@ class TvTo {
   static const tempo = 'tempo'; // v
   static const gain = 'gain'; // v
   static const bye = 'bye';
+  static const info = 'info'; // key (semitones): what the phone has set, for the TV to show
 }
 
 /// TV to phone.
@@ -25,6 +26,7 @@ class TvFrom {
   static const loaded = 'loaded';
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
+  static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown (the person pressed it on the TV's remote)
 }
 
 /// The service name the TV is found by on the network.

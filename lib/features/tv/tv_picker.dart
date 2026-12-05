@@ -1,0 +1,191 @@
+/// The phone's way to a TV: a list of the TVs found on the Wi-Fi (or an address typed), the four digits the first time, and a
+/// connected [TvKaraokeEngine]. See docs/26_TV_MODE.md.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../controller/discovery.dart';
+import '../karaoke/karaoke_engine.dart' show KaraokeException;
+import 'tv_karaoke_engine.dart';
+import 'tv_protocol.dart';
+
+const _knownKey = 'tv_known';
+
+/// The tokens the TVs gave (by the name of the TV), so the four digits are asked only once for each.
+Future<Map<String, String>> _known() async {
+  try {
+    final text = (await SharedPreferences.getInstance()).getString(_knownKey);
+    if (text == null) return {};
+    return (jsonDecode(text) as Map<String, dynamic>).map((k, v) => MapEntry(k, v as String));
+  } catch (_) {
+    return {};
+  }
+}
+
+Future<void> _remember(String tv, String token) async {
+  final all = await _known();
+  all[tv] = token;
+  try {
+    await (await SharedPreferences.getInstance()).setString(_knownKey, jsonEncode(all));
+  } catch (_) {}
+}
+
+/// Shows the TVs; gives the engine of the one chosen once the TV let this phone in, or null (nothing chosen, or it said no after saying why).
+Future<TvKaraokeEngine?> connectToTv(BuildContext context, {PlayerDiscovery? discovery}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final choice = await showModalBottomSheet<DiscoveredPlayer>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _TvSheet(discovery: discovery ?? BonsoirPlayerDiscovery(type: tvServiceType)),
+  );
+  if (choice == null || !context.mounted) return null;
+  final phone = Platform.localHostname;
+  final token = (await _known())[choice.name];
+  try {
+    if (token != null) {
+      try {
+        return await TvKaraokeEngine.connect(choice.host, choice.port, phoneName: phone, token: token);
+      } on KaraokeException {
+        // The TV forgot this phone (or it was another TV with the same name): the digits are asked.
+        if (!context.mounted) return null;
+      }
+    }
+    if (!context.mounted) return null;
+    final pin = await _askPin(context, choice.name);
+    if (pin == null) return null;
+    final engine = await TvKaraokeEngine.connect(choice.host, choice.port, phoneName: phone, pin: pin);
+    await _remember(choice.name, engine.token);
+    return engine;
+  } on KaraokeException catch (e) {
+    messenger?.showSnackBar(SnackBar(content: Text(e.message)));
+    return null;
+  }
+}
+
+Future<String?> _askPin(BuildContext context, String tv) => showDialog<String>(
+      context: context,
+      builder: (_) => _PinDialog(tv: tv),
+    );
+
+class _PinDialog extends StatefulWidget {
+  const _PinDialog({required this.tv});
+
+  final String tv;
+
+  @override
+  State<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends State<_PinDialog> {
+  final _pin = TextEditingController();
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('Code on ${widget.tv}'),
+        content: TextField(
+          key: const Key('tv-pin-field'),
+          controller: _pin,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          maxLength: 4,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 32, letterSpacing: 12),
+          decoration: const InputDecoration(hintText: '0000', helperText: 'The four digits on the TV screen'),
+          onSubmitted: (v) => Navigator.pop(context, v.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(key: const Key('tv-pin-ok'), onPressed: () => Navigator.pop(context, _pin.text.trim()), child: const Text('Connect')),
+        ],
+      );
+}
+
+class _TvSheet extends StatefulWidget {
+  const _TvSheet({required this.discovery});
+
+  final PlayerDiscovery discovery;
+
+  @override
+  State<_TvSheet> createState() => _TvSheetState();
+}
+
+class _TvSheetState extends State<_TvSheet> {
+  final _address = TextEditingController();
+  bool _typing = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _useAddress() {
+    final text = _address.text.trim();
+    if (text.isEmpty) return;
+    final parts = text.split(':');
+    final port = parts.length > 1 ? int.tryParse(parts[1]) ?? tvPort : tvPort;
+    Navigator.pop(context, DiscoveredPlayer(name: text, host: parts[0], port: port));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Show the words on a TV', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('Open RemoteTunes on the TV (same Wi-Fi). The sound plays on the TV.', style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          StreamBuilder<List<DiscoveredPlayer>>(
+            stream: widget.discovery.discover(),
+            initialData: const [],
+            builder: (context, snap) {
+              final tvs = snap.data ?? const [];
+              if (tvs.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16),
+                  child: Row(children: [SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 12), Text('Looking for TVs…')]),
+                );
+              }
+              return Column(
+                children: [
+                  for (final tv in tvs)
+                    ListTile(
+                      key: ValueKey('tv-${tv.name}'),
+                      leading: const Icon(Icons.tv_rounded),
+                      title: Text(tv.name),
+                      subtitle: Text(tv.host),
+                      onTap: () => Navigator.pop(context, tv),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (_typing)
+            Row(
+              children: [
+                Expanded(child: TextField(key: const Key('tv-address'), controller: _address, autofocus: true, keyboardType: TextInputType.url, decoration: const InputDecoration(hintText: '192.168.1.20'), onSubmitted: (_) => _useAddress())),
+                IconButton(key: const Key('tv-address-ok'), icon: const Icon(Icons.arrow_forward_rounded), onPressed: _useAddress),
+              ],
+            )
+          else
+            TextButton.icon(key: const Key('tv-type'), onPressed: () => setState(() => _typing = true), icon: const Icon(Icons.keyboard_rounded), label: const Text('Type the TV address')),
+        ],
+      ),
+    );
+  }
+}

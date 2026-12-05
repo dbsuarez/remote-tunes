@@ -15,6 +15,7 @@ import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_playlist_ui.dart';
+import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
 import 'soundfont_store.dart';
@@ -145,6 +146,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         path: path,
         engine: _engine,
         store: _store,
+        connectTv: connectToTv,
         songs: _songs,
         queue: queue,
         onSong: (p) => _playing.value = p,
