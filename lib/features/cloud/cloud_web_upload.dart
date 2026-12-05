@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,7 +16,18 @@ import 'r2_client.dart';
 /// read the tags inside the file, so they start from the file name (`01 - Artist - Title.mp3`) and are
 /// edited here, with a field to fill the artist, album and genre of all of them at once.
 class WebUploadCandidate {
-  WebUploadCandidate(this.file, {this.duplicate}) {
+  WebUploadCandidate(this.file, {this.duplicate, CloudSong? song, this.art, this.artExt = 'jpg'}) {
+    if (song != null) {
+      // A song of the offline studio: the details are the ones already read and edited there.
+      title = song.title;
+      artist = song.artist;
+      album = song.album;
+      genre = song.genre;
+      track = song.track;
+      year = song.year;
+      durationSeconds = song.durationSeconds;
+      return;
+    }
     final guess = parseFileName(file.baseName);
     title = (guess?.title ?? file.baseName.replaceAll('_', ' ')).trim();
     artist = guess?.artist ?? '';
@@ -31,6 +44,12 @@ class WebUploadCandidate {
   String album = '';
   String genre = '';
   int? track;
+  int? year;
+  int durationSeconds = 0;
+
+  /// The cover that goes up with it (only for songs of the offline studio).
+  final Uint8List? art;
+  final String artExt;
   bool ticked = true;
 
   final titleField = TextEditingController();
@@ -58,6 +77,10 @@ class WebUploadCandidate {
         album: albumField.text.trim(),
         genre: genreField.text.trim(),
         track: track,
+        year: year,
+        durationSeconds: durationSeconds,
+        art: art,
+        artExt: artExt,
         ext: file.ext.isEmpty ? 'mp3' : file.ext,
         length: file.size,
         open: file.open,
@@ -80,6 +103,14 @@ List<WebUploadCandidate> buildWebCandidates(List<PickedFile> files, CloudCatalog
     out.add(c);
   }
   return out;
+}
+
+/// The review of one song of the offline studio, with the details and cover it has there. It starts unticked when the cloud seems to have it.
+WebUploadCandidate localUploadCandidate(PickedFile file, CloudSong song, CloudCatalog existing, {Uint8List? art, String artExt = 'jpg'}) {
+  final dup = existing.duplicateOf(title: song.title, artist: song.artist, durationSeconds: song.durationSeconds);
+  return WebUploadCandidate(file, duplicate: dup, song: song, art: art, artExt: artExt)
+    ..ticked = dup == null
+    ..startFields();
 }
 
 /// Shows the picked songs with their details to edit and tick. Returns the uploads, or null if cancelled.

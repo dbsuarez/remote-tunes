@@ -51,6 +51,10 @@ class CoverCache {
 
   final String Function(Uint8List bytes, String mime) make;
   final _urls = <String, String>{};
+  final _made = <String, (Uint8List, String)>{};
+
+  /// The picture behind an address this cache made (to send it up to the cloud); null if it is not one of its own.
+  (Uint8List, String)? picture(String url) => _made[url];
 
   String urlFor(Uint8List bytes, String mime) {
     // The size and a few bytes along the picture tell two pictures apart well enough.
@@ -58,7 +62,11 @@ class CoverCache {
     for (var i = 0; i < bytes.length; i += (bytes.length ~/ 64) + 1) {
       h = (h * 31 + bytes[i]) & 0x3FFFFFFF;
     }
-    return _urls.putIfAbsent('$h/${bytes.length}/$mime', () => make(bytes, mime));
+    return _urls.putIfAbsent('$h/${bytes.length}/$mime', () {
+      final url = make(bytes, mime);
+      _made[url] = (bytes, mime);
+      return url;
+    });
   }
 }
 

@@ -36,7 +36,7 @@ String _long(int seconds) {
 }
 
 class StudioShell extends StatefulWidget {
-  const StudioShell({super.key, required this.session, this.sizes, this.actions = const [], this.brand = 'RemoteTunes', this.modeSwitch, this.canEditPlaylists = true, this.onEdit});
+  const StudioShell({super.key, required this.session, this.sizes, this.actions = const [], this.brand = 'RemoteTunes', this.modeSwitch, this.canEditPlaylists = true, this.onEdit, this.onUpload});
 
   /// The player as it is now (the page builds a new one whenever it changes).
   final PlaybackSession session;
@@ -56,6 +56,9 @@ class StudioShell extends StatefulWidget {
 
   /// Changes a song's details and cover (null: songs cannot be edited here). It is given the song of the row.
   final Future<void> Function(RemoteSong song)? onEdit;
+
+  /// Sends a song of this computer up to the cloud (offline files only).
+  final Future<void> Function(RemoteSong song)? onUpload;
 
   @override
   State<StudioShell> createState() => _StudioShellState();
@@ -153,8 +156,8 @@ class _StudioShellState extends State<StudioShell> {
     final narrow = MediaQuery.sizeOf(context).width < studioMinWidth;
     final pages = [
       _Panel(child: _LibraryPanel(library: _library, onPicked: () => setState(() => _page = 1))),
-      _Panel(child: _SongsPanel(library: _library, session: session, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit)),
-      _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onHide: () => setState(() => _page = 1), onFullScreen: _fullScreenLyrics, onPicked: () => setState(() => _page = 1))),
+      _Panel(child: _SongsPanel(library: _library, session: session, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onUpload: widget.onUpload)),
+      _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onUpload: widget.onUpload, onHide: () => setState(() => _page = 1), onFullScreen: _fullScreenLyrics, onPicked: () => setState(() => _page = 1))),
     ];
     return Focus(
       autofocus: true,
@@ -176,7 +179,7 @@ class _StudioShellState extends State<StudioShell> {
                               sizes: sizes,
                               left: pages[0],
                               middle: pages[1],
-                              right: _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onHide: () => sizes.toggleRight(false), onFullScreen: _fullScreenLyrics)),
+                              right: _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onUpload: widget.onUpload, onHide: () => sizes.toggleRight(false), onFullScreen: _fullScreenLyrics)),
                             ),
                           ),
               ),
@@ -484,12 +487,13 @@ class _LibraryTile extends StatelessWidget {
 // ------------------------------------------------------------------------------------------ the songs (middle)
 
 class _SongsPanel extends StatefulWidget {
-  const _SongsPanel({required this.library, required this.session, this.canEditPlaylists = true, this.onEdit});
+  const _SongsPanel({required this.library, required this.session, this.canEditPlaylists = true, this.onEdit, this.onUpload});
 
   final StudioLibrary library;
   final PlaybackSession session;
   final bool canEditPlaylists;
   final Future<void> Function(RemoteSong song)? onEdit;
+  final Future<void> Function(RemoteSong song)? onUpload;
 
   @override
   State<_SongsPanel> createState() => _SongsPanelState();
@@ -525,6 +529,8 @@ class _SongsPanelState extends State<_SongsPanel> {
           _said('"${song.title}" plays next.');
         case 'edit':
           await widget.onEdit?.call(song);
+        case 'upload':
+          await widget.onUpload?.call(song);
         case 'queue':
           await source.queueSongs([song.id]);
           _said('"${song.title}" is in the queue.');
@@ -649,6 +655,7 @@ class _SongsPanelState extends State<_SongsPanel> {
                     current: p.songId == lib.songs[i].id,
                     canEditPlaylists: widget.canEditPlaylists,
                     canEdit: widget.onEdit != null,
+                    canUpload: widget.onUpload != null,
                     onAction: (action) => _rowAction(lib.songs[i], action),
                     onPlay: () => widget.library.play(start: lib.songs[i].id),
                   ),
@@ -712,11 +719,12 @@ class _SongHeader extends StatelessWidget {
 }
 
 class _SongRow extends StatefulWidget {
-  const _SongRow({super.key, required this.index, required this.song, required this.session, required this.current, required this.onPlay, required this.onAction, required this.canEditPlaylists, this.canEdit = false});
+  const _SongRow({super.key, required this.index, required this.song, required this.session, required this.current, required this.onPlay, required this.onAction, required this.canEditPlaylists, this.canEdit = false, this.canUpload = false});
 
   final ValueChanged<String> onAction;
   final bool canEditPlaylists;
   final bool canEdit;
+  final bool canUpload;
   final int index;
   final RemoteSong song;
   final PlaybackSession session;
@@ -795,6 +803,7 @@ class _SongRowState extends State<_SongRow> {
                           const PopupMenuItem(value: 'queue', child: Text('Add to the queue')),
                           if (widget.canEditPlaylists) const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
                           if (widget.canEdit) const PopupMenuItem(value: 'edit', child: Text('Edit details and cover…')),
+                          if (widget.canUpload) const PopupMenuItem(value: 'upload', child: Text('Upload to the cloud…')),
                         ],
                       )
                     : null,
@@ -812,7 +821,7 @@ class _SongRowState extends State<_SongRow> {
 enum _RightTab { now, lyrics, queue }
 
 class _NowPlayingPanel extends StatefulWidget {
-  const _NowPlayingPanel({required this.session, required this.library, required this.onHide, required this.onFullScreen, this.canEditPlaylists = true, this.onPicked, this.onEdit});
+  const _NowPlayingPanel({required this.session, required this.library, required this.onHide, required this.onFullScreen, this.canEditPlaylists = true, this.onPicked, this.onEdit, this.onUpload});
 
   final PlaybackSession session;
 
@@ -820,6 +829,7 @@ class _NowPlayingPanel extends StatefulWidget {
   final StudioLibrary library;
   final bool canEditPlaylists;
   final Future<void> Function(RemoteSong song)? onEdit;
+  final Future<void> Function(RemoteSong song)? onUpload;
 
   /// Called after going to an artist or album (a narrow window then shows the songs).
   final VoidCallback? onPicked;
@@ -955,6 +965,8 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
       switch (action) {
         case 'edit':
           await widget.onEdit?.call(RemoteSong(id: id, title: p.title, artist: p.artist, album: p.album));
+        case 'upload':
+          await widget.onUpload?.call(RemoteSong(id: id, title: p.title, artist: p.artist, album: p.album));
         case 'queue':
           await source.queueSongs([id]);
           said('"${p.title}" is in the queue.');
@@ -1059,6 +1071,7 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
                 itemBuilder: (_) => [
                   if (widget.canEditPlaylists) const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
                   if (widget.onEdit != null) const PopupMenuItem(value: 'edit', child: Text('Edit details and cover…')),
+                  if (widget.onUpload != null) const PopupMenuItem(value: 'upload', child: Text('Upload to the cloud…')),
                   const PopupMenuItem(value: 'queue', child: Text('Add to the queue')),
                   const PopupMenuItem(value: 'next', child: Text('Play next')),
                   if (p.artist.isNotEmpty) const PopupMenuItem(value: 'artist', child: Text('Go to the artist')),

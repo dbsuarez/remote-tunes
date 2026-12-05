@@ -14,6 +14,7 @@ import '../../core/utils/album_name.dart' show isRealAlbum;
 import '../../features/cloud/cloud_song_edit.dart';
 import '../../core/protocol/library_models.dart' show RemoteSong;
 import '../../features/cloud/r2_client.dart' show R2Exception;
+import '../../features/cloud/cloud_upload_ui.dart' show runCloudUpload;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
@@ -243,6 +244,54 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     player.updateCatalog(catalog);
   }
 
+  /// Sends a song of this computer up to the cloud with the details and cover it has here: the same review and upload as the
+  /// online page (the file itself is read in slices, as it goes up).
+  Future<void> _uploadLocal(RemoteSong row) async {
+    final player = _localPlayer;
+    final song = player?.songOfId(row.id);
+    final file = song == null ? null : _localFiles[song.id];
+    if (song == null || file == null) return;
+    final read = file.read;
+    final config = await ref.read(cloudConfigProvider.future);
+    if (!mounted) return;
+    Future<void> say(String title, String text) => showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(title: Text(title), content: Text(text), actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))]),
+        );
+    if (!config.canWrite) {
+      await say('Set up uploading first', 'Uploading needs your Cloudflare R2 keys, saved in this browser only. Switch to Online and open the Cloud Library settings (the gear) to add them.');
+      return;
+    }
+    if (read == null) {
+      await say('This file cannot be uploaded', 'This browser did not let the page read the file, so it cannot go up.');
+      return;
+    }
+    final service = await ref.read(cloudServiceProvider.future);
+    var catalog = const CloudCatalog();
+    String? note;
+    try {
+      catalog = await service.fetchCatalog();
+    } on R2Exception catch (e) {
+      note = 'Could not look at what is in the cloud (${e.message}) so duplicates are not checked.';
+    }
+    if (!mounted) return;
+    final art = song.artKey == null ? null : _covers?.picture(song.artKey!);
+    final picked = PickedFile(
+      name: file.name,
+      size: file.size,
+      open: () async* {
+        const slice = 4 * 1024 * 1024;
+        for (var at = 0; at < file.size; at += slice) {
+          yield await read(at, at + slice > file.size ? file.size : at + slice);
+        }
+      },
+    );
+    final candidate = localUploadCandidate(picked, song, catalog, art: art?.$1, artExt: art?.$2 == 'image/png' ? 'png' : 'jpg');
+    final uploads = await showWebUploadReview(context, [candidate], cloudBytes: catalog.totalBytes);
+    if (uploads == null || uploads.isEmpty || !mounted) return;
+    await runCloudUpload(context, service, uploads, note: note);
+  }
+
   /// Online (the Cloud Library) or offline (files from this computer). Only where the browser can pick files.
   Widget _sourceSwitch() => SegmentedButton<bool>(
         key: const Key('studio-source'),
@@ -397,6 +446,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         brand: 'RemoteTunes (offline files)',
         canEditPlaylists: false,
         onEdit: _editLocal,
+        onUpload: _uploadLocal,
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),

@@ -38,3 +38,4 @@ Each milestone is checked in a browser (Playwright) and by the usual tests; the 
 - The bucket's CORS and the `catalog.json` link from the page's address (the upload already works from the page, so probably fine).
 - That `just_audio` on the web plays the owner's songs from the public links (seeking needs range requests: R2 supports them).
 - The phone's browser size: the layout switches by width.
+- [ ] **Web, offline songs:** a song's menu > *Upload to the cloud…* opens the review with the edited title/artist/album and cover; a song the cloud already has starts unticked; without the R2 keys it says to set them up first; after uploading, switch to Online and it is listed.

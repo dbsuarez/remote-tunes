@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/cloud/cloud_config_store.dart';
 import 'package:remote_tunes/features/cloud/cloud_models.dart';
 import 'package:remote_tunes/features/cloud/cloud_pickers.dart';
+import 'package:remote_tunes/features/cloud/cloud_web_upload.dart';
 import 'package:remote_tunes/web/studio/cloud_studio.dart';
 import 'package:remote_tunes/web/studio/local_access.dart';
 import 'package:remote_tunes/web/studio/local_files.dart';
@@ -83,6 +84,26 @@ void main() {
       final bad = LocalSongFile(name: 'Band - Tune.mp3', url: 'blob:x/1', read: (s, e) async => throw StateError('no'));
       final lib = await readLocalLibrary([bad], store: MemoryLocalStore(), covers: CoverCache((b, m) => 'blob:c'));
       expect([lib.catalog.songs.single.title, lib.catalog.songs.single.artist], ['Tune', 'Band']);
+    });
+  });
+
+  group('sending a song of this computer to the cloud', () {
+    test('the details and the cover it has here go up with it, and the cloud having it already leaves it unticked', () async {
+      final covers = CoverCache((b, m) => 'blob:c/${b.length}');
+      final url = covers.urlFor(Uint8List.fromList([0x89, 0x50, 1, 2]), 'image/png');
+      expect(covers.picture(url)!.$2, 'image/png');
+      expect(covers.picture('blob:other'), isNull);
+      const song = CloudSong(id: 'local-0', title: 'Roads', artist: 'Portishead', album: 'Dummy', genre: 'Trip hop', year: 1994, track: 3, durationSeconds: 300, audioKey: 'blob:x/1');
+      final file = PickedFile(name: '03 - Roads.mp3', size: 4, open: () => Stream.value([1, 2, 3, 4]));
+      final fresh = localUploadCandidate(file, song, const CloudCatalog(), art: covers.picture(url)!.$1, artExt: 'png');
+      expect(fresh.ticked, isTrue);
+      final up = fresh.toUpload();
+      expect([up.title, up.artist, up.album, up.genre, up.year, up.track, up.durationSeconds, up.ext, up.artExt], ['Roads', 'Portishead', 'Dummy', 'Trip hop', 1994, 3, 300, 'mp3', 'png']);
+      expect(up.art, isNotNull);
+      final there = localUploadCandidate(file, song, const CloudCatalog([CloudSong(id: 'cloud-1', title: 'Roads', artist: 'Portishead', durationSeconds: 300, audioKey: 'songs/1.mp3')]));
+      expect(there.ticked, isFalse, reason: 'it seems to be in the cloud already');
+      fresh.dispose();
+      there.dispose();
     });
   });
 

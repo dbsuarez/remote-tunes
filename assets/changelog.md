@@ -10,6 +10,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **The player and the karaoke have their own backgrounds** (each with an upright and a sideways one). The player shows the karaoke one until you choose its own.
 - **Choose a picture or video** for the background now works in the player's full-screen lyrics too, not only in karaoke.
 - **Full-screen lyrics follow the phone when it is turned**, upright or sideways, live.
+- **Web player, offline: upload a song to the cloud.** The song menu has *Upload to the cloud…*: the same review as the online page, filled with the details and cover you edited here, then the same upload (the file is read in slices as it goes up).
 - **Upright full-screen lyrics of Now Playing** keep the old view, with the album art and the title (Settings > Lyrics and online > *New full-screen lyrics when upright* to use the new one there too). Sideways uses the new view.
 - **Long lines** of lyrics are no longer cut with "…": they wrap to as many lines as they need.
 - **The video background carries on** when the lyrics go full screen or back, instead of starting again.
