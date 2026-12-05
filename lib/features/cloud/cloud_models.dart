@@ -28,8 +28,11 @@ class CloudConfig {
   /// The S3 address the keys work against.
   String get host => '$accountId.r2.cloudflarestorage.com';
 
-  /// The public link of a file in the bucket (`songs/<id>.mp3`).
-  String urlFor(String key) => '$publicUrl/$key';
+  /// What the studio uses for songs picked from this computer (no bucket: their keys are `blob:` addresses of the files).
+  static const local = CloudConfig(publicUrl: 'local://this-computer');
+
+  /// The public link of a file in the bucket (`songs/<id>.mp3`). A `blob:` key is a file picked in the browser: it is its own link.
+  String urlFor(String key) => key.startsWith('blob:') ? key : '$publicUrl/$key';
 
   CloudConfig copyWith({String? accountId, String? bucket, String? publicUrl, String? accessKeyId, String? secretKey}) =>
       CloudConfig(

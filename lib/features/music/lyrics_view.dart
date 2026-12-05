@@ -6,6 +6,7 @@ import '../../core/haptics.dart';
 import '../../core/lyrics/lrc.dart';
 import '../../core/protocol/library_models.dart';
 import '../karaoke/lyric_stage.dart' show StageLine, StageWords;
+import 'lyrics_stage_page.dart';
 
 /// Loads the lyrics of one song at a time and keeps them, so the card and the
 /// full-screen view show the same thing without asking twice.
@@ -103,7 +104,11 @@ class CoverWithLyrics extends StatefulWidget {
     this.cornerAction,
     this.overlay,
     this.overlayAlignment = Alignment.center,
+    this.stageFullscreen = false,
   });
+
+  /// The full-screen button opens the new view (the one of the karaoke screens, with backgrounds), not the old one.
+  final bool stageFullscreen;
 
   /// Where [overlay] sits on the cover.
   final Alignment overlayAlignment;
@@ -223,6 +228,12 @@ class _CoverWithLyricsState extends State<CoverWithLyrics> with SingleTickerProv
 
   void _fullscreen() {
     Haptics.selection();
+    if (widget.stageFullscreen) {
+      final id = widget.songId;
+      if (id != null && id > 0) _lyrics.load(id);
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => NowPlayingLyricsStage(controller: _lyrics, tick: _tick, onSeek: widget.onSeek)));
+      return;
+    }
     Navigator.of(context).push(PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.black87,

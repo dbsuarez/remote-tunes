@@ -36,7 +36,11 @@ class NowPlayingView extends StatefulWidget {
     this.visualizerPosition = Alignment.bottomCenter,
     this.swipeSongs = false,
     this.landscape = false,
+    this.lyricsStage = false,
   });
+
+  /// The full-screen lyrics are the new view (with backgrounds), not the old one.
+  final bool lyricsStage;
 
   /// Turning the phone on its side opens the sideways player (and a button on the cover does too).
   final bool landscape;
@@ -449,6 +453,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
                               isPlaying: p.isPlaying,
                               enabled: enabled,
                               fetch: session.lyrics,
+                              stageFullscreen: widget.lyricsStage,
                               onSeek: (s) => _run(() => session.seek(s)),
                               // Top-left while the cover shows; the lyrics' fullscreen button
                               // has that corner when they show.

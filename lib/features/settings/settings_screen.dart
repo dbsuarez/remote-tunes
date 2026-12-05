@@ -978,6 +978,20 @@ final List<_Group> _groups = [
         },
       ),
       _Entry(
+        id: 'lyrics-stage',
+        title: 'New full-screen lyrics',
+        keywords: 'lyrics full screen fullscreen new old background picture video two lines karaoke now playing',
+        build: (c) => SwitchListTile(
+          key: const Key('lyrics-stage'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.lyrics_outlined),
+          title: const Text('New full-screen lyrics'),
+          subtitle: const Text('The full-screen lyrics of Now Playing use the view of the karaoke screens: a background (moving colours, a picture or a video of yours), the whole song or two lines at the bottom, and Fit and move. Off: the old view.'),
+          value: c.s.lyricsStage,
+          onChanged: c.repo.setLyricsStage,
+        ),
+      ),
+      _Entry(
         id: 'cloud',
         title: 'Cloud Library',
         keywords: 'cloud library r2 cloudflare upload songs bucket keys storage',

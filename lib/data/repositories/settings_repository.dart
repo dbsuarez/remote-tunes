@@ -42,6 +42,7 @@ class SettingKeys {
   static const queueSortRewrites = 'queue_sort_rewrites';
   static const swipeNowPlaying = 'swipe_now_playing';
   static const landscapeNowPlaying = 'landscape_now_playing';
+  static const lyricsStage = 'lyrics_stage_fullscreen';
   static const skinId = 'skin_id';
   static const queueScrollToCurrent = 'queue_scroll_to_current';
   static const visualizer = 'visualizer';
@@ -120,6 +121,7 @@ class AppSettings {
     this.sleepMost = 120,
     this.swipeNowPlaying = false,
     this.landscapeNowPlaying = true,
+    this.lyricsStage = true,
     this.queueSortRewrites = true,
     this.skinId = Skin.defaultId,
     this.queueScrollToCurrent = true,
@@ -201,6 +203,9 @@ class AppSettings {
 
   /// Turning the phone on its side opens the sideways Now Playing.
   final bool landscapeNowPlaying;
+
+  /// The full-screen lyrics of Now Playing are the new view (the one of the karaoke screens, with backgrounds) rather than the old one.
+  final bool lyricsStage;
 
   /// Sorting the queue changes the play order (else only the view).
   final bool queueSortRewrites;
@@ -300,6 +305,7 @@ class AppSettings {
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
       swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
       landscapeNowPlaying: m[SettingKeys.landscapeNowPlaying] != 'false',
+      lyricsStage: m[SettingKeys.lyricsStage] != 'false',
       queueSortRewrites: m[SettingKeys.queueSortRewrites] != 'false',
       skinId: m[SettingKeys.skinId] ?? Skin.defaultId,
       queueScrollToCurrent: m[SettingKeys.queueScrollToCurrent] != 'false',
@@ -472,6 +478,7 @@ class SettingsRepository {
 
   Future<void> setSwipeNowPlaying(bool v) => _put(SettingKeys.swipeNowPlaying, v.toString());
   Future<void> setLandscapeNowPlaying(bool v) => _put(SettingKeys.landscapeNowPlaying, v.toString());
+  Future<void> setLyricsStage(bool v) => _put(SettingKeys.lyricsStage, v.toString());
 
   Future<void> setSkipSilence(bool v) => _put(SettingKeys.skipSilence, v.toString());
   Future<void> setStudioEngine(bool v) => _put(SettingKeys.studioEngine, v.toString());

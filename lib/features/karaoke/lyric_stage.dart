@@ -49,6 +49,7 @@ class LyricStage extends StatefulWidget {
     this.lineLead = const Duration(milliseconds: 800),
     this.embedded = false,
     this.onExpand,
+    this.onSeek,
   });
 
   final List<StageLine> lines;
@@ -78,6 +79,9 @@ class LyricStage extends StatefulWidget {
   /// instead of closing it, and there is no list of songs.
   final bool embedded;
   final VoidCallback? onExpand;
+
+  /// A tap on a line asks to go to it (whole seconds of the song); null: lines are not tapped.
+  final ValueChanged<int>? onSeek;
 
   @override
   State<LyricStage> createState() => _LyricStageState();
@@ -142,8 +146,8 @@ class _LyricStageState extends State<LyricStage> {
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
                     ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
-                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead)))
-                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText),
+                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: widget.onSeek)))
+                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: widget.onSeek),
           ),
         ),
         // A thin strip at the right edge: drag it to bring in the list of songs.

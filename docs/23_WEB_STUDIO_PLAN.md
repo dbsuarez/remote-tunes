@@ -24,6 +24,9 @@ Narrow windows (a phone's browser): the panels become tabs (the existing page ke
 ## The cloud keys in the browser
 The page is public, so **no key is ever in the page**. The owner types the account id, bucket, access key and secret once (`CloudSettingsScreen` already does this on the web) and they stay in this browser's storage only. Reading songs needs only the public links; the keys are needed to change things (as now). The bucket must allow the page's address in its CORS settings (the web upload already needs this).
 
+## Offline files (no cloud)
+When the Cloud Library cannot be reached, the switch *Online / Offline files* (top bar) plays files from the computer: *Open a folder* or *Pick songs* (`pickLocalSongs`, `web_file_picker.dart`). Each file gets a `blob:` address (`URL.createObjectURL`), `localCatalog` (`local_files.dart`) makes a catalog from the folder and file names (`Artist/Album/01 - Title.mp3`), and the same `CloudPlayer` and `StudioShell` show and play it (`CloudConfig.urlFor` passes a `blob:` key through). Nothing is uploaded; the songs are forgotten when the page closes. No editing, no playlists.
+
 ## Milestones
 1. **Shell:** the resizable panels, the top bar with the mode switch, the bottom bar; wired to `PlaybackSession`/`MusicSource`; *Control the phone* mode working through the new screen.
 2. **Play here:** `CloudBrowserSession` (the catalog, playing in the browser, queue, shuffle, repeat, volume, seek, the browser's media keys and tab title), the library and playlists of the cloud shown.

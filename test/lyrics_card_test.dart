@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/music/lyrics_stage_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show StageWords;
 import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/features/music/lyrics_view.dart';
@@ -19,6 +21,7 @@ Widget host(
   ValueChanged<int>? onSeek,
   String title = 'Killing in the Name',
   String artist = 'Rage',
+  bool stage = false,
 }) =>
     MaterialApp(
       theme: ThemeData.dark(useMaterial3: true),
@@ -35,6 +38,7 @@ Widget host(
             isPlaying: false,
             fetch: fetch,
             onSeek: onSeek,
+            stageFullscreen: stage,
           ),
         ),
       ),
@@ -174,6 +178,57 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(LyricsLightbox), findsNothing);
     expect(find.byType(LyricsCard), findsOneWidget, reason: 'still in lyrics mode');
+  });
+
+  group('the new full-screen lyrics (the setting on)', () {
+    setUp(() => SharedPreferences.setMockInitialValues({'lyric_stage_backdrop': '{"k":"plain","d":0.45}'}));
+
+    Future<void> open(WidgetTester tester, {List<int>? seeks, int position = 13}) async {
+      await tester.pumpWidget(host((id) async => synced, position: position, onSeek: seeks?.add, stage: true));
+      await show(tester);
+      await tester.tap(find.byTooltip('Show fullscreen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    testWidgets('the button opens the karaoke view over the same lyrics: the words, the song as the title, a bar with the background', (tester) async {
+      await open(tester);
+      expect(find.byType(NowPlayingLyricsStage), findsOneWidget);
+      expect(find.byType(LyricsLightbox), findsNothing, reason: 'not the old view');
+      expect(find.byKey(const Key('stage-current')), findsOneWidget);
+      expect(find.text('First line', findRichText: true), findsWidgets);
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('stage-backdrop')), findsOneWidget);
+      expect(find.textContaining('Killing in the Name'), findsOneWidget);
+      expect(find.textContaining('Lyrics: LRCLIB'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('stage-close')));
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingLyricsStage), findsNothing);
+      expect(find.byType(LyricsCard), findsOneWidget, reason: 'back on the card');
+    });
+
+    testWidgets('a tap on a line jumps the song, as in the old view', (tester) async {
+      final seeks = <int>[];
+      await open(tester, seeks: seeks);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(NowPlayingLyricsStage), matching: find.text('Second line', findRichText: true)).last, warnIfMissed: false);
+      await tester.pump();
+      expect(seeks, [20]);
+    });
+
+    testWidgets('words with no times are spread over the song and it says so', (tester) async {
+      final plain = ['La la', 'Lo lo'].join(String.fromCharCode(10));
+      await tester.pumpWidget(host((id) async => RemoteLyrics(found: true, plain: plain, source: 'lyrics.ovh'), stage: true));
+      await show(tester);
+      await tester.tap(find.byTooltip('Show fullscreen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('La la', findRichText: true), findsWidgets);
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('only roughly in time'), findsOneWidget);
+    });
   });
 
   testWidgets('a tap on a line in full screen jumps the song', (tester) async {

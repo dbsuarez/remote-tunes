@@ -17,6 +17,7 @@ import '../../features/cloud/r2_client.dart' show R2Exception;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
+import 'local_files.dart';
 import 'studio_shell.dart';
 
 /// The switch at the top: play the cloud songs here, or control the Player.
@@ -62,6 +63,10 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
   String? _error;
   bool _loading = true;
 
+  // The offline side: songs picked from this computer, played through the same studio.
+  bool _local = false;
+  CloudPlayer? _localPlayer;
+
   @override
   void initState() {
     super.initState();
@@ -103,8 +108,39 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     _player = null;
   }
 
+  /// Picks songs (or a folder) from the computer and puts them in the offline studio; more can be added later.
+  Future<void> _pickLocal({required bool folder}) async {
+    final pick = ref.read(localSongPickerProvider);
+    if (pick == null) return;
+    final files = await pick(folder: folder);
+    if (files.isEmpty || !mounted) return;
+    final have = _localPlayer;
+    if (have == null) {
+      _localPlayer = CloudPlayer(config: CloudConfig.local, catalog: localCatalog(files), audio: widget.audio?.call());
+    } else {
+      have.updateCatalog(have.catalog.changed(add: localCatalog(files, start: have.catalog.songs.length).songs));
+    }
+    setState(() {});
+  }
+
+  /// Online (the Cloud Library) or offline (files from this computer). Only where the browser can pick files.
+  Widget _sourceSwitch() => SegmentedButton<bool>(
+        key: const Key('studio-source'),
+        showSelectedIcon: false,
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        segments: const [
+          ButtonSegment(value: false, icon: Icon(Icons.cloud_queue_rounded, size: 18), label: Text('Online')),
+          ButtonSegment(value: true, icon: Icon(Icons.folder_open_rounded, size: 18), label: Text('Offline files')),
+        ],
+        selected: {_local},
+        onSelectionChanged: (v) => setState(() => _local = v.first),
+      );
+
+  bool get _canLocal => ref.read(localSongPickerProvider) != null;
+
   @override
   void dispose() {
+    _localPlayer?.dispose();
     _drop();
     super.dispose();
   }
@@ -179,7 +215,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Row(children: [const Icon(Icons.graphic_eq_rounded), const SizedBox(width: 8), const Text('RemoteTunes Web'), const SizedBox(width: 16), widget.modeSwitch]),
+                child: Row(children: [const Icon(Icons.graphic_eq_rounded), const SizedBox(width: 8), const Text('RemoteTunes Web'), const SizedBox(width: 16), widget.modeSwitch, if (_canLocal) ...[const SizedBox(width: 12), _sourceSwitch()]]),
               ),
               Expanded(
                 child: Center(
@@ -203,8 +239,36 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         ),
       );
 
+  Widget _localBuild() {
+    final player = _localPlayer;
+    if (player == null) {
+      return _message(Icons.folder_open_rounded, 'Play songs from this computer, with no cloud: pick some songs or a whole folder (Artist/Album/Song works best). Nothing is uploaded; the files stay on this computer and are forgotten when the page is closed.', [
+        FilledButton.icon(key: const Key('local-pick-folder'), onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.folder_open_rounded), label: const Text('Open a folder')),
+        OutlinedButton.icon(key: const Key('local-pick-songs'), onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.audio_file_outlined), label: const Text('Pick songs')),
+      ]);
+    }
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) => StudioShell(
+        key: ObjectKey(player.catalog),
+        session: player,
+        brand: 'RemoteTunes (offline files)',
+        canEditPlaylists: false,
+        modeSwitch: widget.modeSwitch,
+        actions: [
+          if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
+          _sourceSwitch(),
+          IconButton.filledTonal(key: const Key('local-add-folder'), tooltip: 'Add a folder', onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.create_new_folder_outlined)),
+          IconButton(key: const Key('local-add-songs'), tooltip: 'Add songs', onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.library_add_outlined)),
+          ...widget.actions,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_local && _canLocal) return _localBuild();
     if (_loading && _player == null) {
       return _message(Icons.cloud_sync_rounded, 'Loading your Cloud Library…', const [CircularProgressIndicator()]);
     }
@@ -233,6 +297,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
+          if (_canLocal) _sourceSwitch(),
           // Only where the browser can pick files from the computer.
           if (ref.watch(cloudSongPickerProvider) != null)
             IconButton.filledTonal(key: const Key('cloud-studio-upload'), tooltip: 'Upload songs', onPressed: _upload, icon: const Icon(Icons.cloud_upload_outlined)),

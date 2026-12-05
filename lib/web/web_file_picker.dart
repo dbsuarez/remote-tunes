@@ -41,6 +41,47 @@ Future<Uint8List> _read(web.File f) async {
   return buffer.toDart.asUint8List();
 }
 
+const _audioExts = {'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'oga', 'weba'};
+
+/// Opens the chooser for songs (or a whole folder) to play right here, with no cloud: each file gets a `blob:` address the
+/// player can open. Nothing is uploaded or copied. Gives an empty list if nothing was chosen.
+Future<List<LocalSongFile>> pickLocalSongs({required bool folder}) {
+  final done = Completer<List<LocalSongFile>>();
+  final input = web.HTMLInputElement()..type = 'file';
+  if (folder) {
+    input.webkitdirectory = true;
+  } else {
+    input
+      ..multiple = true
+      ..accept = 'audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav';
+  }
+
+  void finish() {
+    if (done.isCompleted) return;
+    final out = <LocalSongFile>[];
+    final files = input.files;
+    if (files != null) {
+      for (var i = 0; i < files.length; i++) {
+        final f = files.item(i);
+        if (f == null) continue;
+        final dot = f.name.lastIndexOf('.');
+        final ext = dot > 0 ? f.name.substring(dot + 1).toLowerCase() : '';
+        // A folder holds pictures, notes and so on: only songs go in.
+        if (!_audioExts.contains(ext)) continue;
+        final rel = folder ? f.webkitRelativePath : '';
+        final slash = rel.lastIndexOf('/');
+        out.add(LocalSongFile(name: f.name, url: web.URL.createObjectURL(f), folder: slash > 0 ? rel.substring(0, slash) : '', size: f.size));
+      }
+    }
+    done.complete(out);
+  }
+
+  input.addEventListener('change', ((web.Event _) => finish()).toJS);
+  input.addEventListener('cancel', ((web.Event _) => finish()).toJS);
+  input.click();
+  return done.future;
+}
+
 /// Opens the browser's file chooser for one picture. Gives null if nothing was chosen.
 Future<Uint8List?> pickCoverFromComputer() {
   final done = Completer<Uint8List?>();

@@ -33,5 +33,19 @@ final cloudNotesPickerProvider = Provider<Future<String?> Function(BuildContext 
 /// An empty list means nothing was picked.
 final cloudSongPickerProvider = Provider<Future<List<PickedFile>> Function()?>((ref) => null);
 
+/// A song file picked from this computer, to play in the browser without the cloud: [url] is a `blob:` address of the file,
+/// [folder] the folder it was in when a whole folder was picked (`Artist/Album`, empty for single files).
+class LocalSongFile {
+  const LocalSongFile({required this.name, required this.url, this.folder = '', this.size = 0});
+
+  final String name;
+  final String url;
+  final String folder;
+  final int size;
+}
+
+/// Lets the user pick songs (or a whole folder) from the computer to play in the browser, offline (null: not offered here).
+final localSongPickerProvider = Provider<Future<List<LocalSongFile>> Function({required bool folder})?>((ref) => null);
+
 /// Lets the user pick a picture to use as a cover (null: not offered here). Gives null if nothing was picked.
 final cloudCoverPickerProvider = Provider<Future<Uint8List?> Function(BuildContext context)?>((ref) => null);

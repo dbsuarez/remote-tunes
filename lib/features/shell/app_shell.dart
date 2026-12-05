@@ -276,6 +276,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           lyricsRequests: _lyricsRequests,
           swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
           landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
+          lyricsStage: ref.watch(settingsProvider).valueOrNull?.lyricsStage ?? true,
           suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     } else {
       final core = ref.watch(playerCoreProvider);
@@ -291,6 +292,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   .alignment,
               swipe: ref.watch(settingsProvider).valueOrNull?.swipeNowPlaying ?? false,
               landscape: ref.watch(settingsProvider).valueOrNull?.landscapeNowPlaying ?? true,
+              lyricsStage: ref.watch(settingsProvider).valueOrNull?.lyricsStage ?? true,
               suggestions: ref.watch(settingsProvider).valueOrNull?.onlineSuggestions ?? true);
     }
 
@@ -501,6 +503,7 @@ class _Active {
     Listenable? lyricsRequests,
     bool swipe = false,
     bool landscape = false,
+    bool lyricsStage = false,
     bool suggestions = true,
   }) {
     final session = RemoteSession(client: client, connection: conn);
@@ -538,6 +541,7 @@ class _Active {
           extras: GroupCard(enabled: enabled),
           swipeSongs: swipe,
           landscape: landscape,
+          lyricsStage: lyricsStage,
           onOpenLibrary: goLibrary,
           lyricsRequests: lyricsRequests,
         ),
@@ -615,6 +619,7 @@ class _Active {
       Alignment visualizerPosition = Alignment.bottomCenter,
       bool swipe = false,
       bool landscape = false,
+      bool lyricsStage = false,
       bool suggestions = true}) {
     final playback = ref.watch(playerPlaybackProvider).valueOrNull ?? core.engine.state;
     final source = LocalMusicSource(core.library, core.engine);
@@ -636,6 +641,7 @@ class _Active {
         visualizerPosition: visualizerPosition,
         swipeSongs: swipe,
         landscape: landscape,
+        lyricsStage: lyricsStage,
         visualizerButton: Builder(
           builder: (context) => HapticButton(
             kind: HapticKind.selection,

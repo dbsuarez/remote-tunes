@@ -35,6 +35,7 @@ Future<void> main() async {
         // Songs to upload are picked from the computer with the browser's file chooser.
         cloudSongPickerProvider.overrideWithValue(pickSongsFromComputer),
         cloudCoverPickerProvider.overrideWithValue((_) => pickCoverFromComputer()),
+        localSongPickerProvider.overrideWithValue(pickLocalSongs),
       ],
       child: const WebControllerApp(),
     ),

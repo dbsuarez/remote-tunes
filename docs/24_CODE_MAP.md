@@ -58,11 +58,11 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
 ## How the web studio is built (`lib/web/studio/`)
 `StudioShell` (three resizable panels, top bar, bottom bar, narrow pages) is written only against `PlaybackSession` + `MusicSource`.
 `web_app.dart` shows it over a phone (`RemoteSession`) or over the cloud (`CloudStudio` → `CloudPlayer` → `BrowserAudio`/just_audio).
-Panel widths: `panel_layout.dart`. Full-screen lyrics: `web_lyrics_stage.dart` (`LiveSession` tells it of every change). Plan: [23](23_WEB_STUDIO_PLAN.md).
+Offline files (no cloud): `local_files.dart` + `pickLocalSongs`. Panel widths: `panel_layout.dart`. Full-screen lyrics: `web_lyrics_stage.dart` (`LiveSession` tells it of every change). Plan: [23](23_WEB_STUDIO_PLAN.md).
 
 ## Working here
 - **Run things** (Windows, PowerShell): `fvm flutter analyze`, `fvm flutter test --timeout 120s -r failures-only` (about 2,500 tests,
-  a few minutes; set `$env:TEMP`/`$env:TMP` to `D:\tmp`), then stop `flutter_tester`/`dart` processes. A trial on the phone:
+  a few minutes; set `$env:TEMP`/`$env:TMP` to `D:\tmp`), then stop only leftover `flutter_tester` processes (never `Stop-Process` every `dart`: VS Code's analysis server, DevTools and Flutter daemon are `dart.exe` too, and killing them makes the Dart extension show "Restart Extension"). A trial on the phone:
   `powershell -NoProfile -File tool\preview.ps1` (builds, installs over the app, keeps data). A look at the web studio with made-up songs:
   `tool/studio_demo/`.
 - **Release:** the version comes from the git tag (`v1.0.N`); the Release workflow builds the APK and uses `assets/changelog.md`

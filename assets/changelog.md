@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.71 — New full-screen lyrics, web player offline
+- **Full-screen lyrics of Now Playing** now use the same screen as karaoke: a moving background, a picture or a video, the whole song scrolling or two lines at the bottom, and *Fit and move*. A tap on a line jumps the song. Words with no times are spread over the song with a note. Settings > Lyrics and online > *New full-screen lyrics* switches back to the old view if you prefer it.
+- **Web player, offline:** a switch at the top, **Online / Offline files**. Offline plays songs or a whole folder from this computer, with no cloud and no keys, in the same studio. Nothing is uploaded.
+
 ## 1.0.70 — Editing cloud songs
 - **Edit info** of a cloud song now also changes its **cover**: pick a JPG or PNG, see it, and give it to the other songs of the album too if you like. The same window on the phone and in the web player.
 - **Web player:** cloud songs can be edited (the ⋮ of a song, or the menu of the song playing: *Edit details and cover…*). It needs your R2 keys saved in that browser.

@@ -119,6 +119,19 @@ void main() {
     expect((await tester.runAsync(repo.load))!.visualizerCoverPosition, 'top');
   });
 
+  screenTest('the new full-screen lyrics are on by default and can be switched off', (tester) async {
+    final repo = SettingsRepository(db);
+    expect((await tester.runAsync(repo.load))!.lyricsStage, isTrue, reason: 'the new one is the default');
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('group-online')));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('lyrics-stage')), 300, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('lyrics-stage'))).value, isTrue);
+    await tester.tap(find.byKey(const ValueKey('lyrics-stage')));
+    await settle(tester);
+    expect((await tester.runAsync(repo.load))!.lyricsStage, isFalse, reason: 'the old full-screen lyrics are back');
+  });
+
   screenTest('a setting changed on its page still works', (tester) async {
     await open(tester);
     await tester.tap(find.byKey(const ValueKey('group-look')));
