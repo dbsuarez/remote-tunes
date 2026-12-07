@@ -399,6 +399,11 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
   }
 
   @override
+  Future<void> songInfoChanged(int libraryId, {required String title, required String artist, required String album}) async {
+    if (_queue.updateSong(libraryId, title: title, artist: artist, album: album)) _emit();
+  }
+
+  @override
   PlayableSong? get currentSong => _queue.current?.song;
 
   @override
@@ -678,6 +683,9 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
     return true;
   }
 
+  /// The entry whose fade failed: it is not tried again while that song plays.
+  int? _noFadeFrom;
+
   /// Near the end of a song, starts fading into the next one.
   void _maybeCrossfade(Duration position) {
     if (_stopAfter != null || !_crossfadeActive || _crossfading || !_playing || _loadedEntryId == null) return;
@@ -694,7 +702,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
     final early = cut == null ? 2500 : 500;
     if (remainingMs > len * 1000 + early || (cut == null && remainingMs < 0)) return;
     final cur = _queue.current;
-    if (cur == null || cur.id != _loadedEntryId) return;
+    if (cur == null || cur.id != _loadedEntryId || cur.id == _noFadeFrom) return;
     final next = _queue.peekNext();
     final path = next?.song.filePath;
     if (next == null ||
@@ -721,6 +729,11 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
       if (!ok && !_disposed) {
         _crossfading = false;
         _preloadedEntryId = null;
+        // Refused (not just replaced by another song): this one changes the ordinary way.
+        if (_loadedEntryId == cur.id) {
+          _noFadeFrom = cur.id;
+          PlaybackLog.add('engine: the fade could not start, so the song changes without it');
+        }
       }
     }());
   }
@@ -791,6 +804,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
             _error = '';
             _emit();
           }
+          _noFadeFrom = null;
           PlaybackLog.add('engine: loads entry ${current.id} (autoplay: $autoplay)');
           final duration = song.isUrl
               ? await _backend.loadUrl(song.url!)

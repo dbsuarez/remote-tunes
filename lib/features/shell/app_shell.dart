@@ -16,7 +16,6 @@ import 'package:go_router/go_router.dart';
 import '../update/update_controller.dart';
 import '../update/update_widgets.dart';
 import '../player/visualizer.dart';
-import '../library/tag_writer.dart';
 import '../library/cover_picker.dart';
 import '../../core/constants.dart';
 import '../../core/haptics.dart';
@@ -43,6 +42,7 @@ import 'open_with.dart';
 import '../player/player_screen.dart' show showPairingDialog;
 import '../music/folder_tree.dart';
 import '../music/library_search.dart';
+import '../music/local_song_actions.dart';
 import '../music/music_browser.dart';
 import '../music/music_source.dart';
 import '../music/now_playing_view.dart';
@@ -779,47 +779,7 @@ class _LibraryTab extends ConsumerWidget {
           ? (kind, look) => ref.read(settingsRepositoryProvider).setListLook(kind, look)
           : null,
       onEditSong: local
-          ? (song, e) async {
-              final library = ref.read(libraryRepositoryProvider);
-              final saved = await library.updateSongInfo(
-                song.id,
-                title: e.title,
-                artist: e.artist,
-                album: e.album,
-                trackNumber: e.trackNumber,
-              );
-              // A chosen cover (from the phone or the look-up) goes on this song, or on its folder.
-              if (saved && e.cover != null) {
-                final import = await ref.read(importServiceProvider.future);
-                final ids = e.coverForFolder ? await import.songsInSameFolder(song.id) : [song.id];
-                await import.setCoverOf(ids, e.cover!.bytes, e.cover!.ext);
-                SongArt.forgetAll();
-              }
-              if (saved && e.writeToFile) {
-                final row = await library.songById(song.id);
-                final path = row?.filePath;
-                if (path != null) {
-                  e.fileNote = TagWriter.message(const TagWriter().write(path,
-                      title: e.title.trim(),
-                      artist: e.artist.trim().isEmpty ? 'Unknown artist' : e.artist.trim(),
-                      album: e.album.trim().isEmpty ? 'Unknown album' : e.album.trim(),
-                      trackNumber: e.trackNumber));
-                }
-                // The cover goes into every file it is now the picture of.
-                final cover = e.cover;
-                final art = row?.albumArtPath;
-                if (cover != null && art != null) {
-                  final files = await library.filesShowingArt(art);
-                  final results = <TagWriteResult>[];
-                  for (final file in files) {
-                    results.add(const TagWriter().writeCover(file, cover.bytes));
-                    await Future<void>.delayed(Duration.zero); // the screen keeps moving
-                  }
-                  e.fileNote = '${e.fileNote ?? 'Saved'}. ${TagWriter.coverMessage(results)}';
-                }
-              }
-              return saved;
-            }
+          ? (song, e) => saveSongInfo(ProviderScope.containerOf(context, listen: false), song.id, e)
           : null,
     );
   }

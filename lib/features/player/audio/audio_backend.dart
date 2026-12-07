@@ -121,22 +121,23 @@ abstract class AudioBackend {
 }
 
 class JustAudioBackend implements AudioBackend {
-  JustAudioBackend()
-      : this._(
-          Platform.isAndroid ? AndroidEqualizer() : null,
-          Platform.isAndroid ? AndroidLoudnessEnhancer() : null,
-        );
+  /// No effects are given to the audio plugin itself: its Android equalizer is asked for its bands while a song loads, even
+  /// when Android has not made it yet, and then every song fails. They are made by the app's own code instead (see
+  /// EffectsSupport.kt), once there is a sound.
+  JustAudioBackend() : _player = AudioPlayer() {
+    if (Platform.isAndroid) {
+      _sessions = _player.androidAudioSessionIdStream.listen((id) {
+        if (id == null || id <= 0) return;
+        unawaited(_applyEq());
+        unawaited(_applyLoudness());
+      });
+    }
+  }
 
-  JustAudioBackend._(this._eq, this._loudness)
-      : _player = AudioPlayer(
-          audioPipeline: _eq == null
-              ? null
-              : AudioPipeline(androidAudioEffects: [_eq, if (_loudness != null) _loudness]),
-        );
-
-  final AndroidEqualizer? _eq;
-  final AndroidLoudnessEnhancer? _loudness;
   final AudioPlayer _player;
+  StreamSubscription<int?>? _sessions;
+  final _firstSong = Completer<void>();
+  double _boostDb = 0;
 
   double _volume = 1.0;
   double _preampFactor = 1.0;
@@ -146,12 +147,16 @@ class JustAudioBackend implements AudioBackend {
   @override
   Future<void> setPreamp(double db) async {
     _preampFactor = db < 0 ? math.pow(10, db / 20).toDouble() : 1.0;
+    _boostDb = db > 0 ? db : 0;
     await _player.setVolume((_volume * _preampFactor).clamp(0.0, 1.0));
-    final enhancer = _loudness;
-    if (enhancer == null) return;
+    await _applyLoudness();
+  }
+
+  Future<void> _applyLoudness() async {
+    final id = audioSessionId;
+    if (id == null || id <= 0) return;
     try {
-      await enhancer.setTargetGain(db > 0 ? db : 0);
-      await enhancer.setEnabled(db > 0);
+      await _effects.invokeMethod<bool>('loudness', {'session': id, 'db': _boostDb});
     } catch (_) {
       // Not available on this phone: the preamp then only lowers.
     }
@@ -270,52 +275,51 @@ class JustAudioBackend implements AudioBackend {
   Future<bool> crossfadeTo(String filePath, Duration length, {bool immediate = false}) async =>
       false;
 
+  /// Answers once a first song has been loaded (the equalizer belongs to a sound).
   @override
   Future<EqBands?> equalizerBands() async {
-    final eq = _eq;
-    if (eq == null) return null;
+    if (!Platform.isAndroid) return null;
+    await _firstSong.future;
+    var id = audioSessionId;
     try {
-      // Available once the first song has been loaded.
-      final p = await eq.parameters;
-      if (p.bands.isEmpty) return null;
-      return EqBands(
-        minDb: p.minDecibels,
-        maxDb: p.maxDecibels,
-        centersHz: [for (final b in p.bands) b.centerFrequency],
-      );
+      id ??= await _player.androidAudioSessionIdStream
+          .firstWhere((v) => v != null && v > 0)
+          .timeout(const Duration(seconds: 5));
+      if (id == null) return null;
+      final r = await _effects.invokeMapMethod<String, Object?>('eqBands', {'session': id});
+      final centers = [for (final c in (r?['centers'] as List?) ?? const []) (c as num).toDouble()];
+      if (r == null || centers.isEmpty) return null;
+      return EqBands(minDb: (r['min'] as num).toDouble(), maxDb: (r['max'] as num).toDouble(), centersHz: centers);
     } catch (_) {
       return null;
     }
   }
 
   ({bool enabled, List<double> gains})? _eqWanted;
-  bool _loadedOnce = false;
 
   @override
   Future<void> setEqualizer({required bool enabled, required List<double> gains}) async {
     _eqWanted = (enabled: enabled, gains: [...gains]);
-    // A player with nothing loaded yet (the crossfade's second one) never answers, and waiting for
-    // it would hold up the rest: it is applied when a song is loaded.
-    if (!_loadedOnce) return;
-    try {
-      await _applyEq();
-    } catch (_) {
-      // The phone's equalizer could not be reached (Android gave the player none, which can happen after another app or
-      // part of this one has used the audio effects): the song still plays, only without the equalizer.
-    }
+    await _applyEq();
   }
 
   Future<void> _applyEq() async {
-    final eq = _eq;
     final want = _eqWanted;
-    if (eq == null || want == null) return;
-    final enabled = want.enabled;
-    final gains = want.gains;
-    final p = await eq.parameters;
-    await eq.setEnabled(enabled);
-    for (var i = 0; i < p.bands.length && i < gains.length; i++) {
-      await p.bands[i].setGain(gains[i].clamp(p.minDecibels, p.maxDecibels).toDouble());
+    final id = audioSessionId;
+    // No sound yet: applied as soon as there is one.
+    if (want == null || id == null || id <= 0) return;
+    try {
+      await _effects.invokeMethod<bool>('eqSet', {'session': id, 'enabled': want.enabled, 'gains': want.gains});
+    } catch (_) {
+      // The phone's equalizer could not be reached: the song still plays, only without it.
     }
+  }
+
+  void _songLoaded() {
+    if (!_firstSong.isCompleted) _firstSong.complete();
+    unawaited(_applyTrue());
+    unawaited(_applyEq());
+    unawaited(_applyLoudness());
   }
 
   // The player holds a short list: the loaded track and, after it, the one
@@ -399,9 +403,7 @@ class JustAudioBackend implements AudioBackend {
     try {
       _resetList(filePath);
       final length = await _player.setFilePath(filePath);
-      _loadedOnce = true;
-      unawaited(_applyTrue());
-      unawaited(_applyEq().catchError((Object _) {}));
+      _songLoaded();
       return length;
     } on PlayerInterruptedException {
       // A newer load replaced this one; not an error for the user.
@@ -421,9 +423,7 @@ class JustAudioBackend implements AudioBackend {
     try {
       _resetList(null);
       final length = await _player.setUrl(url);
-      _loadedOnce = true;
-      unawaited(_applyTrue());
-      unawaited(_applyEq().catchError((Object _) {}));
+      _songLoaded();
       return length;
     } on PlayerInterruptedException {
       return null;
@@ -462,7 +462,8 @@ class JustAudioBackend implements AudioBackend {
 
   @override
   Future<void> dispose() async {
-    final fx = _fxSession;
+    await _sessions?.cancel();
+    final fx = _fxSession ?? audioSessionId;
     if (fx != null) {
       try {
         await _effects.invokeMethod<void>('release', {'session': fx});

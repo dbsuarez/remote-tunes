@@ -208,7 +208,7 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'A text file with the details Cloudflare shows (account id, bucket, public address, access key id and '
-                      'secret). Copy it to this phone, pick it here, and the fields are filled in and the keys tried.',
+                      'secret). Have it on this device, pick it here, and the fields are filled in and the keys tried.',
                       style: muted,
                     ),
                     const SizedBox(height: 16),

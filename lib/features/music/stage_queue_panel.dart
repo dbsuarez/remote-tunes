@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/protocol/library_models.dart';
 import '../../core/session/playback_session.dart';
+import 'opens_at_playing.dart';
 import 'song_art.dart';
 
 /// The queue, to slide in over the full-screen lyrics (upright and sideways): the picture of each song, and the one playing marked;
@@ -25,8 +26,10 @@ class _StageQueuePanelState extends State<StageQueuePanel> {
         builder: (context, snap) {
           final q = snap.data;
           if (q == null) return const Center(child: CircularProgressIndicator());
-          return ListView.builder(
-            itemCount: q.items.length,
+          return OpensAtPlaying(
+            count: q.items.length,
+            current: q.items.indexWhere((e) => e.isCurrent),
+            rowHeight: 64,
             itemBuilder: (context, i) {
               final it = q.items[i];
               return ListTile(

@@ -57,6 +57,22 @@ class PlayableSong {
 
   bool get isUrl => url != null;
 
+  PlayableSong withInfo({required String title, required String artist, required String album}) => PlayableSong(
+        id: id,
+        title: title,
+        artist: artist,
+        album: album,
+        filePath: filePath,
+        url: url,
+        durationSeconds: durationSeconds,
+        trackNumber: trackNumber,
+        albumArtPath: albumArtPath,
+        licenseUrl: licenseUrl,
+        imageUrl: imageUrl,
+        replayGainDb: replayGainDb,
+        albumGainDb: albumGainDb,
+      );
+
   /// Id reported in playback state: null for streams and for a file opened from another app (id 0),
   /// which are not in the library.
   int? get libraryId => isUrl || id == 0 ? null : id;

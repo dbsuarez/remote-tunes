@@ -58,13 +58,25 @@ class UpdateSupport(
                     }
                     result.success(null)
                 }
-                "canInstall" -> result.success(activity.packageManager.canRequestPackageInstalls())
+                // Before Android 8 there is no per-app switch: the installer itself says if sideloading is off.
+                "canInstall" -> result.success(
+                    if (Build.VERSION.SDK_INT >= 26) activity.packageManager.canRequestPackageInstalls() else true,
+                )
                 "openInstallSettings" -> {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${activity.packageName}"),
-                    )
-                    activity.startActivity(intent)
+                    try {
+                        val intent = if (Build.VERSION.SDK_INT >= 26) {
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:${activity.packageName}"),
+                            )
+                        } else {
+                            Intent(Settings.ACTION_SECURITY_SETTINGS)
+                        }
+                        activity.startActivity(intent)
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        // Some televisions have no such page of their own.
+                        activity.startActivity(Intent(Settings.ACTION_SETTINGS))
+                    }
                     result.success(null)
                 }
                 "install" -> {

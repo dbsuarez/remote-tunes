@@ -52,7 +52,10 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
   albums, queue). `LocalMusicSource`, `RemoteMusicSource`, `CloudMusicSource`. A screen written against these two works for all three.
 - **`AudioBackend`** (`player/audio/audio_backend.dart`): what makes the Player's sound: `JustAudioBackend` (+ `CrossfadeBackend` with two
   of them) or `SoLoudBackend` (the **Studio engine**, chosen in Settings at start). Android effects (equalizer, bass boost, reverb)
-  are in `EffectsSupport.kt` / `LoudnessSupport.kt` under `android/`.
+  are in `EffectsSupport.kt` / `LoudnessSupport.kt` under `android/`. The usual engine does **not** use just_audio's own effects
+  (they broke loading on some phones). `third_party/flutter_soloud/` is a copy of the package with our own equalizer filter (see its `README_REMOTETUNES.md`).
+- **One song menu:** `SongMenuButton` (`music/group_menu.dart`) is the ⋮ of every song row; a source that is `OwnLibrary` also gets edit, audiobook and remove (phone code in `music/local_song_actions.dart`).
+- **A queue opens at the song playing:** `music/opens_at_playing.dart` (the Queue tab does it itself in `queue_view.dart`).
 - **`AmbienceEngine` / `AmbienceFiles` / `PcmSynth`** (Ambience), **`KaraokeEngine`** (karaoke), **`BrowserAudio`** (web): the small
   interfaces that keep the real audio out of the logic, so tests use fakes.
 - **`PlayerCore`** (`player/player_core.dart`) is created by `playerCoreProvider`; the server answers Controllers from it.

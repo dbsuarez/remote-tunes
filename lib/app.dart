@@ -55,6 +55,7 @@ class _RemoteTunesAppState extends ConsumerState<RemoteTunesApp> with WidgetsBin
       final settings = next.valueOrNull;
       if (settings == null) return;
       ref.read(songListSizeProvider.notifier).state = settings.songListSize;
+      ref.read(queueOpensAtPlayingProvider.notifier).state = settings.queueScrollToCurrent;
       Haptics.enabled = settings.hapticsEnabled;
       SleepTimerMemory.most = settings.sleepMost;
       ref.read(accentFromArtProvider.notifier).state = settings.accentFromArt;

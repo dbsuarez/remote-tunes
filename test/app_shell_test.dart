@@ -362,7 +362,7 @@ void main() {
     await open(tester);
     expect(find.byTooltip('Shuffle is off'), findsOneWidget);
     expect(find.byTooltip(RegExp('Repeat:')), findsOneWidget);
-    expect(find.byTooltip('Set playback speed'), findsOneWidget);
+    expect(find.byKey(const Key('np-more')), findsOneWidget);
     expect(find.byTooltip('Set sleep timer'), findsOneWidget);
     expect(find.byTooltip('Back 10 seconds'), findsOneWidget);
     expect(find.byTooltip('Show lyrics'), findsOneWidget);
@@ -501,7 +501,7 @@ void main() {
       expect(find.text('Remote Song'), findsWidgets);
       expect(find.text('Alpha Song'), findsNothing, reason: 'not this phone\'s song');
       // The same Now Playing controls.
-      expect(find.byTooltip('Set playback speed'), findsOneWidget);
+      expect(find.byKey(const Key('np-more')), findsOneWidget);
       expect(find.byTooltip('Shuffle is off'), findsOneWidget);
       await tester.tap(find.byTooltip('Pause'));
       await tester.pump();

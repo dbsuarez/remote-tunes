@@ -35,7 +35,6 @@ class SettingKeys {
   static const crossfadeSeconds = 'crossfade_seconds';
   static const skipSilence = 'skip_silence';
   static const studioEngine = 'studio_engine';
-  static const studioEqualizer = 'studio_equalizer';
   static const sleepMinutes = 'sleep_minutes';
   static const sleepFinishSong = 'sleep_finish_song';
   static const sleepMost = 'sleep_most';
@@ -118,7 +117,6 @@ class AppSettings {
     this.crossfadeSeconds = 0,
     this.skipSilence = true,
     this.studioEngine = false,
-    this.studioEqualizer = true,
     this.sleepMinutes = 30,
     this.sleepFinishSong = false,
     this.sleepMost = 120,
@@ -194,8 +192,6 @@ class AppSettings {
   /// The experimental studio engine plays the music (read when the app starts).
   final bool studioEngine;
 
-  /// The studio engine's equalizer is on (it is rougher than the usual one, so it can be switched off).
-  final bool studioEqualizer;
 
   /// What the sleep timer was set to last.
   final int sleepMinutes;
@@ -312,7 +308,6 @@ class AppSettings {
       crossfadeSeconds: (int.tryParse(m[SettingKeys.crossfadeSeconds] ?? '') ?? 0).clamp(0, 12),
       skipSilence: m[SettingKeys.skipSilence] != 'false',
       studioEngine: m[SettingKeys.studioEngine] == 'true',
-      studioEqualizer: m[SettingKeys.studioEqualizer] != 'false',
       sleepMinutes: (int.tryParse(m[SettingKeys.sleepMinutes] ?? '') ?? 30).clamp(1, 720),
       sleepFinishSong: m[SettingKeys.sleepFinishSong] == 'true',
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
@@ -501,7 +496,6 @@ class SettingsRepository {
 
   Future<void> setSkipSilence(bool v) => _put(SettingKeys.skipSilence, v.toString());
   Future<void> setStudioEngine(bool v) => _put(SettingKeys.studioEngine, v.toString());
-  Future<void> setStudioEqualizer(bool v) => _put(SettingKeys.studioEqualizer, v.toString());
 
   Future<void> setCrossfadeSeconds(int v) =>
       _put(SettingKeys.crossfadeSeconds, v.clamp(0, 12).toString());

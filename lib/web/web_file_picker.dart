@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -94,6 +95,29 @@ Future<Uint8List?> pickCoverFromComputer() {
     if (done.isCompleted) return;
     final f = input.files?.item(0);
     done.complete(f == null ? null : _read(f));
+  }
+
+  input.addEventListener('change', ((web.Event _) => finish()).toJS);
+  input.addEventListener('cancel', ((web.Event _) => finish()).toJS);
+  input.click();
+  return done.future;
+}
+
+/// Opens the chooser for the notes file with the Cloudflare details and gives its text; null if nothing was chosen or the file
+/// is not a small one. It is read in the browser and goes nowhere else.
+Future<String?> pickNotesFromComputer() {
+  final done = Completer<String?>();
+  final input = web.HTMLInputElement()
+    ..type = 'file'
+    ..accept = '.txt,.md,text/plain';
+  void finish() {
+    if (done.isCompleted) return;
+    final f = input.files?.item(0);
+    if (f == null || f.size > 64 * 1024) {
+      done.complete(null);
+      return;
+    }
+    done.complete(_read(f).then((bytes) => utf8.decode(bytes, allowMalformed: true)));
   }
 
   input.addEventListener('change', ((web.Event _) => finish()).toJS);

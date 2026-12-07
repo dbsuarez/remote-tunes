@@ -55,6 +55,9 @@ class StudioLibrary extends ChangeNotifier {
 
   LibraryTab tab = LibraryTab.playlists;
   List<RemotePlaylist> playlists = const [];
+
+  /// The first song of each playlist: its cover stands for the playlist.
+  Map<int, int> playlistFirstSong = const {};
   List<RemoteArtist> artists = const [];
   List<RemoteAlbum> albums = const [];
   bool loadingLists = false;
@@ -122,7 +125,22 @@ class StudioLibrary extends ChangeNotifier {
     }
     loadingLists = false;
     if (!_gone) notifyListeners();
-    await _loadSongs();
+    await Future.wait([_loadSongs(), _loadFirstSongs()]);
+  }
+
+  Future<void> _loadFirstSongs() async {
+    final found = <int, int>{};
+    for (final p in playlists) {
+      if (p.songCount <= 0) continue;
+      try {
+        final page = await source.songs(query: '', playlistId: p.id, offset: 0, limit: 1);
+        if (page.items.isNotEmpty) found[p.id] = page.items.first.id;
+      } catch (_) {
+        // That playlist keeps the plain icon.
+      }
+    }
+    playlistFirstSong = found;
+    if (!_gone) notifyListeners();
   }
 
   void setTab(LibraryTab t) {

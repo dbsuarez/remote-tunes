@@ -13,6 +13,7 @@ import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
 import '../../core/protocol/protocol.dart';
 import '../../core/session/playback_session.dart';
+import '../../features/music/opens_at_playing.dart';
 import 'panel_layout.dart';
 import 'studio_library.dart';
 import 'web_lyrics_stage.dart';
@@ -148,7 +149,7 @@ class _StudioShellState extends State<StudioShell> {
     final sizes = _sizes;
     final narrow = MediaQuery.sizeOf(context).width < studioMinWidth;
     final pages = [
-      _Panel(child: _LibraryPanel(library: _library, onPicked: () => setState(() => _page = 1))),
+      _Panel(child: _LibraryPanel(library: _library, session: session, onPicked: () => setState(() => _page = 1))),
       _Panel(child: _SongsPanel(library: _library, session: session, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onUpload: widget.onUpload)),
       _Panel(child: _NowPlayingPanel(session: session, library: _library, canEditPlaylists: widget.canEditPlaylists, onEdit: widget.onEdit, onUpload: widget.onUpload, onHide: () => setState(() => _page = 1), onFullScreen: _fullScreenLyrics, onPicked: () => setState(() => _page = 1))),
     ];
@@ -308,9 +309,12 @@ class _TopBar extends StatelessWidget {
 // ------------------------------------------------------------------------------------------ the library (left)
 
 class _LibraryPanel extends StatelessWidget {
-  const _LibraryPanel({required this.library, this.onPicked});
+  const _LibraryPanel({required this.library, required this.session, this.onPicked});
 
   final StudioLibrary library;
+
+  /// For the covers.
+  final PlaybackSession session;
 
   /// Called when a playlist, artist or album was chosen (a narrow window then shows the songs).
   final VoidCallback? onPicked;
@@ -328,9 +332,10 @@ class _LibraryPanel extends StatelessWidget {
           case LibraryTab.playlists:
             for (final p in library.playlists.where((p) => has(p.name))) {
               final sel = StudioSelection.playlist(p);
+              final first = library.playlistFirstSong[p.id];
               tiles.add(_LibraryTile(
                 key: ValueKey('lib-playlist-${p.id}'),
-                leading: const _Tile(icon: Icons.queue_music_rounded),
+                leading: first == null ? const _Tile(icon: Icons.queue_music_rounded) : session.art(first, size: 48, radius: 6),
                 title: p.name,
                 subtitle: 'Playlist · ${p.songCount} songs',
                 selected: library.selection.same(sel),
@@ -577,7 +582,7 @@ class _SongsPanelState extends State<_SongsPanel> {
                       Container(
                         width: 140,
                         height: 140,
-                        decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(8), boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
+                        decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(CoverCollage.corner), boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
                         child: lib.songs.isNotEmpty ? CoverCollage(songs: lib.songs, session: widget.session, size: 140) : const Icon(Icons.library_music_rounded, size: 56),
                       ),
                       const SizedBox(width: 20),
@@ -1215,9 +1220,12 @@ class _NowPlayingPanelState extends State<_NowPlayingPanel> {
     if (q == null) return Center(child: _queueLoading ? const CircularProgressIndicator() : const Text('The queue is empty.'));
     if (q.items.isEmpty) return const Center(child: Text('The queue is empty.', key: Key('queue-empty')));
     final current = q.items.indexWhere((i) => i.isCurrent);
-    return ListView.builder(
-      key: const Key('queue-list'),
-      itemCount: q.items.length,
+    return OpensAtPlaying(
+      listKey: const Key('queue-list'),
+      count: q.items.length,
+      // The player's own position: the list held here can be a song behind.
+      current: p.queueLength > 0 ? p.queueIndex : current,
+      rowHeight: 52,
       itemBuilder: (context, i) {
         final it = q.items[i];
         final isNow = it.isCurrent;
@@ -1439,6 +1447,9 @@ class CoverCollage extends StatelessWidget {
   final PlaybackSession session;
   final double size;
 
+  /// How round the picture as a whole is; the four covers inside it are square.
+  static const corner = 14.0;
+
   /// The first songs that have a different cover (the songs of one album share one), at most four.
   static List<RemoteSong> distinct(List<RemoteSong> songs) {
     final seen = <String>{};
@@ -1453,13 +1464,13 @@ class CoverCollage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final covers = distinct(songs);
-    if (covers.length <= 1) return session.art(songs.first.id, size: size, radius: 8);
+    if (covers.length <= 1) return session.art(songs.first.id, size: size, radius: corner);
     // Two or three covers: the square is filled by going round them again.
     final tiles = [for (final i in switch (covers.length) { 2 => const [0, 1, 1, 0], 3 => const [0, 1, 2, 0], _ => const [0, 1, 2, 3] }) covers[i]];
     final half = size / 2;
     return ClipRRect(
       key: const Key('studio-cover-collage'),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(corner),
       child: SizedBox(
         width: size,
         height: size,
@@ -1469,7 +1480,7 @@ class CoverCollage extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
-                    for (var col = 0; col < 2; col++) Expanded(child: SizedBox.expand(child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: SizedBox(width: half, height: half, child: session.art(tiles[row * 2 + col].id, size: half))))),
+                    for (var col = 0; col < 2; col++) Expanded(child: SizedBox.expand(child: FittedBox(fit: BoxFit.cover, clipBehavior: Clip.hardEdge, child: SizedBox(width: half, height: half, child: session.art(tiles[row * 2 + col].id, size: half, radius: 0))))),
                   ],
                 ),
               ),

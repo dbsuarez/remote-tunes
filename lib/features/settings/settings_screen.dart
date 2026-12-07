@@ -8,7 +8,9 @@ import '../../providers/library_providers.dart';
 import '../library/folder_choice.dart';
 import '../player/visualizer.dart';
 import 'file_access_tile.dart';
+import '../karaoke/karaoke_session.dart' show karaokeWhenLockedKey;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../music/sleep_timer_dialog.dart' show sleepTimerLimits;
 import '../update/update_widgets.dart';
 import 'album_art_dialog.dart';
@@ -483,6 +485,12 @@ final List<_Group> _groups = [
         },
       ),
       _Entry(
+        id: 'karaoke-locked',
+        title: 'Karaoke when the phone is locked',
+        keywords: 'karaoke lock locked screen off background keep playing pause',
+        build: (c) => const _KaraokeLockSwitch(),
+      ),
+      _Entry(
         id: 'studio-engine',
         title: 'Studio engine (experimental)',
         keywords: 'engine studio reverb room soloud sound experimental player',
@@ -493,8 +501,8 @@ final List<_Group> _groups = [
           title: const Text('Studio engine (experimental)'),
           subtitle: const Text(
             'Plays the music with a different engine that can give it a real room sound (Equalizer page > Sound '
-            'effects). It plays songs on this phone only, one after another (crossfade works; no gapless), and has no '
-            'visualizer yet. Takes effect the next time the app starts; switch it off to go back.',
+            'effects). Not in this engine: gapless, stereo width, and M4A/AAC files. An internet song is downloaded '
+            'first (radio cannot play). Takes effect the next time the app starts; switch it off to go back.',
           ),
           value: c.s.studioEngine,
           onChanged: c.repo.setStudioEngine,
@@ -1356,6 +1364,38 @@ final List<_Group> _groups = [
   ),
 ];
 
+class _KaraokeLockSwitch extends StatefulWidget {
+  const _KaraokeLockSwitch();
+
+  @override
+  State<_KaraokeLockSwitch> createState() => _KaraokeLockSwitchState();
+}
+
+class _KaraokeLockSwitchState extends State<_KaraokeLockSwitch> {
+  bool _keep = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _keep = p.getBool(karaokeWhenLockedKey) ?? false);
+    }).catchError((Object _) {});
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        key: const Key('karaoke-locked'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Karaoke keeps playing when locked'),
+        subtitle: const Text('Off: a karaoke song pauses when you lock the phone or leave the app. A song on a TV is not touched.'),
+        value: _keep,
+        onChanged: (v) async {
+          setState(() => _keep = v);
+          await (await SharedPreferences.getInstance()).setBool(karaokeWhenLockedKey, v);
+        },
+      );
+}
+
 /// Settings: a short list of groups and a search box. A group opens its own page.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -1466,6 +1506,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                     ),
+                  ListTile(
+                    key: const ValueKey('root-diagnostics'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    leading: CircleAvatar(
+                      backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.14),
+                      child: Icon(Icons.monitor_heart_outlined, color: theme.colorScheme.primary),
+                    ),
+                    title: Text('Diagnostics', style: theme.textTheme.titleMedium),
+                    subtitle: const Text('Version, network, library status and the playback log, to copy'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.diagnostics),
+                  ),
                   ListTile(
                     key: const ValueKey('group-backup'),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 4),

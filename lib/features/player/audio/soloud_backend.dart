@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:http/http.dart' as http;
 
 import '../eq/eq_model.dart';
 import '../playback_log.dart';
@@ -37,9 +39,8 @@ double studioBassHeadroomDb(int strength) => strength.clamp(0, 1000) / 1000 * 4.
 bool studioNeedsLimiter(int bassStrength, List<double> eqDb) =>
     bassStrength > 0 || eqDb.any((g) => g > 3);
 
-/// Where SoLoud's equalizer has its eight control points (Hz at a 44.1 kHz rate): it works on a square-root
-/// frequency scale, so the first point is the lowest notes and the rest follow, wider and wider apart.
-const studioEqPoints = <double>[60, 344, 1378, 3100, 5512, 8611, 12400, 16878];
+/// The middle (Hz) of each of the eight bands of the studio engine's equalizer (our own filters, see third_party/flutter_soloud).
+const studioEqPoints = <double>[45, 100, 230, 500, 1100, 2400, 5300, 12000];
 
 /// The gain (dB) the app's equalizer wants at each of [studioEqPoints], from up to two curves (the phone-style
 /// bands and the ten sliders), each given as dB at some frequencies. A curve that is off is [null].
@@ -51,45 +52,96 @@ List<double> studioEqCurve(List<({List<double> hz, List<double> db})?> curves) =
 /// A gain in dB as SoLoud's equalizer volume (a factor from 0 to 4).
 double studioEqVolume(double db) => math.pow(10, db / 20).toDouble().clamp(0.0, 4.0);
 
-/// A backend whose equalizer can be switched off on its own (the studio engine's is rougher than the usual one).
-abstract interface class StudioEqualizerOption {
-  bool get studioEqualizer;
-  Future<void> setStudioEqualizer(bool on);
+/// What the rest of the app needs to know about the studio engine: it is the one playing, and its own picture of the sound
+/// for the visualizer (Android's visualizer cannot hear it).
+abstract interface class StudioEngine {
+  /// How loud each of [bars] ranges of the sound is now, 0 to 1; null when it cannot be told.
+  List<double>? spectrum(int bars);
 }
 
-/// The smallest change (dB) at any control point that is worth running the equalizer for.
-const studioEqMinimumDb = 1.0;
+/// [fft] (256 values, low to high) as [bars] values 0 to 1: each bar covers a wider range than the one below it, as the ear
+/// hears, and shows the loudest in it.
+List<double> studioSpectrum(List<double> fft, int bars) {
+  final out = <double>[];
+  var from = 0;
+  for (var i = 0; i < bars; i++) {
+    final to = math.max(from + 1, math.pow(fft.length, (i + 1) / bars).round()).clamp(0, fft.length);
+    var top = 0.0;
+    for (var j = from; j < to; j++) {
+      if (fft[j] > top) top = fft[j];
+    }
+    out.add(math.sqrt(top.clamp(0.0, 1.0)));
+    from = to.clamp(0, fft.length - 1);
+  }
+  return out;
+}
+
+/// The largest internet song the studio engine will download to play.
+const studioMaxDownload = 250 * 1024 * 1024;
+
+/// Downloads the song at [url] into a file in [dir]: SoLoud plays files. A stream that never ends (internet radio) is given up.
+Future<File> studioDownload(String url, {required Directory dir, http.Client? client, Duration timeout = const Duration(seconds: 90)}) async {
+  final c = client ?? http.Client();
+  final file = File('${dir.path}${Platform.pathSeparator}studio_${DateTime.now().microsecondsSinceEpoch}.audio');
+  IOSink? sink;
+  try {
+    final res = await c.send(http.Request('GET', Uri.parse(url))).timeout(const Duration(seconds: 20));
+    if (res.statusCode >= 300) throw AudioBackendException('The server answered ${res.statusCode}.');
+    if (res.headers.containsKey('icy-name') || res.headers.containsKey('icy-br')) {
+      throw AudioBackendException('This is internet radio, which never ends.');
+    }
+    final out = sink = file.openWrite();
+    var size = 0;
+    await out.addStream(res.stream.map((chunk) {
+      size += chunk.length;
+      if (size > studioMaxDownload) throw AudioBackendException('The song is too large.');
+      return chunk;
+    }).timeout(const Duration(seconds: 20))).timeout(timeout);
+    await out.close();
+    sink = null;
+    return file;
+  } catch (_) {
+    try {
+      await sink?.close();
+    } catch (_) {}
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } catch (_) {}
+    rethrow;
+  } finally {
+    if (client == null) c.close();
+  }
+}
+
+/// The smallest change (dB) in any band that is worth running the equalizer for.
+const studioEqMinimumDb = 0.2;
 
 /// The studio engine (experimental): plays with SoLoud instead of Android's media player, so the sound can
-/// go through its own effects (a real room reverb, bass boost). It plays files on this phone only, one
-/// after the other (no gapless; a crossfade runs two voices), and has no visualizer yet. The usual engine
-/// stays the default; this one is chosen in Settings.
-class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
-  SoLoudBackend({bool equalizer = true, Future<void> Function(bool on)? onEqualizerChanged})
-      : _equalizerOn = equalizer,
-        _onEqualizerChanged = onEqualizerChanged;
+/// go through its own effects (a real room reverb, bass boost). A song from the internet is downloaded first; songs
+/// follow one after the other (no gapless; a crossfade runs two voices). The usual engine stays the default; this one is
+/// chosen in Settings.
+class SoLoudBackend implements AudioBackend, StudioEngine {
+  SoLoudBackend();
 
-  bool _equalizerOn;
-  final Future<void> Function(bool on)? _onEqualizerChanged;
+  AudioData? _samples;
 
   @override
-  bool get studioEqualizer => _equalizerOn;
-
-  @override
-  Future<void> setStudioEqualizer(bool on) async {
-    if (on == _equalizerOn) return;
-    _equalizerOn = on;
+  List<double>? spectrum(int bars) {
     try {
-      await _onEqualizerChanged?.call(on);
+      if (!_isPlaying || !_so.isInitialized) return List<double>.filled(bars, 0);
+      if (!_so.getVisualizationEnabled()) _so.setVisualizationEnabled(true);
+      final data = _samples ??= AudioData(GetSamplesKind.linear);
+      data.updateSamples();
+      final values = data.getAudioData();
+      return values.length < 256 ? null : studioSpectrum(values.sublist(0, 256), bars);
     } catch (_) {
-      // Used as asked; only not remembered.
-    }
-    try {
-      await _refreshEffects();
-    } catch (_) {
-      // Applied when the next song starts.
+      return null;
     }
   }
+
+  /// Counts the songs asked for, so a slow download that is no longer wanted is dropped.
+  int _wanted = 0;
+  File? _downloaded;
 
   final _position = StreamController<Duration>.broadcast();
   final _playing = StreamController<bool>.broadcast();
@@ -141,9 +193,7 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   Set<String> _voiceFilters = const {};
 
   /// The equalizer as a gain (dB) at each of SoLoud's control points, from both the five bands and the ten sliders.
-  List<double> _eqDb() => !_equalizerOn
-      ? List.filled(studioEqPoints.length, 0.0)
-      : studioEqCurve([
+  List<double> _eqDb() => studioEqCurve([
           if (_bandOn) (hz: _bandHz, db: _bandDb) else null,
           if (_tenOn) (hz: _tenHz, db: _tenDb) else null,
         ]);
@@ -151,7 +201,7 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   Set<String> _wantedFilters() => {
         if (studioRoom(_room) != null) 'verb',
         if (_bass > 0) 'boost',
-        // The equalizer works on the whole sound (and colours it a little): only when it changes something.
+        // Only when it changes something.
         if (_eqDb().any((g) => g.abs() > studioEqMinimumDb)) 'eq',
         if ((_tenOn && _limiter) || studioNeedsLimiter(_bass, _eqDb())) 'limiter',
         if (_compressor.on) 'comp',
@@ -208,7 +258,12 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   }
 
   @override
-  Future<Duration?> load(String filePath) => _locked(() async {
+  Future<Duration?> load(String filePath) {
+    _wanted++;
+    return _loadFile(filePath);
+  }
+
+  Future<Duration?> _loadFile(String filePath) => _locked(() async {
         try {
           return await _load(filePath);
         } catch (_) {
@@ -248,8 +303,35 @@ class SoLoudBackend implements AudioBackend, StudioEqualizerOption {
   }
 
   @override
-  Future<Duration?> loadUrl(String url) =>
-      throw AudioBackendException('The studio engine plays songs on this phone only. Turn it off in Settings to play from the internet.');
+  Future<Duration?> loadUrl(String url) async {
+    final mine = ++_wanted;
+    final File file;
+    try {
+      file = await studioDownload(url, dir: Directory.systemTemp);
+    } catch (e) {
+      throw AudioBackendException('The studio engine could not download this song ($e).');
+    }
+    // Another song was asked for while this one was on its way.
+    if (mine != _wanted) {
+      _delete(file);
+      return null;
+    }
+    final before = _downloaded;
+    _downloaded = file;
+    try {
+      return await _loadFile(file.path);
+    } finally {
+      _delete(before);
+    }
+  }
+
+  void _delete(File? file) {
+    try {
+      if (file != null && file.existsSync()) file.deleteSync();
+    } catch (_) {
+      // The system clears its temporary folder anyway.
+    }
+  }
 
   /// A new voice of the loaded song, with the effects that are on, starting at [from].
   Future<void> _makeVoice({required bool paused, required Duration from}) async {

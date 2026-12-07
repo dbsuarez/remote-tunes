@@ -12,6 +12,7 @@ import '../../core/search_history.dart';
 import '../../core/song_list_style.dart';
 import 'music_browser.dart';
 import 'music_source.dart';
+import 'own_library.dart';
 import 'playlist_picker.dart';
 import 'song_art.dart';
 
@@ -146,11 +147,11 @@ class _LibrarySearchScreenState extends ConsumerState<LibrarySearchScreen> {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => Scaffold(
         body: SafeArea(
-          child: MusicBrowser(
-            source: widget.source,
-            size: widget.size,
-            initialTarget: target,
-          ),
+          child: switch (widget.source) {
+            // The same song menu as in the library itself.
+            final OwnLibrary own => own.libraryPage(target, widget.size),
+            _ => MusicBrowser(source: widget.source, size: widget.size, initialTarget: target),
+          },
         ),
       ),
     ));
@@ -408,7 +409,13 @@ class _LibrarySearchScreenState extends ConsumerState<LibrarySearchScreen> {
                   maxLines: 1, overflow: TextOverflow.ellipsis),
               trailing: _selecting
                   ? null
-                  : SongMenuButton(source: widget.source, songId: s.id, title: s.title),
+                  : SongMenuButton(
+                      source: widget.source,
+                      songId: s.id,
+                      title: s.title,
+                      audiobook: s.audiobook,
+                      onChanged: () => _search(_text.text),
+                    ),
               onLongPress: () {
                 Haptics.medium();
                 setState(() => _selecting = true);

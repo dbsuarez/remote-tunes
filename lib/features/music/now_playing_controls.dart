@@ -50,6 +50,78 @@ class SpeedButton extends StatelessWidget {
   }
 }
 
+/// The "more" button of Now Playing: what is used now and then (the speed, the song's details), so the row stays short.
+/// A speed that is not normal shows on the button.
+class NowPlayingMore extends StatelessWidget {
+  const NowPlayingMore({super.key, required this.speed, required this.enabled, required this.onSpeed, this.onEdit});
+
+  final double speed;
+  final bool enabled;
+  final ValueChanged<double> onSpeed;
+
+  /// Null when the song's details cannot be changed here (an internet song, another phone's).
+  final VoidCallback? onEdit;
+
+  Future<void> _chooseSpeed(BuildContext context) async {
+    final chosen = await showModalBottomSheet<double>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final v in SpeedButton.speeds)
+              ListTile(
+                key: ValueKey('speed-$v'),
+                title: Text(v == 1.0 ? 'Normal (1×)' : SpeedButton.label(v)),
+                trailing: v == speed ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(context).pop(v),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen == null) return;
+    Haptics.selection();
+    onSpeed(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final changed = speed != 1.0;
+    return PopupMenuButton<String>(
+      key: const Key('np-more'),
+      tooltip: 'More: playback speed, edit info',
+      onSelected: (v) => v == 'speed' ? _chooseSpeed(context) : onEdit?.call(),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'speed',
+          enabled: enabled,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.speed_rounded),
+            title: Text('Playback speed (${SpeedButton.label(speed)})'),
+          ),
+        ),
+        if (onEdit != null)
+          const PopupMenuItem(
+            value: 'edit',
+            child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.edit_rounded), title: Text('Edit info')),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Badge(
+          isLabelVisible: changed,
+          backgroundColor: RtColors.violet,
+          label: Text(SpeedButton.label(speed)),
+          child: Icon(Icons.more_vert_rounded, color: theme.colorScheme.onSurfaceVariant),
+        ),
+      ),
+    );
+  }
+}
+
 /// Sleep timer: opens the dial. The Player does the pausing, so it works even if this phone
 /// disconnects.
 class SleepTimerControl extends StatefulWidget {

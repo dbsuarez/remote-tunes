@@ -11,6 +11,9 @@ import 'karaoke_engine.dart';
 import 'midi_file.dart';
 import 'soundfont_store.dart';
 
+/// Settings > Karaoke keeps playing when the phone is locked (off: the song waits).
+const karaokeWhenLockedKey = 'karaoke_play_locked';
+
 class KaraokeSession extends ChangeNotifier {
   KaraokeSession({required this.engine, required this.file, this.pollEvery = const Duration(milliseconds: 60)});
 

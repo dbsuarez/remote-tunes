@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
@@ -49,7 +50,8 @@ class KaraokePlayerScreen extends StatefulWidget {
   State<KaraokePlayerScreen> createState() => _KaraokePlayerScreenState();
 }
 
-class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBackdropHolder<KaraokePlayerScreen> {
+class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
+    with StageBackdropHolder<KaraokePlayerScreen>, WidgetsBindingObserver {
   KaraokeSession? _session;
   late String _path = widget.path;
 
@@ -88,8 +90,24 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
       DeviceOrientation.landscapeRight,
     ]);
     unawaited(ScreenAwake.during(() => _awake.future));
+    WidgetsBinding.instance.addObserver(this);
     widget.onSong?.call(_path);
     _open();
+  }
+
+  /// The phone was locked (or the app left): the words cannot be read, so the song waits, unless the owner chose
+  /// otherwise in Settings. A song playing on a TV carries on there.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.paused || _tv != null) return;
+    unawaited(() async {
+      var keep = false;
+      try {
+        keep = (await SharedPreferences.getInstance()).getBool(karaokeWhenLockedKey) ?? false;
+      } catch (_) {}
+      final session = _session;
+      if (!keep && mounted && session != null && session.playing) await session.togglePlay();
+    }());
   }
 
   Future<void> _open() async {
@@ -230,6 +248,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen> with StageBac
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _position.dispose();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);

@@ -12,6 +12,7 @@ import '../../core/session/playback_session.dart';
 import '../../features/karaoke/lyric_stage.dart';
 import '../../features/karaoke/stage_backdrop.dart';
 import '../../features/karaoke/stage_lyrics.dart';
+import '../../features/music/opens_at_playing.dart';
 
 /// The player as it is now, told to listeners each time it is updated (also when it is the same object that changed, as the
 /// cloud player is: a plain value notifier says nothing then, and the words would stand still).
@@ -127,8 +128,10 @@ class _QueueListState extends State<_QueueList> {
           final q = snap.data;
           if (q == null) return const Center(child: CircularProgressIndicator());
           if (q.items.isEmpty) return const Center(child: Text('The queue is empty.'));
-          return ListView.builder(
-            itemCount: q.items.length,
+          return OpensAtPlaying(
+            count: q.items.length,
+            current: q.items.indexWhere((e) => e.isCurrent),
+            rowHeight: 64,
             itemBuilder: (context, i) {
               final it = q.items[i];
               return ListTile(

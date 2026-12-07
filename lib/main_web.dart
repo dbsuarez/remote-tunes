@@ -38,6 +38,7 @@ Future<void> main() async {
         // Songs to upload are picked from the computer with the browser's file chooser.
         cloudSongPickerProvider.overrideWithValue(pickSongsFromComputer),
         cloudCoverPickerProvider.overrideWithValue((_) => pickCoverFromComputer()),
+        cloudNotesPickerProvider.overrideWithValue((_) => pickNotesFromComputer()),
         localSongPickerProvider.overrideWithValue(pickLocalSongs),
         localStoreProvider.overrideWithValue(localStore),
         studioOfflineStartProvider.overrideWithValue(prefs.getBool('rt.web.source_offline') ?? false),

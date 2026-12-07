@@ -15,6 +15,7 @@ import 'lyrics_view.dart';
 import 'music_source.dart';
 import 'night_screen.dart';
 import 'now_playing_controls.dart';
+import 'own_library.dart';
 import 'queue_peek.dart';
 
 /// The Now Playing screen, the same on both phones: a big cover, the title in
@@ -336,11 +337,6 @@ class NowPlayingViewState extends State<NowPlayingView> {
                 color: p.repeatMode == RepeatMode.off ? null : primary,
               ),
             ),
-            SpeedButton(
-              speed: p.speed,
-              enabled: enabled,
-              onSet: (v) => _run(() => session.setSpeed(v)),
-            ),
             SleepTimerControl(
               compact: true,
               secondsLeft: p.sleepTimerSeconds,
@@ -355,6 +351,16 @@ class NowPlayingViewState extends State<NowPlayingView> {
               volume: p.volume,
               enabled: enabled,
               onChanged: (v) => _run(() => session.setVolume(v)),
+            ),
+            NowPlayingMore(
+              speed: p.speed,
+              enabled: enabled,
+              onSpeed: (v) => _run(() => session.setSpeed(v)),
+              onEdit: session.source is OwnLibrary && hasSong
+                  ? () async {
+                      if (await (session.source as OwnLibrary).editSong(context, p.songId!) && mounted) setState(() {});
+                    }
+                  : null,
             ),
           ],
         );

@@ -357,5 +357,16 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 
 ---
 
+## 23. Version 1.0.80 (not tried on a phone yet)
+- [ ] **Usual engine, equalizer on:** songs load and play, crossfade fades once; the equalizer and bass boost are heard.
+- [ ] **Studio engine:** move a bass and a treble slider: both are heard, without a watery sound. Visualizer bars move. An online song plays after a short wait.
+- [ ] **TV:** cast music from the phone (it used to say it could not). On the TV's waiting page, reach the update button with the remote.
+- [ ] **Karaoke:** lock the phone while a song plays: it pauses. Switch *Karaoke keeps playing when locked* on and try again.
+- [ ] **Song menu:** search for a song, ⋮ > Edit info, save; the new title shows in the queue and on Now Playing. Now Playing > ⋮ > Edit info and Playback speed.
+- [ ] **Queues** open at the song playing: Queue tab, the other phone's Queue tab, the queue over full-screen lyrics (upright and sideways), the web page.
+- [ ] **Web:** playlist covers on the left; the four-cover picture; Cloud keys from a text file.
+
+---
+
 ## How to report
 For each failure send: the **step number**, **which phone**, what you expected, what happened, and a screenshot if you can. For anything that looks like a crash, tell me roughly when it happened so I can read the phone's log.

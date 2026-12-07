@@ -6,10 +6,12 @@ import 'package:remote_tunes/web/studio/studio_shell.dart';
 
 class _Session implements PlaybackSession {
   final asked = <int>[];
+  final radii = <double?>[];
 
   @override
   Widget art(int? songId, {required double size, double? radius}) {
     asked.add(songId ?? 0);
+    radii.add(radius);
     return Container(key: ValueKey('art-$songId'), color: Colors.primaries[(songId ?? 0) % Colors.primaries.length]);
   }
 
@@ -34,7 +36,8 @@ void main() {
   }
 
   testWidgets('four albums: four covers in a square', (tester) async {
-    await show(tester, [song(1, 'A'), song(2, 'B'), song(3, 'C'), song(4, 'D'), song(5, 'E')]);
+    final session = await show(tester, [song(1, 'A'), song(2, 'B'), song(3, 'C'), song(4, 'D'), song(5, 'E')]);
+    expect(session.radii, [0, 0, 0, 0], reason: 'square covers: only the whole picture is rounded');
     expect(find.byKey(const Key('studio-cover-collage')), findsOneWidget);
     for (final id in [1, 2, 3, 4]) {
       expect(find.byKey(ValueKey('art-$id')), findsOneWidget);

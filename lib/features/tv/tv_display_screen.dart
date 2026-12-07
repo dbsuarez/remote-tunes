@@ -17,6 +17,7 @@ import '../karaoke/lyric_stage.dart';
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
+import 'cast_player.dart';
 import 'tv_display_server.dart';
 import 'tv_protocol.dart';
 
@@ -24,7 +25,10 @@ import 'tv_protocol.dart';
 const tvSkipSeconds = 10.0;
 
 class TvDisplayScreen extends StatefulWidget {
-  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true});
+  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update});
+
+  /// On the waiting page of a real television: the button that updates the app.
+  final Widget? update;
 
   /// The TV's server (a test passes its own, already made); by default one is made and told to the network.
   final TvDisplayServer? server;
@@ -72,6 +76,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _server = TvDisplayServer(
         engine: MidiProEngine(),
         store: SoundfontStore(),
+        // For music cast from a phone.
+        castPlayer: JustAudioCastPlayer(),
         name: widget.name,
         tokens: _tokens,
         onTokens: (t) async => (await SharedPreferences.getInstance()).setStringList(_tokensKey, t.toList()),
@@ -205,7 +211,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         onKeyEvent: _onKey,
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null) : _song(d),
+          body: d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update) : _song(d),
         ),
       ),
     );
@@ -399,7 +405,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
 
 /// The page before a phone is connected: what to do, and the four digits.
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.name, required this.pin, this.error, this.onLeave});
+  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update});
+
+  final Widget? update;
 
   final String name;
   final String pin;
@@ -435,6 +443,7 @@ class _Waiting extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(pin, key: const Key('tv-pin'), style: const TextStyle(color: Colors.white, fontSize: 96, fontWeight: FontWeight.w900, letterSpacing: 24)),
                   if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(error!, key: const Key('tv-error'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
+                  if (update != null) ...[const SizedBox(height: 32), update!],
                   if (onLeave != null) ...[
                     const SizedBox(height: 32),
                     _TvButton(key: const Key('tv-leave'), icon: Icons.arrow_back_rounded, label: 'Back', onPressed: onLeave!),

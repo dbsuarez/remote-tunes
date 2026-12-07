@@ -28,7 +28,7 @@ Future<void> main() async {
   // A television shows the karaoke words that a phone sends it, and nothing else.
   final device = await tvDeviceInfo();
   if (device.tv) {
-    runApp(TvApp(name: device.name));
+    runApp(ProviderScope(child: TvApp(name: device.name)));
     return;
   }
   // Phones stay upright (the manifest locks it too).

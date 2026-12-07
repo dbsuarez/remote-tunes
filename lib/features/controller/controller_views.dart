@@ -239,13 +239,20 @@ class ControllerDashboard extends StatelessWidget {
                 _KeepAlive(
                   child: p.isExternal
                       ? _ExternalNotice(app: p.externalApp)
-                      : QueueView(
-                          source: source,
-                          revision: p.queueRevision,
-                          currentIndex: p.queueLength > 0 ? p.queueIndex : -1,
-                          shuffle: p.shuffleEnabled,
-                          repeat: p.repeatMode,
-                          enabled: enabled,
+                      : _OnTabOpened(
+                          tab: 1,
+                          builder: (context, opened) => Consumer(
+                            builder: (context, ref, _) => QueueView(
+                              source: source,
+                              revision: p.queueRevision,
+                              currentIndex: p.queueLength > 0 ? p.queueIndex : -1,
+                              shuffle: p.shuffleEnabled,
+                              repeat: p.repeatMode,
+                              enabled: enabled,
+                              scrollToCurrent: ref.watch(queueOpensAtPlayingProvider),
+                              scrollToken: opened,
+                            ),
+                          ),
                         ),
                 ),
                 _KeepAlive(
@@ -436,6 +443,49 @@ class _MiniControls extends StatelessWidget {
 }
 
 /// Keeps a tab's state (scroll position, search text) while switching tabs.
+/// Rebuilds with a higher number each time the tab at [tab] is gone to.
+class _OnTabOpened extends StatefulWidget {
+  const _OnTabOpened({required this.tab, required this.builder});
+
+  final int tab;
+  final Widget Function(BuildContext context, int opened) builder;
+
+  @override
+  State<_OnTabOpened> createState() => _OnTabOpenedState();
+}
+
+class _OnTabOpenedState extends State<_OnTabOpened> {
+  TabController? _tabs;
+  int _last = -1;
+  int _opened = 1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tabs = DefaultTabController.of(context);
+    if (tabs == _tabs) return;
+    _tabs?.removeListener(_changed);
+    _tabs = tabs..addListener(_changed);
+    _last = tabs.index;
+  }
+
+  void _changed() {
+    final index = _tabs!.index;
+    if (index == _last) return;
+    _last = index;
+    if (index == widget.tab) setState(() => _opened++);
+  }
+
+  @override
+  void dispose() {
+    _tabs?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _opened);
+}
+
 class _KeepAlive extends StatefulWidget {
   const _KeepAlive({required this.child});
 

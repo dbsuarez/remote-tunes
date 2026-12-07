@@ -18,16 +18,21 @@ class VisualizerService {
     MethodChannel? channel,
     Future<bool> Function()? hasPermission,
     int? Function()? sessionId,
+    List<double>? Function(int bars)? tap,
     this.barCount = 24,
     this.checkEvery = const Duration(seconds: 1),
   })  : _channel = channel ?? const MethodChannel('remotetunes/visualizer'),
         _hasPermission = hasPermission ?? _micGranted,
-        _sessionId = sessionId ?? currentSessionId {
+        _sessionId = sessionId ?? currentSessionId,
+        _tap = tap ?? currentTap {
     _channel.setMethodCallHandler(_onCall);
   }
 
   /// Where the audible sound's session id comes from (set when the player starts).
   static int? Function() currentSessionId = () => null;
+
+  /// Set when the player can tell about its own sound (the studio engine): it is asked directly, and no permission is needed.
+  static List<double>? Function(int bars)? currentTap;
 
   /// Asks for the permission (when the visualizer is switched on). Tests replace this.
   static Future<bool> Function() requestPermission = _requestMicrophone;
@@ -40,6 +45,7 @@ class VisualizerService {
   final MethodChannel _channel;
   final Future<bool> Function() _hasPermission;
   final int? Function() _sessionId;
+  final List<double>? Function(int bars)? _tap;
   final int barCount;
   final Duration checkEvery;
 
@@ -57,7 +63,10 @@ class VisualizerService {
   Future<void> _onCall(MethodCall call) async {
     if (call.method != 'bars' || _disposed) return;
     final raw = call.arguments;
-    if (raw is! List) return;
+    if (raw is List) _show(raw);
+  }
+
+  void _show(List<Object?> raw) {
     final now = [for (final v in raw) v is num ? v.toDouble().clamp(0.0, 1.0) : 0.0];
     final old = bars.value;
     bars.value = [
@@ -71,6 +80,15 @@ class VisualizerService {
   Future<void> start() async {
     if (_running || _disposed) return;
     _running = true;
+    final tap = _tap;
+    if (tap != null) {
+      problem.value = null;
+      _timer = Timer.periodic(const Duration(milliseconds: 50), (_) {
+        final values = tap(barCount);
+        if (values != null && !_disposed) _show(values);
+      });
+      return;
+    }
     await _attach();
     _timer = Timer.periodic(checkEvery, (_) => _attach());
   }
@@ -120,7 +138,7 @@ class VisualizerService {
 /// Turning it on first asks for the microphone permission (Android needs it to read the
 /// sound; nothing is recorded); if that is refused it stays off and says why.
 Future<void> switchVisualizer(BuildContext context, SettingsRepository repo, bool on) async {
-  if (on && !await VisualizerService.requestPermission()) {
+  if (on && VisualizerService.currentTap == null && !await VisualizerService.requestPermission()) {
     if (context.mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

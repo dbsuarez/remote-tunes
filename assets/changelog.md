@@ -3,6 +3,19 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.80 — Equalizer fixes, TV updates, one song menu
+- **Songs play again on phones that refused the equalizer:** on some phones every song failed to load with the equalizer on, and the crossfade retried over and over. The equalizer is now set up only after a song is loaded, and a fade that fails is not tried again for that song.
+- **Studio engine, a new equalizer:** the old one was rough and barely worked. It is replaced with eight proper filters. The extra *Equalizer on the studio engine* switch is gone: the one equalizer switch does it. What the studio engine cannot do is marked on the page.
+- **Studio engine:** the visualizer works with it (no microphone needed), and internet songs play (they are downloaded first; radio stations cannot).
+- **The TV can play the phone's music:** it said *This TV cannot play music from the phone*.
+- **Update on the TV:** the TV's waiting page has a button that checks, downloads and installs the new version with the remote. (The TV needs this version put on it by hand once.)
+- **Karaoke pauses when the phone is locked** (Settings > *Karaoke keeps playing when locked* for the old way; with a TV it plays on).
+- **Edit what is playing:** Now Playing has a ⋮ button with *Playback speed* and *Edit info*.
+- **The same song menu everywhere:** *Edit info*, *Mark as audiobook* and *Remove from library* are now in search results, folders and the queue too.
+- **Diagnostics** is on the first page of Settings.
+- **A queue opens at the song playing**, wherever it is shown.
+- **Web player:** a playlist on the left wears the cover of its first song; the four covers at the top are square, in one rounded picture; Cloud Library keys can be filled in from a text file.
+
 ## 1.0.77 — Web skins, a collage cover
 - **A phone used as the TV screen can be left again:** the Back button on the page crashed the app and the phone's back did nothing; both go back to the karaoke list now. The waiting page also shrinks to fit a phone, so the code is seen.
 - **The TV stays connected when the phone is locked:** while a TV is linked, the phone keeps its processor and Wi-Fi awake, so locking the screen no longer drops the TV.

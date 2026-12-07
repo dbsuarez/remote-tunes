@@ -1,3 +1,6 @@
+import 'package:flutter/widgets.dart';
+
+import '../../core/song_list_style.dart';
 import '../../core/song_sort.dart';
 import 'dart:typed_data';
 
@@ -9,10 +12,25 @@ import '../player/queue/playable_song.dart';
 import '../player/queue_aware_engine.dart';
 import '../player/server/player_library.dart';
 import '../player/save_queue.dart' as save_queue;
+import 'local_song_actions.dart';
+import 'music_browser.dart';
 import 'music_source.dart';
+import 'own_library.dart';
 
 /// Player side: direct calls into the library and the engine.
-class LocalMusicSource implements MusicSource {
+class LocalMusicSource implements MusicSource, OwnLibrary {
+  @override
+  Future<bool> editSong(BuildContext context, int songId) => editSongInfo(context, songId);
+
+  @override
+  Future<void> markAudiobook(BuildContext context, int songId, bool audiobook) => markAsAudiobook(context, songId, audiobook);
+
+  @override
+  Future<void> removeSong(BuildContext context, int songId) => removeFromLibrary(context, songId);
+
+  @override
+  Widget libraryPage(LibraryTarget target, SongListSize size) => OwnLibraryPage(source: this, target: target, size: size);
+
   /// The same library and player always give the same source. Screens ask for it on every redraw
   /// (several times a second while a song plays), and what rows remember (their pictures) belongs to
   /// the source: a new one each time made them reload and flash.

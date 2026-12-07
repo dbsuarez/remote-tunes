@@ -51,6 +51,11 @@ dependencies:
   video_player: ^2.11.1
   sensors_plus: ^7.1.1
 
+# Our copy of flutter_soloud has a better equalizer (see third_party/flutter_soloud/README_REMOTETUNES.md).
+dependency_overrides:
+  flutter_soloud:
+    path: third_party/flutter_soloud
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

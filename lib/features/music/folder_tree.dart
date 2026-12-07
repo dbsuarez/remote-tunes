@@ -210,7 +210,12 @@ class _FolderTreeViewState extends State<FolderTreeView> {
                               overflow: TextOverflow.ellipsis,
                             ),
                             trailing: SongMenuButton(
-                                source: widget.source, songId: s.id, title: s.title),
+                              source: widget.source,
+                              songId: s.id,
+                              title: s.title,
+                              audiobook: s.audiobook,
+                              onChanged: _open,
+                            ),
                             onTap: () => _playFrom(s),
                           ),
                       ],

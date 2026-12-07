@@ -7,6 +7,7 @@ import '../../core/models/enums.dart';
 import '../../core/protocol/library_models.dart';
 import '../../core/song_sort.dart';
 import '../../core/widgets/playback_widgets.dart';
+import 'group_menu.dart';
 import 'music_source.dart';
 import 'song_art.dart';
 import '../../core/widgets/name_dialog.dart';
@@ -710,6 +711,9 @@ class _QueueViewState extends State<QueueView> {
               formatDuration(song.durationSeconds),
               style: theme.textTheme.bodySmall,
             ),
+          // The same song menu as everywhere (internet songs have nothing in the library to change).
+          if (!_selecting && song.id > 0)
+            SongMenuButton(source: widget.source, songId: song.id, title: song.title, audiobook: song.audiobook),
           if (draggable && !_selecting)
             ReorderableDragStartListener(
               index: i,

@@ -77,6 +77,19 @@ class QueueController {
 
   // ----------------------------------------------------------------- editing
 
+  /// A song's details were changed in the library: every entry of it shows the new ones. True if one was there.
+  bool updateSong(int libraryId, {required String title, required String artist, required String album}) {
+    var found = false;
+    for (var i = 0; i < _entries.length; i++) {
+      final song = _entries[i].song;
+      if (song.libraryId != libraryId) continue;
+      _entries[i] = QueueEntry(_entries[i].id, song.withInfo(title: title, artist: artist, album: album));
+      found = true;
+    }
+    if (found) _bump();
+    return found;
+  }
+
   /// Replaces the whole queue; the entry at [startIndex] becomes current.
   void replace(List<PlayableSong> songs, {int startIndex = 0}) {
     _entries

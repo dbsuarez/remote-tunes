@@ -4,6 +4,7 @@ import '../../core/constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/skin.dart';
 import 'tv_display_screen.dart';
+import 'tv_update_button.dart';
 
 /// What a television starts into: the TV screen and nothing else (the phone does the choosing).
 class TvApp extends StatelessWidget {
@@ -20,7 +21,7 @@ class TvApp extends StatelessWidget {
       theme: theme,
       darkTheme: theme,
       themeMode: ThemeMode.dark,
-      home: TvDisplayScreen(name: 'RemoteTunes – $name', exitable: false),
+      home: TvDisplayScreen(name: 'RemoteTunes – $name', exitable: false, update: const TvUpdateButton()),
     );
   }
 }

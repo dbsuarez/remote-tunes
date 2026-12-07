@@ -174,6 +174,9 @@ void main() {
 
   testWidgets('the tabs show playlists, artists and albums; choosing one fills the middle', (tester) async {
     await open(tester);
+    // The playlist wears the cover of its first song, not the plain icon.
+    expect(session.source.asked, contains('q= artist=null album=null playlist=7'));
+    expect(find.descendant(of: find.byKey(const ValueKey('lib-playlist-7')), matching: find.byIcon(Icons.queue_music_rounded)), findsNothing);
     await tester.tap(find.byKey(const ValueKey('lib-playlist-7')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('studio-title'))).data, 'My Mix');

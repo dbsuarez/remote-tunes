@@ -72,21 +72,12 @@ void main() {
     });
   });
 
-  studioEqualizerSwitchTests();
+  studioPageTests();
 }
 
-class _Studio implements StudioEqualizerOption {
-  _Studio(this.on);
-  bool on;
-  @override
-  bool get studioEqualizer => on;
-  @override
-  Future<void> setStudioEqualizer(bool value) async => on = value;
-}
-
-void studioEqualizerSwitchTests() {
-  group('the equalizer switch of the studio engine', () {
-    Future<void> open(WidgetTester tester, StudioEqualizerOption? studio) async {
+void studioPageTests() {
+  group('the equalizer page on the studio engine', () {
+    Future<void> open(WidgetTester tester, bool studio) async {
       tester.view.physicalSize = const Size(420, 2600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -98,17 +89,23 @@ void studioEqualizerSwitchTests() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    testWidgets('is only on the page when the studio engine plays, and switches it', (tester) async {
-      await open(tester, null);
+    testWidgets('has the one equalizer switch, no second one for the engine', (tester) async {
+      await open(tester, true);
       expect(find.byKey(const Key('studio-equalizer')), findsNothing);
-      final studio = _Studio(true);
-      await open(tester, studio);
-      await tester.ensureVisible(find.byKey(const Key('studio-equalizer')));
-      expect(tester.widget<SwitchListTile>(find.byKey(const Key('studio-equalizer'))).value, isTrue);
-      await tester.tap(find.byKey(const Key('studio-equalizer')));
-      await tester.pumpAndSettle();
-      expect(studio.on, isFalse);
-      expect(tester.widget<SwitchListTile>(find.byKey(const Key('studio-equalizer'))).value, isFalse);
+      expect(find.widgetWithText(SwitchListTile, 'Equalizer'), findsOneWidget);
+    });
+  });
+
+  group('the sound of the studio engine for the visualizer', () {
+    test('each bar shows the loudest of its range, the higher bars covering more', () {
+      final fft = List<double>.filled(256, 0)
+        ..[0] = 1
+        ..[250] = 0.25;
+      final bars = studioSpectrum(fft, 24);
+      expect(bars, hasLength(24));
+      expect(bars.first, 1);
+      expect(bars.last, 0.5);
+      expect(bars.where((b) => b > 0).length, 2);
     });
   });
 }

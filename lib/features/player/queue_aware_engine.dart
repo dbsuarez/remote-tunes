@@ -15,6 +15,9 @@ abstract class QueueAwareEngine implements PlaybackEngine {
   PlayableSong? get currentSong;
   PlayableSong? get upcomingSong;
 
+  /// The details of a library song were changed: the queue and what is playing show them.
+  Future<void> songInfoChanged(int libraryId, {required String title, required String artist, required String album});
+
   /// Replaces the queue and starts playing [songs] at [startIndex].
   /// [startIndex] is the song picked to start. Null (no song picked, as with *Play all*): the first,
   /// or any of them when shuffle is on.

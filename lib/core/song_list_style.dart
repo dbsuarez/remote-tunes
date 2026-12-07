@@ -21,3 +21,7 @@ enum SongListSize {
 /// Kept in step with the saved setting by the phone app (see app.dart).
 final songListSizeProvider =
     StateProvider<SongListSize>((ref) => SongListSize.small);
+
+/// Whether a queue opens at the song playing (the setting, kept here so that
+/// screens the web app also uses need not reach the phone's database).
+final queueOpensAtPlayingProvider = StateProvider<bool>((ref) => true);

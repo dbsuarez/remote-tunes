@@ -134,6 +134,10 @@ class ControlModeEngine implements QueueAwareEngine, ControlModeCapable, GroupSy
   PlayableSong? get upcomingSong => _local.upcomingSong;
 
   @override
+  Future<void> songInfoChanged(int libraryId, {required String title, required String artist, required String album}) =>
+      _local.songInfoChanged(libraryId, title: title, artist: artist, album: album);
+
+  @override
   Future<void> play() => _active.play();
   @override
   Future<void> pause() => _active.pause();

@@ -188,11 +188,14 @@ void main() {
 
   testWidgets('the speed and the sleep timer are icons in the same row', (tester) async {
     await open(tester, state());
-    expect(find.byTooltip('Set playback speed'), findsOneWidget);
+    expect(find.byKey(const Key('np-more')), findsOneWidget);
     expect(find.byTooltip('Set sleep timer'), findsOneWidget);
     expect(find.text('Sleep timer'), findsNothing, reason: 'no separate card any more');
 
-    await tester.tap(find.byTooltip('Set playback speed'));
+    await tester.tap(find.byKey(const Key('np-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit info'), findsNothing, reason: "another phone's song cannot be changed from here");
+    await tester.tap(find.text('Playback speed (1×)'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.5×'));
     await tester.pumpAndSettle();
