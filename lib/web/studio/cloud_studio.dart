@@ -17,6 +17,7 @@ import '../../features/cloud/r2_client.dart' show R2Exception;
 import '../../features/cloud/cloud_upload_ui.dart' show catalogForUpload, runCloudUpload, showUploadKeysNeeded;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
+import '../web_skin.dart';
 import 'cloud_session.dart';
 import 'local_access.dart';
 import 'local_files.dart';
@@ -38,7 +39,7 @@ class StudioModeSwitch extends StatelessWidget {
         showSelectedIcon: false,
         style: const ButtonStyle(visualDensity: VisualDensity.compact),
         segments: [
-          const ButtonSegment(value: true, icon: Icon(Icons.cloud_rounded, size: 18), label: Text('Play here')),
+          const ButtonSegment(value: true, icon: Icon(Icons.computer_rounded, size: 18), label: Text('Play here')),
           ButtonSegment(value: false, icon: const Icon(Icons.settings_remote_rounded, size: 18), label: Text(phoneAvailable ? 'Control phone' : 'Connect a phone')),
         ],
         selected: {here},
@@ -47,10 +48,11 @@ class StudioModeSwitch extends StatelessWidget {
 }
 
 class CloudStudio extends ConsumerStatefulWidget {
-  const CloudStudio({super.key, required this.modeSwitch, this.actions = const [], this.audio});
+  const CloudStudio({super.key, required this.modeSwitch, this.menu = const [], this.audio});
 
   final Widget modeSwitch;
-  final List<Widget> actions;
+  /// More lines for the ⋮ at the top.
+  final List<WebMenuItem> menu;
 
   /// What makes the sound (a test passes a fake).
   final BrowserAudio Function()? audio;
@@ -447,7 +449,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           _sourceSwitch(),
           IconButton.filledTonal(key: const Key('local-add-folder'), tooltip: 'Add a folder', onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.create_new_folder_outlined)),
           IconButton(key: const Key('local-add-songs'), tooltip: 'Add songs', onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.library_add_outlined)),
-          ...widget.actions,
+          WebMoreButton(items: widget.menu),
         ],
       ),
     );
@@ -489,8 +491,10 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           if (ref.watch(cloudSongPickerProvider) != null)
             IconButton.filledTonal(key: const Key('cloud-studio-upload'), tooltip: 'Upload songs', onPressed: _upload, icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(key: const Key('cloud-studio-refresh'), tooltip: 'Read the library again', icon: const Icon(Icons.refresh_rounded), onPressed: _load),
-          ...widget.actions,
-          IconButton(key: const Key('cloud-studio-settings'), tooltip: 'Cloud settings', icon: const Icon(Icons.settings_outlined), onPressed: _settings),
+          WebMoreButton(items: [
+            ...widget.menu,
+            WebMenuItem(key: const Key('cloud-studio-settings'), icon: Icons.settings_outlined, label: 'Cloud settings', run: _settings),
+          ]),
         ],
       ),
     );

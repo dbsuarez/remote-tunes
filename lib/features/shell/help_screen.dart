@@ -18,42 +18,27 @@ class HelpScreen extends StatefulWidget {
   static const topics = <(String, String)>[
     (
       'Playing your music',
-      'Use the + button in the Library tab to add songs or a whole folder. Tap a song to play it; '
-          'Now Playing has the controls, the lyrics (the button on the cover) and the queue (swipe up '
-          'the handle at the bottom).'
+      'Library tab > + adds songs or a whole folder. Tap a song to play it. Now Playing has the controls, the lyrics (the button on the cover), the queue (swipe up the handle) and, behind ⋮, the sleep timer and more.'
     ),
     (
-      'Control another phone',
-      'Tap the chip at the top and choose "Control another phone". On the other phone choose '
-          '"Start remote playback": it shows a QR code and a pairing code. Scan or type it, then Accept. '
-          'After that the same screens control that phone. Nothing listens on the network until you '
-          'start remote playback.'
+      'Hear this phone somewhere else',
+      'On a computer: menu > Play on a computer, then open the address it shows. On a TV: Now Playing > ⋮ > Play on a TV. Both need the same Wi-Fi.'
     ),
     (
-      'Play along on two phones',
-      'While controlling another phone, the Group play card on Now Playing lets this phone play the '
-          'same song in sync. "Auto-align" listens to a short click track to line the two up.'
+      'Use something else as the remote',
+      'Another phone: tap the chip at the top > Control another phone (the playing phone must have started Remote playback). A web page: menu > Remote playback, then type its room code on the page.'
     ),
     (
-      'Search and playlists',
-      'Search looks through songs, albums, artists and folders. Long-press a song, folder or search '
-          'result to pick several, then add them to the queue or a playlist. The Library list also has '
-          'Genres, Years and Album Artists (Settings > Update tags from files fills them in).'
+      'Music that is not on the phone',
+      'Cloud Library (your own songs, stored online), Online Library (free music) and Play a link, all in the Library.'
     ),
     (
-      'Sound',
-      'The equalizer (icon at the top) has presets, bands, preamp, bass and treble. Settings has '
-          'Crossfade, and "Even out loudness" for files with Replay Gain tags.'
+      'Sleep, sing, listen to books',
+      'Menu > Ambience for calming sounds, menu > Karaoke to sing, and the Audiobooks category for books.'
     ),
     (
-      'Updates',
-      'Settings > App updates checks GitHub for a newer version and installs it. "What\'s new" in this '
-          'menu shows what changed.'
-    ),
-    (
-      'Privacy',
-      'Your music never leaves your phones. The few things that use the internet (lyrics, album art, '
-          'the Online Library, updates) only send what they need, and can be switched off in Settings.'
+      'Privacy and updates',
+      'Your music stays on your own devices unless you upload it to your Cloud Library. Settings > App updates installs a newer version; the menu has What is new.'
     ),
   ];
 

@@ -30,4 +30,20 @@ void main() {
     addTearDown(again.dispose);
     expect(again.read(webSkinProvider).id, 'ember');
   });
+
+  testWidgets('the same skins from the ⋮ of the top bar', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = WebStorage(await SharedPreferences.getInstance());
+    await tester.pumpWidget(ProviderScope(
+      overrides: [webStorageProvider.overrideWithValue(storage)],
+      child: const MaterialApp(home: Scaffold(body: WebMoreButton())),
+    ));
+    await tester.tap(find.byKey(const Key('web-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('web-skin-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('web-skin-ember')));
+    await tester.pumpAndSettle();
+    expect(storage.skinId, 'ember');
+  });
 }

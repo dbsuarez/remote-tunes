@@ -693,7 +693,7 @@ void main() {
       await openMenu(tester);
       await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Help')));
       await tester.pumpAndSettle();
-      expect(find.text('Control another phone'), findsWidgets);
+      expect(find.text('Use something else as the remote'), findsOneWidget);
       expect(find.text('Playing your music'), findsOneWidget);
     });
 

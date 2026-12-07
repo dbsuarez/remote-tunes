@@ -329,9 +329,19 @@ void main() {
       expect(find.byKey(const Key('panel-left')), findsOneWidget);
       expect(find.byKey(const Key('panel-middle')), findsOneWidget);
       expect(find.byKey(const Key('panel-right')), findsOneWidget);
-      expect(find.text('RemoteTunes · Living Room'), findsOneWidget);
+      expect(find.text('Living Room'), findsOneWidget);
+      // What is used now and then is behind the phone's name and the ⋮, each line with words.
+      await tester.tap(find.byKey(const Key('web-more')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('web-cloud')), findsOneWidget);
+      expect(find.text('Colors (skin)'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('web-phone')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('web-disconnect')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });

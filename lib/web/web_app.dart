@@ -185,6 +185,13 @@ class _WebHomeState extends ConsumerState<WebHome> {
     await _client.disconnect();
   }
 
+  WebMenuItem _cloudItem(String label) => WebMenuItem(
+        key: const Key('web-cloud'),
+        icon: Icons.cloud_outlined,
+        label: label,
+        run: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebCloudPage(client: _client))),
+      );
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(webControllerStateProvider).valueOrNull ?? _client.current;
@@ -199,37 +206,21 @@ class _WebHomeState extends ConsumerState<WebHome> {
       // The browser plays the songs of the Cloud Library itself.
       return CloudStudio(
         modeSwitch: modeSwitch,
-        actions: [
-          const WebSkinButton(),
-          IconButton(
-            key: const Key('web-cloud'),
-            tooltip: 'Manage the Cloud Library',
-            icon: const Icon(Icons.cloud_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebCloudPage(client: _client))),
-          ),
-        ],
+        menu: [_cloudItem('Manage the Cloud Library')],
       );
     }
     if (connected && wide) {
       return StudioShell(
         session: RemoteSession(client: _client, connection: state),
-        brand: state.playerName != null ? 'RemoteTunes · ${state.playerName}' : 'RemoteTunes Web',
+        brand: 'RemoteTunes',
         modeSwitch: modeSwitch,
         actions: [
-          const WebSkinButton(),
-          IconButton(
-            key: const Key('web-cloud'),
-            tooltip: 'Cloud Library',
-            icon: const Icon(Icons.cloud_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebCloudPage(client: _client))),
+          _PhoneMenu(
+            name: state.playerName ?? 'Phone',
+            onAmbience: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebAmbiencePage(client: _client))),
+            onDisconnect: _disconnect,
           ),
-          IconButton(
-            key: const Key('web-ambience'),
-            tooltip: 'Ambience',
-            icon: const Icon(Icons.spa_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebAmbiencePage(client: _client))),
-          ),
-          IconButton(key: const Key('web-disconnect'), tooltip: 'Disconnect', icon: const Icon(Icons.link_off_rounded), onPressed: _disconnect),
+          WebMoreButton(items: [_cloudItem('Cloud Library')]),
         ],
       );
     }
@@ -572,6 +563,42 @@ class _WebAmbiencePageState extends State<WebAmbiencePage> {
             constraints: const BoxConstraints(maxWidth: 820),
             child: AmbienceView(controls: _remote),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The phone being controlled, by name: what belongs to it is under it.
+class _PhoneMenu extends StatelessWidget {
+  const _PhoneMenu({required this.name, required this.onAmbience, required this.onDisconnect});
+
+  final String name;
+  final VoidCallback onAmbience;
+  final VoidCallback onDisconnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return PopupMenuButton<VoidCallback>(
+      key: const Key('web-phone'),
+      tooltip: 'Connected to $name',
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        PopupMenuItem(key: const Key('web-ambience'), value: onAmbience, child: const Row(children: [Icon(Icons.spa_outlined), SizedBox(width: 12), Text('Ambience sounds')])),
+        PopupMenuItem(key: const Key('web-disconnect'), value: onDisconnect, child: const Row(children: [Icon(Icons.link_off_rounded), SizedBox(width: 12), Text('Disconnect')])),
+      ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        decoration: BoxDecoration(color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(24)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.phone_android_rounded, size: 18, color: colors.primary),
+            const SizedBox(width: 8),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 160), child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.arrow_drop_down_rounded),
+          ],
         ),
       ),
     );
