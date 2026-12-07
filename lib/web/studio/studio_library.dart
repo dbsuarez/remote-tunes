@@ -10,7 +10,7 @@ import '../../features/music/music_source.dart';
 enum LibraryTab { playlists, artists, albums }
 
 /// How the table of songs is ordered: as the source gives them, or by a column.
-enum SongSort { order, title, album, length }
+enum SongSort { order, title, artist, album, length }
 
 /// What is chosen on the left: all the songs, or one playlist, artist or album.
 class StudioSelection {
@@ -73,6 +73,7 @@ class StudioLibrary extends ChangeNotifier {
     if (sort == SongSort.order) return _songs;
     int cmp(RemoteSong a, RemoteSong b) => switch (sort) {
           SongSort.title => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+          SongSort.artist => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
           SongSort.album => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
           _ => a.durationSeconds.compareTo(b.durationSeconds),
         };

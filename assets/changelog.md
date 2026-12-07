@@ -3,10 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.86 — Crossfade on the computer
+## 1.0.86 — Crossfade on the computer, a compact list
 
 - **In-sync with the phone:** the computer now fades between songs like the phone does, on Next, Previous and at the end of a song. It uses the phone's Crossfade setting.
 - **Playing on the computer by itself:** the web page has its own setting, **⋮ > Crossfade**.
+- **Compact song list on the web** (the usual view now): one line a song with title, artist, album and length. **Compact ☰** above the list switches back to **List**, with covers.
 - **The phone's web page** now always has a line to the online page in its ⋮, also when you typed the address yourself.
 
 ## 1.0.85 — Covers in the web lyrics queue

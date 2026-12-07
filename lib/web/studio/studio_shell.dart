@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/lyrics/lrc.dart';
 import '../../core/models/enums.dart';
@@ -510,9 +511,29 @@ class _SongsPanel extends StatefulWidget {
 class _SongsPanelState extends State<_SongsPanel> {
   final _scroll = ScrollController();
 
+  static const _kView = 'rt.web.compact_list';
+
+  /// One line a song; or two lines with the cover.
+  bool _compact = true;
+
+  Future<void> _readView() async {
+    try {
+      final kept = (await SharedPreferences.getInstance()).getBool(_kView);
+      if (mounted && kept != null && kept != _compact) setState(() => _compact = kept);
+    } catch (_) {}
+  }
+
+  Future<void> _setView(bool compact) async {
+    setState(() => _compact = compact);
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_kView, compact);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
+    _readView();
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) widget.library.loadMore();
     });
@@ -580,98 +601,124 @@ class _SongsPanelState extends State<_SongsPanel> {
           decoration: BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [primary.withValues(alpha: 0.28), theme.scaffoldBackgroundColor], stops: const [0, 0.45]),
           ),
-          child: CustomScrollView(
-            controller: _scroll,
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        width: 140,
-                        height: 140,
-                        decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(CoverCollage.corner), boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
-                        child: lib.songs.isNotEmpty ? CoverCollage(songs: lib.songs, session: widget.session, size: 140) : const Icon(Icons.library_music_rounded, size: 56),
-                      ),
-                      const SizedBox(width: 20),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(label, style: theme.textTheme.labelLarge),
-                            Text(title, key: const Key('studio-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${lib.total} song${lib.total == 1 ? '' : 's'}${lib.totalSeconds > 0 ? ', about ${_long(lib.totalSeconds)}' : ''}',
-                              key: const Key('studio-count'),
-                              style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-                  child: Row(
-                    children: [
-                      IconButton.filled(
-                        key: const Key('studio-play-all'),
-                        iconSize: 32,
-                        style: IconButton.styleFrom(minimumSize: const Size(56, 56)),
-                        tooltip: playingHere ? 'Pause' : 'Play',
-                        onPressed: !widget.session.enabled || lib.songs.isEmpty ? null : () => playingHere ? widget.session.toggle() : lib.play(),
-                        icon: Icon(playingHere ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                      ),
-                      const SizedBox(width: 12),
-                      IconButton(
-                        key: const Key('studio-shuffle-all'),
-                        tooltip: 'Shuffle play',
-                        onPressed: !widget.session.enabled || lib.songs.isEmpty
-                            ? null
-                            : () async {
-                                await widget.session.setShuffle(true);
-                                await lib.play();
-                              },
-                        icon: const Icon(Icons.shuffle_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(child: _SongHeader(library: lib)),
-              if (lib.songs.isEmpty && !lib.loadingSongs)
+          child: LayoutBuilder(builder: (context, box) {
+            // The compact list's own columns, as far as there is room for them.
+            final artistColumn = _compact && box.maxWidth >= 480;
+            final albumColumn = !_compact || box.maxWidth >= 760;
+            return CustomScrollView(
+              controller: _scroll,
+              slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Center(child: Text(lib.error ?? 'No songs here.', key: const Key('studio-no-songs'), style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white60))),
-                  ),
-                )
-              else
-                SliverList.builder(
-                  itemCount: lib.songs.length,
-                  itemBuilder: (context, i) => _SongRow(
-                    key: ValueKey('song-${lib.songs[i].id}'),
-                    index: i,
-                    song: lib.songs[i],
-                    session: widget.session,
-                    current: p.songId == lib.songs[i].id,
-                    canEditPlaylists: widget.canEditPlaylists,
-                    canEdit: widget.onEdit != null,
-                    canUpload: widget.onUpload != null,
-                    onAction: (action) => _rowAction(lib.songs[i], action),
-                    onPlay: () => widget.library.play(start: lib.songs[i].id),
+                    padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Container(
+                          width: 140,
+                          height: 140,
+                          decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(CoverCollage.corner), boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
+                          child: lib.songs.isNotEmpty ? CoverCollage(songs: lib.songs, session: widget.session, size: 140) : const Icon(Icons.library_music_rounded, size: 56),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label, style: theme.textTheme.labelLarge),
+                              Text(title, key: const Key('studio-title'), maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${lib.total} song${lib.total == 1 ? '' : 's'}${lib.totalSeconds > 0 ? ', about ${_long(lib.totalSeconds)}' : ''}',
+                                key: const Key('studio-count'),
+                                style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              if (lib.loadingSongs) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
-            ],
-          ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
+                    child: Row(
+                      children: [
+                        IconButton.filled(
+                          key: const Key('studio-play-all'),
+                          iconSize: 32,
+                          style: IconButton.styleFrom(minimumSize: const Size(56, 56)),
+                          tooltip: playingHere ? 'Pause' : 'Play',
+                          onPressed: !widget.session.enabled || lib.songs.isEmpty ? null : () => playingHere ? widget.session.toggle() : lib.play(),
+                          icon: Icon(playingHere ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                        ),
+                        const SizedBox(width: 12),
+                        IconButton(
+                          key: const Key('studio-shuffle-all'),
+                          tooltip: 'Shuffle play',
+                          onPressed: !widget.session.enabled || lib.songs.isEmpty
+                              ? null
+                              : () async {
+                                  await widget.session.setShuffle(true);
+                                  await lib.play();
+                                },
+                          icon: const Icon(Icons.shuffle_rounded),
+                        ),
+                        const Spacer(),
+                        PopupMenuButton<bool>(
+                          key: const Key('studio-view'),
+                          tooltip: 'View as',
+                          onSelected: _setView,
+                          itemBuilder: (_) => [
+                            CheckedPopupMenuItem(key: const Key('view-compact'), value: true, checked: _compact, child: const Text('Compact')),
+                            CheckedPopupMenuItem(key: const Key('view-list'), value: false, checked: !_compact, child: const Text('List')),
+                          ],
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(_compact ? 'Compact' : 'List', style: theme.textTheme.labelLarge?.copyWith(color: Colors.white70)),
+                              const SizedBox(width: 8),
+                              Icon(_compact ? Icons.menu_rounded : Icons.format_list_bulleted_rounded, size: 20, color: Colors.white70),
+                            ]),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(child: _SongHeader(library: lib, artist: artistColumn, album: albumColumn)),
+                if (lib.songs.isEmpty && !lib.loadingSongs)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Center(child: Text(lib.error ?? 'No songs here.', key: const Key('studio-no-songs'), style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white60))),
+                    ),
+                  )
+                else
+                  SliverList.builder(
+                    itemCount: lib.songs.length,
+                    itemBuilder: (context, i) => _SongRow(
+                      key: ValueKey('song-${lib.songs[i].id}'),
+                      compact: _compact,
+                      artistColumn: artistColumn,
+                      albumColumn: albumColumn,
+                      index: i,
+                      song: lib.songs[i],
+                      session: widget.session,
+                      current: p.songId == lib.songs[i].id,
+                      canEditPlaylists: widget.canEditPlaylists,
+                      canEdit: widget.onEdit != null,
+                      canUpload: widget.onUpload != null,
+                      onAction: (action) => _rowAction(lib.songs[i], action),
+                      onPlay: () => widget.library.play(start: lib.songs[i].id),
+                    ),
+                  ),
+                if (lib.loadingSongs) const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
+            );
+          }),
         );
       },
     );
@@ -679,9 +726,11 @@ class _SongsPanelState extends State<_SongsPanel> {
 }
 
 class _SongHeader extends StatelessWidget {
-  const _SongHeader({required this.library});
+  const _SongHeader({required this.library, required this.artist, required this.album});
 
   final StudioLibrary library;
+  final bool artist;
+  final bool album;
 
   @override
   Widget build(BuildContext context) {
@@ -713,7 +762,8 @@ class _SongHeader extends StatelessWidget {
               children: [
                 SizedBox(width: 36, child: Text('#', style: style)),
                 cell(SongSort.title, Text('Title', style: style), flex: 5),
-                cell(SongSort.album, Text('Album', style: style), flex: 3),
+                if (artist) cell(SongSort.artist, Text('Artist', style: style), flex: 3),
+                if (album) cell(SongSort.album, Text('Album', style: style), flex: 3),
                 cell(SongSort.length, Icon(Icons.schedule_rounded, size: 16, color: style?.color), width: 56, align: Alignment.centerRight),
                 const SizedBox(width: 32),
               ],
@@ -727,8 +777,11 @@ class _SongHeader extends StatelessWidget {
 }
 
 class _SongRow extends StatefulWidget {
-  const _SongRow({super.key, required this.index, required this.song, required this.session, required this.current, required this.onPlay, required this.onAction, required this.canEditPlaylists, this.canEdit = false, this.canUpload = false});
+  const _SongRow({super.key, required this.index, required this.song, required this.session, required this.current, required this.onPlay, required this.onAction, required this.canEditPlaylists, this.canEdit = false, this.canUpload = false, required this.compact, required this.artistColumn, required this.albumColumn});
 
+  final bool compact;
+  final bool artistColumn;
+  final bool albumColumn;
   final ValueChanged<String> onAction;
   final bool canEditPlaylists;
   final bool canEdit;
@@ -761,7 +814,9 @@ class _SongRowState extends State<_SongRow> {
         onTap: widget.onPlay,
         child: Container(
           color: _over ? Colors.white10 : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+          padding: EdgeInsets.symmetric(horizontal: 24, vertical: widget.compact ? 0 : 6),
+          // A compact row keeps its height when the menu button comes under the pointer.
+          height: widget.compact ? 32 : null,
           child: Row(
             children: [
               SizedBox(
@@ -774,23 +829,30 @@ class _SongRowState extends State<_SongRow> {
               ),
               Expanded(
                 flex: 5,
-                child: Row(
-                  children: [
-                    widget.session.art(s.id, size: 40, radius: 4),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: widget.compact
+                    ? Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: widget.current ? accent : null, fontWeight: FontWeight.w600)),
+                      )
+                    : Row(
                         children: [
-                          Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: widget.current ? accent : null, fontWeight: FontWeight.w600)),
-                          Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60)),
+                          widget.session.art(s.id, size: 40, radius: 4),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: widget.current ? accent : null, fontWeight: FontWeight.w600)),
+                                Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60)),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
               ),
-              Expanded(flex: 3, child: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
+              if (widget.artistColumn)
+                Expanded(flex: 3, child: Padding(padding: const EdgeInsets.only(right: 12), child: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60)))),
+              if (widget.albumColumn) Expanded(flex: 3, child: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
               SizedBox(width: 56, child: Text(formatTotalTime(s.durationSeconds), textAlign: TextAlign.right, style: theme.textTheme.bodySmall?.copyWith(color: Colors.white60))),
               SizedBox(
                 width: 32,
@@ -798,7 +860,7 @@ class _SongRowState extends State<_SongRow> {
                     ? PopupMenuButton<String>(
                         key: ValueKey('song-menu-${s.id}'),
                         padding: EdgeInsets.zero,
-                        iconSize: 20,
+                        iconSize: widget.compact ? 18 : 20,
                         tooltip: 'More',
                         onOpened: () => _menuOpen = true,
                         onCanceled: () => setState(() => _menuOpen = false),

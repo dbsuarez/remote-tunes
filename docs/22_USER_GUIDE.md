@@ -168,6 +168,9 @@ Moving bars under the cover. **Show or hide them from the ⋮ button on Now Play
 
 Two different things, easy to mix up: **the sound moves** (computer, TV) or **only the buttons move** (a phone or web page as a remote).
 
+### The song list on the web
+**Compact** (one line a song: title, artist, album, length) or **List** (with covers): the button above the songs, on the right. The page remembers it. Click a column's name to sort by it.
+
 ### Where should the music play?
 Both web pages (the one on the internet and the one your phone serves) ask the same thing, with the same **Playing on** icon at the top (a phone, a speaker or a computer; point at it to read where it plays):
 

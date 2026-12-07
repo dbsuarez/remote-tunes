@@ -429,6 +429,40 @@ void main() {
     await done(tester);
   });
 
+  testWidgets('the list is compact, one line a song; the view button changes it, and the choice is remembered', (tester) async {
+    await open(tester);
+    Finder inRow(Finder what) => find.descendant(of: find.byKey(const ValueKey('song-2')), matching: what);
+    final cover = inRow(find.byKey(const ValueKey('cover-2-40')));
+    expect(cover, findsNothing);
+    final title = tester.getCenter(inRow(find.text('Bravo')));
+    final artist = tester.getCenter(inRow(find.text('The Band')));
+    expect(artist.dy, closeTo(title.dy, 2), reason: 'on the same line');
+    expect(artist.dx, greaterThan(title.dx));
+    final compact = tester.getSize(find.byKey(const ValueKey('song-2'))).height;
+    expect(compact, lessThan(40));
+
+    await tester.tap(find.byKey(const Key('studio-view')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('view-list')));
+    await tester.pumpAndSettle();
+    expect(cover, findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('song-2'))).height, greaterThan(compact));
+
+    await done(tester);
+    await open(tester);
+    expect(cover, findsOneWidget, reason: 'remembered');
+    await done(tester);
+  });
+
+  testWidgets('in the compact list the songs sort by artist too', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('sort-artist')));
+    await tester.pump();
+    double top(int id) => tester.getTopLeft(find.byKey(ValueKey('song-$id'))).dy;
+    expect(top(3), lessThan(top(1)), reason: 'Solo Act before The Band');
+    await done(tester);
+  });
+
   testWidgets('the menu of a row: play next, add to the queue, add to a playlist', (tester) async {
     await open(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

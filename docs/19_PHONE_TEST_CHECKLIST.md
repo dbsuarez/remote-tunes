@@ -375,6 +375,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Web crossfade, in-sync** (phone's Crossfade on, 3 s or more, listen on the computer): press Next and Previous: one song fades into the other. Let a song end: the same, and the new song does not start over or jump a moment later. Near the end of a song, pause on the phone, or seek back: the computer follows the phone.
 - [ ] **Web crossfade, standalone:** ⋮ > *Crossfade* > 5 seconds. Press Next, and let a song end. Pause in the middle of a fade: silence at once. *Off*: songs change as before.
 - [ ] **Go online:** type the phone's address yourself, ⋮ > *Go to the online page*.
+- [ ] **Compact list (web):** the songs show one line each. Click *Compact* above the list > *List*: covers come back. Reload the page: the choice stays. Make the window narrow: the columns that do not fit are left out.
 - [ ] **Covers on the computer:** albums that were blank there now show.
 - [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.
 
