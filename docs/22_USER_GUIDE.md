@@ -175,8 +175,8 @@ Two different things, easy to mix up: **the sound moves** (computer, TV) or **on
 3. Type the six digits shown on the phone. The web player opens with the phone's songs and playlists; the sound plays on the computer.
 
 At the top of the page choose how it plays:
-- **Follow the phone** (the usual one): the phone is still the player, the computer is its speaker. Play, pause, skip and seek from the phone, its lock screen or the page; it is one queue. The phone's speaker stays quiet. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. The phone's equalizer and crossfade do not apply to the sound on the computer.
-- **On its own:** the computer picks and plays songs by itself, and what the phone plays is not touched.
+- **In-sync with the phone** (the usual one): the phone is still the player, the computer is its speaker. Play, pause, skip and seek from the phone, its lock screen or the page; it is one queue. The phone's speaker stays quiet. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. The phone's equalizer and crossfade do not apply to the sound on the computer.
+- **Standalone:** the computer picks and plays songs by itself, and what the phone plays is not touched.
 
 After reloading the page, click **Open the player** once (a browser plays no sound before a click). One computer follows at a time: a second one takes over.
 

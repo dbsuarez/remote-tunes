@@ -5,7 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.81 — The computer follows the phone
 - **Play on a computer, now in step with the phone:** the phone stays the player and the computer is its speaker. One queue and one position: play, pause, skip and seek from the phone, its lock screen or the web page. It plays on with the phone locked.
-- **A switch on the web page:** *Follow the phone* (the new way) or *On its own* (the computer picks and plays by itself, as before).
+- **A switch on the web page:** *In-sync with the phone* (the new way) or *Standalone* (the computer picks and plays by itself, as before).
 - **If the computer goes away** (tab closed, asleep, Wi-Fi lost) the phone pauses instead of starting to play out loud.
 - **Web player, a calmer top bar:** when controlling a phone, its name is one button (*Ambience sounds*, *Disconnect*) and the rest is under ⋮ with words (*Cloud Library*, *Colors*).
 - **Play on this computer:** on the web page, while controlling your phone, one button moves the sound to that computer, in the same tab and with nothing to type (same Wi-Fi). **Play on the phone** there takes it back, still playing. The phone can switch its side on by itself; *Play on a computer* has a switch for that.

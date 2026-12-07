@@ -217,8 +217,8 @@ class _PhoneStudioState extends State<PhoneStudio> {
         showSelectedIcon: false,
         style: const ButtonStyle(visualDensity: VisualDensity.compact),
         segments: const [
-          ButtonSegment(value: true, icon: Icon(Icons.phonelink_rounded, size: 18), label: Text('Follow the phone')),
-          ButtonSegment(value: false, icon: Icon(Icons.computer_rounded, size: 18), label: Text('On its own')),
+          ButtonSegment(value: true, icon: Icon(Icons.phonelink_rounded, size: 18), label: Text('In-sync with the phone')),
+          ButtonSegment(value: false, icon: Icon(Icons.computer_rounded, size: 18), label: Text('Standalone')),
         ],
         selected: {_follow},
         onSelectionChanged: (s) => _switch(s.first),

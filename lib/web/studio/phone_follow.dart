@@ -1,4 +1,4 @@
-/// "Follow the phone": this browser is the phone's speaker and one more remote for it. The phone stays
+/// "In-sync with the phone": this browser is the phone's speaker and one more remote for it. The phone stays
 /// the player (one queue, one position, whichever side the buttons are pressed on); two lines run to it,
 /// one to control it as a second phone does, one on which it says what to sound.
 library;
