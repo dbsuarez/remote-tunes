@@ -30,6 +30,7 @@ class TvCastController {
 
   StreamSubscription<PlaybackState>? _states;
   StreamSubscription<Map<String, Object?>>? _asks;
+  StreamSubscription<bool>? _backs;
   Timer? _timer;
   bool _on = false;
   String? _songKey;
@@ -59,6 +60,7 @@ class TvCastController {
     await engine.setSilent(true);
     _states = engine.states.listen(_changed);
     _asks = link.messages.listen(_asked);
+    _backs = link.back.listen(_cameBack);
     _timer = Timer.periodic(resendEvery, (_) => _resend());
     unawaited(link.lost.then((_) => stop()));
     _changed(engine.state);
@@ -166,6 +168,20 @@ class TvCastController {
     link.send(TvTo.castState, {'positionMs': _refMs, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed});
   }
 
+  /// The line to the TV broke and is there again.
+  void _cameBack(bool sendSong) {
+    if (!_on) return;
+    _seenClock = null;
+    if (!sendSong) {
+      _resend();
+      return;
+    }
+    _songKey = null;
+    _readyKey = null;
+    if (engine.currentSong == null) link.send(TvTo.castStop);
+    _changed(engine.state);
+  }
+
   /// What was pressed on the TV's remote.
   void _asked(Map<String, Object?> m) {
     if (m['t'] != TvFrom.ask) return;
@@ -194,6 +210,7 @@ class TvCastController {
     _timer?.cancel();
     await _states?.cancel();
     await _asks?.cancel();
+    await _backs?.cancel();
     if (!link.isLost) link.send(TvTo.castStop);
     if (pause ?? pauseAtEnd) {
       // Before the sound is given back, so none of it comes out here.

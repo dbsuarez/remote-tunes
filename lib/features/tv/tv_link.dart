@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/keep_alive.dart';
@@ -12,7 +13,7 @@ import 'cast_ports.dart';
 import 'tv_protocol.dart';
 
 class TvLink implements CastLink {
-  TvLink._(this._channel, this.tv, this.token, this._sub) {
+  TvLink._(this._dial, this._channel, this.tv, this.token, this._holds, this.retryEvery, this.giveUpAfter) {
     // With the screen locked the phone would stop the app and the TV would lose it: keep it running for as long as the link
     // lives.
     unawaited(keepAlive.hold(_holder, 'Connected to $tv'));
@@ -23,8 +24,16 @@ class TvLink implements CastLink {
 
   late final String _holder = 'tv-${identityHashCode(this)}';
 
-  final WebSocketChannel _channel;
-  final StreamSubscription<dynamic> _sub;
+  /// Opens a line to the same TV again.
+  final Future<_Line> Function({String? pin, String? token}) _dial;
+  _Line _channel;
+
+  /// This TV waits for a phone whose line broke, and says goodbye when it means to end it.
+  bool _holds;
+
+  /// How often a broken line is tried again, and for how long.
+  final Duration retryEvery;
+  final Duration giveUpAfter;
 
   /// The name of the TV.
   @override
@@ -34,13 +43,23 @@ class TvLink implements CastLink {
   final String token;
 
   final _messages = StreamController<Map<String, Object?>>.broadcast();
+  final _back = StreamController<bool>.broadcast();
   final _lost = Completer<void>();
+  bool _down = false;
+  bool _released = false;
+
+  /// Something that changes what the TV holds could not be said while the line was broken.
+  bool _missed = false;
 
   /// What the TV says (everything after its welcome).
   @override
   Stream<Map<String, Object?>> get messages => _messages.stream;
 
-  /// Completes when the TV is gone (turned off, the Wi-Fi went, or the person on the TV went back).
+  /// The line broke and is there again: true when the TV must be sent the song again.
+  @override
+  Stream<bool> get back => _back.stream;
+
+  /// Completes when the TV is gone for good (turned off, or the person on the TV went back, or it could not be reached again).
   @override
   Future<void> get lost => _lost.future;
   @override
@@ -56,43 +75,67 @@ class TvLink implements CastLink {
     String? token,
     WebSocketChannel Function(Uri)? open,
     Duration timeout = const Duration(seconds: 6),
+    Duration retryEvery = const Duration(seconds: 2),
+    Duration giveUpAfter = const Duration(seconds: 60),
   }) async {
-    final channel = (open ?? WebSocketChannel.connect)(Uri.parse('ws://$host:$port'));
-    try {
-      await channel.ready.timeout(timeout);
-    } catch (_) {
-      throw const KaraokeException('Could not reach the TV. Is it on the same Wi-Fi, with RemoteTunes open on it?');
-    }
-    channel.sink.add(tvEncode(TvTo.hello, {'name': phoneName, if (pin != null) 'pin': pin, if (token != null) 'token': token}));
-    // The one listener of the link: the first message is the answer to the hello, the rest go on to whoever listens.
-    final answer = Completer<Map<String, Object?>>();
-    TvLink? link;
-    final sub = channel.stream.listen(
-      (frame) {
-        final m = tvDecode(frame);
-        if (m == null) return;
-        if (!answer.isCompleted) {
-          answer.complete(m);
-        } else {
-          link?._messages.add(m);
+    // The pings notice a line that died without a word.
+    final opener = open ?? (Uri uri) => IOWebSocketChannel.connect(uri, pingInterval: const Duration(seconds: 5));
+    Future<_Line> dial({String? pin, String? token}) => _Line.open(opener, Uri.parse('ws://$host:$port'), {'name': phoneName, if (pin != null) 'pin': pin, if (token != null) 'token': token}, timeout);
+    final line = await dial(pin: pin, token: token);
+    final link = TvLink._(dial, line, (line.welcome['tv'] as String?) ?? host, (line.welcome['token'] as String?) ?? '', line.welcome['holds'] == true, retryEvery, giveUpAfter);
+    link._listen(line);
+    return link;
+  }
+
+  void _listen(_Line line) {
+    line.listen(
+      (m) {
+        if (_released || !identical(line, _channel)) return;
+        if (m['t'] == TvFrom.bye) {
+          _gone();
+          return;
         }
+        _messages.add(m);
       },
-      onDone: () {
-        if (!answer.isCompleted) answer.complete({'t': TvFrom.denied, 'why': 'The TV did not answer.'});
-        link?._gone();
-      },
-      onError: (_) {
-        if (!answer.isCompleted) answer.complete({'t': TvFrom.denied, 'why': 'The TV did not answer.'});
-        link?._gone();
+      () {
+        if (_released || isLost || _down || !identical(line, _channel)) return;
+        // A TV that does not wait has dropped this phone: there is nothing to go back to.
+        if (!_holds) {
+          _gone();
+          return;
+        }
+        _down = true;
+        unawaited(_again());
       },
     );
-    final reply = await answer.future.timeout(timeout, onTimeout: () => {'t': TvFrom.denied, 'why': 'The TV did not answer.'});
-    if (reply['t'] != TvFrom.welcome) {
-      await sub.cancel();
-      await channel.sink.close();
-      throw KaraokeException((reply['why'] as String?) ?? 'The TV said no.');
+  }
+
+  Future<void> _again() async {
+    final since = Stopwatch()..start();
+    while (!_released && !isLost && since.elapsed < giveUpAfter) {
+      await Future<void>.delayed(retryEvery);
+      if (_released || isLost) return;
+      final _Line line;
+      try {
+        line = await _dial(token: token);
+      } on KaraokeException {
+        continue;
+      }
+      if (_released || isLost) {
+        await line.close();
+        return;
+      }
+      unawaited(_channel.close());
+      _channel = line;
+      _holds = line.welcome['holds'] == true;
+      _down = false;
+      final again = line.welcome['kept'] != true || _missed;
+      _missed = false;
+      _listen(line);
+      _back.add(again);
+      return;
     }
-    return link = TvLink._(channel, (reply['tv'] as String?) ?? host, (reply['token'] as String?) ?? '', sub);
+    _gone();
   }
 
   void _gone() {
@@ -104,20 +147,103 @@ class TvLink implements CastLink {
   @override
   void send(String kind, [Map<String, Object?> data = const {}]) {
     if (isLost) return;
-    try {
-      _channel.sink.add(tvEncode(kind, data));
-    } catch (_) {}
+    if (_down) {
+      if (const {TvTo.cast, TvTo.castStop, TvTo.load, TvTo.stop}.contains(kind)) _missed = true;
+      return;
+    }
+    _channel.send(tvEncode(kind, data));
   }
 
   /// Says goodbye and lets go.
   @override
   Future<void> release() async {
     send(TvTo.bye);
-    await _sub.cancel();
-    try {
-      await _channel.sink.close();
-    } catch (_) {}
+    _released = true;
+    await _channel.close();
     _gone();
     await _messages.close();
+    await _back.close();
+  }
+}
+
+/// One socket to the TV, let in: what it said first, and then the rest.
+class _Line {
+  _Line._(this._channel);
+
+  final WebSocketChannel _channel;
+  late final StreamSubscription<dynamic> _sub;
+  late final Map<String, Object?> welcome;
+  void Function(Map<String, Object?>)? _heard;
+  void Function()? _closed;
+  final _early = <Map<String, Object?>>[];
+  bool _done = false;
+
+  static Future<_Line> open(WebSocketChannel Function(Uri) opener, Uri uri, Map<String, Object?> hello, Duration timeout) async {
+    const unreachable = KaraokeException('Could not reach the TV. Is it on the same Wi-Fi, with RemoteTunes open on it?');
+    final WebSocketChannel channel;
+    try {
+      channel = opener(uri);
+      await channel.ready.timeout(timeout);
+    } catch (_) {
+      throw unreachable;
+    }
+    final line = _Line._(channel);
+    // The one listener of the socket: the first message is the answer to the hello, the rest go on to whoever listens.
+    final answer = Completer<Map<String, Object?>>();
+    void end() {
+      if (!answer.isCompleted) answer.complete({'t': TvFrom.denied, 'why': 'The TV did not answer.'});
+      line._done = true;
+      line._closed?.call();
+    }
+
+    line._sub = channel.stream.listen(
+      (frame) {
+        final m = tvDecode(frame);
+        if (m == null) return;
+        if (!answer.isCompleted) {
+          answer.complete(m);
+        } else if (line._heard case final heard?) {
+          heard(m);
+        } else {
+          line._early.add(m);
+        }
+      },
+      onDone: end,
+      onError: (_) => end(),
+    );
+    channel.sink.add(tvEncode(TvTo.hello, hello));
+    final reply = await answer.future.timeout(timeout, onTimeout: () => {'t': TvFrom.denied, 'why': 'The TV did not answer.'});
+    if (reply['t'] != TvFrom.welcome) {
+      await line.close();
+      throw KaraokeException((reply['why'] as String?) ?? 'The TV said no.');
+    }
+    line.welcome = reply;
+    return line;
+  }
+
+  void listen(void Function(Map<String, Object?>) heard, void Function() closed) {
+    _heard = heard;
+    _closed = closed;
+    for (final m in _early) {
+      heard(m);
+    }
+    _early.clear();
+    if (_done) closed();
+  }
+
+  void send(String frame) {
+    try {
+      _channel.sink.add(frame);
+    } catch (_) {}
+  }
+
+  Future<void> close() async {
+    _heard = null;
+    _closed = null;
+    await _sub.cancel();
+    try {
+      // A dead line may never finish closing.
+      await _channel.sink.close().timeout(const Duration(seconds: 2));
+    } catch (_) {}
   }
 }

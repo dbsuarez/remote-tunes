@@ -32,6 +32,10 @@ class SpeakerLink implements CastLink {
   @override
   Stream<Map<String, Object?>> get messages => _messages.stream;
 
+  /// A browser that loses the line opens a new one, which is a new link.
+  @override
+  Stream<bool> get back => const Stream.empty();
+
   @override
   Future<void> get lost => _lost.future;
 

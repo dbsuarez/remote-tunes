@@ -11,6 +11,9 @@ abstract interface class CastLink {
   /// What the person did on the device.
   Stream<Map<String, Object?>> get messages;
 
+  /// The line broke and is there again: true when the device must be sent the song again.
+  Stream<bool> get back;
+
   /// Completes when the device is gone.
   Future<void> get lost;
   bool get isLost;

@@ -211,7 +211,23 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         onKeyEvent: _onKey,
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update) : _song(d),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update) : _song(d),
+              // The song goes on while a phone whose line broke is waited for.
+              if (d.away)
+                const Align(
+                  alignment: Alignment.topCenter,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Chip(key: Key('tv-away'), avatar: Icon(Icons.sync_rounded, size: 18), label: Text('Looking for the phone…')),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

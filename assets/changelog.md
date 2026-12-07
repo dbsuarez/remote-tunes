@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.84 — A TV that is not dropped by a locked phone
+
+- A short break between the phone and the TV (the phone locked, a Wi-Fi hiccup) no longer ends it: the TV plays on and shows *Looking for the phone…*, and the phone reconnects by itself. Pause and play carry on where they were, not from the beginning.
+- Back on the TV, or another phone taking the TV, still ends it at once. Both the phone and the TV need this version.
+
 ## 1.0.83 — Where should the music play, on the phone too
 
 - **Phone:** the *This phone* button at the top is now an icon that asks *Where should the music play?*: This phone, A computer, A TV or Another phone, and a switch *Let others control this phone*.

@@ -33,6 +33,9 @@ class TvCast {
 class TvDisplay extends ChangeNotifier {
   /// The phone that is connected, or null.
   String? phone;
+
+  /// Its line broke and it is waited for.
+  bool away = false;
   MidiFile? file;
   bool playing = false;
   bool done = false;
@@ -73,6 +76,7 @@ class TvDisplayServer {
     this.castPlayer,
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
+    this.holdFor = const Duration(seconds: 90),
   })  : _newPin = newPin ?? _randomPin,
         pin = (newPin ?? _randomPin)();
 
@@ -93,6 +97,9 @@ class TvDisplayServer {
   final String Function() _newPin;
   final Duration pollEvery;
 
+  /// How long a phone whose line broke is waited for, with its song going on.
+  final Duration holdFor;
+
   /// Plays the music the phone casts (null: the TV only does karaoke).
   final CastPlayer? castPlayer;
 
@@ -103,6 +110,10 @@ class TvDisplayServer {
   HttpServer? _http;
   WebSocketChannel? _phone;
   Timer? _timer;
+  Timer? _hold;
+
+  /// The token of the phone that is connected or waited for.
+  String? _token;
   bool _busy = false;
   int _wrong = 0;
   late final Set<String> _tokens = tokens ?? <String>{};
@@ -116,7 +127,7 @@ class TvDisplayServer {
     FutureOr<Response> handler(Request request) {
       final info = request.context['shelf.io.connection_info'];
       final remote = info is HttpConnectionInfo ? info.remoteAddress.address : '';
-      return webSocketHandler((WebSocketChannel channel, String? _) => _connected(channel, remote))(request);
+      return webSocketHandler((WebSocketChannel channel, String? _) => _connected(channel, remote), pingInterval: const Duration(seconds: 5))(request);
     }
 
     try {
@@ -158,15 +169,20 @@ class TvDisplayServer {
           }
           allowed = true;
           _wrong = 0;
+          final same = give == _token;
+          // Another phone than the one waited for starts from the waiting page.
+          if (!same && _hold != null) await _leave();
+          final kept = same && (display.file != null || display.cast != null);
+          _token = give;
           await _replacePhone(channel, (m['name'] as String?) ?? 'A phone');
-          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name}));
+          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, 'holds': true, 'kept': kept}));
           return;
         }
         if (!identical(_phone, channel)) return;
         await _command(m, remote);
       },
       onDone: () {
-        if (identical(_phone, channel)) unawaited(_leave());
+        if (identical(_phone, channel)) _wait();
       },
       onError: (_) {},
     );
@@ -175,21 +191,40 @@ class TvDisplayServer {
   Future<void> _replacePhone(WebSocketChannel channel, String phoneName) async {
     final old = _phone;
     _phone = channel;
+    _hold?.cancel();
+    _hold = null;
     if (old != null) {
       try {
-        await old.sink.close();
+        // On purpose, so it does not try to take the TV back. (Not awaited: an old line may be dead.)
+        old.sink.add(tvEncode(TvFrom.bye));
+        unawaited(old.sink.close());
       } catch (_) {}
     }
     display
+      ..away = false
       ..phone = phoneName
       ..error = null;
     display.changed();
     _timer ??= Timer.periodic(pollEvery, (_) => _poll());
   }
 
+  /// The line broke without a goodbye (a locked phone, a Wi-Fi hiccup): the song goes on while the
+  /// phone is waited for.
+  void _wait() {
+    _phone = null;
+    display.away = true;
+    display.changed();
+    _hold?.cancel();
+    _hold = Timer(holdFor, () => unawaited(_leave()));
+  }
+
   /// The phone has gone: the sound stops and the waiting page comes back.
   Future<void> _leave() async {
     _phone = null;
+    _hold?.cancel();
+    _hold = null;
+    _token = null;
+    display.away = false;
     try {
       await engine.stop();
     } catch (_) {}
@@ -212,9 +247,12 @@ class TvDisplayServer {
   /// The person on the TV goes back to the waiting page (the phone is told by the link closing).
   Future<void> disconnect() async {
     final p = _phone;
+    try {
+      p?.sink.add(tvEncode(TvFrom.bye));
+    } catch (_) {}
     await _leave();
     try {
-      await p?.sink.close();
+      unawaited(p?.sink.close());
     } catch (_) {}
   }
 
@@ -378,7 +416,8 @@ class TvDisplayServer {
 
   Future<void> _poll() async {
     final player = castPlayer;
-    if (player != null && display.cast != null && _phone != null) {
+    final there = _phone != null || display.away;
+    if (player != null && display.cast != null && there) {
       display.position.value = player.positionMs;
       final was = display.playing;
       display.playing = player.playing;
@@ -386,7 +425,7 @@ class TvDisplayServer {
       return;
     }
     final file = display.file;
-    if (_busy || file == null || _phone == null) return;
+    if (_busy || file == null || !there) return;
     _busy = true;
     try {
       final s = await engine.state();

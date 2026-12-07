@@ -26,7 +26,8 @@ class TvTo {
 /// TV to phone.
 class TvFrom {
   TvFrom._();
-  static const welcome = 'welcome'; // token, tv
+  static const welcome = 'welcome'; // token, tv, holds (waits for a phone whose line broke), kept (still has what it was playing)
+  static const bye = 'bye'; // the TV ends it on purpose: do not come back
   static const denied = 'denied'; // why
   static const loaded = 'loaded';
   static const state = 'state'; // playing, done, tick, total

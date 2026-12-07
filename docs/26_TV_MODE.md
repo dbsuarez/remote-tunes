@@ -53,3 +53,12 @@ Streaming audio from the phone; playing the phone's music (not karaoke) on the T
 
 ## Music cast (added after v1.0.75)
 The normal player can cast too (cast button in Now Playing's quick actions). The phone stays the brain: `TvCastController` watches the engine, makes the phone's own speaker silent (`QueueAwareEngine.setSilent`), and tells the TV `cast` (which song, where, playing) and `castState` (every few seconds, and on pause or a jump). The TV fetches the song from the phone's `CastFileServer` (`/cast/audio/<id>`, `/cast/art/<id>`, a key for each cast, byte ranges) and plays it with `CastPlayer` (just_audio); the TV screen shows the cover large, the title, the artist and the time. The TV's remote asks the phone (`toggle`, `next`, `previous`, `seekBack`, `seekForward`). Internet and cloud songs are given to the TV by their own address (`url`, `artUrl`). The words of a library song follow in `castLyrics` and show big beside the cover (`TvDisplay.castLines`). The song that follows is announced with `castNext` and loaded into a second player on the TV (`CastPlayer.preload`), which takes over at once. Not yet: words for internet songs, a true gapless join.
+
+## A broken line
+
+A locked phone or a Wi-Fi hiccup can close the socket with no goodbye. Neither side ends there:
+
+- The TV keeps the song going and waits `holdFor` (90 s) for the phone with the same token, then goes to its waiting page. Its `welcome` says `holds: true`, and `kept: true` when it still has what it was playing.
+- The phone (`TvLink`) tries again every 2 s for 60 s with its token. `lost` completes only when it gives up. `back` tells the music cast and the karaoke engine whether to send the song again.
+- A deliberate end is said: the TV sends `bye` (Back on the TV, or another phone took over) and the phone does not come back; the phone sends `bye` when it leaves.
+- A TV of an older version does not say `holds`, and the phone gives up at once, as before.

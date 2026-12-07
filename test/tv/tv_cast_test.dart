@@ -85,10 +85,14 @@ class _Engine implements QueueAwareEngine {
 
 class _Link implements CastLink {
   final sent = <String>[];
+  final songs = <int>[];
+  final backs = StreamController<bool>.broadcast();
   @override
   String get tv => 'a computer';
   @override
   Stream<Map<String, Object?>> get messages => const Stream.empty();
+  @override
+  Stream<bool> get back => backs.stream;
   @override
   Future<void> get lost => Completer<void>().future;
   @override
@@ -96,6 +100,7 @@ class _Link implements CastLink {
   @override
   void send(String kind, [Map<String, Object?> data = const {}]) {
     if (kind == TvTo.castState) sent.add('${data['positionMs']} ${data['playing']}');
+    if (kind == TvTo.cast) songs.add(data['positionMs'] as int);
   }
 
   @override
@@ -216,6 +221,23 @@ void main() {
     engine.clockMoves = true;
     await some();
     expect(link.sent, isNotEmpty);
+    await cast.stop();
+  });
+
+  test('after a break the song is sent again only if the TV no longer has it', () async {
+    final engine = _Engine();
+    final link = _Link();
+    final cast = TvCastController(engine: engine, server: const ComputerSongs(), link: link, library: _Library(song), resendEvery: const Duration(hours: 1));
+    await cast.start();
+    expect(link.songs, [5000]);
+    link.backs.add(false);
+    await Future<void>.delayed(Duration.zero);
+    expect(link.songs, [5000]);
+    expect(link.sent, ['5000 true'], reason: 'only where it is');
+    engine.state = engine.state.copyWith(positionSeconds: 42);
+    link.backs.add(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(link.songs, [5000, 42000]);
     await cast.stop();
   });
 

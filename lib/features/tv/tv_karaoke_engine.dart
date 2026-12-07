@@ -14,11 +14,34 @@ import 'tv_protocol.dart';
 class TvKaraokeEngine implements KaraokeEngine {
   TvKaraokeEngine(this.link) {
     _sub = link.messages.listen(_hear);
+    _again = link.back.listen(_cameBack);
     unawaited(link.lost.then((_) => _gone()));
   }
 
   final TvLink link;
   late final StreamSubscription<Map<String, Object?>> _sub;
+  late final StreamSubscription<bool> _again;
+
+  // What the TV was asked, to ask it again after a break.
+  Uint8List? _midi;
+  bool _wantPlaying = false;
+  double _tempo = 1;
+  int _key = 0;
+  double? _gain;
+
+  /// The line to the TV broke and is there again.
+  void _cameBack(bool sendSong) {
+    final midi = _midi;
+    if (midi == null) return;
+    if (sendSong) {
+      link.send(TvTo.load, {'bytes': base64.encode(midi)});
+      link.send(TvTo.seek, {'tick': _state.tick});
+    }
+    link.send(TvTo.tempo, {'v': _tempo});
+    link.send(TvTo.info, {'key': _key});
+    if (_gain != null) link.send(TvTo.gain, {'v': _gain});
+    if (!_state.done) link.send(_wantPlaying ? TvTo.play : TvTo.pause);
+  }
 
   /// The name of the TV.
   String get tv => link.tv;
@@ -75,18 +98,29 @@ class TvKaraokeEngine implements KaraokeEngine {
     final wait = Completer<void>();
     _loading = wait;
     _state = const KaraokeState();
+    _midi = midi;
+    _wantPlaying = false;
     link.send(TvTo.load, {'bytes': base64.encode(midi)});
     await wait.future.timeout(const Duration(seconds: 30), onTimeout: () => throw const KaraokeException('The TV did not answer.'));
   }
 
   @override
-  Future<void> play() async => link.send(TvTo.play);
+  Future<void> play() async {
+    _wantPlaying = true;
+    link.send(TvTo.play);
+  }
 
   @override
-  Future<void> pause() async => link.send(TvTo.pause);
+  Future<void> pause() async {
+    _wantPlaying = false;
+    link.send(TvTo.pause);
+  }
 
   @override
-  Future<void> stop() async => link.send(TvTo.stop);
+  Future<void> stop() async {
+    _wantPlaying = false;
+    link.send(TvTo.stop);
+  }
 
   @override
   Future<void> seek(int tick) async {
@@ -95,13 +129,13 @@ class TvKaraokeEngine implements KaraokeEngine {
   }
 
   @override
-  Future<void> setTempo(double factor) async => link.send(TvTo.tempo, {'v': factor});
+  Future<void> setTempo(double factor) async => link.send(TvTo.tempo, {'v': _tempo = factor});
 
   /// Tells the TV the key the song is in (it is shown there).
-  void tellKey(int semitones) => link.send(TvTo.info, {'key': semitones});
+  void tellKey(int semitones) => link.send(TvTo.info, {'key': _key = semitones});
 
   @override
-  Future<void> setGain(double gain) async => link.send(TvTo.gain, {'v': gain});
+  Future<void> setGain(double gain) async => link.send(TvTo.gain, {'v': _gain = gain});
 
   @override
   Future<KaraokeState> state() async => _state;
@@ -109,6 +143,7 @@ class TvKaraokeEngine implements KaraokeEngine {
   @override
   Future<void> release() async {
     await _sub.cancel();
+    await _again.cancel();
     await link.release();
     await _asks.close();
   }
