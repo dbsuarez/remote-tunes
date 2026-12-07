@@ -131,6 +131,12 @@ class ControlModeEngine implements QueueAwareEngine, ControlModeCapable, GroupSy
   int? get clockMs => _local.clockMs;
 
   @override
+  int get fadingInMs => _local.fadingInMs;
+
+  @override
+  ({int atMs, int overMs})? get endFade => _local.endFade;
+
+  @override
   PlayableSong? get currentSong => _local.currentSong;
 
   @override

@@ -17,6 +17,7 @@ import '../../features/cloud/r2_client.dart' show R2Exception;
 import '../../features/cloud/cloud_upload_ui.dart' show catalogForUpload, runCloudUpload, showUploadKeysNeeded;
 import '../../features/cloud/cloud_web_upload.dart';
 import 'browser_audio.dart';
+import '../web_crossfade.dart';
 import '../web_skin.dart';
 import 'cloud_session.dart';
 import 'local_access.dart';
@@ -119,7 +120,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         player.updateCatalog(catalog);
       } else {
         _drop();
-        _player = CloudPlayer(config: config, catalog: catalog, audio: widget.audio?.call());
+        _player = CloudPlayer(config: config, catalog: catalog, audio: CrossfadeAudio(widget.audio ?? JustAudioBrowser.new));
       }
     } catch (e) {
       if (mounted) _error = '$e';
@@ -153,7 +154,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     _localFiles.addAll(lib.files);
     final player = _localPlayer;
     if (player == null) {
-      _localPlayer = CloudPlayer(config: CloudConfig.local, catalog: lib.catalog, audio: widget.audio?.call());
+      _localPlayer = CloudPlayer(config: CloudConfig.local, catalog: lib.catalog, audio: CrossfadeAudio(widget.audio ?? JustAudioBrowser.new));
     } else {
       player.updateCatalog(player.catalog.changed(add: lib.catalog.songs));
     }
@@ -415,6 +416,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         ],
       );
     }
+    player.crossfade = Duration(seconds: ref.watch(webCrossfadeProvider));
     return ListenableBuilder(
       listenable: player,
       builder: (context, _) => StudioShell(
@@ -429,7 +431,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
           IconButton.filledTonal(key: const Key('local-add-folder'), tooltip: 'Add a folder', onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.create_new_folder_outlined)),
           IconButton(key: const Key('local-add-songs'), tooltip: 'Add songs', onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.library_add_outlined)),
-          WebMoreButton(items: widget.menu),
+          WebMoreButton(items: [crossfadeMenuItem(context, ref), ...widget.menu]),
         ],
       ),
     );
@@ -458,6 +460,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         if (!borrowed) OutlinedButton(onPressed: _settings, child: const Text('Settings')),
       ]);
     }
+    player.crossfade = Duration(seconds: ref.watch(webCrossfadeProvider));
     return ListenableBuilder(
       listenable: player,
       builder: (context, _) => StudioShell(
@@ -475,6 +478,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
             IconButton.filledTonal(key: const Key('cloud-studio-upload'), tooltip: 'Upload songs', onPressed: _upload, icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(key: const Key('cloud-studio-refresh'), tooltip: 'Read the library again', icon: const Icon(Icons.refresh_rounded), onPressed: _load),
           WebMoreButton(items: [
+            crossfadeMenuItem(context, ref),
             ...widget.menu,
             if (!borrowed) WebMenuItem(key: const Key('cloud-studio-settings'), icon: Icons.settings_outlined, label: 'Cloud settings', run: _settings),
           ]),

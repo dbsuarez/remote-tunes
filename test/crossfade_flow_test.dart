@@ -109,6 +109,33 @@ void main() {
     expect(b.seekCount, 0);
   }, timeout: const Timeout(Duration(seconds: 30)));
 
+  test('it says where the song will fade into the next, and none when it will not', () async {
+    expect(engine.endFade, isNull);
+    await engine.playSongs([song(1), song(2)]);
+    expect(engine.endFade, isNull, reason: 'crossfade is off');
+    await engine.setCrossfade(1);
+    expect(engine.endFade, (atMs: 11000, overMs: 1000));
+    await engine.next();
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    expect(engine.endFade, isNull, reason: 'nothing follows the last song');
+  });
+
+  test('after fading by itself the position is the new song\'s own, not its start', () async {
+    await engine.setCrossfade(2);
+    await engine.playSongs([song(1), song(2)]);
+    a.emitDuration(const Duration(seconds: 12));
+    a.position = const Duration(seconds: 7);
+    b.durations['/m/2.mp3'] = const Duration(seconds: 12);
+    final said = <int>[];
+    final heard = engine.states.listen((s) {
+      if (s.title == 'S2') said.add(s.positionSeconds);
+    });
+    startClock(const Duration(seconds: 12));
+    await Future<void>.delayed(const Duration(seconds: 6));
+    await heard.cancel();
+    expect(said.first, greaterThanOrEqualTo(1), reason: 'it had played all through the fade: $said');
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
   group('pressing Next or Previous', () {
     Future<void> playing({required int fadeSeconds, int count = 3}) async {
       await engine.setCrossfade(fadeSeconds);
@@ -127,6 +154,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       expect(engine.state.queueIndex, 1, reason: 'the screen already shows the next song');
       expect(engine.state.positionSeconds, 0);
+      expect(engine.fadingInMs, 1000);
       expect(b.loaded, ['/m/2.mp3'], reason: 'the other player loaded it');
       expect(b.playing, isTrue, reason: 'and it started under the old one');
       expect(a.playing, isTrue, reason: 'the old one is still fading out');
@@ -138,6 +166,7 @@ void main() {
       expect(b.seekCount, 0);
       expect(engine.state.queueIndex, 1);
       expect(engine.state.isPlaying, isTrue);
+      expect(engine.fadingInMs, 0);
     });
 
     test('the position shown is the new song, not the old one, while it fades', () async {

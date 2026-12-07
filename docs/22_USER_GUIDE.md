@@ -172,12 +172,12 @@ Two different things, easy to mix up: **the sound moves** (computer, TV) or **on
 Both web pages (the one on the internet and the one your phone serves) ask the same thing, with the same **Playing on** icon at the top (a phone, a speaker or a computer; point at it to read where it plays):
 
 - **On the phone:** the page is only the remote. The sound stays on the phone.
-- **On this computer, in-sync with the phone:** the phone is still the player and the computer is its speaker. One queue; play, pause, skip and seek from the phone, its lock screen or the page. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. The phone's equalizer and crossfade do not apply to the sound on the computer. Needs the same Wi-Fi.
-- **On this computer, standalone:** the computer plays by itself and the phone is not touched. Songs from the **Phone** (same Wi-Fi), your **Cloud** Library, or **Files on this computer**.
+- **On this computer, in-sync with the phone:** the phone is still the player and the computer is its speaker. One queue; play, pause, skip and seek from the phone, its lock screen or the page. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. **Crossfade follows the phone's setting**, on Next, Previous and at the end of a song; the phone's equalizer does not apply to the sound on the computer. Needs the same Wi-Fi.
+- **On this computer, standalone:** the computer plays by itself and the phone is not touched. Songs from the **Phone** (same Wi-Fi), your **Cloud** Library, or **Files on this computer**. For crossfade here, use the page's own setting: **⋮ > Crossfade** (off at first, 2 to 12 seconds, remembered in that browser).
 
 A choice that cannot be had is greyed out and says why. The page remembers your answer; tick **Ask me every time** to be asked at each start. Switching from in-sync to *On the phone* carries the music back to the phone, still playing.
 
-On the internet page, *in-sync* and *Phone* songs need your phone connected first (room code). The same tab then goes to the phone's own page: click **Open the player**. The phone switches *Play on a computer* on by itself (there is a switch for that on that screen). If the browser cannot reach the page, you are not on the phone's Wi-Fi: press Back. The phone's page has **⋮ > Back to the web page**.
+On the internet page, *in-sync* and *Phone* songs need your phone connected first (room code). The same tab then goes to the phone's own page: click **Open the player**. The phone switches *Play on a computer* on by itself (there is a switch for that on that screen). If the browser cannot reach the page, you are not on the phone's Wi-Fi: press Back. To go from the phone's page to the internet page, use **⋮ > Back to the web page** (it says **Go to the online page** if you typed the phone's address yourself).
 
 ### On a computer
 

@@ -402,6 +402,35 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
   int? get clockMs => _manualFade != null ? null : positionMsNow;
 
   @override
+  int get fadingInMs => _manualFade != null ? _crossfadeSeconds * 1000 : 0;
+
+  @override
+  ({int atMs, int overMs})? get endFade {
+    final end = _fadeEndMs;
+    if (end == null || _fadeNext() == null) return null;
+    return (atMs: end - _crossfadeSeconds * 1000, overMs: _crossfadeSeconds * 1000);
+  }
+
+  /// Where the sound of this song ends, if it is one that can fade into another.
+  int? get _fadeEndMs {
+    if (_stopAfter != null || !_crossfadeActive || _loadedEntryId == null) return null;
+    // A song with a silent end fades out where its sound stops.
+    final endMs = _cutMs ?? _durationSeconds * 1000;
+    // Songs too short to fade (twice the fade, plus a little) just change.
+    return endMs < (2 * _crossfadeSeconds + 6) * 1000 ? null : endMs;
+  }
+
+  /// The song this one fades into at its end (null: it just changes).
+  QueueEntry? _fadeNext() {
+    final cur = _queue.current;
+    if (cur == null || cur.id != _loadedEntryId || cur.id == _noFadeFrom) return null;
+    final next = _queue.peekNext();
+    final path = next?.song.filePath;
+    if (next == null || _isBook(next.song) || next.id == cur.id || next.song.isUrl || path == null || !_fileExists(path)) return null;
+    return next;
+  }
+
+  @override
   Future<void> songInfoChanged(int libraryId, {required String title, required String artist, required String album}) async {
     if (_queue.updateSong(libraryId, title: title, artist: artist, album: album)) _emit();
   }
@@ -486,6 +515,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
       }
     }
     final expected = _preloadedEntryId;
+    final blended = _crossfading;
     _preloadedEntryId = null;
     _crossfading = false;
     final next = _queue.advance(auto: true);
@@ -516,7 +546,8 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
       unawaited(_backend.setVolume(_effectiveVolume()));
     }
     _readFormat(next);
-    _positionSeconds = 0;
+    // After a fade the new song has been playing all through it.
+    _positionSeconds = blended ? _backend.position.inSeconds : 0;
     _durationSeconds = song.durationSeconds;
     _error = '';
     _loading = false;
@@ -693,31 +724,21 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
 
   /// Near the end of a song, starts fading into the next one.
   void _maybeCrossfade(Duration position) {
-    if (_stopAfter != null || !_crossfadeActive || _crossfading || !_playing || _loadedEntryId == null) return;
+    if (_crossfading || !_playing) return;
+    final endMs = _fadeEndMs;
+    if (endMs == null) return;
     final len = _crossfadeSeconds;
-    // A song with a silent end fades out where its sound stops.
     final cut = _cutMs;
-    final endMs = cut ?? _durationSeconds * 1000;
-    // Songs too short to fade (twice the fade, plus a little) just change.
-    if (endMs < (2 * len + 6) * 1000) return;
     // Started a little early: the next song loads (a cold player is slow) and the
     // backend begins the fade at exactly the right moment.
     final remainingMs = endMs - position.inMilliseconds;
     // At a cut the backend cannot time the fade itself (the file goes on), so it starts at once.
     final early = cut == null ? 2500 : 500;
     if (remainingMs > len * 1000 + early || (cut == null && remainingMs < 0)) return;
-    final cur = _queue.current;
-    if (cur == null || cur.id != _loadedEntryId || cur.id == _noFadeFrom) return;
-    final next = _queue.peekNext();
-    final path = next?.song.filePath;
-    if (next == null ||
-        _isBook(next.song) ||
-        next.id == cur.id ||
-        next.song.isUrl ||
-        path == null ||
-        !_fileExists(path)) {
-      return;
-    }
+    final next = _fadeNext();
+    if (next == null) return;
+    final cur = _queue.current!;
+    final path = next.song.filePath!;
     _crossfading = true;
     _preloadedEntryId = next.id;
     PlaybackLog.add('engine: fade ${len}s starts at ${position.inMilliseconds} ms of '

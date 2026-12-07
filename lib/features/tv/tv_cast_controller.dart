@@ -74,6 +74,11 @@ class TvCastController {
   /// What is told to know a song by: its address, or its library number.
   String _keyOf(PlayableSong song) => song.isUrl ? song.url! : 'lib:${song.id}';
 
+  /// When this song fades into the next, for a speaker that can fade too (a TV screen ignores it).
+  Map<String, Object?> get _fades => {
+        if (engine.endFade case final f?) ...{'fadeAtMs': f.atMs, 'fadeOverMs': f.overMs},
+      };
+
   void _changed(PlaybackState s) {
     if (!_on) return;
     final song = engine.currentSong;
@@ -104,6 +109,8 @@ class TvCastController {
         'playing': s.isPlaying,
         'volume': s.volume,
         'speed': s.speed,
+        if (engine.fadingInMs > 0) 'fadeMs': engine.fadingInMs,
+        ..._fades,
       });
       unawaited(_sendLyrics(song, key, s.durationSeconds));
       _sendNext();
@@ -117,7 +124,7 @@ class TvCastController {
       _speed = s.speed;
       _refMs = ms;
       _refAt = DateTime.now();
-      link.send(TvTo.castState, {'positionMs': ms, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed});
+      link.send(TvTo.castState, {'positionMs': ms, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed, ..._fades});
     }
     _sendNext();
   }
@@ -165,7 +172,7 @@ class TvCastController {
     _playing = s.isPlaying;
     _refMs = s.positionSeconds * 1000;
     _refAt = DateTime.now();
-    link.send(TvTo.castState, {'positionMs': _refMs, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed});
+    link.send(TvTo.castState, {'positionMs': _refMs, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed, ..._fades});
   }
 
   /// The line to the TV broke and is there again.

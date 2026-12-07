@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/computer_hop.dart';
+import '../../core/constants.dart';
 import '../../features/cloud/cloud_models.dart';
 import '../../features/cloud/cloud_pickers.dart';
 import '../../features/controller/controller_client.dart';
 import '../../features/controller/remote_session.dart';
 import '../play_where.dart';
+import '../web_crossfade.dart';
 import '../web_skin.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
@@ -143,7 +145,7 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
     if (_choice.standalone) return _load();
     final followed = FollowPhone(
       api: widget.api,
-      audio: widget.audio?.call() ?? JustAudioBrowser(),
+      audio: CrossfadeAudio(widget.audio ?? JustAudioBrowser.new),
       socket: widget.socket ?? WebSocketChannel.connect,
       sound: _choice == PlayChoice.inSync,
       onTakenBack: _takenBack,
@@ -209,7 +211,7 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
         _player = CloudPlayer(
           config: CloudConfig(publicUrl: widget.api.base),
           catalog: catalog,
-          audio: widget.audio?.call(),
+          audio: CrossfadeAudio(widget.audio ?? JustAudioBrowser.new),
           lyricsFor: (song) => widget.api.lyrics(song.id),
         )..addListener(_problems);
       }
@@ -256,14 +258,15 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
   Widget get _where => PlayWhereButton(choice: _choice, onPressed: _pickWhere);
 
   List<WebMenuItem> get _menu => [
-        if (widget.back != null && widget.goTo != null)
+        // Back where this page was jumped to from, or the page on the internet when the address was typed.
+        if (widget.goTo != null)
           WebMenuItem(
             key: const Key('phone-back'),
             icon: Icons.public_rounded,
-            label: 'Back to the web page',
+            label: widget.back != null ? 'Back to the web page' : 'Go to the online page',
             run: () async {
               await _followed?.handBack();
-              widget.goTo?.call(widget.back!);
+              widget.goTo?.call(widget.back ?? AppConstants.webControllerUrl);
             },
           ),
       ];
@@ -342,6 +345,7 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
     }
     final player = _player;
     if (player != null) {
+      player.crossfade = Duration(seconds: ref.watch(webCrossfadeProvider));
       return ListenableBuilder(
         listenable: player,
         builder: (context, _) => StudioShell(
@@ -351,7 +355,7 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
           modeSwitch: _where,
           actions: [
             IconButton(key: const Key('phone-refresh'), tooltip: 'Read the songs again', icon: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : _load),
-            WebMoreButton(items: _menu),
+            WebMoreButton(items: [crossfadeMenuItem(context, ref), ..._menu]),
           ],
         ),
       );

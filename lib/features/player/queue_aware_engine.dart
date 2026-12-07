@@ -15,6 +15,12 @@ abstract class QueueAwareEngine implements PlaybackEngine {
   /// Next is still fading into the song.
   int? get clockMs;
 
+  /// How long the crossfade into the song shown takes, while Next or Previous is still fading into it (0: none).
+  int get fadingInMs;
+
+  /// Where in this song the fade into the one that follows begins, and how long it takes (null: it will not fade).
+  ({int atMs, int overMs})? get endFade;
+
   /// The song playing (a file of this phone, or an internet address), and the one that will follow it: what a TV is given to play.
   PlayableSong? get currentSong;
   PlayableSong? get upcomingSong;

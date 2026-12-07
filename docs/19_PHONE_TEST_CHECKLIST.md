@@ -372,6 +372,9 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Where should the music play? (phone):** the icon at the top lists This phone, A computer, A TV, Another phone, and the switch. With a computer playing in-sync, tap *This phone*: the sound comes back to the phone, still playing, and the web page becomes the remote. With a TV: the icon turns into a TV; *This phone* brings it back.
 - [ ] **TV survives a break** (second phone as the TV screen, both on this version): cast a song, lock the phone for two minutes: still playing; unlock, pause, play: carries on. Turn the phone's Wi-Fi off for about 10 s and on: the TV shows *Looking for the phone…* and then it is steerable again. Off for over 90 s: the TV goes to its waiting page.
 - [ ] **Same on github.io** (after a push): connect by room code, **Playing on** icon > in-sync, then *Open the player*. Then ⋮ > *Back to the web page*.
+- [ ] **Web crossfade, in-sync** (phone's Crossfade on, 3 s or more, listen on the computer): press Next and Previous: one song fades into the other. Let a song end: the same, and the new song does not start over or jump a moment later. Near the end of a song, pause on the phone, or seek back: the computer follows the phone.
+- [ ] **Web crossfade, standalone:** ⋮ > *Crossfade* > 5 seconds. Press Next, and let a song end. Pause in the middle of a fade: silence at once. *Off*: songs change as before.
+- [ ] **Go online:** type the phone's address yourself, ⋮ > *Go to the online page*.
 - [ ] **Covers on the computer:** albums that were blank there now show.
 - [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.
 

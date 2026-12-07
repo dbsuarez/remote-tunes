@@ -99,7 +99,7 @@ class WebMoreButton extends ConsumerWidget {
       onSelected: (item) => item.run(),
       itemBuilder: (_) => [
         for (final item in [...items, skins])
-          PopupMenuItem(key: item.key, value: item, child: Row(children: [Icon(item.icon), const SizedBox(width: 12), Text(item.label)])),
+          PopupMenuItem(key: item.key, value: item, child: Row(children: [Icon(item.icon), const SizedBox(width: 12), Flexible(child: Text(item.label))])),
       ],
     );
   }

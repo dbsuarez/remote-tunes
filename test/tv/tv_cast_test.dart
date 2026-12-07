@@ -67,6 +67,10 @@ class _Engine implements QueueAwareEngine {
   int? stuckAt;
   int _ticks = 0;
   @override
+  int fadingInMs = 0;
+  @override
+  ({int atMs, int overMs})? endFade;
+  @override
   int? get clockMs => clockMoves ? (++_ticks) * 100 : stuckAt;
 
   @override
@@ -87,6 +91,7 @@ class _Link implements CastLink {
   final sent = <String>[];
   final songs = <int>[];
   final backs = StreamController<bool>.broadcast();
+  final all = <(String, Map<String, Object?>)>[];
   @override
   String get tv => 'a computer';
   @override
@@ -99,6 +104,7 @@ class _Link implements CastLink {
   bool get isLost => false;
   @override
   void send(String kind, [Map<String, Object?> data = const {}]) {
+    all.add((kind, data));
     if (kind == TvTo.castState) sent.add('${data['positionMs']} ${data['playing']}');
     if (kind == TvTo.cast) songs.add(data['positionMs'] as int);
   }
@@ -221,6 +227,27 @@ void main() {
     engine.clockMoves = true;
     await some();
     expect(link.sent, isNotEmpty);
+    await cast.stop();
+  });
+
+  test('the speaker is told when to fade: into a song the phone is fading into, and out of this one at its end', () async {
+    final engine = _Engine()
+      ..fadingInMs = 3000
+      ..endFade = (atMs: 197000, overMs: 3000);
+    final link = _Link();
+    final cast = TvCastController(engine: engine, server: const ComputerSongs(), link: link, library: _Library(song), resendEvery: const Duration(hours: 1));
+    await cast.start();
+    final first = link.all.firstWhere((m) => m.$1 == TvTo.cast).$2;
+    expect(first['fadeMs'], 3000);
+    expect(first['fadeAtMs'], 197000);
+    expect(first['fadeOverMs'], 3000);
+    engine
+      ..fadingInMs = 0
+      ..endFade = null;
+    link.backs.add(false);
+    await Future<void>.delayed(Duration.zero);
+    final later = link.all.lastWhere((m) => m.$1 == TvTo.castState).$2;
+    expect(later.containsKey('fadeAtMs'), isFalse);
     await cast.stop();
   });
 

@@ -56,6 +56,11 @@ class WebStorage {
 
   Future<void> setSkinId(String id) => _prefs.setString(_kSkin, id);
 
+  /// How many seconds one song fades into the next when this page plays on its own (0: off).
+  int get crossfadeSeconds => _prefs.getInt('rt.web.crossfade') ?? 0;
+
+  Future<void> setCrossfadeSeconds(int seconds) => _prefs.setInt('rt.web.crossfade', seconds);
+
   static const _kWhere = 'rt.web.where';
   static const _kAsk = 'rt.web.ask_where';
 

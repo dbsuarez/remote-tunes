@@ -21,12 +21,13 @@ import 'browser_audio.dart';
 class CloudPlayer extends ChangeNotifier implements PlaybackSession {
   CloudPlayer({required this.config, required CloudCatalog catalog, BrowserAudio? audio, http.Client? client, math.Random? random, this.lyricsFor})
       : _catalog = catalog,
-        _audio = audio ?? JustAudioBrowser(),
+        _audio = audio ?? CrossfadeAudio(JustAudioBrowser.new),
         _http = client ?? http.Client(),
         _random = random ?? math.Random() {
     _source = CloudMusicSource(this);
     _subs = [
       _audio.position.listen((p) {
+        _fadeAtTheEnd(p);
         // Told once a second, not every few milliseconds.
         if (p.inSeconds != _positionSeconds) {
           _positionSeconds = p.inSeconds;
@@ -34,6 +35,7 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
         }
       }),
       _audio.duration.listen((d) {
+        if (d != null && d > Duration.zero) _length = d;
         final s = d?.inSeconds ?? 0;
         if (s != _durationSeconds && s > 0) {
           _durationSeconds = s;
@@ -153,9 +155,9 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
   Future<void> next() async {
     if (_queue.isEmpty) return;
     if (_at + 1 < _queue.length) {
-      await _start(_at + 1);
+      await _start(_at + 1, fade: true);
     } else if (_repeat != RepeatMode.off) {
-      await _start(0);
+      await _start(0, fade: true);
     }
   }
 
@@ -166,7 +168,7 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
     if (_positionSeconds > 3) {
       await seek(0);
     } else if (_at > 0) {
-      await _start(_at - 1);
+      await _start(_at - 1, fade: true);
     } else {
       await seek(0);
     }
@@ -286,11 +288,11 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
       rest.shuffle(_random);
       _queue = [first, ...rest];
       _revision++;
-      await _start(0);
+      await _start(0, fade: true);
     } else {
       _queue = indexes;
       _revision++;
-      await _start(indexes.indexOf(first).clamp(0, indexes.length - 1));
+      await _start(indexes.indexOf(first).clamp(0, indexes.length - 1), fade: true);
     }
   }
 
@@ -312,20 +314,43 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
   List<CloudSong> get queue => [for (final i in _queue) _catalog.songs[i]];
   int get queueIndex => _at;
 
-  Future<void> playQueueAt(int index) => _start(index);
+  Future<void> playQueueAt(int index) => _start(index, fade: true);
 
   /// Which start is the latest: a song chosen while another is still loading takes over, and the slower one gives up.
   int _startToken = 0;
 
-  Future<void> _start(int index) async {
+  /// How long one song fades into the next (zero: no fading). Only where the sound is a [CrossfadeAudio].
+  Duration crossfade = Duration.zero;
+  Duration _length = Duration.zero;
+  bool _endTaken = false;
+
+  /// Near the end of a song, fades into the one that follows.
+  void _fadeAtTheEnd(Duration at) {
+    if (crossfade <= Duration.zero || _endTaken || !_playing || _audio is! CrossfadeAudio) return;
+    if (_repeat == RepeatMode.one || (_at + 1 >= _queue.length && _repeat != RepeatMode.queue)) return;
+    // A song too short to fade just changes.
+    if (_length < crossfade * 2 + const Duration(seconds: 6) || at < _length - crossfade) return;
+    _endTaken = true;
+    unawaited(_start(_at + 1 < _queue.length ? _at + 1 : 0, fade: true));
+  }
+
+  Future<void> _start(int index, {bool fade = false}) async {
     if (index < 0 || index >= _queue.length) return;
     final mine = ++_startToken;
+    final blend = fade && _playing && crossfade > Duration.zero;
     _at = index;
     _positionSeconds = 0;
     _durationSeconds = 0;
     _problem = null;
     final s = _catalog.songs[_queue[index]];
+    _length = Duration(seconds: s.durationSeconds);
+    _endTaken = false;
     notifyListeners();
+    final audio = _audio;
+    if (blend && audio is CrossfadeAudio) {
+      await audio.fadeTo(config.urlFor(s.audioKey), crossfade);
+      return;
+    }
     await _audio.setSource(config.urlFor(s.audioKey));
     if (mine != _startToken) return;
     await _audio.setVolume(_volume);
