@@ -5,7 +5,9 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.83 — In-sync with the phone: no more jumping back
 
-- **Web pages:** *Where should the music play?* is now a small icon at the top (a phone, a speaker or a computer). Point at it to read where it plays.
+- **Phone:** the *This phone* button at the top is now an icon that asks *Where should the music play?*: This phone, A computer, A TV or Another phone, and a switch *Let others control this phone*.
+- **Web page:** the ⋮ and song panel buttons now sit against the right edge.
+- **Web pages:** *Where should the music play?* has the same icon rows, and is now a small icon at the top (a phone, a speaker or a computer). Point at it to read where it plays.
 - After **Next** with crossfade on, the computer no longer jumps back to the start for a moment.
 - If the phone's song clock ever stops while it plays, the computer now plays on instead of being pulled back every few seconds, and Settings > Diagnostics records it.
 

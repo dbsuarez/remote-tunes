@@ -223,7 +223,7 @@ void main() {
 
   testWidgets('opens as a music player for this phone, not the role picker', (tester) async {
     await open(tester);
-    expect(find.text('This phone'), findsOneWidget, reason: 'the source chip');
+    expect(find.byKey(const Key('source-chip')), findsOneWidget);
     for (final t in ['Now Playing', 'Library', 'Search', 'Queue']) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
@@ -455,22 +455,34 @@ void main() {
     testWidgets('offers this phone, controlling another phone and remote playback',
         (tester) async {
       await open(tester);
-      await tester.tap(find.text('This phone'));
+      expect(find.text('This phone'), findsNothing, reason: 'at the top it is only an icon');
+      expect(find.byTooltip('Where should the music play? Now: This phone'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('source-chip')));
       await tester.pumpAndSettle();
-      expect(find.text('Control another phone'), findsOneWidget);
-      expect(find.text('Start remote playback'), findsOneWidget);
-      expect(find.text("Play the music that is on this phone"), findsOneWidget);
+      expect(find.text('Where should the music play?'), findsOneWidget);
+      for (final (row, title, icon) in [
+        ('place-phone', 'This phone', Icons.smartphone_rounded),
+        ('place-computer', 'A computer', Icons.computer_rounded),
+        ('place-tv', 'A TV', Icons.tv_rounded),
+        ('place-other', 'Another phone', Icons.settings_remote_rounded),
+        ('place-share', 'Let others control this phone', Icons.cast_rounded),
+      ]) {
+        expect(find.descendant(of: find.byKey(Key(row)), matching: find.text(title)), findsOneWidget);
+        expect(find.descendant(of: find.byKey(Key(row)), matching: find.byIcon(icon)), findsOneWidget);
+      }
+      expect(find.descendant(of: find.byKey(const Key('place-phone')), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
     });
 
-    testWidgets('"Start remote playback" turns it on (and says so)', (tester) async {
+    testWidgets('the switch for letting others control shows when it is on', (tester) async {
       final c = await open(tester);
-      expect(c.read(remotePlaybackProvider), isFalse, reason: 'off until the button');
-      await tester.tap(find.text('This phone'));
+      expect(c.read(remotePlaybackProvider), isFalse, reason: 'off until the switch');
+      await tester.tap(find.byKey(const Key('source-chip')));
       await tester.pumpAndSettle();
-      c.read(remotePlaybackProvider.notifier).state = true; // what the button does
+      c.read(remotePlaybackProvider.notifier).state = true; // what the switch does
       await tester.pump();
       await tester.pumpAndSettle();
-      expect(find.text('Remote playback is on'), findsOneWidget);
+      expect(tester.widget<Switch>(find.byKey(const Key('place-share-switch'))).value, isTrue);
+      expect(find.textContaining('pairing code'), findsOneWidget);
     });
 
     testWidgets('nothing listens on the network until the button is pressed', (tester) async {
@@ -524,7 +536,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Controlling Living room'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('This phone'));
+      await tester.tap(find.byKey(const Key('place-phone')));
       await tester.pumpAndSettle();
       expect(find.text('Controlling Living room'), findsNothing);
       expect(find.text('Alpha Song'), findsWidgets);
@@ -551,7 +563,7 @@ void main() {
       client.setState(const ControllerClientState(status: ControllerStatus.disconnected));
       await tester.pumpAndSettle();
       expect(c.read(controlRemoteProvider), isFalse);
-      expect(find.text('This phone'), findsOneWidget);
+      expect(find.byTooltip('Where should the music play? Now: This phone'), findsOneWidget);
     });
 
     testWidgets('while reconnecting the chip says so', (tester) async {
@@ -737,7 +749,7 @@ void main() {
     testWidgets('with no Player used before, it just stays on this phone', (tester) async {
       await open(tester, mode: StartMode.lastPlayer);
       expect(client.resumed, isEmpty);
-      expect(find.text('This phone'), findsOneWidget);
+      expect(find.byTooltip('Where should the music play? Now: This phone'), findsOneWidget);
     });
   });
 }

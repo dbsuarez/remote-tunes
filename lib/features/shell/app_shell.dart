@@ -1,5 +1,6 @@
 import '../computer/computer_screen.dart';
 import '../tv/music_cast.dart';
+import 'where_sheet.dart';
 import '../music/song_art.dart';
 import '../../core/widgets/default_art.dart';
 import '../cloud/cloud_upload_flow.dart';
@@ -368,6 +369,11 @@ class _AppShellState extends ConsumerState<AppShell> {
           name: title,
           remotePlaybackOn: ref.watch(remotePlaybackProvider),
           onTap: _openSource,
+          onComputer: ref.watch(computerShareProvider.select((s) => s.following)),
+          cast: switch (ref.watch(playerCoreProvider).valueOrNull) {
+            final core? => ref.watch(musicCastProvider(core)),
+            null => null,
+          },
         ),
         actions: [
           if (!remote && _tab == 1)
@@ -476,13 +482,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 }
-
-/// The music on a TV: kept for as long as the app runs, whatever screen is shown.
-final musicCastProvider = Provider.family<MusicCast, PlayerCore>((ref, core) {
-  final cast = MusicCast(engine: core.engine, library: core.library);
-  ref.onDispose(cast.dispose);
-  return cast;
-});
 
 /// What the player is showing right now: this phone's music, or a remote
 /// Player's, with the same few things the tabs need.
@@ -873,7 +872,8 @@ class _MiniPlayer extends StatelessWidget {
   }
 }
 
-/// The pill in the top bar: whose music this is. Tap to change.
+/// At the top: an icon for where the music plays (with the other phone's name while controlling one).
+/// Tap to change.
 class _SourceChip extends StatelessWidget {
   const _SourceChip({
     required this.remote,
@@ -881,7 +881,13 @@ class _SourceChip extends StatelessWidget {
     required this.name,
     required this.remotePlaybackOn,
     required this.onTap,
+    required this.onComputer,
+    this.cast,
   });
+
+  /// A computer is playing this phone's music.
+  final bool onComputer;
+  final MusicCast? cast;
 
   final bool remote;
   final bool reconnecting;
@@ -889,24 +895,40 @@ class _SourceChip extends StatelessWidget {
   final bool remotePlaybackOn;
   final VoidCallback onTap;
 
+  Widget _own() => ListenableBuilder(
+        listenable: cast ?? const AlwaysStoppedAnimation<double>(0),
+        builder: (context, _) {
+          final tv = cast?.tv;
+          final (icon, now) = tv != null
+              ? (Icons.tv_rounded, tv)
+              : onComputer
+                  ? (Icons.computer_rounded, 'A computer')
+                  : (Icons.smartphone_rounded, 'This phone');
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton.filledTonal(
+              key: const Key('source-chip'),
+              tooltip: 'Where should the music play? Now: $now',
+              onPressed: onTap,
+              // The dot: others may control this phone.
+              icon: Badge(isLabelVisible: remotePlaybackOn, smallSize: 8, child: Icon(icon)),
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (!remote) return _own();
     final theme = Theme.of(context);
-    final color = reconnecting
-        ? RtColors.warning
-        : remote
-            ? RtColors.violet
-            : RtColors.teal;
-    final label = reconnecting
-        ? 'Reconnecting to $name…'
-        : remote
-            ? 'Controlling $name'
-            : 'This phone';
+    final color = reconnecting ? RtColors.warning : RtColors.violet;
+    final label = reconnecting ? 'Reconnecting to $name…' : 'Controlling $name';
     return Align(
       alignment: Alignment.centerLeft,
       child: Tooltip(
-        message: 'Change what you are playing on',
+        message: 'Where should the music play?',
         child: InkWell(
+          key: const Key('source-chip'),
           borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Container(
@@ -919,24 +941,13 @@ class _SourceChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                    reconnecting
-                        ? Icons.sync_rounded
-                        : remote
-                            ? Icons.settings_remote_rounded
-                            : Icons.smartphone_rounded,
-                    size: 18,
-                    color: color),
+                Icon(reconnecting ? Icons.sync_rounded : Icons.settings_remote_rounded, size: 18, color: color),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(label,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(color: color)),
                 ),
-                if (remotePlaybackOn && !remote) ...[
-                  const SizedBox(width: 8),
-                  Icon(Icons.cast_connected_rounded, size: 16, color: color),
-                ],
                 const SizedBox(width: 4),
                 Icon(Icons.arrow_drop_down_rounded, color: color),
               ],
@@ -946,94 +957,4 @@ class _SourceChip extends StatelessWidget {
       ),
     );
   }
-}
-
-/// What to play on: this phone, another phone, and letting others control this
-/// one.
-Future<void> showSourceSheet(BuildContext context, WidgetRef ref) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (ctx) => Consumer(
-      builder: (ctx, ref, _) {
-        final remoteWanted = ref.watch(controlRemoteProvider);
-        final client = ref.watch(controllerClientProvider);
-        final conn = ref.watch(controllerStateProvider).valueOrNull ?? client.current;
-        final connected = conn.status == ControllerStatus.connected ||
-            conn.status == ControllerStatus.reconnecting;
-        final serving = ref.watch(remotePlaybackProvider);
-        void close() => Navigator.of(ctx).pop();
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.smartphone_rounded),
-                title: const Text('This phone'),
-                subtitle: const Text("Play the music that is on this phone"),
-                trailing: !(remoteWanted && connected) ? const Icon(Icons.check_rounded) : null,
-                onTap: () {
-                  ref.read(controlRemoteProvider.notifier).state = false;
-                  close();
-                },
-              ),
-              if (connected)
-                ListTile(
-                  leading: const Icon(Icons.settings_remote_rounded),
-                  title: Text('Controlling ${conn.playerName ?? 'a Player'}'),
-                  subtitle: const Text('Use this phone as the remote'),
-                  trailing: remoteWanted ? const Icon(Icons.check_rounded) : null,
-                  onTap: () {
-                    ref.read(controlRemoteProvider.notifier).state = true;
-                    close();
-                  },
-                ),
-              if (connected)
-                ListTile(
-                  leading: const Icon(Icons.link_off_rounded),
-                  title: const Text('Disconnect'),
-                  onTap: () {
-                    ref.read(controlRemoteProvider.notifier).state = false;
-                    client.disconnect();
-                    close();
-                  },
-                )
-              else
-                ListTile(
-                  leading: const Icon(Icons.settings_remote_rounded),
-                  title: const Text('Control another phone'),
-                  subtitle: const Text('Find a Player and use this phone as its remote'),
-                  onTap: () {
-                    close();
-                    ref.read(controlRemoteProvider.notifier).state = true;
-                    GoRouter.of(context).push(AppRoutes.connect);
-                  },
-                ),
-              const Divider(height: 1),
-              ListTile(
-                leading: Icon(serving ? Icons.cast_connected_rounded : Icons.cast_rounded),
-                title: Text(serving ? 'Remote playback is on' : 'Start remote playback'),
-                subtitle: Text(serving
-                    ? 'Other phones can control this one. Tap for the pairing code.'
-                    : 'Let another phone control the music on this one'),
-                trailing: serving
-                    ? TextButton(
-                        onPressed: () {
-                          ref.read(remotePlaybackProvider.notifier).state = false;
-                        },
-                        child: const Text('Stop'),
-                      )
-                    : null,
-                onTap: () {
-                  if (!serving) ref.read(remotePlaybackProvider.notifier).state = true;
-                  close();
-                  GoRouter.of(context).push(AppRoutes.remotePlayback);
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
 }

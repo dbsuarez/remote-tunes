@@ -18,13 +18,13 @@ import 'phone_api.dart';
 typedef SocketOpener = WebSocketChannel Function(Uri uri);
 
 class FollowPhone {
-  FollowPhone({required PhoneApi api, required BrowserAudio audio, SocketOpener socket = WebSocketChannel.connect, Duration retry = const Duration(seconds: 3), this.sound = true})
+  FollowPhone({required PhoneApi api, required BrowserAudio audio, SocketOpener socket = WebSocketChannel.connect, Duration retry = const Duration(seconds: 3), this.sound = true, void Function()? onTakenBack})
       : client = ControllerClient(
           transportFactory: (_, __) => SocketTransport(() => socket(api.socket('control'))),
           // A hidden tab may only get to run once a minute; a line that closes is noticed at once anyway.
           connectionTimeout: const Duration(minutes: 3),
         ),
-        speaker = PhoneSpeaker(open: () => socket(api.socket('speaker')), audio: audio, fileUrl: (path) => '${api.base}/$path', retry: retry);
+        speaker = PhoneSpeaker(open: () => socket(api.socket('speaker')), audio: audio, fileUrl: (path) => '${api.base}/$path', retry: retry, onTakenBack: onTakenBack);
 
   /// False: this page is only the remote, and the music stays on the phone.
   final bool sound;
@@ -105,7 +105,10 @@ class SocketTransport implements RemoteTransport {
 
 /// Sounds what the phone says: this song, from here, playing or not, this loud.
 class PhoneSpeaker {
-  PhoneSpeaker({required this.open, required this.audio, required this.fileUrl, this.retry = const Duration(seconds: 3)});
+  PhoneSpeaker({required this.open, required this.audio, required this.fileUrl, this.retry = const Duration(seconds: 3), this.onTakenBack});
+
+  /// The phone took its music back: this computer is not its speaker any more.
+  final void Function()? onTakenBack;
 
   final WebSocketChannel Function() open;
   final BrowserAudio audio;
@@ -151,6 +154,16 @@ class PhoneSpeaker {
       _frames = channel.stream.listen(
         (frame) {
           final m = tvDecode(frame);
+          // Heard at once: the line closes right after, and must not be opened again.
+          if (m != null && m['t'] == TvTo.castStop && m['takenBack'] == true && _on) {
+            _on = false;
+            _again?.cancel();
+            _loaded = false;
+            _playing = false;
+            unawaited(audio.pause());
+            onTakenBack?.call();
+            return;
+          }
           if (m != null) _work = _work.then((_) => _handle(m)).catchError((Object _) {});
         },
         onDone: _lost,

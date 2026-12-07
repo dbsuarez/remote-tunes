@@ -14,6 +14,7 @@ import '../player/server/player_server.dart';
 import '../player/server/server_channel.dart';
 import '../player/sleep_timer.dart';
 import '../tv/tv_cast_controller.dart';
+import '../tv/tv_protocol.dart';
 import 'bundled_web_player.dart';
 import 'computer_server.dart';
 import 'computer_speaker.dart';
@@ -152,6 +153,17 @@ class ComputerShare extends ChangeNotifier {
         notifyListeners();
       }
     }));
+  }
+
+  /// The phone was chosen as the place to play: the music goes on here, and the computer is told so it
+  /// does not take it again. It stays connected as a remote.
+  Future<void> takeBack() async {
+    final cast = _cast;
+    if (cast == null) return;
+    _cast = null;
+    notifyListeners();
+    cast.link.send(TvTo.castStop, {'takenBack': true});
+    await cast.stop(pause: false);
   }
 
   Future<void> stop() async {

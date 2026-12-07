@@ -516,4 +516,13 @@ void main() {
     expect(tester.takeException(), isNull);
     await done(tester);
   });
+
+  testWidgets('the buttons at the end of the top bar sit against the right edge', (tester) async {
+    for (final width in [1000.0, 1400.0, 1900.0]) {
+      await open(tester, size: Size(width, 800));
+      expect(tester.getRect(find.byKey(const Key('studio-right-toggle'))).right, width - 16, reason: '$width wide');
+      expect(tester.takeException(), isNull);
+      await done(tester);
+    }
+  });
 }

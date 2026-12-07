@@ -22,11 +22,11 @@ class HelpScreen extends StatefulWidget {
     ),
     (
       'Hear this phone somewhere else',
-      'On a computer: menu > Play on a computer, then open the address it shows. On a TV: Now Playing > ⋮ > Play on a TV. Both need the same Wi-Fi.'
+      'Tap the icon at the top (Where should the music play?): A computer shows the address to open there; A TV finds the TVs. Both need the same Wi-Fi.'
     ),
     (
       'Use something else as the remote',
-      'Another phone: tap the chip at the top > Control another phone (the playing phone must have started Remote playback). A web page: menu > Remote playback, then type its room code on the page.'
+      'Another phone: tap the icon at the top > Another phone (the playing phone must have Let others control this phone switched on). A web page: menu > Remote playback, then type its room code on the page.'
     ),
     (
       'Music that is not on the phone',

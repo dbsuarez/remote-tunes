@@ -369,6 +369,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Play on a computer:** menu > Play on a computer > Start; open the address on a computer, type the digits; play, seek, next. Lock the phone and leave it five minutes: it must go on. Stop on the phone: the computer says the phone does not answer.
 - [ ] **Where should the music play?** (phone's page) type the digits: the question shows. Try each: *On the phone* (page only steers), *in-sync* (sound on the computer; buttons on both; lock the phone; close the tab: the phone pauses), *standalone* with Phone, Cloud and files. In-sync > *On the phone*: the music carries on the phone.
 - [ ] **In-sync holds its place:** crossfade on, press **Next** a few times: the computer starts each song once, without jumping back. If it ever keeps jumping back or the phone's time stands still, copy Settings > Diagnostics.
+- [ ] **Where should the music play? (phone):** the icon at the top lists This phone, A computer, A TV, Another phone, and the switch. With a computer playing in-sync, tap *This phone*: the sound comes back to the phone, still playing, and the web page becomes the remote. With a TV: the icon turns into a TV; *This phone* brings it back.
 - [ ] **Same on github.io** (after a push): connect by room code, **Playing on** icon > in-sync, then *Open the player*. Then ⋮ > *Back to the web page*.
 - [ ] **Covers on the computer:** albums that were blank there now show.
 - [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.

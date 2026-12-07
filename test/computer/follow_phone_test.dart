@@ -136,6 +136,29 @@ void main() {
     expect(phone.playing, isTrue);
   });
 
+  test('taken back on the phone: it plays on there, and that computer does not grab it again', () async {
+    final audio = FakeAudio();
+    var told = 0;
+    final computer = FollowPhone(
+      api: api,
+      audio: audio,
+      socket: (uri) => IOWebSocketChannel.connect(uri, headers: {'cookie': browser.cookie}),
+      retry: const Duration(milliseconds: 50),
+      onTakenBack: () => told++,
+    );
+    open.add(computer);
+    await computer.start();
+    await until(() => share.following && audio.calls.contains('play'), 'followed');
+    audio.calls.clear();
+    await share.takeBack();
+    await until(() => told == 1 && audio.calls.contains('pause'), 'the computer is told and falls silent');
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(share.following, isFalse, reason: 'no retry');
+    expect(share.isOn, isTrue, reason: 'it stays a remote, with the same digits');
+    expect(engine.state.isPlaying, isTrue);
+    expect(phone.volume, greaterThan(0));
+  });
+
   test('a remote that asks gets the address and the digits, started only when the phone allows', () async {
     expect(await share.link(start: () async => fail('already on'), mayStart: false), {'addresses': share.addresses, 'code': share.code});
     await share.stop();

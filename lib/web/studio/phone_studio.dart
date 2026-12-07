@@ -146,6 +146,7 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
       audio: widget.audio?.call() ?? JustAudioBrowser(),
       socket: widget.socket ?? WebSocketChannel.connect,
       sound: _choice == PlayChoice.inSync,
+      onTakenBack: _takenBack,
     );
     setState(() => _followed = followed);
     await followed.start();
@@ -161,6 +162,14 @@ class _PhoneStudioState extends ConsumerState<PhoneStudio> {
   void _setAsk(bool v) {
     _ask = v;
     widget.onAsk?.call(v);
+  }
+
+  /// "This phone" was chosen on the phone: the page goes on as its remote. What this computer
+  /// likes is not changed by that.
+  void _takenBack() {
+    if (!mounted) return;
+    _choice = PlayChoice.onPhone;
+    _enter();
   }
 
   /// The music goes back to the phone when that is what was chosen (leaving it any other way pauses it).

@@ -258,21 +258,27 @@ class _TopBar extends StatelessWidget {
         ),
       );
     }
+    // The search has its own width in the middle and the two sides share the rest, so the last button
+    // is against the right edge however wide the window is.
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: [
-          Icon(Icons.graphic_eq_rounded, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
-          Text(brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          if (modeSwitch != null) ...[const SizedBox(width: 16), modeSwitch!],
-          const Spacer(),
-          IconButton.filledTonal(key: const Key('studio-home'), tooltip: 'All songs', icon: const Icon(Icons.home_rounded), onPressed: onHome),
-          const SizedBox(width: 8),
-          Flexible(
-            flex: 3,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+      child: LayoutBuilder(
+        builder: (context, room) => Row(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(Icons.graphic_eq_rounded, color: theme.colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(brand, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+                  if (modeSwitch != null) ...[const SizedBox(width: 16), modeSwitch!],
+                ],
+              ),
+            ),
+            IconButton.filledTonal(key: const Key('studio-home'), tooltip: 'All songs', icon: const Icon(Icons.home_rounded), onPressed: onHome),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: (room.maxWidth * 0.34).clamp(160.0, 420.0),
               child: TextField(
                 key: const Key('studio-search'),
                 controller: search,
@@ -287,26 +293,30 @@ class _TopBar extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-          const Spacer(),
-          ...actions,
-          if (sizes != null)
-            ListenableBuilder(
-              listenable: sizes!,
-              builder: (context, _) => IconButton(
-                key: const Key('studio-right-toggle'),
-                tooltip: sizes!.rightOpen ? 'Hide the song panel' : 'Show the song panel',
-                icon: Icon(Icons.view_sidebar_rounded, color: sizes!.rightOpen ? theme.colorScheme.primary : null),
-                onPressed: sizes!.toggleRight,
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  ...actions,
+                  if (sizes != null)
+                    ListenableBuilder(
+                      listenable: sizes!,
+                      builder: (context, _) => IconButton(
+                        key: const Key('studio-right-toggle'),
+                        tooltip: sizes!.rightOpen ? 'Hide the song panel' : 'Show the song panel',
+                        icon: Icon(Icons.view_sidebar_rounded, color: sizes!.rightOpen ? theme.colorScheme.primary : null),
+                        onPressed: sizes!.toggleRight,
+                      ),
+                    ),
+                ],
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
-
-// ------------------------------------------------------------------------------------------ the library (left)
 
 class _LibraryPanel extends StatelessWidget {
   const _LibraryPanel({required this.library, required this.session, this.onPicked});

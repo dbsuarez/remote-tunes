@@ -84,7 +84,7 @@ void main() {
     addTearDown(tester.view.reset);
     var pressed = 0;
     for (final (choice, icon) in [
-      (PlayChoice.onPhone, Icons.phone_android_rounded),
+      (PlayChoice.onPhone, Icons.smartphone_rounded),
       (PlayChoice.inSync, Icons.speaker_group_rounded),
       (const PlayChoice(PlayMode.standalone, PlayFrom.cloud), Icons.computer_rounded),
     ]) {

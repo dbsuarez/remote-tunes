@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../core/widgets/place_row.dart';
+
 enum PlayMode { phone, sync, standalone }
 
 /// Whose songs, when this computer plays on its own.
@@ -60,6 +62,13 @@ typedef WhyNot = String? Function(PlayChoice choice);
 
 const _sources = {PlayFrom.phone: 'Phone', PlayFrom.cloud: 'Cloud', PlayFrom.files: 'Files on this computer'};
 
+/// The icon of each way, the same in the question and on the button at the top.
+IconData iconOf(PlayMode mode) => switch (mode) {
+      PlayMode.phone => Icons.smartphone_rounded,
+      PlayMode.sync => Icons.speaker_group_rounded,
+      PlayMode.standalone => Icons.computer_rounded,
+    };
+
 class PlayWherePicker extends StatelessWidget {
   const PlayWherePicker({super.key, required this.value, required this.onChanged, required this.whyNot});
 
@@ -77,43 +86,6 @@ class PlayWherePicker extends StatelessWidget {
     return null;
   }
 
-  Widget _card(BuildContext context, {required Key key, required String title, required String says, required bool chosen, required PlayChoice? take, String? why, Widget? under}) {
-    final theme = Theme.of(context);
-    final off = take == null;
-    final faded = off ? theme.disabledColor : null;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: chosen ? theme.colorScheme.secondaryContainer : theme.colorScheme.surfaceContainerHigh,
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(12),
-        onTap: off ? null : () => onChanged(take),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(chosen ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: faded ?? theme.colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.titleSmall?.copyWith(color: faded)),
-                    const SizedBox(height: 2),
-                    Text(says, style: theme.textTheme.bodySmall?.copyWith(color: faded)),
-                    if (why != null) ...[const SizedBox(height: 4), Text(why, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error))],
-                    if (under != null) ...[const SizedBox(height: 8), under],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final standalone = _standalone;
@@ -123,26 +95,29 @@ class PlayWherePicker extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _card(context,
+        PlaceRow(
             key: const Key('where-phone'),
+            icon: iconOf(PlayMode.phone),
             title: 'On the phone',
             says: 'This page is only the remote.',
             chosen: value == PlayChoice.onPhone,
-            take: whyNot(PlayChoice.onPhone) == null ? PlayChoice.onPhone : null,
+            onTap: whyNot(PlayChoice.onPhone) == null ? () => onChanged(PlayChoice.onPhone) : null,
             why: once(whyNot(PlayChoice.onPhone))),
-        _card(context,
+        PlaceRow(
             key: const Key('where-sync'),
+            icon: iconOf(PlayMode.sync),
             title: 'On this computer, in-sync with the phone',
             says: 'Same queue. Buttons work on both. Needs the same Wi-Fi.',
             chosen: value == PlayChoice.inSync,
-            take: whyNot(PlayChoice.inSync) == null ? PlayChoice.inSync : null,
+            onTap: whyNot(PlayChoice.inSync) == null ? () => onChanged(PlayChoice.inSync) : null,
             why: once(whyNot(PlayChoice.inSync))),
-        _card(context,
+        PlaceRow(
             key: const Key('where-standalone'),
+            icon: iconOf(PlayMode.standalone),
             title: 'On this computer, standalone',
             says: 'Its own queue. The phone is not touched.',
             chosen: value.standalone,
-            take: standalone,
+            onTap: standalone == null ? null : () => onChanged(standalone),
             under: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -251,11 +226,7 @@ class PlayWhereButton extends StatelessWidget {
       key: const Key('play-where'),
       tooltip: 'Playing on: ${choice.label}. Press to change.',
       onPressed: onPressed,
-      icon: Icon(switch (choice.mode) {
-        PlayMode.phone => Icons.phone_android_rounded,
-        PlayMode.sync => Icons.speaker_group_rounded,
-        PlayMode.standalone => Icons.computer_rounded,
-      }),
+      icon: Icon(iconOf(choice.mode)),
     );
   }
 }

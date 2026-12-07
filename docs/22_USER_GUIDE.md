@@ -28,13 +28,13 @@ Find the line that says what you want, then open that part of the guide (or sear
 
 **Hear this phone somewhere else** (the phone keeps the songs)
 
-- **On a computer:** menu > *Play on a computer*, or the **Playing on** icon > in-sync on the web page. Same Wi-Fi, no cable, nothing to install on the computer.
-- **On a TV:** Now Playing > ⋮ > *Play on a TV*.
+- **On a computer:** the icon at the top > *A computer* (or menu > *Play on a computer*), or the **Playing on** icon > in-sync on the web page. Same Wi-Fi, no cable, nothing to install on the computer.
+- **On a TV:** the icon at the top > *A TV* (or Now Playing > ⋮ > *Play on a TV*).
 - **On a Bluetooth speaker:** just pair it in Android; nothing to do here.
 
 **Use one thing as the remote of another** (the sound stays on the playing phone)
 
-- **Another phone as the remote:** the chip at the top > *Control another phone*.
+- **Another phone as the remote:** the icon at the top > *Another phone*.
 - **A web page as the remote, from anywhere:** menu > *Remote playback*, then type the room code on the web page.
 - **Both phones sounding together:** control the other phone, then *Play on this phone too*.
 
@@ -47,7 +47,7 @@ All of these are in *Other screens: computer, TV, second phone, web*.
 - **Bottom bar:** *Now Playing*, *Library*, *Search*, *Queue*.
 - **Under every tab except Now Playing:** a small player (title, buttons, a thin progress line). Tap it to go to Now Playing.
 - **Menu button, top left:** Now Playing, Lyrics, Library, Playlists, Search, Queue, then Ambience, Karaoke, Equalizer, Insights, Remote playback, Play on a computer, Skin settings, Settings, then What's new and Help. This is the quickest way to anything.
-- **The chip at the top** (it says *This phone*): which phone's music you are looking at and controlling. Tap it to switch.
+- **The icon at the top** (*Where should the music play?*): a phone, a computer or a TV shows where the sound is; tap it to choose *This phone*, *A computer*, *A TV* or *Another phone*, and to switch *Let others control this phone* on. While you control another phone it shows that phone's name.
 - **Swipes on Now Playing:** from the **left edge** opens the Library; from the **right edge** raises the queue. (If Android's back gesture steals it, start a finger-width in from the edge.)
 - **Shortcuts:** hold the RemoteTunes icon on the phone's home screen to open **Ambience** (under your name for it), **Audio Books**, **Cloud Library** or **Online Library** directly (tapping the icon opens the player).
 
@@ -197,10 +197,10 @@ RemoteTunes also runs on an Android TV: it opens by itself as a TV screen (a pag
 
 ### Another phone as the remote
 
-1. **On the phone that plays** (say the GT 30 Pro): tap the chip > **Start remote playback**. A QR code page opens. (It stays quiet until you do this; nothing listens on the network before.)
-2. **On the other phone:** tap the chip > **Control another phone**, scan the QR code (or pick it from *Nearby*, or type the 6-digit code). The first time, the playing phone asks you to **accept**.
-3. Now the library, search, queue and Now Playing on the second phone show and control the first phone's music. The chip says *Controlling ...*.
-4. To go back: tap the chip > **This phone**. If the other phone goes away, you fall back to your own music.
+1. **On the phone that plays** (say the GT 30 Pro): tap the icon at the top and switch **Let others control this phone** on. A QR code page opens. (It stays quiet until you do this; nothing listens on the network before.)
+2. **On the other phone:** tap the icon at the top > **Another phone**, scan the QR code (or pick it from *Nearby*, or type the 6-digit code). The first time, the playing phone asks you to **accept**.
+3. Now the library, search, queue and Now Playing on the second phone show and control the first phone's music. The top shows *Controlling ...*.
+4. To go back: tap that name > **This phone**. If the other phone goes away, you fall back to your own music.
 
 Next times it **reconnects by itself** (trusted devices). **Remote playback** (menu) manages paired phones: rename, forget.
 

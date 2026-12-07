@@ -24,15 +24,16 @@ final computerShareProvider = ChangeNotifierProvider<ComputerShare>((ref) {
 /// Whether a connected remote may switch it on (the web page, choosing to play on its computer).
 final remoteComputerStartProvider = FutureProvider.autoDispose<bool>((ref) async => (await ref.watch(settingsRepositoryProvider).load()).remoteComputerStart);
 
+/// Switches "play on a computer" on, for this phone's player.
+Future<void> startComputerShare(WidgetRef ref) async {
+  final core = await ref.read(playerCoreProvider.future);
+  final settings = await ref.read(settingsRepositoryProvider).load();
+  await ref.read(computerShareProvider).start(core.library, settings.deviceName, engine: core.engine, sleepTimer: core.sleepTimer);
+}
+
 /// "Play on a computer": the address to open there, and the digits to type.
 class ComputerScreen extends ConsumerWidget {
   const ComputerScreen({super.key});
-
-  Future<void> _start(WidgetRef ref) async {
-    final core = await ref.read(playerCoreProvider.future);
-    final settings = await ref.read(settingsRepositoryProvider).load();
-    await ref.read(computerShareProvider).start(core.library, settings.deviceName, engine: core.engine, sleepTimer: core.sleepTimer);
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,7 +85,7 @@ class ComputerScreen extends ConsumerWidget {
           ] else
             FilledButton.icon(
               key: const Key('computer-start'),
-              onPressed: share.busy ? null : () => _start(ref),
+              onPressed: share.busy ? null : () => startComputerShare(ref),
               icon: const Icon(Icons.computer_rounded),
               label: Text(share.busy ? 'Starting…' : 'Start'),
             ),
