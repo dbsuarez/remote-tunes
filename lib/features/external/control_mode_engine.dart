@@ -128,6 +128,9 @@ class ControlModeEngine implements QueueAwareEngine, ControlModeCapable, GroupSy
   Future<void> setSilent(bool silent) => _local.setSilent(silent);
 
   @override
+  int? get clockMs => _local.clockMs;
+
+  @override
   PlayableSong? get currentSong => _local.currentSong;
 
   @override

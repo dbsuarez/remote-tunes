@@ -8,6 +8,7 @@ import 'dart:async';
 import '../../core/protocol/protocol.dart';
 import '../player/queue_aware_engine.dart';
 import '../karaoke/stage_lyrics.dart';
+import '../player/playback_log.dart';
 import '../player/queue/playable_song.dart';
 import '../player/server/player_library.dart';
 import 'cast_ports.dart';
@@ -40,6 +41,11 @@ class TvCastController {
   // Where the song was last told to the TV, and when: the position it should be at now, to see a jump.
   int _refMs = 0;
   DateTime _refAt = DateTime.now();
+
+  // The position and clock last seen: one that stands still while playing is not to be followed.
+  int _seenMs = 0;
+  int? _seenClock;
+  bool _saidStuck = false;
 
   bool get isOn => _on;
 
@@ -76,6 +82,8 @@ class TvCastController {
       return;
     }
     final ms = s.positionSeconds * 1000;
+    final moved = ms != _seenMs;
+    _seenMs = ms;
     final key = _keyOf(song);
     if (key != _songKey) {
       _songKey = key;
@@ -99,7 +107,8 @@ class TvCastController {
       _sendNext();
       return;
     }
-    final jumped = (ms - _expectedMs()).abs() > 2500;
+    // A jump is a new position: the same one, however late, is a player that stands still.
+    final jumped = moved && (ms - _expectedMs()).abs() > 2500;
     if (s.isPlaying != _playing || s.volume != _volume || s.speed != _speed || jumped) {
       _playing = s.isPlaying;
       _volume = s.volume;
@@ -140,6 +149,17 @@ class TvCastController {
   void _resend() {
     if (!_on || _songKey == null) return;
     final s = engine.state;
+    final clock = engine.clockMs;
+    if (clock == null) return;
+    final stuck = s.isPlaying && clock == _seenClock;
+    _seenClock = s.isPlaying ? clock : null;
+    if (stuck) {
+      // Telling the old place again would pull the speaker back every few seconds.
+      if (!_saidStuck) PlaybackLog.add('speaker: the song clock is not moving ($clock ms); the speaker is left to play on');
+      _saidStuck = true;
+      return;
+    }
+    _saidStuck = false;
     _playing = s.isPlaying;
     _refMs = s.positionSeconds * 1000;
     _refAt = DateTime.now();

@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.83 — In-sync with the phone: no more jumping back
+
+- After **Next** with crossfade on, the computer no longer jumps back to the start for a moment.
+- If the phone's song clock ever stops while it plays, the computer now plays on instead of being pulled back every few seconds, and Settings > Diagnostics records it.
+
 ## 1.0.82 — Where should the music play?
 - **One question on both web pages:** the button at the top says *Playing on: ...* and offers the same three ways: **On the phone** (the page is only the remote), **On this computer, in-sync with the phone** (same queue, buttons work on both) and **On this computer, standalone** (songs from the *Phone*, the *Cloud* or *Files on this computer*). It replaces the old switches and the *Play on this computer* button.
 - **The page your phone serves can do all three too:** it can be only the remote, and it can play your Cloud Library (the phone reads the list, so nothing to set up).

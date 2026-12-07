@@ -11,6 +11,10 @@ abstract class QueueAwareEngine implements PlaybackEngine {
   /// Makes this phone's speaker silent while the song plays on (a TV): the song, the queue and the position carry on as they are.
   Future<void> setSilent(bool silent);
 
+  /// The player's own clock for the song shown, in ms. Null when there is none to go by: nothing is loaded, or
+  /// Next is still fading into the song.
+  int? get clockMs;
+
   /// The song playing (a file of this phone, or an internet address), and the one that will follow it: what a TV is given to play.
   PlayableSong? get currentSong;
   PlayableSong? get upcomingSong;

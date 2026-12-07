@@ -207,13 +207,18 @@ class FakeAudioBackend implements AudioBackend {
   @override
   bool get supportsCrossfade => canCrossfade;
 
+  /// Holds a fade open until completed, and where the new song is by then.
+  Future<void>? fadeGate;
+  Duration fadeEndsAt = Duration.zero;
+
   @override
   Future<bool> crossfadeTo(String filePath, Duration length, {bool immediate = false}) async {
     if (!canCrossfade) return false;
     crossfades.add((path: filePath, length: length));
     crossfadeImmediate.add(immediate);
+    if (fadeGate != null) await fadeGate;
     currentPath = filePath;
-    position = Duration.zero;
+    position = fadeEndsAt;
     nextPath = null;
     _advanced.add(filePath);
     return true;

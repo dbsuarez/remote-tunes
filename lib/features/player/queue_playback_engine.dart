@@ -399,6 +399,9 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
   }
 
   @override
+  int? get clockMs => _manualFade != null ? null : positionMsNow;
+
+  @override
   Future<void> songInfoChanged(int libraryId, {required String title, required String artist, required String album}) async {
     if (_queue.updateSong(libraryId, title: title, artist: artist, album: album)) _emit();
   }
@@ -476,6 +479,8 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
         if (_replayGain != ReplayGainMode.off || _silent) {
           unawaited(_backend.setVolume(_effectiveVolume()));
         }
+        // The new song has been playing since the fade began: say where it is now, not 0.
+        _positionSeconds = _backend.position.inSeconds;
         _emit();
         return;
       }

@@ -7,6 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/core/keep_alive.dart';
+import 'package:remote_tunes/features/computer/computer_speaker.dart';
+import 'package:remote_tunes/features/player/playback_log.dart';
+import 'package:remote_tunes/features/tv/cast_ports.dart';
+import 'package:remote_tunes/features/tv/tv_protocol.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/player/queue/playable_song.dart';
 import 'package:remote_tunes/features/player/queue_aware_engine.dart';
@@ -58,6 +62,13 @@ class _Engine implements QueueAwareEngine {
 
   @override
   Stream<PlaybackState> get states => _states.stream;
+  /// The player's own clock: it moves on by itself unless [stuckAt] says otherwise.
+  bool clockMoves = true;
+  int? stuckAt;
+  int _ticks = 0;
+  @override
+  int? get clockMs => clockMoves ? (++_ticks) * 100 : stuckAt;
+
   @override
   Future<void> setSilent(bool silent) async => calls.add('silent $silent');
   @override
@@ -70,6 +81,25 @@ class _Engine implements QueueAwareEngine {
   Future<void> seek(int s) async => calls.add('seek $s');
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Link implements CastLink {
+  final sent = <String>[];
+  @override
+  String get tv => 'a computer';
+  @override
+  Stream<Map<String, Object?>> get messages => const Stream.empty();
+  @override
+  Future<void> get lost => Completer<void>().future;
+  @override
+  bool get isLost => false;
+  @override
+  void send(String kind, [Map<String, Object?> data = const {}]) {
+    if (kind == TvTo.castState) sent.add('${data['positionMs']} ${data['playing']}');
+  }
+
+  @override
+  Future<void> release() async {}
 }
 
 class _CastPlayer implements CastPlayer {
@@ -153,6 +183,40 @@ void main() {
     expect(art.headers['content-type'], 'image/png');
     expect((await http.get(Uri.parse('$base/../etc?k=${server.key}'))).statusCode, anyOf(403, 404));
     await server.stop();
+  });
+
+  test('a phone whose song clock has stopped (or is not the song yet) does not pull the speaker back', () async {
+    PlaybackLog.clear();
+    final engine = _Engine();
+    final link = _Link();
+    final cast = TvCastController(engine: engine, server: const ComputerSongs(), link: link, library: _Library(song), resendEvery: const Duration(milliseconds: 20));
+    Future<void> some() => Future<void>.delayed(const Duration(milliseconds: 120));
+    await cast.start();
+    await some();
+    expect(link.sent, isNotEmpty, reason: 'while the clock moves the speaker is told where the song is');
+
+    engine.clockMoves = false;
+    engine.stuckAt = 5000;
+    await some();
+    link.sent.clear();
+    await some();
+    expect(link.sent, isEmpty);
+    // Something else changes much later: the same old position is no jump.
+    await Future<void>.delayed(const Duration(milliseconds: 2600));
+    engine.emit(engine.state.copyWith(queueIndex: 3));
+    await some();
+    expect(link.sent, isEmpty);
+    expect(PlaybackLog.lines.where((l) => l.contains('clock is not moving')), hasLength(1));
+
+    // Still fading into the next song: no clock at all.
+    engine.stuckAt = null;
+    await some();
+    expect(link.sent, isEmpty);
+
+    engine.clockMoves = true;
+    await some();
+    expect(link.sent, isNotEmpty);
+    await cast.stop();
   });
 
   test('casting: the TV is told the song and where it is; the phone goes silent; the remote asks the phone; stopping brings the sound back', () async {

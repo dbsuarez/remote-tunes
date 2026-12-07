@@ -359,6 +359,26 @@ void main() {
       expect(backend.crossfadeImmediate.single, isTrue);
     });
 
+    test('a faded Next: no clock while it fades, then the place the new song has reached', () async {
+      await engine.setCrossfade(3);
+      await engine.playSongs([song(1), song(2)]);
+      await settle();
+      await near(40);
+      expect(engine.clockMs, 40000);
+      final gate = Completer<void>();
+      backend.fadeGate = gate.future;
+      backend.fadeEndsAt = const Duration(seconds: 3);
+      await engine.next();
+      await settle();
+      // The old song is still the one with a position: it is not the new song's.
+      expect(engine.clockMs, isNull);
+      gate.complete();
+      await settle();
+      expect(engine.state.title, 'S2');
+      expect(engine.state.positionSeconds, 3);
+      expect(engine.clockMs, 3000);
+    });
+
     test('the volume and tags still apply to the song faded into', () async {
       await engine.setCrossfade(3);
       await engine.playSongs([song(1), song(2)]);
