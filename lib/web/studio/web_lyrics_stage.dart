@@ -2,17 +2,14 @@
 /// sideways player), with a bar on tap for play, previous, next, the queue and the background.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
-import '../../core/protocol/library_models.dart';
 import '../../core/session/playback_session.dart';
 import '../../features/karaoke/lyric_stage.dart';
 import '../../features/karaoke/stage_backdrop.dart';
 import '../../features/karaoke/stage_lyrics.dart';
-import '../../features/music/opens_at_playing.dart';
+import '../../features/music/stage_queue_panel.dart';
 
 /// The player as it is now, told to listeners each time it is updated (also when it is the same object that changed, as the
 /// cloud player is: a plain value notifier says nothing then, and the words would stand still).
@@ -84,7 +81,7 @@ class _WebLyricsStageState extends State<WebLyricsStage> with StageBackdropHolde
               title: _words.timed || _words.lines.isEmpty ? p.title : '${p.title} · the words have no times, so they are only roughly in time',
               emptyText: _words.loading ? 'Looking for the words…' : (p.songId == null ? 'Nothing is playing.' : 'No words found for this song.'),
               songsLabel: 'Queue',
-              songsPanel: (ctx, close) => _QueueList(live: widget.live, onPicked: close),
+              songsPanel: (ctx, close) => StageQueuePanel(session: widget.live.value, onPicked: close, cover: (id, playing) => _rowCover(widget.live.value, id, playing)),
               transport: ValueListenableBuilder<PlaybackSession>(
                 valueListenable: widget.live,
                 builder: (context, s, _) => Row(
@@ -107,47 +104,15 @@ class _WebLyricsStageState extends State<WebLyricsStage> with StageBackdropHolde
       );
 }
 
-/// The queue that slides in over the words: a tap plays that song.
-class _QueueList extends StatefulWidget {
-  const _QueueList({required this.live, required this.onPicked});
-
-  final ValueListenable<PlaybackSession> live;
-  final VoidCallback onPicked;
-
-  @override
-  State<_QueueList> createState() => _QueueListState();
-}
-
-class _QueueListState extends State<_QueueList> {
-  late final Future<QueueSnapshot> _queue = widget.live.value.source.loadQueue();
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<QueueSnapshot>(
-        future: _queue,
-        builder: (context, snap) {
-          final q = snap.data;
-          if (q == null) return const Center(child: CircularProgressIndicator());
-          if (q.items.isEmpty) return const Center(child: Text('The queue is empty.'));
-          return OpensAtPlaying(
-            count: q.items.length,
-            current: q.items.indexWhere((e) => e.isCurrent),
-            rowHeight: 64,
-            itemBuilder: (context, i) {
-              final it = q.items[i];
-              return ListTile(
-                key: ValueKey('web-stage-queue-${it.queueItemId}'),
-                dense: true,
-                selected: it.isCurrent,
-                leading: Icon(it.isCurrent ? Icons.graphic_eq_rounded : Icons.music_note_rounded),
-                title: Text(it.song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(it.song.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                onTap: () {
-                  widget.live.value.source.playQueueItem(it.queueItemId);
-                  widget.onPicked();
-                },
-              );
-            },
-          );
-        },
-      );
-}
+/// A row's picture in that queue, marked when it is the song playing.
+Widget _rowCover(PlaybackSession session, int songId, bool playing) => SizedBox(
+      width: 40,
+      height: 40,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          session.art(songId, size: 40, radius: 4),
+          if (playing) const ColoredBox(color: Color(0x99000000), child: Icon(Icons.graphic_eq_rounded, color: Colors.white)),
+        ],
+      ),
+    );

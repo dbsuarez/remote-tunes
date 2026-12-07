@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.85 — Covers in the web lyrics queue
+
+- **Web:** the queue on the full-screen lyrics now shows each song's cover. It is now the same list as the phone's.
+
 ## 1.0.84 — A TV that is not dropped by a locked phone
 
 - A short break between the phone and the TV (the phone locked, a Wi-Fi hiccup) no longer ends it: the TV plays on and shows *Looking for the phone…*, and the phone reconnects by itself. Pause and play carry on where they were, not from the beginning.

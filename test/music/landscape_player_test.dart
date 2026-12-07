@@ -177,8 +177,8 @@ void main() {
       expect(find.byKey(const Key('land-stage-play')), findsOneWidget);
       await tester.tap(find.byKey(const Key('stage-songs')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('land-queue-2')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('land-queue-2')));
+      expect(find.byKey(const ValueKey('stage-queue-2')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('stage-queue-2')));
       await tester.pumpAndSettle();
       expect(session.source.played, [2]);
       // Back to the half screen, then to the cover.

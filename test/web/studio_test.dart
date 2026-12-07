@@ -125,7 +125,7 @@ class _Session implements PlaybackSession {
   @override
   Future<RemoteLyrics> lyrics(int songId) async => const RemoteLyrics(found: true, synced: '[00:00.00] First line\n[00:10.00] Second line\n[00:20.00] Third line');
   @override
-  Widget art(int? songId, {required double size, double? radius}) => SizedBox(width: size, height: size);
+  Widget art(int? songId, {required double size, double? radius}) => SizedBox(key: ValueKey('cover-$songId-${size.round()}'), width: size, height: size);
 }
 
 void main() {
@@ -287,7 +287,9 @@ void main() {
     expect(session.calls, containsAll(['toggle', 'next']));
     await tester.tap(find.byKey(const Key('stage-songs')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('web-stage-queue-2')));
+    // Each song of that queue has its cover.
+    expect(find.descendant(of: find.byKey(const ValueKey('stage-queue-2')), matching: find.byWidgetPredicate((w) => w.key.toString().contains('cover-'))), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('stage-queue-2')));
     await tester.pumpAndSettle();
     expect(session.source.queueItemsPlayed, [2]);
     await tester.tap(find.byKey(const Key('stage-tap')));
