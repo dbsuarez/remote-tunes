@@ -18,7 +18,7 @@ import 'phone_api.dart';
 typedef SocketOpener = WebSocketChannel Function(Uri uri);
 
 class FollowPhone {
-  FollowPhone({required PhoneApi api, required BrowserAudio audio, SocketOpener socket = WebSocketChannel.connect, Duration retry = const Duration(seconds: 3)})
+  FollowPhone({required PhoneApi api, required BrowserAudio audio, SocketOpener socket = WebSocketChannel.connect, Duration retry = const Duration(seconds: 3), this.sound = true})
       : client = ControllerClient(
           transportFactory: (_, __) => SocketTransport(() => socket(api.socket('control'))),
           // A hidden tab may only get to run once a minute; a line that closes is noticed at once anyway.
@@ -26,11 +26,13 @@ class FollowPhone {
         ),
         speaker = PhoneSpeaker(open: () => socket(api.socket('speaker')), audio: audio, fileUrl: (path) => '${api.base}/$path', retry: retry);
 
+  /// False: this page is only the remote, and the music stays on the phone.
+  final bool sound;
   final ControllerClient client;
   final PhoneSpeaker speaker;
 
   Future<void> start() async {
-    speaker.start();
+    if (sound) speaker.start();
     // (The address is in the transport itself: these only say "the local way".)
     await client.connect(host: 'phone', port: 1, deviceName: 'Computer', mode: ConnectionMode.localOnly);
   }

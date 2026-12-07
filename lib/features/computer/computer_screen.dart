@@ -2,13 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/connection_providers.dart';
+import '../cloud/cloud_config_store.dart';
+import '../cloud/cloud_models.dart';
 import '../../providers/providers.dart';
 import 'computer_share.dart';
 
 /// Kept for as long as the app runs: leaving the screen does not switch it off.
-final computerShareProvider = ChangeNotifierProvider<ComputerShare>((ref) => ComputerShare());
+final computerShareProvider = ChangeNotifierProvider<ComputerShare>((ref) {
+  Future<CloudConfig> config() => ref.refresh(cloudConfigProvider.future);
+  return ComputerShare(
+    cloudReady: () async => (await config()).canRead,
+    cloud: () async {
+      final now = await config();
+      if (!now.canRead) return null;
+      final catalog = await (await ref.read(cloudServiceProvider.future)).fetchCatalog();
+      return {'publicUrl': now.publicUrl, 'catalog': catalog.toJson()};
+    },
+  );
+});
 
-/// Whether a connected remote may switch it on (the web page's "Play on this computer").
+/// Whether a connected remote may switch it on (the web page, choosing to play on its computer).
 final remoteComputerStartProvider = FutureProvider.autoDispose<bool>((ref) async => (await ref.watch(settingsRepositoryProvider).load()).remoteComputerStart);
 
 /// "Play on a computer": the address to open there, and the digits to type.
@@ -80,7 +93,7 @@ class ComputerScreen extends ConsumerWidget {
             key: const Key('computer-remote-start'),
             contentPadding: EdgeInsets.zero,
             title: const Text('A connected remote may turn this on'),
-            subtitle: const Text('So "Play on this computer" on the web page works without touching the phone'),
+            subtitle: const Text('So the web page can play on its computer without you touching the phone'),
             value: ref.watch(remoteComputerStartProvider).valueOrNull ?? true,
             onChanged: (v) async {
               await ref.read(settingsRepositoryProvider).setRemoteComputerStart(v);

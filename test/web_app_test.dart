@@ -507,15 +507,20 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('Play on this computer sends this tab to the page the phone serves', (tester) async {
+    testWidgets('choosing in-sync sends this tab to the page the phone serves', (tester) async {
       final jumps = <String>[];
       await openWeb(tester, jumps: jumps);
       tester.view.physicalSize = const Size(1600, 900);
       client.update(const ControllerClientState(status: ControllerStatus.connected, playerName: 'Living Room', route: ConnectionType.online));
       await settleUi(tester);
-      await tester.tap(find.byKey(const Key('web-play-on-computer')));
+      await tester.tap(find.byKey(const Key('play-where')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('where-sync')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('where-ok')));
       await settleUi(tester);
       expect(jumps.single, startsWith('http://192.168.1.5:8737/#/hop?c=123456'));
+      expect(jumps.single, endsWith('m=sync'));
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     });

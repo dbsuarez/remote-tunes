@@ -28,7 +28,7 @@ Find the line that says what you want, then open that part of the guide (or sear
 
 **Hear this phone somewhere else** (the phone keeps the songs)
 
-- **On a computer:** menu > *Play on a computer*, or **Play on this computer** on the web page. Same Wi-Fi, no cable, nothing to install on the computer.
+- **On a computer:** menu > *Play on a computer*, or **Playing on:** > in-sync on the web page. Same Wi-Fi, no cable, nothing to install on the computer.
 - **On a TV:** Now Playing > ⋮ > *Play on a TV*.
 - **On a Bluetooth speaker:** just pair it in Android; nothing to do here.
 
@@ -168,17 +168,24 @@ Moving bars under the cover. **Show or hide them from the ⋮ button on Now Play
 
 Two different things, easy to mix up: **the sound moves** (computer, TV) or **only the buttons move** (a phone or web page as a remote).
 
+### Where should the music play?
+Both web pages (the one on the internet and the one your phone serves) ask the same thing, with the same **Playing on:** button at the top:
+
+- **On the phone:** the page is only the remote. The sound stays on the phone.
+- **On this computer, in-sync with the phone:** the phone is still the player and the computer is its speaker. One queue; play, pause, skip and seek from the phone, its lock screen or the page. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. The phone's equalizer and crossfade do not apply to the sound on the computer. Needs the same Wi-Fi.
+- **On this computer, standalone:** the computer plays by itself and the phone is not touched. Songs from the **Phone** (same Wi-Fi), your **Cloud** Library, or **Files on this computer**.
+
+A choice that cannot be had is greyed out and says why. The page remembers your answer; tick **Ask me every time** to be asked at each start. Switching from in-sync to *On the phone* carries the music back to the phone, still playing.
+
+On the internet page, *in-sync* and *Phone* songs need your phone connected first (room code). The same tab then goes to the phone's own page: click **Open the player**. The phone switches *Play on a computer* on by itself (there is a switch for that on that screen). If the browser cannot reach the page, you are not on the phone's Wi-Fi: press Back. The phone's page has **⋮ > Back to the web page**.
+
 ### On a computer
 
 1. Both on the same Wi-Fi. On the phone: **menu > Play on a computer > Start**.
 2. On the computer, open the address the phone shows (like `http://192.168.1.5:8737`) in Chrome or Edge.
 3. Type the six digits shown on the phone. The web player opens with the phone's songs and playlists; the sound plays on the computer.
 
-At the top of the page choose how it plays:
-- **In-sync with the phone** (the usual one): the phone is still the player, the computer is its speaker. Play, pause, skip and seek from the phone, its lock screen or the page; it is one queue. The phone's speaker stays quiet. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. The phone's equalizer and crossfade do not apply to the sound on the computer.
-- **Standalone:** the computer picks and plays songs by itself, and what the phone plays is not touched.
-
-After reloading the page, click **Open the player** once (a browser plays no sound before a click). One computer follows at a time: a second one takes over.
+The page then asks **Where should the music play?** (see below). Later, the **Playing on:** button at the top changes it.
 
 It keeps working with the phone locked, until you press **Stop** (a notification shows while it is on). The pairing lasts until you stop it. The refresh button at the top reads the songs again after you add some. Use it on a Wi-Fi you trust: the connection is not encrypted.
 
@@ -207,8 +214,7 @@ While controlling, Now Playing has **Play on this phone too**. Both phones play 
 
 1. On the playing phone: remote playback in *Auto* or *Online* mode.
 2. Open https://dbsuarez.github.io/remote-tunes/ and enter the room code.
-3. **Hear it on this computer:** on the same Wi-Fi as the phone, press **Play on this computer** at the top (a speaker button in a narrow window). The same tab goes to the phone's own page; click **Open the player** and the music moves over, in step with the phone. **Play on the phone** brings it back. The phone switches *Play on a computer* on by itself; to stop that, turn off *A connected remote may turn this on* on that screen. If the browser says it cannot reach the page, you are not on the phone's Wi-Fi: press the browser's Back.
-4. At the top of the page: **Control phone** steers the phone; **Play here** makes the computer play your Cloud Library by itself. Your **phone's name** (top right) has *Ambience sounds* and *Disconnect*; the **⋮** has the *Cloud Library* and the colors (skin).
+3. Choose where it plays with **Playing on:** at the top. When you are controlling the phone, your **phone's name** (top right) has *Ambience sounds* and *Disconnect*; the **⋮** has the *Cloud Library* and the colors (skin).
 
 The web page shows each playlist with the cover of its first song. Its Cloud Library keys can be typed in, or filled in from a text file on the computer.
 

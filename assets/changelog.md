@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.82 — Where should the music play?
+- **One question on both web pages:** the button at the top says *Playing on: ...* and offers the same three ways: **On the phone** (the page is only the remote), **On this computer, in-sync with the phone** (same queue, buttons work on both) and **On this computer, standalone** (songs from the *Phone*, the *Cloud* or *Files on this computer*). It replaces the old switches and the *Play on this computer* button.
+- **The page your phone serves can do all three too:** it can be only the remote, and it can play your Cloud Library (the phone reads the list, so nothing to set up).
+- The page asks the first time and remembers; tick *Ask me every time* if you like. A choice that cannot be had is greyed out and says why.
+
 ## 1.0.81 — The computer follows the phone
 - **Play on a computer, now in step with the phone:** the phone stays the player and the computer is its speaker. One queue and one position: play, pause, skip and seek from the phone, its lock screen or the web page. It plays on with the phone locked.
 - **A switch on the web page:** *In-sync with the phone* (the new way) or *Standalone* (the computer picks and plays by itself, as before).

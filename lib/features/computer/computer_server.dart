@@ -24,7 +24,7 @@ abstract class WebFiles {
 }
 
 class ComputerServer {
-  ComputerServer({required this.library, required this.web, required this.name, this.wantedPort = defaultPort, this.onCode, this.onControl, this.onSpeaker, math.Random? random})
+  ComputerServer({required this.library, required this.web, required this.name, this.wantedPort = defaultPort, this.onCode, this.onControl, this.onSpeaker, this.cloudReady, this.cloud, math.Random? random})
       : _random = random ?? math.Random.secure() {
     code = _newCode();
     _key = base64Url.encode(List<int>.generate(24, (_) => _random.nextInt(256)));
@@ -48,6 +48,10 @@ class ComputerServer {
 
   /// A paired computer opened the line that controls this phone (and reads its library as it goes).
   final void Function(WebSocketChannel channel)? onControl;
+
+  /// Whether this phone has a Cloud Library, and its address and list of songs for the page to play.
+  final Future<bool> Function()? cloudReady;
+  final Future<Map<String, Object?>?> Function()? cloud;
 
   /// A paired computer offers to be this phone's speaker.
   final void Function(WebSocketChannel channel)? onSpeaker;
@@ -131,13 +135,17 @@ class ComputerServer {
 
   Future<Response> _phone(Request request, List<String> path) async {
     final what = path.isEmpty ? '' : path.first;
-    if (what == 'hello') return _json({'app': 'remotetunes', 'name': name, 'paired': _paired(request)});
+    if (what == 'hello') return _json({'app': 'remotetunes', 'name': name, 'paired': _paired(request), 'cloud': await _hasCloud()});
     if (what == 'pair' && request.method == 'POST') return _pair(request);
     if (!_paired(request)) return _json({'error': 'Type the digits shown on the phone.'}, status: 401);
     if (request.method != 'GET' && request.method != 'HEAD') return Response(405);
     if (what == 'control') return _socket(request, onControl);
     if (what == 'speaker') return _socket(request, onSpeaker);
     if (what == 'library') return _json(await _catalog());
+    if (what == 'cloud') {
+      final found = await cloud?.call();
+      return found == null ? Response.notFound('No Cloud Library.') : _json(found);
+    }
     final id = path.length == 2 ? int.tryParse(path[1]) : null;
     if (id == null) return Response.notFound('No such thing.');
     switch (what) {
@@ -152,6 +160,14 @@ class ComputerServer {
         return _json((await library.lyrics(id)).toJson());
     }
     return Response.notFound('No such thing.');
+  }
+
+  Future<bool> _hasCloud() async {
+    try {
+      return await cloudReady?.call() ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<Response> _socket(Request request, void Function(WebSocketChannel)? take) async {

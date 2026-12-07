@@ -23,34 +23,17 @@ import 'local_access.dart';
 import 'local_files.dart';
 import 'studio_shell.dart';
 
-/// The switch at the top: play the cloud songs here, or control the Player.
-class StudioModeSwitch extends StatelessWidget {
-  const StudioModeSwitch({super.key, required this.here, required this.onChanged, this.phoneAvailable = true});
-
-  final bool here;
-  final ValueChanged<bool> onChanged;
-
-  /// False when there is no Player to control yet (the button then asks to connect).
-  final bool phoneAvailable;
-
-  @override
-  Widget build(BuildContext context) => SegmentedButton<bool>(
-        key: const Key('studio-mode'),
-        showSelectedIcon: false,
-        style: const ButtonStyle(visualDensity: VisualDensity.compact),
-        segments: [
-          const ButtonSegment(value: true, icon: Icon(Icons.computer_rounded, size: 18), label: Text('Play here')),
-          ButtonSegment(value: false, icon: const Icon(Icons.settings_remote_rounded, size: 18), label: Text(phoneAvailable ? 'Control phone' : 'Connect a phone')),
-        ],
-        selected: {here},
-        onSelectionChanged: (s) => onChanged(s.first),
-      );
-}
-
 class CloudStudio extends ConsumerStatefulWidget {
-  const CloudStudio({super.key, required this.modeSwitch, this.menu = const [], this.audio});
+  const CloudStudio({super.key, required this.modeSwitch, this.menu = const [], this.audio, this.files = false, this.fromPhone});
 
+  /// "Playing on:", at the top.
   final Widget modeSwitch;
+
+  /// Songs picked from this computer instead of the Cloud Library.
+  final bool files;
+
+  /// On a page a phone serves: the phone reads the Cloud Library for the page, which only plays it.
+  final Future<({CloudConfig config, CloudCatalog catalog})?> Function()? fromPhone;
   /// More lines for the ⋮ at the top.
   final List<WebMenuItem> menu;
 
@@ -68,7 +51,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
   bool _loading = true;
 
   // The offline side: songs picked from this computer, played through the same studio.
-  late bool _local = ref.read(studioOfflineStartProvider) && _canLocal;
+  bool get _local => widget.files && _canLocal;
   CloudPlayer? _localPlayer;
   final _localFiles = <String, LocalSongFile>{}; // song id -> the file it came from
   CoverCache? _covers;
@@ -82,7 +65,13 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     _initLocal();
   }
 
-  /// Remembers which side the owner was on, and opens the folders remembered from last time if the browser still lets it.
+  @override
+  void didUpdateWidget(CloudStudio old) {
+    super.didUpdateWidget(old);
+    if (widget.files && !old.files) _initLocal();
+  }
+
+  /// Opens the folders remembered from last time if the browser still lets it.
   Future<void> _initLocal() async {
     final access = ref.read(localFolderAccessProvider);
     try {
@@ -98,28 +87,33 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     } catch (_) {}
   }
 
-  void _setLocal(bool v) {
-    setState(() => _local = v);
-    ref.read(studioOfflineSaveProvider)(v);
-  }
-
   Future<void> _load() async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      // Read again: the settings may have just been saved.
-      final config = await ref.refresh(cloudConfigProvider.future);
-      if (!mounted) return;
+      final CloudConfig config;
+      final CloudCatalog catalog;
+      if (widget.fromPhone case final phone?) {
+        final given = await phone();
+        if (!mounted) return;
+        config = given?.config ?? const CloudConfig();
+        catalog = given?.catalog ?? CloudCatalog();
+      } else {
+        // Read again: the settings may have just been saved.
+        config = await ref.refresh(cloudConfigProvider.future);
+        if (!mounted) return;
+        _config = config; // known even if the list cannot be read
+        catalog = config.canRead ? await (await ref.read(cloudServiceProvider.future)).fetchCatalog() : CloudCatalog();
+        if (!mounted) return;
+      }
       _config = config;
       if (!config.canRead) {
         _drop();
         setState(() => _loading = false);
         return;
       }
-      final catalog = await (await ref.read(cloudServiceProvider.future)).fetchCatalog();
-      if (!mounted) return;
       final player = _player;
       if (player != null && player.config.publicUrl == config.publicUrl) {
         player.updateCatalog(catalog);
@@ -261,7 +255,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           builder: (ctx) => AlertDialog(title: Text(title), content: Text(text), actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))]),
         );
     if (!config.canWrite) {
-      await showUploadKeysNeeded(context, where: 'this browser', how: 'Switch to Online and open the Cloud Library settings (the gear) to add them.');
+      await showUploadKeysNeeded(context, where: 'this browser', how: 'Under "Playing on" choose Cloud, then ⋮ > Cloud settings to add them.');
       return;
     }
     if (read == null) {
@@ -287,19 +281,6 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     if (uploads == null || uploads.isEmpty || !mounted) return;
     await runCloudUpload(context, service, uploads, note: note);
   }
-
-  /// Online (the Cloud Library) or offline (files from this computer). Only where the browser can pick files.
-  Widget _sourceSwitch() => SegmentedButton<bool>(
-        key: const Key('studio-source'),
-        showSelectedIcon: false,
-        style: const ButtonStyle(visualDensity: VisualDensity.compact),
-        segments: const [
-          ButtonSegment(value: false, icon: Icon(Icons.cloud_queue_rounded, size: 18), label: Text('Online')),
-          ButtonSegment(value: true, icon: Icon(Icons.folder_open_rounded, size: 18), label: Text('Offline files')),
-        ],
-        selected: {_local},
-        onSelectionChanged: (v) => _setLocal(v.first),
-      );
 
   bool get _canLocal => ref.read(localSongPickerProvider) != null;
 
@@ -380,7 +361,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Row(children: [const Icon(Icons.graphic_eq_rounded), const SizedBox(width: 8), const Text('RemoteTunes Web'), const SizedBox(width: 16), widget.modeSwitch, if (_canLocal) ...[const SizedBox(width: 12), _sourceSwitch()]]),
+                child: Row(children: [const Icon(Icons.graphic_eq_rounded), const SizedBox(width: 8), const Text('RemoteTunes Web'), const SizedBox(width: 16), widget.modeSwitch, const Spacer(), WebMoreButton(items: widget.menu)]),
               ),
               Expanded(
                 child: Center(
@@ -446,7 +427,6 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
-          _sourceSwitch(),
           IconButton.filledTonal(key: const Key('local-add-folder'), tooltip: 'Add a folder', onPressed: () => _pickLocal(folder: true), icon: const Icon(Icons.create_new_folder_outlined)),
           IconButton(key: const Key('local-add-songs'), tooltip: 'Add songs', onPressed: () => _pickLocal(folder: false), icon: const Icon(Icons.library_add_outlined)),
           WebMoreButton(items: widget.menu),
@@ -462,7 +442,11 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
       return _message(Icons.cloud_sync_rounded, 'Loading your Cloud Library…', const [CircularProgressIndicator()]);
     }
     final config = _config;
-    if (config == null || !config.canRead) {
+    final borrowed = widget.fromPhone != null;
+    if (borrowed && (config == null || !config.canRead) && _error == null) {
+      return _message(Icons.cloud_off_rounded, 'The phone has no Cloud Library set up.', const []);
+    }
+    if (!borrowed && (config == null || !config.canRead)) {
       return _message(Icons.cloud_off_rounded, 'To play your songs here, tell this page where your Cloud Library is: the public address of your bucket. It is kept in this browser only.', [
         FilledButton.icon(key: const Key('cloud-studio-setup'), onPressed: _settings, icon: const Icon(Icons.settings_rounded), label: const Text('Set up the Cloud Library')),
       ]);
@@ -471,7 +455,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
     if (player == null) {
       return _message(Icons.error_outline_rounded, _error ?? 'The Cloud Library could not be read.', [
         FilledButton(key: const Key('cloud-studio-retry'), onPressed: _load, child: const Text('Try again')),
-        OutlinedButton(onPressed: _settings, child: const Text('Settings')),
+        if (!borrowed) OutlinedButton(onPressed: _settings, child: const Text('Settings')),
       ]);
     }
     return ListenableBuilder(
@@ -482,18 +466,17 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
         session: player,
         brand: 'RemoteTunes Cloud',
         canEditPlaylists: false,
-        onEdit: _edit,
+        onEdit: borrowed ? null : _edit,
         modeSwitch: widget.modeSwitch,
         actions: [
           if (player.problem != null) Tooltip(message: player.problem!, child: const Icon(Icons.warning_amber_rounded, key: Key('cloud-studio-problem'), color: Colors.amber)),
-          if (_canLocal) _sourceSwitch(),
           // Only where the browser can pick files from the computer.
-          if (ref.watch(cloudSongPickerProvider) != null)
+          if (!borrowed && ref.watch(cloudSongPickerProvider) != null)
             IconButton.filledTonal(key: const Key('cloud-studio-upload'), tooltip: 'Upload songs', onPressed: _upload, icon: const Icon(Icons.cloud_upload_outlined)),
           IconButton(key: const Key('cloud-studio-refresh'), tooltip: 'Read the library again', icon: const Icon(Icons.refresh_rounded), onPressed: _load),
           WebMoreButton(items: [
             ...widget.menu,
-            WebMenuItem(key: const Key('cloud-studio-settings'), icon: Icons.settings_outlined, label: 'Cloud settings', run: _settings),
+            if (!borrowed) WebMenuItem(key: const Key('cloud-studio-settings'), icon: Icons.settings_outlined, label: 'Cloud settings', run: _settings),
           ]),
         ],
       ),

@@ -367,8 +367,8 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Web:** playlist covers on the left; the four-cover picture; Cloud keys from a text file.
 - [ ] **Now Playing:** the row has five buttons; everything else is in ⋮. Set a sleep timer: a moon button appears; disable it: it goes. Cast to a TV: a cast button appears.
 - [ ] **Play on a computer:** menu > Play on a computer > Start; open the address on a computer, type the digits; play, seek, next. Lock the phone and leave it five minutes: it must go on. Stop on the phone: the computer says the phone does not answer.
-- [ ] **In-sync with the phone:** with the page open, play on the phone: the sound is on the computer only. Pause, next and seek from the phone, the lock screen and the page: both show the same. Lock the phone: it plays on. Close the tab: the phone pauses. Stop on the phone: the computer goes quiet. Switch to *Standalone* and play something else.
-- [ ] **Play on this computer** (needs the web page updated by a push): on github.io, connect by room code, play a song, press *Play on this computer*, then *Open the player*: the sound moves from the phone. *Play on the phone*: it comes back, still playing. Try it with the phone locked.
+- [ ] **Where should the music play?** (phone's page) type the digits: the question shows. Try each: *On the phone* (page only steers), *in-sync* (sound on the computer; buttons on both; lock the phone; close the tab: the phone pauses), *standalone* with Phone, Cloud and files. In-sync > *On the phone*: the music carries on the phone.
+- [ ] **Same on github.io** (after a push): connect by room code, **Playing on:** > in-sync, then *Open the player*. Then ⋮ > *Back to the web page*.
 - [ ] **Covers on the computer:** albums that were blank there now show.
 - [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.
 

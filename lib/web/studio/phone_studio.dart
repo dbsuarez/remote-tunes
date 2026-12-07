@@ -1,5 +1,5 @@
-/// The studio when this page was served by a phone. Two ways, with a switch: follow the phone (this
-/// browser is its speaker and a remote for it) or play the phone's songs on its own.
+/// The studio when this page was served by a phone: the three choices of "Where should the music play?"
+/// all work here (see `play_where.dart`).
 library;
 
 import 'package:flutter/material.dart';
@@ -8,11 +8,14 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/computer_hop.dart';
 import '../../features/cloud/cloud_models.dart';
+import '../../features/cloud/cloud_pickers.dart';
 import '../../features/controller/controller_client.dart';
 import '../../features/controller/remote_session.dart';
+import '../play_where.dart';
 import '../web_skin.dart';
 import 'browser_audio.dart';
 import 'cloud_session.dart';
+import 'cloud_studio.dart';
 import 'phone_api.dart';
 import 'phone_follow.dart';
 import 'studio_shell.dart';
@@ -26,40 +29,53 @@ final webHopProvider = Provider<ComputerHop?>((ref) => null);
 /// Leaves this page for another address, in the same tab (null: not in a browser).
 final webGoToProvider = Provider<void Function(String url)?>((ref) => null);
 
-class PhoneStudio extends StatefulWidget {
-  const PhoneStudio({super.key, required this.api, this.audio, this.socket, this.initialFollow = true, this.onFollow, this.hopCode, this.back, this.goTo});
+class PhoneStudio extends ConsumerStatefulWidget {
+  const PhoneStudio({super.key, required this.api, this.audio, this.socket, this.initial, this.onChoice, this.ask = false, this.onAsk, this.hopCode, this.back, this.goTo});
 
   final PhoneApi api;
 
   /// Opens the web sockets (a test passes its own).
   final SocketOpener? socket;
-  final bool initialFollow;
 
-  /// The digits that came with a jump from the internet page: typed for the person, who then follows.
+  /// What was chosen last time, and where to remember a new choice.
+  final PlayChoice? initial;
+  final ValueChanged<PlayChoice>? onChoice;
+
+  /// The question is put at every start.
+  final bool ask;
+  final ValueChanged<bool>? onAsk;
+
+  /// The digits that came with a jump from the internet page: typed for the person.
   final String? hopCode;
 
   /// Where that page is, and how to go there.
   final String? back;
   final void Function(String url)? goTo;
 
-  /// The switch was moved (to remember it).
-  final ValueChanged<bool>? onFollow;
-
   /// What makes the sound (a test passes a fake).
   final BrowserAudio Function()? audio;
 
   @override
-  State<PhoneStudio> createState() => _PhoneStudioState();
+  ConsumerState<PhoneStudio> createState() => _PhoneStudioState();
 }
 
-class _PhoneStudioState extends State<PhoneStudio> {
+class _PhoneStudioState extends ConsumerState<PhoneStudio> {
   final _code = TextEditingController();
   CloudPlayer? _player;
   FollowPhone? _followed;
-  late bool _follow = widget.initialFollow;
+  late PlayChoice _choice = widget.initial ?? PlayChoice.inSync;
+  late bool _ask = widget.ask;
 
-  /// Paired from before: one press is still needed, as browsers play nothing on a page nobody touched.
+  /// Paired, nothing started yet: one press is needed, as browsers play nothing on a page nobody touched.
   bool _waiting = false;
+
+  /// At that first press, the question itself (else just "Open the player"). A jump already answered it.
+  late bool _asking = widget.hopCode == null && (widget.ask || widget.initial == null);
+
+  /// The Cloud Library or this computer's files are shown (they look after themselves).
+  bool _elsewhere = false;
+  bool _cloudThere = false;
+  bool _hopped = false;
   String _name = 'your phone';
   String? _message;
   bool _busy = true;
@@ -95,6 +111,7 @@ class _PhoneStudioState extends State<PhoneStudio> {
       return;
     }
     _name = hello.name;
+    _cloudThere = hello.cloud;
     var paired = hello.paired;
     String? refused;
     if (widget.hopCode case final code? when !_hopped) {
@@ -104,7 +121,6 @@ class _PhoneStudioState extends State<PhoneStudio> {
         if (!mounted) return;
         paired = refused == null;
       }
-      if (paired) _follow = true;
     }
     setState(() {
       _busy = false;
@@ -114,44 +130,50 @@ class _PhoneStudioState extends State<PhoneStudio> {
     });
   }
 
-  bool _hopped = false;
-
-  /// Back to the page on the internet; a phone being followed takes the music with it.
-  Future<void> _goBack() async {
-    await _followed?.handBack();
-    widget.goTo?.call(widget.back!);
-  }
-
-  List<Widget> _backButton(String label) => [
-        if (widget.back != null && widget.goTo != null)
-          TopBarButton(key: const Key('phone-back'), icon: Icons.phone_android_rounded, label: label, tooltip: label, onPressed: _goBack),
-      ];
-
-  /// Paired: the chosen way is started.
+  /// Starts the chosen way.
   Future<void> _enter() async {
     setState(() {
       _drop();
       _waiting = false;
       _message = null;
+      _elsewhere = _choice.standalone && _choice.from != PlayFrom.phone;
+      _busy = false;
     });
-    if (!_follow) return _load();
+    if (_elsewhere) return;
+    if (_choice.standalone) return _load();
     final followed = FollowPhone(
       api: widget.api,
       audio: widget.audio?.call() ?? JustAudioBrowser(),
       socket: widget.socket ?? WebSocketChannel.connect,
+      sound: _choice == PlayChoice.inSync,
     );
-    setState(() {
-      _followed = followed;
-      _busy = false;
-    });
+    setState(() => _followed = followed);
     await followed.start();
   }
 
-  void _switch(bool follow) {
-    if (follow == _follow) return;
-    _follow = follow;
-    widget.onFollow?.call(follow);
-    _enter();
+  String? _whyNot(PlayChoice c) {
+    if (!c.standalone) return null;
+    if (c.from == PlayFrom.cloud && !_cloudThere) return 'The phone has no Cloud Library set up.';
+    if (c.from == PlayFrom.files && ref.read(localSongPickerProvider) == null) return 'This browser cannot pick files.';
+    return null;
+  }
+
+  void _setAsk(bool v) {
+    _ask = v;
+    widget.onAsk?.call(v);
+  }
+
+  /// The music goes back to the phone when that is what was chosen (leaving it any other way pauses it).
+  Future<void> _take(PlayChoice c) async {
+    if (c == PlayChoice.onPhone) await _followed?.handBack();
+    _choice = c;
+    widget.onChoice?.call(c);
+    if (mounted) await _enter();
+  }
+
+  Future<void> _pickWhere() async {
+    final c = await showPlayWhere(context, current: _choice, whyNot: _whyNot, ask: _ask, onAsk: _setAsk);
+    if (c != null && c != _choice && mounted) await _take(c);
   }
 
   void _drop() {
@@ -161,6 +183,7 @@ class _PhoneStudioState extends State<PhoneStudio> {
     _player?.removeListener(_problems);
     _player?.dispose();
     _player = null;
+    _elsewhere = false;
   }
 
   Future<void> _load() async {
@@ -209,29 +232,64 @@ class _PhoneStudioState extends State<PhoneStudio> {
       return;
     }
     _code.clear();
+    // The first time here (or when asked to), the question comes before the music.
+    if (_asking) {
+      setState(() {
+        _busy = false;
+        _message = null;
+        _waiting = true;
+      });
+      return;
+    }
     await _enter();
   }
 
-  Widget _switcher() => SegmentedButton<bool>(
-        key: const Key('phone-mode'),
-        showSelectedIcon: false,
-        style: const ButtonStyle(visualDensity: VisualDensity.compact),
-        segments: const [
-          ButtonSegment(value: true, icon: Icon(Icons.phonelink_rounded, size: 18), label: Text('In-sync with the phone')),
-          ButtonSegment(value: false, icon: Icon(Icons.computer_rounded, size: 18), label: Text('Standalone')),
-        ],
-        selected: {_follow},
-        onSelectionChanged: (s) => _switch(s.first),
-      );
+  Widget get _where => PlayWhereButton(choice: _choice, onPressed: _pickWhere);
+
+  List<WebMenuItem> get _menu => [
+        if (widget.back != null && widget.goTo != null)
+          WebMenuItem(
+            key: const Key('phone-back'),
+            icon: Icons.public_rounded,
+            label: 'Back to the web page',
+            run: () async {
+              await _followed?.handBack();
+              widget.goTo?.call(widget.back!);
+            },
+          ),
+      ];
 
   Widget _page(List<Widget> children) => Scaffold(
         body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: children)),
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: children)),
+            ),
           ),
         ),
       );
+
+  Widget _start() {
+    // A remembered choice that cannot be had today is not offered as it is.
+    if (_whyNot(_choice) != null) {
+      _choice = PlayChoice.inSync;
+      _asking = true;
+    }
+    return _page([
+      const Icon(Icons.phone_android_rounded, size: 40),
+      const SizedBox(height: 8),
+      Text('Connected to $_name', textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      if (_asking)
+        PlayWhereForm(value: _choice, onChanged: (c) => _choice = c, whyNot: _whyNot, ask: _ask, onAsk: _setAsk)
+      else
+        Text('Playing on: ${_choice.label}', textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      FilledButton(key: const Key('phone-continue'), autofocus: true, onPressed: () => _take(_choice), child: Text(_asking ? 'Start' : 'Open the player')),
+      if (!_asking) TextButton(key: const Key('phone-change'), onPressed: () => setState(() => _asking = true), child: const Text('Change where it plays')),
+    ]);
+  }
 
   Widget _following(FollowPhone followed) => StreamBuilder<ControllerClientState>(
         stream: followed.client.stateStream,
@@ -240,11 +298,11 @@ class _PhoneStudioState extends State<PhoneStudio> {
           final state = snap.data ?? followed.client.current;
           if (state.status == ControllerStatus.connected || state.status == ControllerStatus.reconnecting) {
             return StudioShell(
-              key: const ValueKey('phone-following'),
+              key: ValueKey('phone-following-${_choice.code}'),
               session: RemoteSession(client: followed.client, connection: state),
               brand: 'RemoteTunes · $_name',
-              modeSwitch: _switcher(),
-              actions: [..._backButton('Play on the phone'), const WebSkinButton()],
+              modeSwitch: _where,
+              actions: [WebMoreButton(items: _menu)],
             );
           }
           final lost = state.status == ControllerStatus.disconnected && state.message != null;
@@ -261,16 +319,17 @@ class _PhoneStudioState extends State<PhoneStudio> {
   @override
   Widget build(BuildContext context) {
     if (_followed case final followed?) return _following(followed);
-    if (_waiting) {
-      return _page([
-        const Icon(Icons.phone_android_rounded, size: 56),
-        const SizedBox(height: 16),
-        Text('Connected to $_name', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 20),
-        _switcher(),
-        const SizedBox(height: 20),
-        FilledButton(key: const Key('phone-continue'), autofocus: true, onPressed: _enter, child: const Text('Open the player')),
-      ]);
+    if (_waiting) return _start();
+    if (_elsewhere) {
+      final cloud = _choice.from == PlayFrom.cloud;
+      return CloudStudio(
+        key: ValueKey('phone-elsewhere-${_choice.code}'),
+        files: !cloud,
+        fromPhone: cloud ? widget.api.cloud : null,
+        audio: widget.audio,
+        modeSwitch: _where,
+        menu: _menu,
+      );
     }
     final player = _player;
     if (player != null) {
@@ -280,11 +339,10 @@ class _PhoneStudioState extends State<PhoneStudio> {
           key: ValueKey('phone-studio-$_reading'),
           session: player,
           brand: 'RemoteTunes · $_name',
-          modeSwitch: _switcher(),
+          modeSwitch: _where,
           actions: [
-            ..._backButton('Back to the remote'),
-            const WebSkinButton(),
             IconButton(key: const Key('phone-refresh'), tooltip: 'Read the songs again', icon: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : _load),
+            WebMoreButton(items: _menu),
           ],
         ),
       );

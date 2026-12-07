@@ -22,6 +22,7 @@ import '../features/cloud/cloud_pickers.dart';
 import '../features/cloud/cloud_settings_screen.dart';
 import '../features/cloud/cloud_web_upload.dart';
 import 'studio/cloud_studio.dart';
+import 'play_where.dart';
 import 'studio/phone_studio.dart';
 import 'studio/studio_shell.dart';
 import 'web_skin.dart';
@@ -84,8 +85,10 @@ class WebControllerApp extends ConsumerWidget {
       home: switch (ref.watch(webPhoneProvider)) {
         final phone? => PhoneStudio(
             api: phone,
-            initialFollow: ref.read(webStorageProvider).followPhone,
-            onFollow: ref.read(webStorageProvider).setFollowPhone,
+            initial: PlayChoice.fromCode(ref.read(webHopProvider)?.play) ?? ref.read(webStorageProvider).playChoice,
+            onChoice: ref.read(webStorageProvider).setPlayChoice,
+            ask: ref.read(webStorageProvider).askWhere,
+            onAsk: ref.read(webStorageProvider).setAskWhere,
             hopCode: ref.read(webHopProvider)?.code,
             back: ref.read(webHopProvider)?.back ?? ref.read(webStorageProvider).remoteBack,
             goTo: ref.read(webGoToProvider),
@@ -151,12 +154,88 @@ class _WebHomeState extends ConsumerState<WebHome> {
   /// Why a scanned link could not be used (shown on the connect screen).
   String? _linkProblem;
 
-  /// Play the Cloud Library in this browser (true), or control the Player.
-  late bool _here = _storage.playHere;
+  /// Where the music plays, as this page can: on the phone (this page is its remote), or here from the
+  /// Cloud Library or this computer's files. The choices that need the phone's own page jump to it.
+  late PlayChoice _choice = ref.read(webLaunchLinkProvider) != null
+      ? PlayChoice.onPhone
+      : _storage.playChoice ?? (_storage.loadSession() != null ? PlayChoice.onPhone : const PlayChoice(PlayMode.standalone, PlayFrom.cloud));
 
-  void _setHere(bool here) {
-    setState(() => _here = here);
-    _storage.setPlayHere(here);
+  /// The question is on the screen, before anything else.
+  late bool _starting = ref.read(webLaunchLinkProvider) == null && (_storage.askWhere || _storage.playChoice == null);
+
+  static bool _needsPhonePage(PlayChoice c) => c == PlayChoice.inSync || (c.standalone && c.from == PlayFrom.phone);
+
+  String? _whyNot(PlayChoice c) {
+    if (_needsPhonePage(c)) {
+      final status = _client.current.status;
+      if (ref.read(webGoToProvider) == null) return 'Only in a web browser.';
+      if (status != ControllerStatus.connected && status != ControllerStatus.reconnecting) return 'Connect your phone first: choose "On the phone".';
+    }
+    if (c.standalone && c.from == PlayFrom.files && ref.read(localSongPickerProvider) == null) return 'This browser cannot pick files.';
+    return null;
+  }
+
+  Future<void> _take(PlayChoice c) async {
+    if (_needsPhonePage(c)) {
+      await _jump(c);
+      return;
+    }
+    setState(() {
+      _choice = c;
+      _starting = false;
+    });
+    await _storage.setPlayChoice(c);
+  }
+
+  /// The phone says where it serves its own page, and this tab goes there with the choice and the digits.
+  Future<void> _jump(PlayChoice c) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    void say(String text, [Duration time = const Duration(seconds: 6)]) => messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), duration: time));
+    say('Asking the phone…', const Duration(seconds: 20));
+    try {
+      final r = await _client.sendCommandForResult(RemoteActions.computerLink, const {}, const Duration(seconds: 20));
+      final addresses = r['addresses'];
+      final address = addresses is List && addresses.isNotEmpty ? '${addresses.first}' : '';
+      if (Uri.tryParse(address)?.scheme != 'http') {
+        say('The phone gave no address. Is its Wi-Fi on?');
+        return;
+      }
+      messenger?.hideCurrentSnackBar();
+      ref.read(webGoToProvider)?.call(ComputerHop(code: '${r['code']}', back: Uri.base.removeFragment().toString(), play: c.code).linkTo(address));
+    } catch (e) {
+      say('$e');
+    }
+  }
+
+  Future<void> _pickWhere() async {
+    final c = await showPlayWhere(context, current: _choice, whyNot: _whyNot, ask: _storage.askWhere, onAsk: _storage.setAskWhere);
+    if (c != null && c != _choice && mounted) await _take(c);
+  }
+
+  Widget _startPage() {
+    if (_whyNot(_choice) != null) _choice = PlayChoice.onPhone;
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PlayWhereForm(value: _choice, onChanged: (c) => _choice = c, whyNot: _whyNot, ask: _storage.askWhere, onAsk: _storage.setAskWhere),
+                  const SizedBox(height: 16),
+                  FilledButton(key: const Key('where-start'), autofocus: true, onPressed: () => _take(_choice), child: const Text('Start')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -206,11 +285,13 @@ class _WebHomeState extends ConsumerState<WebHome> {
 
     // A wide window shows the studio: library, songs and the song playing side by side.
     final wide = MediaQuery.sizeOf(context).width >= studioMinWidth;
-    final modeSwitch = StudioModeSwitch(here: _here, onChanged: _setHere, phoneAvailable: connected);
-    if (_here) {
-      // The browser plays the songs of the Cloud Library itself.
+    if (_starting) return _startPage();
+    final where = PlayWhereButton(choice: _choice, onPressed: _pickWhere);
+    if (_choice.standalone && _choice.from != PlayFrom.phone) {
+      // The browser plays by itself.
       return CloudStudio(
-        modeSwitch: modeSwitch,
+        files: _choice.from == PlayFrom.files,
+        modeSwitch: where,
         menu: [_cloudItem('Manage the Cloud Library')],
       );
     }
@@ -218,9 +299,8 @@ class _WebHomeState extends ConsumerState<WebHome> {
       return StudioShell(
         session: RemoteSession(client: _client, connection: state),
         brand: 'RemoteTunes',
-        modeSwitch: modeSwitch,
+        modeSwitch: where,
         actions: [
-          if (ref.watch(webGoToProvider) case final goTo?) ...[_PlayHereButton(client: _client, goTo: goTo), const SizedBox(width: 8)],
           _PhoneMenu(
             name: state.playerName ?? 'Phone',
             onAmbience: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebAmbiencePage(client: _client))),
@@ -249,14 +329,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
           ],
         ),
         actions: [
-          // Not connected, in a wide window: the cloud songs can be played here.
-          if (wide && !connected)
-            TextButton.icon(
-              key: const Key('web-play-here'),
-              onPressed: () => _setHere(true),
-              icon: const Icon(Icons.cloud_rounded),
-              label: const Text('Play my cloud songs here'),
-            ),
+          where,
           IconButton(
             key: const Key('web-cloud'),
             tooltip: 'Cloud Library',
@@ -573,50 +646,6 @@ class _WebAmbiencePageState extends State<WebAmbiencePage> {
       ),
     );
   }
-}
-
-/// Moves the sound to this computer: the phone says where it serves its own page, and this tab goes there.
-class _PlayHereButton extends StatefulWidget {
-  const _PlayHereButton({required this.client, required this.goTo});
-
-  final ControllerClient client;
-  final void Function(String url) goTo;
-
-  @override
-  State<_PlayHereButton> createState() => _PlayHereButtonState();
-}
-
-class _PlayHereButtonState extends State<_PlayHereButton> {
-  bool _asking = false;
-
-  Future<void> _go() async {
-    setState(() => _asking = true);
-    String? problem;
-    try {
-      final r = await widget.client.sendCommandForResult(RemoteActions.computerLink, const {}, const Duration(seconds: 20));
-      final addresses = r['addresses'];
-      final address = addresses is List && addresses.isNotEmpty ? '${addresses.first}' : '';
-      if (Uri.tryParse(address)?.scheme == 'http') {
-        widget.goTo(ComputerHop(code: '${r['code']}', back: Uri.base.removeFragment().toString()).linkTo(address));
-      } else {
-        problem = 'The phone gave no address. Is its Wi-Fi on?';
-      }
-    } catch (e) {
-      problem = '$e';
-    }
-    if (!mounted) return;
-    setState(() => _asking = false);
-    if (problem != null) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(problem)));
-  }
-
-  @override
-  Widget build(BuildContext context) => TopBarButton(
-        key: const Key('web-play-on-computer'),
-        icon: Icons.speaker_rounded,
-        label: _asking ? 'Asking the phone…' : 'Play on this computer',
-        tooltip: 'Play on this computer (it must be on the same Wi-Fi as the phone)',
-        onPressed: _asking ? null : _go,
-      );
 }
 
 /// The phone being controlled, by name: what belongs to it is under it.

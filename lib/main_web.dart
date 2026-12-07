@@ -57,8 +57,6 @@ Future<void> main() async {
         cloudNotesPickerProvider.overrideWithValue((_) => pickNotesFromComputer()),
         localSongPickerProvider.overrideWithValue(pickLocalSongs),
         localStoreProvider.overrideWithValue(localStore),
-        studioOfflineStartProvider.overrideWithValue(prefs.getBool('rt.web.source_offline') ?? false),
-        studioOfflineSaveProvider.overrideWithValue((offline) => prefs.setBool('rt.web.source_offline', offline)),
         localFolderAccessProvider.overrideWithValue(canRememberFolders ? WebFolderAccess(localStore) : null),
         localCoverUrlProvider.overrideWithValue(coverObjectUrl),
       ],

@@ -35,12 +35,12 @@ class PhoneApi {
   }
 
   /// The phone's name and whether this browser is paired already. Null when the page was not served by a phone.
-  Future<({String name, bool paired})?> hello({Duration timeout = const Duration(seconds: 3)}) async {
+  Future<({String name, bool paired, bool cloud})?> hello({Duration timeout = const Duration(seconds: 3)}) async {
     try {
       final r = await _http.get(_at('hello')).timeout(timeout);
       final j = r.statusCode == 200 ? _object(r) : null;
       if (j == null || j['app'] != 'remotetunes') return null;
-      return (name: '${j['name'] ?? 'your phone'}', paired: j['paired'] == true);
+      return (name: '${j['name'] ?? 'your phone'}', paired: j['paired'] == true, cloud: j['cloud'] == true);
     } catch (_) {
       return null;
     }
@@ -65,6 +65,15 @@ class PhoneApi {
     if (r.statusCode == 401) return null;
     if (r.statusCode != 200) throw http.ClientException('The phone answered ${r.statusCode}.');
     return CloudCatalog.fromJson(_object(r));
+  }
+
+  /// The phone's Cloud Library (it is the phone that reads the list); null when it has none.
+  Future<({CloudConfig config, CloudCatalog catalog})?> cloud() async {
+    final r = await _http.get(_at('cloud')).timeout(const Duration(seconds: 60));
+    if (r.statusCode == 404) return null;
+    final j = r.statusCode == 200 ? _object(r) : null;
+    if (j == null) throw http.ClientException('The phone could not read the Cloud Library.');
+    return (config: CloudConfig(publicUrl: '${j['publicUrl']}'), catalog: CloudCatalog.fromJson(j['catalog']));
   }
 
   Future<RemoteLyrics> lyrics(String songId) async {

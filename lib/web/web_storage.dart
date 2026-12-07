@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/controller/controller_client.dart';
 import '../providers/recent_links.dart';
+import 'play_where.dart';
 
 /// A room the user connected to before, for the "Recent rooms" list.
 class RecentRoom {
@@ -55,17 +56,25 @@ class WebStorage {
 
   Future<void> setSkinId(String id) => _prefs.setString(_kSkin, id);
 
-  static const _kPlayHere = 'rt.web.play_here';
+  static const _kWhere = 'rt.web.where';
+  static const _kAsk = 'rt.web.ask_where';
 
-  /// Whether the studio plays the Cloud Library in this browser (true, the way it opens) or controls the Player (false).
-  bool get playHere => _prefs.getBool(_kPlayHere) ?? true;
+  /// Where the music was last chosen to play (null: never chosen).
+  PlayChoice? get playChoice => PlayChoice.fromCode(_prefs.getString(_kWhere)) ?? _fromBefore;
 
-  Future<void> setPlayHere(bool v) => _prefs.setBool(_kPlayHere, v);
+  Future<void> setPlayChoice(PlayChoice c) => _prefs.setString(_kWhere, c.code);
 
-  /// On a page served by a phone: follow it (true, the way it opens) or play on its own.
-  bool get followPhone => _prefs.getBool('rt.web.follow_phone') ?? true;
+  /// What the two switches of earlier versions were left at.
+  PlayChoice? get _fromBefore => switch (_prefs.getBool('rt.web.play_here')) {
+        null => null,
+        false => PlayChoice.onPhone,
+        true => PlayChoice(PlayMode.standalone, _prefs.getBool('rt.web.source_offline') == true ? PlayFrom.files : PlayFrom.cloud),
+      };
 
-  Future<void> setFollowPhone(bool v) => _prefs.setBool('rt.web.follow_phone', v);
+  /// The question is put every time the page opens.
+  bool get askWhere => _prefs.getBool(_kAsk) ?? false;
+
+  Future<void> setAskWhere(bool v) => _prefs.setBool(_kAsk, v);
 
   /// On a page a phone serves: the internet page it was jumped to from.
   String? get remoteBack => _prefs.getString('rt.web.back');

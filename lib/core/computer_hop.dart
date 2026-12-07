@@ -3,7 +3,7 @@
 library;
 
 class ComputerHop {
-  const ComputerHop({required this.code, this.back});
+  const ComputerHop({required this.code, this.back, this.play});
 
   /// The six digits the phone asks for.
   final String code;
@@ -11,10 +11,13 @@ class ComputerHop {
   /// Where the jump came from, to go back to.
   final String? back;
 
+  /// The choice made before jumping (a `PlayChoice` code).
+  final String? play;
+
   static const _prefix = '/hop?';
 
   /// The address to open for the phone at [address] (`http://192.168.1.5:8737`).
-  String linkTo(String address) => '$address/#$_prefix${Uri(queryParameters: {'c': code, if (back != null) 'b': back!}).query}';
+  String linkTo(String address) => '$address/#$_prefix${Uri(queryParameters: {'c': code, if (back != null) 'b': back!, if (play != null) 'm': play!}).query}';
 
   static ComputerHop? fromFragment(String fragment) {
     if (!fragment.startsWith(_prefix)) return null;
@@ -24,7 +27,7 @@ class ComputerHop {
       if (!RegExp(r'^\d{6}$').hasMatch(code)) return null;
       // Only a secure web address is gone back to.
       final back = Uri.tryParse(q['b'] ?? '');
-      return ComputerHop(code: code, back: back != null && back.scheme == 'https' && back.host.isNotEmpty ? back.toString() : null);
+      return ComputerHop(code: code, back: back != null && back.scheme == 'https' && back.host.isNotEmpty ? back.toString() : null, play: q['m']);
     } catch (_) {
       return null;
     }

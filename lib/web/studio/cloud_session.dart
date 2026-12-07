@@ -268,7 +268,8 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
     if (key == null || !config.canRead) return placeholder();
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius ?? 0),
-      child: Image.network(config.urlFor(key), width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder()),
+      // A bucket without the web rule still shows its covers, as a plain picture of the page.
+      child: Image.network(config.urlFor(key), width: size, height: size, fit: BoxFit.cover, webHtmlElementStrategy: WebHtmlElementStrategy.fallback, errorBuilder: (_, __, ___) => placeholder()),
     );
   }
 

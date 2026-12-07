@@ -21,10 +21,14 @@ import 'computer_speaker.dart';
 /// Switching "play on a computer" on and off. It stays on whatever screen is shown, and with the phone
 /// locked, until it is switched off.
 class ComputerShare extends ChangeNotifier {
-  ComputerShare({this.keepAlive = const KeepAlive(), this.addressesOf = localIpv4Addresses, Future<WebFiles?> Function()? web, this.port = ComputerServer.defaultPort})
+  ComputerShare({this.keepAlive = const KeepAlive(), this.addressesOf = localIpv4Addresses, Future<WebFiles?> Function()? web, this.port = ComputerServer.defaultPort, this.cloudReady, this.cloud})
       : _web = web ?? BundledWebPlayer.load;
 
   final KeepAlive keepAlive;
+
+  /// The phone's Cloud Library, for the page to play (see [ComputerServer.cloud]).
+  final Future<bool> Function()? cloudReady;
+  final Future<Map<String, Object?>?> Function()? cloud;
   final Future<List<String>> Function() addressesOf;
   final Future<WebFiles?> Function() _web;
   final int port;
@@ -75,6 +79,8 @@ class ComputerShare extends ChangeNotifier {
         onCode: notifyListeners,
         onControl: engine == null ? null : (channel) => _control?.acceptConnection(WebSocketServerChannel(channel, 'computer')),
         onSpeaker: engine == null ? null : _speaker,
+        cloudReady: cloudReady,
+        cloud: cloud,
       );
       final at = await server.start();
       final found = await addressesOf();

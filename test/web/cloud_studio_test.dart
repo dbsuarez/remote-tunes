@@ -12,11 +12,11 @@ import 'package:remote_tunes/features/cloud/cloud_config_store.dart';
 import 'package:remote_tunes/features/cloud/cloud_models.dart';
 import 'package:remote_tunes/features/cloud/cloud_pickers.dart';
 import 'package:remote_tunes/features/cloud/cloud_service.dart';
+import 'package:remote_tunes/web/play_where.dart';
 import 'package:remote_tunes/web/studio/browser_audio.dart';
 import 'package:remote_tunes/web/studio/cloud_session.dart';
 import 'package:remote_tunes/web/studio/cloud_studio.dart';
 import 'package:remote_tunes/web/studio/panel_layout.dart';
-import 'package:remote_tunes/web/web_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeAudio implements BrowserAudio {
@@ -255,7 +255,6 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      var here = true;
       await tester.pumpWidget(ProviderScope(
         overrides: [
           cloudConfigProvider.overrideWith((ref) async => cfg),
@@ -266,11 +265,9 @@ void main() {
         ],
         child: MaterialApp(
           theme: ThemeData.dark(),
-          home: StatefulBuilder(
-            builder: (context, setState) => CloudStudio(
-              audio: () => audio,
-              modeSwitch: StudioModeSwitch(here: here, onChanged: (v) => setState(() => here = v)),
-            ),
+          home: CloudStudio(
+            audio: () => audio,
+            modeSwitch: PlayWhereButton(choice: const PlayChoice(PlayMode.standalone, PlayFrom.cloud), onPressed: () {}),
           ),
         ),
       ));
@@ -289,10 +286,9 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await open(tester);
       expect(find.byKey(const Key('panel-left')), findsOneWidget);
-      expect(find.byKey(const Key('studio-mode')), findsOneWidget);
+      expect(find.byKey(const Key('play-where')), findsOneWidget);
       expect(find.byKey(const ValueKey('lib-playlist-1')), findsOneWidget);
       expect(find.byKey(const ValueKey('song-1')), findsOneWidget);
-      expect(find.text('Play here'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('song-2')));
       await tester.pump();
       await tester.pump();
@@ -339,7 +335,7 @@ void main() {
     testWidgets('with no public address it says what to do', (tester) async {
       await open(tester, cfg: const CloudConfig());
       expect(find.byKey(const Key('cloud-studio-setup')), findsOneWidget);
-      expect(find.byKey(const Key('studio-mode')), findsOneWidget, reason: 'the way back is still there');
+      expect(find.byKey(const Key('play-where')), findsOneWidget, reason: 'the way back is still there');
       expect(find.byKey(const Key('panel-left')), findsNothing);
       await done(tester);
     });
@@ -351,12 +347,6 @@ void main() {
       await done(tester);
     });
 
-    test('the page opens on its own player unless the owner chose to control the phone', () async {
-      SharedPreferences.setMockInitialValues({});
-      expect(WebStorage(await SharedPreferences.getInstance()).playHere, isTrue);
-      SharedPreferences.setMockInitialValues({'rt.web.play_here': false});
-      expect(WebStorage(await SharedPreferences.getInstance()).playHere, isFalse);
-    });
 
     test('panel sizes are only what the studio needs', () {
       expect(StudioSizes().rightOpen, isTrue);
