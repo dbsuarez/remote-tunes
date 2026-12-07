@@ -15,7 +15,7 @@ class ComputerScreen extends ConsumerWidget {
   Future<void> _start(WidgetRef ref) async {
     final core = await ref.read(playerCoreProvider.future);
     final settings = await ref.read(settingsRepositoryProvider).load();
-    await ref.read(computerShareProvider).start(core.library, settings.deviceName);
+    await ref.read(computerShareProvider).start(core.library, settings.deviceName, engine: core.engine, sleepTimer: core.sleepTimer);
   }
 
   @override
@@ -41,6 +41,17 @@ class ComputerScreen extends ConsumerWidget {
             Text('2. Type these digits there:', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(share.code, key: const Key('computer-code'), style: big?.copyWith(letterSpacing: 8)),
+            if (share.following)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: ListTile(
+                  key: Key('computer-following'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.speaker_rounded),
+                  title: Text('A computer is playing your music'),
+                  subtitle: Text('The buttons here work it. This phone stays silent.'),
+                ),
+              ),
             const SizedBox(height: 24),
             FilledButton.tonalIcon(
               key: const Key('computer-stop'),

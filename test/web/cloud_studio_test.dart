@@ -53,6 +53,9 @@ class FakeAudio implements BrowserAudio {
   Future<void> setVolume(double v) async => calls.add('volume ${v.toStringAsFixed(2)}');
 
   @override
+  Future<void> setSpeed(double speed) async => calls.add('speed $speed');
+
+  @override
   Stream<Duration> get position => _pos.stream;
   @override
   Stream<Duration?> get duration => _dur.stream;

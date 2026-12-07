@@ -10,16 +10,18 @@ import '../player/queue_aware_engine.dart';
 import '../karaoke/stage_lyrics.dart';
 import '../player/queue/playable_song.dart';
 import '../player/server/player_library.dart';
-import 'cast_file_server.dart';
-import 'tv_link.dart';
+import 'cast_ports.dart';
 import 'tv_protocol.dart';
 
 class TvCastController {
-  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.resendEvery = const Duration(seconds: 4)});
+  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.pauseAtEnd = false, this.resendEvery = const Duration(seconds: 4)});
 
   final QueueAwareEngine engine;
-  final CastFileServer server;
-  final TvLink link;
+  final CastSource server;
+  final CastLink link;
+
+  /// The music is paused when the casting ends, instead of coming out of this phone's speaker.
+  final bool pauseAtEnd;
 
   /// Where the words of a song come from.
   final PlayerLibrary library;
@@ -32,6 +34,8 @@ class TvCastController {
   String? _songKey;
   String? _readyKey;
   bool _playing = false;
+  double _volume = 1;
+  double _speed = 1;
 
   // Where the song was last told to the TV, and when: the position it should be at now, to see a jump.
   int _refMs = 0;
@@ -54,12 +58,10 @@ class TvCastController {
     _changed(engine.state);
   }
 
-  int _expectedMs() => _refMs + (_playing ? DateTime.now().difference(_refAt).inMilliseconds : 0);
+  int _expectedMs() => _refMs + (_playing ? (DateTime.now().difference(_refAt).inMilliseconds * _speed).round() : 0);
 
   /// How the TV gets [song]: a file of this phone from this phone's server, an internet or cloud song from its own address.
-  Map<String, Object?> _where(PlayableSong song) => song.isUrl
-      ? {'url': song.url}
-      : {'path': '/cast/audio/${song.id}', 'port': server.port, 'key': server.key};
+  Map<String, Object?> _where(PlayableSong song) => song.isUrl ? {'url': song.url} : server.audioAt(song.id);
 
   /// What is told to know a song by: its address, or its library number.
   String _keyOf(PlayableSong song) => song.isUrl ? song.url! : 'lib:${song.id}';
@@ -78,27 +80,33 @@ class TvCastController {
     if (key != _songKey) {
       _songKey = key;
       _playing = s.isPlaying;
+      _volume = s.volume;
+      _speed = s.speed;
       _refMs = ms;
       _refAt = DateTime.now();
       link.send(TvTo.cast, {
         ..._where(song),
         'title': s.title,
         'artist': s.artist,
-        if (song.isUrl) 'artUrl': song.imageUrl else 'art': '/cast/art/${song.id}',
+        if (song.isUrl) 'artUrl': song.imageUrl else 'art': server.artAt(song.id),
         'durationMs': s.durationSeconds * 1000,
         'positionMs': ms,
         'playing': s.isPlaying,
+        'volume': s.volume,
+        'speed': s.speed,
       });
       unawaited(_sendLyrics(song, key, s.durationSeconds));
       _sendNext();
       return;
     }
     final jumped = (ms - _expectedMs()).abs() > 2500;
-    if (s.isPlaying != _playing || jumped) {
+    if (s.isPlaying != _playing || s.volume != _volume || s.speed != _speed || jumped) {
       _playing = s.isPlaying;
+      _volume = s.volume;
+      _speed = s.speed;
       _refMs = ms;
       _refAt = DateTime.now();
-      link.send(TvTo.castState, {'positionMs': ms, 'playing': s.isPlaying});
+      link.send(TvTo.castState, {'positionMs': ms, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed});
     }
     _sendNext();
   }
@@ -135,7 +143,7 @@ class TvCastController {
     _playing = s.isPlaying;
     _refMs = s.positionSeconds * 1000;
     _refAt = DateTime.now();
-    link.send(TvTo.castState, {'positionMs': _refMs, 'playing': s.isPlaying});
+    link.send(TvTo.castState, {'positionMs': _refMs, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed});
   }
 
   /// What was pressed on the TV's remote.
@@ -156,14 +164,20 @@ class TvCastController {
     }
   }
 
-  /// The music comes back to this phone's speaker.
-  Future<void> stop() async {
+  /// The music comes back to this phone's speaker ([pause]: paused; by default as [pauseAtEnd] says).
+  Future<void> stop({bool? pause}) async {
     if (!_on) return;
     _on = false;
     _timer?.cancel();
     await _states?.cancel();
     await _asks?.cancel();
     if (!link.isLost) link.send(TvTo.castStop);
+    if (pause ?? pauseAtEnd) {
+      // Before the sound is given back, so none of it comes out here.
+      try {
+        await engine.pause();
+      } catch (_) {}
+    }
     try {
       await engine.setSilent(false);
     } catch (_) {}

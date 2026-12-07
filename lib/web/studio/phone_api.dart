@@ -22,6 +22,9 @@ class PhoneApi {
 
   Uri _at(String path) => Uri.parse('$base/$path');
 
+  /// The address of one of the phone's web sockets (the browser sends the pairing cookie with it).
+  Uri socket(String path) => _at(path).replace(scheme: 'ws');
+
   static Map<String, dynamic>? _object(http.Response r) {
     try {
       final j = jsonDecode(utf8.decode(r.bodyBytes));

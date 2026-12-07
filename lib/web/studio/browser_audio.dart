@@ -14,6 +14,7 @@ abstract class BrowserAudio {
   Future<void> pause();
   Future<void> seek(Duration to);
   Future<void> setVolume(double volume);
+  Future<void> setSpeed(double speed);
 
   /// Where the song is, about every fifth of a second while it plays.
   Stream<Duration> get position;
@@ -90,6 +91,9 @@ class JustAudioBrowser implements BrowserAudio {
 
   @override
   Future<void> setVolume(double volume) => _player.setVolume(volume.clamp(0.0, 1.0));
+
+  @override
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed.clamp(0.25, 4.0));
 
   @override
   Stream<Duration> get position => _player.positionStream;

@@ -10,6 +10,8 @@ import 'dart:typed_data';
 
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
+import 'package:shelf_web_socket/shelf_web_socket.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/protocol/library_models.dart';
 import '../../core/serve_file.dart';
@@ -22,7 +24,7 @@ abstract class WebFiles {
 }
 
 class ComputerServer {
-  ComputerServer({required this.library, required this.web, required this.name, this.wantedPort = defaultPort, this.onCode, math.Random? random})
+  ComputerServer({required this.library, required this.web, required this.name, this.wantedPort = defaultPort, this.onCode, this.onControl, this.onSpeaker, math.Random? random})
       : _random = random ?? math.Random.secure() {
     code = _newCode();
     _key = base64Url.encode(List<int>.generate(24, (_) => _random.nextInt(256)));
@@ -43,6 +45,12 @@ class ComputerServer {
 
   /// The digits were changed (the screen shows the new ones).
   final void Function()? onCode;
+
+  /// A paired computer opened the line that controls this phone (and reads its library as it goes).
+  final void Function(WebSocketChannel channel)? onControl;
+
+  /// A paired computer offers to be this phone's speaker.
+  final void Function(WebSocketChannel channel)? onSpeaker;
 
   final math.Random _random;
   HttpServer? _http;
@@ -78,6 +86,8 @@ class ComputerServer {
       if (segments.isNotEmpty && segments.first == 'phone') return await _phone(request, segments.sublist(1));
       if (request.method != 'GET' && request.method != 'HEAD') return Response(405);
       return await _page(request.url.path);
+    } on HijackException {
+      rethrow; // how a web socket takes the connection over
     } catch (_) {
       return Response.internalServerError(body: 'The phone could not answer that.');
     }
@@ -125,6 +135,8 @@ class ComputerServer {
     if (what == 'pair' && request.method == 'POST') return _pair(request);
     if (!_paired(request)) return _json({'error': 'Type the digits shown on the phone.'}, status: 401);
     if (request.method != 'GET' && request.method != 'HEAD') return Response(405);
+    if (what == 'control') return _socket(request, onControl);
+    if (what == 'speaker') return _socket(request, onSpeaker);
     if (what == 'library') return _json(await _catalog());
     final id = path.length == 2 ? int.tryParse(path[1]) : null;
     if (id == null) return Response.notFound('No such thing.');
@@ -140,6 +152,16 @@ class ComputerServer {
         return _json((await library.lyrics(id)).toJson());
     }
     return Response.notFound('No such thing.');
+  }
+
+  Future<Response> _socket(Request request, void Function(WebSocketChannel)? take) async {
+    // Only from the page this server itself handed out, not from another site open in the same browser.
+    final origin = Uri.tryParse(request.headers['origin'] ?? '');
+    if (take == null || (origin != null && origin.hasAuthority && origin.authority != request.headers['host'])) {
+      return Response.forbidden('Not allowed.');
+    }
+    // The pings notice a computer that went to sleep: the browser answers them even from a tab that is hidden.
+    return await webSocketHandler((WebSocketChannel channel, String? _) => take(channel), pingInterval: const Duration(seconds: 10))(request);
   }
 
   Future<Response> _pair(Request request) async {

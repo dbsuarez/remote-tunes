@@ -79,7 +79,14 @@ class WebControllerApp extends ConsumerWidget {
       // The address after # may hold a pairing link, not a screen name.
       initialRoute: '/',
       // Served by a phone: its songs play here. Otherwise the page on the internet.
-      home: switch (ref.watch(webPhoneProvider)) { final phone? => PhoneStudio(api: phone), null => const WebHome() },
+      home: switch (ref.watch(webPhoneProvider)) {
+        final phone? => PhoneStudio(
+            api: phone,
+            initialFollow: ref.read(webStorageProvider).followPhone,
+            onFollow: ref.read(webStorageProvider).setFollowPhone,
+          ),
+        null => const WebHome(),
+      },
     );
   }
 }

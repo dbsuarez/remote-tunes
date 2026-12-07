@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:remote_tunes/core/protocol/library_models.dart';
 import 'package:remote_tunes/features/computer/computer_server.dart';
+import 'package:remote_tunes/features/player/queue/playable_song.dart';
 import 'package:remote_tunes/features/player/server/player_library.dart';
 
 /// Three songs (the third one's file is gone), one playlist, all with the same audio file and cover.
@@ -30,6 +31,17 @@ class FakeComputerLibrary implements PlayerLibrary {
   @override
   Future<LibraryPage<RemotePlaylist>> playlists({String query = '', int offset = 0, int limit = 50}) async =>
       LibraryPage(items: offset == 0 ? const [RemotePlaylist(id: 7, name: 'My Mix', songCount: 2)] : const [], total: 1, offset: offset);
+
+  @override
+  bool isFavorite(int songId) => false;
+
+  @override
+  Future<List<PlayableSong>> playableByIds(List<int> ids) async => [for (final id in ids) song(id)];
+
+  PlayableSong song(int id) {
+    final s = all.firstWhere((s) => s.id == id);
+    return PlayableSong(id: id, title: s.title, artist: s.artist, album: s.album, filePath: audio.path, durationSeconds: 200);
+  }
 
   @override
   Future<File?> audioFileFor(int songId) async => songId == 11 || songId == 12 ? audio : null;

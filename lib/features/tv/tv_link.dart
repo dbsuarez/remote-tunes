@@ -8,9 +8,10 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/keep_alive.dart';
 import '../karaoke/karaoke_engine.dart' show KaraokeException;
+import 'cast_ports.dart';
 import 'tv_protocol.dart';
 
-class TvLink {
+class TvLink implements CastLink {
   TvLink._(this._channel, this.tv, this.token, this._sub) {
     // With the screen locked the phone would stop the app and the TV would lose it: keep it running for as long as the link
     // lives.
@@ -26,6 +27,7 @@ class TvLink {
   final StreamSubscription<dynamic> _sub;
 
   /// The name of the TV.
+  @override
   final String tv;
 
   /// For the next time (the four digits are not asked again).
@@ -35,10 +37,13 @@ class TvLink {
   final _lost = Completer<void>();
 
   /// What the TV says (everything after its welcome).
+  @override
   Stream<Map<String, Object?>> get messages => _messages.stream;
 
   /// Completes when the TV is gone (turned off, the Wi-Fi went, or the person on the TV went back).
+  @override
   Future<void> get lost => _lost.future;
+  @override
   bool get isLost => _lost.isCompleted;
 
   /// Connects to the TV at [host]:[port] and says who this phone is; with the [pin] shown on the TV, or the [token] it gave before.
@@ -96,6 +101,7 @@ class TvLink {
     unawaited(keepAlive.release(_holder));
   }
 
+  @override
   void send(String kind, [Map<String, Object?> data = const {}]) {
     if (isLost) return;
     try {
@@ -104,6 +110,7 @@ class TvLink {
   }
 
   /// Says goodbye and lets go.
+  @override
   Future<void> release() async {
     send(TvTo.bye);
     await _sub.cancel();

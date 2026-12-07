@@ -246,7 +246,13 @@ While controlling, Now Playing has **Play on this phone too**. Both phones play 
 2. On the computer, open the address the phone shows (like `http://192.168.1.5:8737`) in Chrome or Edge.
 3. Type the six digits shown on the phone. The web player opens with the phone's songs and playlists; the sound plays on the computer.
 
-It keeps working with the phone locked, until you press **Stop** (a notification shows while it is on). The pairing lasts until you stop it. The refresh button at the top reads the songs again after you add some. It does not control what the phone itself plays (that is *From a web page*, below). Use it on a Wi-Fi you trust: the connection is not encrypted.
+At the top of the page choose how it plays:
+- **Follow the phone** (the usual one): the phone is still the player, the computer is its speaker. Play, pause, skip and seek from the phone, its lock screen or the page; it is one queue. The phone's speaker stays quiet. If the computer is closed, sleeps or loses the Wi-Fi, the phone pauses. The phone's equalizer and crossfade do not apply to the sound on the computer.
+- **On its own:** the computer picks and plays songs by itself, and what the phone plays is not touched.
+
+After reloading the page, click **Open the player** once (a browser plays no sound before a click). One computer follows at a time: a second one takes over.
+
+It keeps working with the phone locked, until you press **Stop** (a notification shows while it is on). The pairing lasts until you stop it. The refresh button at the top reads the songs again after you add some. Use it on a Wi-Fi you trust: the connection is not encrypted.
 
 ### From a web page
 The web page shows each playlist with the cover of its first song. Its Cloud Library keys can be typed in, or filled in from a text file on the computer.

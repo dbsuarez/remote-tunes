@@ -211,6 +211,7 @@ class PlayerServer {
     this.pairingTtl = AppConstants.pairingCodeTtl,
     this.staleTimeout = AppConstants.connectionTimeout,
     this.maxCodeAttempts = 3,
+    this.trustConnections = false,
     this.ticketTtl = const Duration(minutes: 5),
     Random? random,
     MonoClock? clock,
@@ -257,6 +258,10 @@ class PlayerServer {
   final Duration pairingTtl;
   final Duration staleTimeout;
   final int maxCodeAttempts;
+
+  /// Every connection handed to this server is paired at once, with no code and no question: whoever
+  /// hands it over has already checked who it is (a computer that typed the phone's digits).
+  final bool trustConnections;
   final Duration ticketTtl;
   final Random _random;
 
@@ -1049,6 +1054,15 @@ class PlayerServer {
       if (identical(_pending, p)) _finishPending(p, PairingStatus.expired);
     });
     _pending = p;
+
+    if (trustConnections) {
+      p
+        ..codeVerified = true
+        ..accepted = true
+        ..codeRequestId = msg.requestId;
+      _completePairing(p);
+      return;
+    }
 
     _send(
       conn,

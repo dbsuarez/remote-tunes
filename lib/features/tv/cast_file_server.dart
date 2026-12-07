@@ -11,8 +11,9 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 
 import '../../core/serve_file.dart';
 import '../player/server/player_library.dart';
+import 'cast_ports.dart';
 
-class CastFileServer {
+class CastFileServer implements CastSource {
   CastFileServer(this.library);
 
   final PlayerLibrary library;
@@ -23,11 +24,19 @@ class CastFileServer {
 
   int get port => _http?.port ?? 0;
 
+  @override
+  Map<String, Object?> audioAt(int songId) => {'path': '/cast/audio/$songId', 'port': port, 'key': key};
+
+  @override
+  String artAt(int songId) => '/cast/art/$songId';
+
+  @override
   Future<int> start() async {
     _http ??= await shelf_io.serve(_handle, InternetAddress.anyIPv4, 0);
     return _http!.port;
   }
 
+  @override
   Future<void> stop() async {
     await _http?.close(force: true);
     _http = null;

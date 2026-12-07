@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.81 — The computer follows the phone
+- **Play on a computer, now in step with the phone:** the phone stays the player and the computer is its speaker. One queue and one position: play, pause, skip and seek from the phone, its lock screen or the web page. It plays on with the phone locked.
+- **A switch on the web page:** *Follow the phone* (the new way) or *On its own* (the computer picks and plays by itself, as before).
+- **If the computer goes away** (tab closed, asleep, Wi-Fi lost) the phone pauses instead of starting to play out loud.
+- **Missing covers:** a cover the phone could show but could not shrink for another screen now reaches the computer, the TV and the other phone.
+
 ## 1.0.80 — Equalizer fixes, TV updates, one song menu
 - **Songs play again on phones that refused the equalizer:** on some phones every song failed to load with the equalizer on, and the crossfade retried over and over. The equalizer is now set up only after a song is loaded, and a fade that fails is not tried again for that song.
 - **Studio engine, a new equalizer:** the old one was rough and barely worked. It is replaced with eight proper filters. The extra *Equalizer on the studio engine* switch is gone: the one equalizer switch does it. What the studio engine cannot do is marked on the page.

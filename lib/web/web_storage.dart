@@ -62,6 +62,11 @@ class WebStorage {
 
   Future<void> setPlayHere(bool v) => _prefs.setBool(_kPlayHere, v);
 
+  /// On a page served by a phone: follow it (true, the way it opens) or play on its own.
+  bool get followPhone => _prefs.getBool('rt.web.follow_phone') ?? true;
+
+  Future<void> setFollowPhone(bool v) => _prefs.setBool('rt.web.follow_phone', v);
+
   // ------------------------------------------------------------------- name
 
   String get deviceName {
