@@ -77,4 +77,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Where should the music play?'), findsOneWidget);
   });
+
+  testWidgets('at the top of a page it is only an icon, even in a wide window; its tip says where it plays', (tester) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var pressed = 0;
+    for (final (choice, icon) in [
+      (PlayChoice.onPhone, Icons.phone_android_rounded),
+      (PlayChoice.inSync, Icons.speaker_group_rounded),
+      (const PlayChoice(PlayMode.standalone, PlayFrom.cloud), Icons.computer_rounded),
+    ]) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(child: PlayWhereButton(choice: choice, onPressed: () => pressed++)))));
+      expect(find.byIcon(icon), findsOneWidget);
+      expect(find.byType(Text), findsNothing);
+      expect(find.byTooltip('Playing on: ${choice.label}. Press to change.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('play-where')));
+    }
+    expect(pressed, 3);
+  });
 }

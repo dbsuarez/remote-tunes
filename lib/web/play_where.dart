@@ -238,29 +238,24 @@ Future<PlayChoice?> showPlayWhere(BuildContext context, {required PlayChoice cur
   );
 }
 
-/// At the top of every page: where it plays now; pressing it asks again.
+/// At the top of every page: an icon for where it plays now (the tip says it in words); pressing it asks again.
 class PlayWhereButton extends StatelessWidget {
   const PlayWhereButton({super.key, required this.choice, required this.onPressed});
 
   final PlayChoice choice;
   final VoidCallback? onPressed;
 
-  static const wordsFrom = 1100.0;
-
   @override
   Widget build(BuildContext context) {
-    final icon = Icon(choice.mode == PlayMode.phone ? Icons.phone_android_rounded : Icons.speaker_rounded, size: 18);
-    final words = MediaQuery.sizeOf(context).width >= wordsFrom;
-    return Tooltip(
-      message: 'Playing on: ${choice.label}. Press to change.',
-      child: FilledButton.tonal(
-        key: const Key('play-where'),
-        onPressed: onPressed,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [icon, if (words) ...[const SizedBox(width: 8), Text('Playing on: ${choice.label}')], const Icon(Icons.arrow_drop_down_rounded)],
-        ),
-      ),
+    return IconButton.filledTonal(
+      key: const Key('play-where'),
+      tooltip: 'Playing on: ${choice.label}. Press to change.',
+      onPressed: onPressed,
+      icon: Icon(switch (choice.mode) {
+        PlayMode.phone => Icons.phone_android_rounded,
+        PlayMode.sync => Icons.speaker_group_rounded,
+        PlayMode.standalone => Icons.computer_rounded,
+      }),
     );
   }
 }

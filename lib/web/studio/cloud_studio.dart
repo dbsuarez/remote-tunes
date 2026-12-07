@@ -255,7 +255,7 @@ class _CloudStudioState extends ConsumerState<CloudStudio> {
           builder: (ctx) => AlertDialog(title: Text(title), content: Text(text), actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))]),
         );
     if (!config.canWrite) {
-      await showUploadKeysNeeded(context, where: 'this browser', how: 'Under "Playing on" choose Cloud, then ⋮ > Cloud settings to add them.');
+      await showUploadKeysNeeded(context, where: 'this browser', how: 'Under the "Playing on" icon choose Cloud, then ⋮ > Cloud settings to add them.');
       return;
     }
     if (read == null) {
