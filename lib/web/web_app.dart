@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/models/enums.dart';
 import '../core/online/room_code.dart';
 import '../core/online_defaults.dart';
+import '../core/computer_hop.dart';
 import '../core/pairing_qr.dart';
 import '../core/theme/app_theme.dart';
 import '../features/ambience/ambience_remote.dart';
 import '../features/ambience/ambience_view.dart';
+import '../core/protocol/protocol.dart';
 import '../features/controller/controller_client.dart';
 import '../features/controller/controller_views.dart';
 import '../features/controller/remote_session.dart';
@@ -84,6 +86,9 @@ class WebControllerApp extends ConsumerWidget {
             api: phone,
             initialFollow: ref.read(webStorageProvider).followPhone,
             onFollow: ref.read(webStorageProvider).setFollowPhone,
+            hopCode: ref.read(webHopProvider)?.code,
+            back: ref.read(webHopProvider)?.back ?? ref.read(webStorageProvider).remoteBack,
+            goTo: ref.read(webGoToProvider),
           ),
         null => const WebHome(),
       },
@@ -215,6 +220,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
         brand: 'RemoteTunes',
         modeSwitch: modeSwitch,
         actions: [
+          if (ref.watch(webGoToProvider) case final goTo?) ...[_PlayHereButton(client: _client, goTo: goTo), const SizedBox(width: 8)],
           _PhoneMenu(
             name: state.playerName ?? 'Phone',
             onAmbience: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WebAmbiencePage(client: _client))),
@@ -567,6 +573,50 @@ class _WebAmbiencePageState extends State<WebAmbiencePage> {
       ),
     );
   }
+}
+
+/// Moves the sound to this computer: the phone says where it serves its own page, and this tab goes there.
+class _PlayHereButton extends StatefulWidget {
+  const _PlayHereButton({required this.client, required this.goTo});
+
+  final ControllerClient client;
+  final void Function(String url) goTo;
+
+  @override
+  State<_PlayHereButton> createState() => _PlayHereButtonState();
+}
+
+class _PlayHereButtonState extends State<_PlayHereButton> {
+  bool _asking = false;
+
+  Future<void> _go() async {
+    setState(() => _asking = true);
+    String? problem;
+    try {
+      final r = await widget.client.sendCommandForResult(RemoteActions.computerLink, const {}, const Duration(seconds: 20));
+      final addresses = r['addresses'];
+      final address = addresses is List && addresses.isNotEmpty ? '${addresses.first}' : '';
+      if (Uri.tryParse(address)?.scheme == 'http') {
+        widget.goTo(ComputerHop(code: '${r['code']}', back: Uri.base.removeFragment().toString()).linkTo(address));
+      } else {
+        problem = 'The phone gave no address. Is its Wi-Fi on?';
+      }
+    } catch (e) {
+      problem = '$e';
+    }
+    if (!mounted) return;
+    setState(() => _asking = false);
+    if (problem != null) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(problem)));
+  }
+
+  @override
+  Widget build(BuildContext context) => TopBarButton(
+        key: const Key('web-play-on-computer'),
+        icon: Icons.speaker_rounded,
+        label: _asking ? 'Asking the phone…' : 'Play on this computer',
+        tooltip: 'Play on this computer (it must be on the same Wi-Fi as the phone)',
+        onPressed: _asking ? null : _go,
+      );
 }
 
 /// The phone being controlled, by name: what belongs to it is under it.

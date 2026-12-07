@@ -7,7 +7,9 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **Play on a computer, now in step with the phone:** the phone stays the player and the computer is its speaker. One queue and one position: play, pause, skip and seek from the phone, its lock screen or the web page. It plays on with the phone locked.
 - **A switch on the web page:** *Follow the phone* (the new way) or *On its own* (the computer picks and plays by itself, as before).
 - **If the computer goes away** (tab closed, asleep, Wi-Fi lost) the phone pauses instead of starting to play out loud.
-- **Web player, a calmer top bar:** when controlling a phone, its name is one button (*Ambience sounds*, *Disconnect*) and the rest is under ⋮ with words (*Cloud Library*, *Colors*). a cover the phone could show but could not shrink for another screen now reaches the computer, the TV and the other phone.
+- **Web player, a calmer top bar:** when controlling a phone, its name is one button (*Ambience sounds*, *Disconnect*) and the rest is under ⋮ with words (*Cloud Library*, *Colors*).
+- **Play on this computer:** on the web page, while controlling your phone, one button moves the sound to that computer, in the same tab and with nothing to type (same Wi-Fi). **Play on the phone** there takes it back, still playing. The phone can switch its side on by itself; *Play on a computer* has a switch for that.
+- **Missing covers:** a cover the phone could show but could not shrink for another screen now reaches the computer, the TV and the other phone.
 
 ## 1.0.80 — Equalizer fixes, TV updates, one song menu
 - **Songs play again on phones that refused the equalizer:** on some phones every song failed to load with the equalizer on, and the crossfade retried over and over. The equalizer is now set up only after a song is loaded, and a fade that fails is not tried again for that song.

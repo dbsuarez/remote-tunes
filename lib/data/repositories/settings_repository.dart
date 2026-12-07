@@ -59,6 +59,7 @@ class SettingKeys {
   static const onlineSuggestions = 'online_suggestions';
   static const customSkins = 'custom_skins';
   static const remoteAutoStart = 'remote_auto_start';
+  static const remoteComputerStart = 'remote_computer_start';
   static const searchHistory = 'search_history';
   static const lastUpdateCheck = 'last_update_check';
 }
@@ -141,6 +142,7 @@ class AppSettings {
     this.onlineSuggestions = true,
     this.customSkins = const [],
     this.remoteAutoStart = false,
+    this.remoteComputerStart = true,
     this.searchHistory = const [],
     this.lastUpdateCheck = 0,
   });
@@ -269,6 +271,9 @@ class AppSettings {
   /// opens.
   final bool remoteAutoStart;
 
+  /// A connected remote may switch "Play on a computer" on.
+  final bool remoteComputerStart;
+
   /// What was searched for lately, newest first (kept on this phone).
   final List<String> searchHistory;
 
@@ -335,6 +340,7 @@ class AppSettings {
       onlineSuggestions: m[SettingKeys.onlineSuggestions] != 'false',
       customSkins: _decodeSkins(m[SettingKeys.customSkins]),
       remoteAutoStart: m[SettingKeys.remoteAutoStart] == 'true',
+      remoteComputerStart: m[SettingKeys.remoteComputerStart] != 'false',
       searchHistory: _decodeList(m[SettingKeys.searchHistory]),
       lastUpdateCheck: int.tryParse(m[SettingKeys.lastUpdateCheck] ?? '') ?? 0,
     );
@@ -507,6 +513,8 @@ class SettingsRepository {
 
   Future<void> setRemoteAutoStart(bool v) =>
       _put(SettingKeys.remoteAutoStart, v.toString());
+
+  Future<void> setRemoteComputerStart(bool v) => _put(SettingKeys.remoteComputerStart, v.toString());
 
   /// A saved text value by key (for things like the equalizer settings).
   Future<String?> readValue(String key) async {

@@ -9,6 +9,7 @@ import 'package:remote_tunes/core/pairing_qr.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/features/controller/controller_client.dart';
 import 'package:remote_tunes/providers/recent_links.dart';
+import 'package:remote_tunes/web/studio/phone_studio.dart';
 import 'package:remote_tunes/web/web_app.dart';
 import 'package:remote_tunes/web/web_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,6 +94,7 @@ class FakeWebClient extends ControllerClient {
       asked.add({'action': action, ...params});
       return {'state': ambience};
     }
+    if (action == RemoteActions.computerLink) return {'addresses': ['http://192.168.1.5:8737'], 'code': '123456'};
     return {};
   }
 
@@ -126,6 +128,7 @@ void main() {
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
     PairingQr? link,
+    List<String>? jumps,
   }) async {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
@@ -139,6 +142,7 @@ void main() {
         webControllerProvider.overrideWithValue(client),
         webLaunchLinkProvider.overrideWithValue(link),
         recentLinksStoreProvider.overrideWithValue(MemoryRecentLinksStore()),
+        if (jumps != null) webGoToProvider.overrideWithValue(jumps.add),
       ],
       child: const WebControllerApp(),
     ));
@@ -499,6 +503,19 @@ void main() {
       expect(find.byKey(const Key('amb-banner-edit')), findsNothing);
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('Play on this computer sends this tab to the page the phone serves', (tester) async {
+      final jumps = <String>[];
+      await openWeb(tester, jumps: jumps);
+      tester.view.physicalSize = const Size(1600, 900);
+      client.update(const ControllerClientState(status: ControllerStatus.connected, playerName: 'Living Room', route: ConnectionType.online));
+      await settleUi(tester);
+      await tester.tap(find.byKey(const Key('web-play-on-computer')));
+      await settleUi(tester);
+      expect(jumps.single, startsWith('http://192.168.1.5:8737/#/hop?c=123456'));
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     });

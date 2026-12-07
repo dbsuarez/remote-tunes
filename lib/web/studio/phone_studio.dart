@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../core/computer_hop.dart';
 import '../../features/cloud/cloud_models.dart';
 import '../../features/controller/controller_client.dart';
 import '../../features/controller/remote_session.dart';
@@ -19,14 +20,27 @@ import 'studio_shell.dart';
 /// The phone that served the page (null: the page is the one on the internet). Set in `main_web.dart`.
 final webPhoneProvider = Provider<PhoneApi?>((ref) => null);
 
+/// The digits and the way back, when the page was jumped to from the one on the internet.
+final webHopProvider = Provider<ComputerHop?>((ref) => null);
+
+/// Leaves this page for another address, in the same tab (null: not in a browser).
+final webGoToProvider = Provider<void Function(String url)?>((ref) => null);
+
 class PhoneStudio extends StatefulWidget {
-  const PhoneStudio({super.key, required this.api, this.audio, this.socket, this.initialFollow = true, this.onFollow});
+  const PhoneStudio({super.key, required this.api, this.audio, this.socket, this.initialFollow = true, this.onFollow, this.hopCode, this.back, this.goTo});
 
   final PhoneApi api;
 
   /// Opens the web sockets (a test passes its own).
   final SocketOpener? socket;
   final bool initialFollow;
+
+  /// The digits that came with a jump from the internet page: typed for the person, who then follows.
+  final String? hopCode;
+
+  /// Where that page is, and how to go there.
+  final String? back;
+  final void Function(String url)? goTo;
 
   /// The switch was moved (to remember it).
   final ValueChanged<bool>? onFollow;
@@ -81,13 +95,37 @@ class _PhoneStudioState extends State<PhoneStudio> {
       return;
     }
     _name = hello.name;
+    var paired = hello.paired;
+    String? refused;
+    if (widget.hopCode case final code? when !_hopped) {
+      _hopped = true;
+      if (!paired) {
+        refused = await widget.api.pair(code);
+        if (!mounted) return;
+        paired = refused == null;
+      }
+      if (paired) _follow = true;
+    }
     setState(() {
       _busy = false;
-      _message = null;
+      _message = refused;
       _drop();
-      _waiting = hello.paired;
+      _waiting = paired;
     });
   }
+
+  bool _hopped = false;
+
+  /// Back to the page on the internet; a phone being followed takes the music with it.
+  Future<void> _goBack() async {
+    await _followed?.handBack();
+    widget.goTo?.call(widget.back!);
+  }
+
+  List<Widget> _backButton(String label) => [
+        if (widget.back != null && widget.goTo != null)
+          TopBarButton(key: const Key('phone-back'), icon: Icons.phone_android_rounded, label: label, tooltip: label, onPressed: _goBack),
+      ];
 
   /// Paired: the chosen way is started.
   Future<void> _enter() async {
@@ -206,7 +244,7 @@ class _PhoneStudioState extends State<PhoneStudio> {
               session: RemoteSession(client: followed.client, connection: state),
               brand: 'RemoteTunes · $_name',
               modeSwitch: _switcher(),
-              actions: const [WebSkinButton()],
+              actions: [..._backButton('Play on the phone'), const WebSkinButton()],
             );
           }
           final lost = state.status == ControllerStatus.disconnected && state.message != null;
@@ -244,6 +282,7 @@ class _PhoneStudioState extends State<PhoneStudio> {
           brand: 'RemoteTunes · $_name',
           modeSwitch: _switcher(),
           actions: [
+            ..._backButton('Back to the remote'),
             const WebSkinButton(),
             IconButton(key: const Key('phone-refresh'), tooltip: 'Read the songs again', icon: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : _load),
           ],

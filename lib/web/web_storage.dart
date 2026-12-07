@@ -67,6 +67,11 @@ class WebStorage {
 
   Future<void> setFollowPhone(bool v) => _prefs.setBool('rt.web.follow_phone', v);
 
+  /// On a page a phone serves: the internet page it was jumped to from.
+  String? get remoteBack => _prefs.getString('rt.web.back');
+
+  Future<void> setRemoteBack(String url) => _prefs.setString('rt.web.back', url);
+
   // ------------------------------------------------------------------- name
 
   String get deviceName {

@@ -8,6 +8,9 @@ import 'computer_share.dart';
 /// Kept for as long as the app runs: leaving the screen does not switch it off.
 final computerShareProvider = ChangeNotifierProvider<ComputerShare>((ref) => ComputerShare());
 
+/// Whether a connected remote may switch it on (the web page's "Play on this computer").
+final remoteComputerStartProvider = FutureProvider.autoDispose<bool>((ref) async => (await ref.watch(settingsRepositoryProvider).load()).remoteComputerStart);
+
 /// "Play on a computer": the address to open there, and the digits to type.
 class ComputerScreen extends ConsumerWidget {
   const ComputerScreen({super.key});
@@ -72,6 +75,18 @@ class ComputerScreen extends ConsumerWidget {
               icon: const Icon(Icons.computer_rounded),
               label: Text(share.busy ? 'Starting…' : 'Start'),
             ),
+          const SizedBox(height: 16),
+          SwitchListTile(
+            key: const Key('computer-remote-start'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('A connected remote may turn this on'),
+            subtitle: const Text('So "Play on this computer" on the web page works without touching the phone'),
+            value: ref.watch(remoteComputerStartProvider).valueOrNull ?? true,
+            onChanged: (v) async {
+              await ref.read(settingsRepositoryProvider).setRemoteComputerStart(v);
+              ref.invalidate(remoteComputerStartProvider);
+            },
+          ),
           if (share.problem != null) ...[
             const SizedBox(height: 16),
             Text(share.problem!, key: const Key('computer-problem'), style: TextStyle(color: theme.colorScheme.error)),

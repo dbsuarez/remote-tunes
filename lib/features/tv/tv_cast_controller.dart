@@ -151,6 +151,9 @@ class TvCastController {
     if (m['t'] != TvFrom.ask) return;
     final s = engine.state;
     switch (m['what']) {
+      case 'handBack':
+        // The computer gives the sound back on purpose, so the music goes on here.
+        unawaited(stop(pause: false));
       case 'toggle':
         unawaited(engine.toggle());
       case 'next':

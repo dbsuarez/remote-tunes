@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web/web.dart' as web;
 
+import 'core/computer_hop.dart';
 import 'core/pairing_qr.dart';
 import 'features/cloud/cloud_pickers.dart';
 import 'providers/recent_links.dart';
@@ -31,6 +33,9 @@ Future<void> main() async {
   final localStore = IdbLocalStore();
   // Opened from a Player's QR code? Read it before Flutter rewrites the address.
   final link = PairingQr.fromFragment(Uri.base.fragment);
+  // Or jumped here from the internet page, to hear the phone on this computer?
+  final hop = ComputerHop.fromFragment(Uri.base.fragment);
+  if (hop?.back != null) await storage.setRemoteBack(hop!.back!);
   // Was this page served by a phone ("Play on a computer")? Only a plain http address can be one.
   PhoneApi? phone;
   if (Uri.base.scheme == 'http') {
@@ -43,6 +48,8 @@ Future<void> main() async {
         webStorageProvider.overrideWithValue(storage),
         webLaunchLinkProvider.overrideWithValue(link),
         webPhoneProvider.overrideWithValue(phone),
+        webHopProvider.overrideWithValue(hop),
+        webGoToProvider.overrideWithValue((url) => web.window.location.assign(url)),
         recentLinksStoreProvider.overrideWithValue(WebRecentLinksStore(storage)),
         // Songs to upload are picked from the computer with the browser's file chooser.
         cloudSongPickerProvider.overrideWithValue(pickSongsFromComputer),

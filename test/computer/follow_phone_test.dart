@@ -128,6 +128,23 @@ void main() {
     expect(share.following, isTrue);
   });
 
+  test('the computer can hand the sound back, and the phone plays on', () async {
+    final (computer, _) = await follow();
+    await until(() => share.following, 'followed');
+    await computer.handBack();
+    await until(() => !share.following, 'let go');
+    expect(phone.playing, isTrue);
+  });
+
+  test('a remote that asks gets the address and the digits, started only when the phone allows', () async {
+    expect(await share.link(start: () async => fail('already on'), mayStart: false), {'addresses': share.addresses, 'code': share.code});
+    await share.stop();
+    await expectLater(share.link(start: () async => fail('not allowed'), mayStart: false), throwsA(anything));
+    final after = await share.link(start: () => share.start(FakeComputerLibrary(File('${dir.path}/song.mp3')), 'Phone', engine: engine), mayStart: true);
+    expect(after['code'], share.code);
+    expect(share.isOn, isTrue);
+  });
+
   test('stopping on the phone pauses the music', () async {
     await follow();
     await share.stop();

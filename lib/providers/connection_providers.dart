@@ -18,6 +18,7 @@ import '../features/group/group_native.dart';
 import '../data/repositories/online_history_repository.dart';
 import '../data/repositories/paired_controllers_store.dart';
 import '../data/repositories/settings_repository.dart';
+import '../features/computer/computer_screen.dart' show computerShareProvider;
 import '../features/controller/controller_client.dart';
 import '../features/controller/discovery.dart';
 import '../features/controller/trusted_players.dart';
@@ -232,6 +233,14 @@ final playerHostProvider = FutureProvider.autoDispose<PlayerHost>((ref) async {
     advertiser: plan.runLocal ? BonsoirPlayerAdvertiser() : null,
     library: core.library,
     ambience: core.ambience,
+    computerLink: () async {
+      final share = ref.read(computerShareProvider);
+      final now = await ref.read(settingsRepositoryProvider).load();
+      return share.link(
+        mayStart: now.remoteComputerStart,
+        start: () => share.start(core.library, now.deviceName, engine: core.engine, sleepTimer: core.sleepTimer),
+      );
+    },
     // Where group play's Auto-align click track is written.
     scratchDir: await getTemporaryDirectory(),
     enableLocal: plan.runLocal,

@@ -99,6 +99,10 @@ class RemoteActions {
   static const setSpeed = 'setSpeed';
   static const getArt = 'getArt';
 
+  /// `{"action":"computerLink"}` -> {addresses: [http://...], code}: where this phone serves its web player
+  /// ("Play on a computer"), switched on if it was off and the phone allows that.
+  static const computerLink = 'computerLink';
+
   /// `{"action":"getAmbience"}` -> {state: AmbienceState json}. The Player's ambience sounds.
   static const getAmbience = 'getAmbience';
 

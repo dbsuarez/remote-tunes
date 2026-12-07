@@ -368,6 +368,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Now Playing:** the row has five buttons; everything else is in ⋮. Set a sleep timer: a moon button appears; disable it: it goes. Cast to a TV: a cast button appears.
 - [ ] **Play on a computer:** menu > Play on a computer > Start; open the address on a computer, type the digits; play, seek, next. Lock the phone and leave it five minutes: it must go on. Stop on the phone: the computer says the phone does not answer.
 - [ ] **Follow the phone:** with the page open, play on the phone: the sound is on the computer only. Pause, next and seek from the phone, the lock screen and the page: both show the same. Lock the phone: it plays on. Close the tab: the phone pauses. Stop on the phone: the computer goes quiet. Switch to *On its own* and play something else.
+- [ ] **Play on this computer** (needs the web page updated by a push): on github.io, connect by room code, play a song, press *Play on this computer*, then *Open the player*: the sound moves from the phone. *Play on the phone*: it comes back, still playing. Try it with the phone locked.
 - [ ] **Covers on the computer:** albums that were blank there now show.
 - [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.
 

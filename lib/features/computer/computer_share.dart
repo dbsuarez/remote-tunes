@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../core/protocol/protocol.dart';
 import '../../core/keep_alive.dart';
 import '../../core/network_addresses.dart';
+import '../player/playback_engine.dart';
 import '../player/queue_aware_engine.dart';
 import '../player/server/player_library.dart';
 import '../player/server/player_server.dart';
@@ -104,6 +106,19 @@ class ComputerShare extends ChangeNotifier {
       _busy = false;
       notifyListeners();
     }
+  }
+
+  /// For a connected remote that wants the sound on its own computer: where to go and the digits. [start]
+  /// switches it on when it is off and [mayStart].
+  Future<Map<String, Object?>> link({required Future<void> Function() start, required bool mayStart}) async {
+    if (!isOn) {
+      if (!mayStart) {
+        throw PlaybackException(ErrorCodes.permissionDenied, 'On the phone, open "Play on a computer" and press Start.');
+      }
+      await start();
+      if (!isOn) throw PlaybackException(ErrorCodes.playbackFailed, problem ?? 'It could not be started on the phone.');
+    }
+    return {'addresses': addresses, 'code': code};
   }
 
   /// A computer is the speaker now (the one before, if any, is let go).

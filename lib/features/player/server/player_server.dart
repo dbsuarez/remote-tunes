@@ -206,6 +206,7 @@ class PlayerServer {
     this.advertiser,
     this.library,
     this.ambience,
+    this.computerLink,
     this.enableLocal = true,
     this.continueWithoutLocal = false,
     this.pairingTtl = AppConstants.pairingCodeTtl,
@@ -248,6 +249,9 @@ class PlayerServer {
 
   /// Ambience on this phone, for Controllers (null: not offered).
   final AmbienceControls? ambience;
+
+  /// Where this phone serves its web player, for `computerLink` (null: not offered).
+  final Future<Map<String, Object?>> Function()? computerLink;
 
   /// False for "Online only": no local server is opened on the network.
   final bool enableLocal;
@@ -1407,6 +1411,12 @@ class PlayerServer {
         final bytes =
             await _library.artThumbnail(_requiredInt(p, 'songId'), size: size);
         return bytes == null ? const {} : {'art': base64Encode(bytes)};
+      case RemoteActions.computerLink:
+        final link = computerLink;
+        if (link == null) {
+          throw PlaybackException(ErrorCodes.invalidAction, "This Player can't play on a computer.");
+        }
+        return await link();
       case RemoteActions.getAmbience:
       case RemoteActions.ambience:
         final sounds = ambience;

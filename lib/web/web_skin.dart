@@ -56,6 +56,23 @@ class _SkinRow extends StatelessWidget {
       );
 }
 
+/// A button of the top bar with its words where there is room, and only its picture where there is not.
+class TopBarButton extends StatelessWidget {
+  const TopBarButton({super.key, required this.icon, required this.label, required this.tooltip, required this.onPressed});
+
+  static const wordsFrom = 1200.0;
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.sizeOf(context).width < wordsFrom
+      ? IconButton.filledTonal(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon))
+      : Tooltip(message: tooltip, child: FilledButton.tonalIcon(onPressed: onPressed, icon: Icon(icon, size: 18), label: Text(label)));
+}
+
 /// One line of the ⋮ at the top of the page.
 class WebMenuItem {
   const WebMenuItem({required this.key, required this.icon, required this.label, required this.run});

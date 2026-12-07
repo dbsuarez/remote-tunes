@@ -35,6 +35,9 @@ class FollowPhone {
     await client.connect(host: 'phone', port: 1, deviceName: 'Computer', mode: ConnectionMode.localOnly);
   }
 
+  /// The sound goes back to the phone, which plays on (leaving any other way pauses it).
+  Future<void> handBack() => speaker.handBack();
+
   Future<void> dispose() async {
     await speaker.stop();
     await client.disconnect();
@@ -158,6 +161,7 @@ class PhoneSpeaker {
   }
 
   void _lost() {
+    if (!_on && !_released.isCompleted) _released.complete();
     _channel = null;
     _loaded = false;
     _playing = false;
@@ -211,6 +215,18 @@ class PhoneSpeaker {
   Future<void> _seek(int ms) async {
     _positionMs = ms;
     await audio.seek(Duration(milliseconds: ms));
+  }
+
+  final _released = Completer<void>();
+
+  /// Asks the phone to take the music back, and waits (a little) for it to let this speaker go.
+  Future<void> handBack() async {
+    final channel = _channel;
+    if (channel == null) return;
+    _on = false; // not to be taken up again
+    _again?.cancel();
+    channel.sink.add(tvEncode(TvFrom.ask, {'what': 'handBack'}));
+    await _released.future.timeout(const Duration(seconds: 2), onTimeout: () {});
   }
 
   Future<void> stop() async {
