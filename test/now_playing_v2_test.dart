@@ -186,10 +186,10 @@ void main() {
     expect(log, ['HapticFeedbackType.selectionClick']);
   });
 
-  testWidgets('the speed and the sleep timer are icons in the same row', (tester) async {
+  testWidgets('the speed and the sleep timer are in the "more" menu', (tester) async {
     await open(tester, state());
     expect(find.byKey(const Key('np-more')), findsOneWidget);
-    expect(find.byTooltip('Set sleep timer'), findsOneWidget);
+    expect(find.byTooltip('Set sleep timer'), findsNothing, reason: 'a button only while a timer runs');
     expect(find.text('Sleep timer'), findsNothing, reason: 'no separate card any more');
 
     await tester.tap(find.byKey(const Key('np-more')));
@@ -199,7 +199,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('1.5×'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Set sleep timer'));
+    await tester.tap(find.byKey(const Key('np-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('np-sleep')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sleep-ok')));
     await tester.pumpAndSettle();

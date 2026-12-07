@@ -68,3 +68,6 @@ docs/ambiance/
 # MemPalace per-project files (issue #185)
 mempalace.yaml
 entities.json
+
+# Made before a build (tool/pack_web_player.dart)
+assets/web_player/*.zip

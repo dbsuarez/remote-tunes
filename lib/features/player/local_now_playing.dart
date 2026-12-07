@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/protocol/protocol.dart';
+import '../music/cast_control.dart';
 import '../music/now_playing_view.dart';
 import 'local_session.dart';
 import 'queue_aware_engine.dart';
@@ -22,16 +23,18 @@ class LocalNowPlaying extends StatefulWidget {
     this.onOpenLibrary,
     this.lyricsRequests,
     this.visualizer,
-    this.visualizerButton,
-    this.castButton,
+    this.visualizerOn,
+    this.onVisualizer,
+    this.cast,
     this.options = const NowPlayingOptions(),
   });
 
   /// How Now Playing behaves (from the settings).
   final NowPlayingOptions options;
 
-  final Widget? visualizerButton;
-  final Widget? castButton;
+  final bool? visualizerOn;
+  final void Function(BuildContext context)? onVisualizer;
+  final CastControl? cast;
 
   final Widget Function(bool isPlaying)? visualizer;
   final Listenable? lyricsRequests;
@@ -105,8 +108,9 @@ class _LocalNowPlayingState extends State<LocalNowPlaying> {
       onOpenLibrary: widget.onOpenLibrary,
       lyricsRequests: widget.lyricsRequests,
       visualizer: widget.visualizer,
-      visualizerButton: widget.visualizerButton,
-      castButton: widget.castButton,
+      visualizerOn: widget.visualizerOn,
+      onVisualizer: widget.onVisualizer,
+      cast: widget.cast,
       options: widget.options,
     );
   }

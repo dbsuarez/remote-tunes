@@ -50,10 +50,19 @@ class SpeedButton extends StatelessWidget {
   }
 }
 
-/// The "more" button of Now Playing: what is used now and then (the speed, the song's details), so the row stays short.
-/// A speed that is not normal shows on the button.
+/// The "more" button of the quick-action row: what is not worth a button of its own.
 class NowPlayingMore extends StatelessWidget {
-  const NowPlayingMore({super.key, required this.speed, required this.enabled, required this.onSpeed, this.onEdit});
+  const NowPlayingMore({
+    super.key,
+    required this.speed,
+    required this.enabled,
+    required this.onSpeed,
+    this.onEdit,
+    this.onSleep,
+    this.visualizerOn,
+    this.onVisualizer,
+    this.onCast,
+  });
 
   final double speed;
   final bool enabled;
@@ -61,6 +70,16 @@ class NowPlayingMore extends StatelessWidget {
 
   /// Null when the song's details cannot be changed here (an internet song, another phone's).
   final VoidCallback? onEdit;
+
+  /// Opens the sleep timer (null: it is running, and has its own button in the row).
+  final VoidCallback? onSleep;
+
+  /// Whether the visualizer shows (null: there is none here).
+  final bool? visualizerOn;
+  final VoidCallback? onVisualizer;
+
+  /// Sends the music to a TV (null: not here, or it is there already and has its own button).
+  final VoidCallback? onCast;
 
   Future<void> _chooseSpeed(BuildContext context) async {
     final chosen = await showModalBottomSheet<double>(
@@ -85,29 +104,34 @@ class NowPlayingMore extends StatelessWidget {
     onSpeed(chosen);
   }
 
+  static PopupMenuItem<String> _item(String value, IconData icon, String text, {bool enabled = true}) => PopupMenuItem(
+        key: ValueKey('np-$value'),
+        value: value,
+        enabled: enabled,
+        child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(icon), title: Text(text)),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final changed = speed != 1.0;
     return PopupMenuButton<String>(
       key: const Key('np-more'),
-      tooltip: 'More: playback speed, edit info',
-      onSelected: (v) => v == 'speed' ? _chooseSpeed(context) : onEdit?.call(),
+      tooltip: 'More',
+      onSelected: (v) => switch (v) {
+        'speed' => _chooseSpeed(context),
+        'sleep' => onSleep?.call(),
+        'visualizer' => onVisualizer?.call(),
+        'cast' => onCast?.call(),
+        _ => onEdit?.call(),
+      },
       itemBuilder: (_) => [
-        PopupMenuItem(
-          value: 'speed',
-          enabled: enabled,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.speed_rounded),
-            title: Text('Playback speed (${SpeedButton.label(speed)})'),
-          ),
-        ),
-        if (onEdit != null)
-          const PopupMenuItem(
-            value: 'edit',
-            child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.edit_rounded), title: Text('Edit info')),
-          ),
+        if (onSleep != null) _item('sleep', Icons.bedtime_rounded, 'Sleep timer', enabled: enabled),
+        _item('speed', Icons.speed_rounded, 'Playback speed (${SpeedButton.label(speed)})', enabled: enabled),
+        if (visualizerOn != null)
+          _item('visualizer', Icons.graphic_eq_rounded, visualizerOn! ? 'Hide the visualizer' : 'Show the visualizer'),
+        if (onCast != null) _item('cast', Icons.cast_rounded, 'Play on a TV'),
+        if (onEdit != null) _item('edit', Icons.edit_rounded, 'Edit info'),
       ],
       child: Padding(
         padding: const EdgeInsets.all(12),

@@ -1,4 +1,5 @@
-import '../tv/cast_button.dart';
+import '../computer/computer_screen.dart';
+import '../tv/music_cast.dart';
 import '../music/song_art.dart';
 import '../../core/widgets/default_art.dart';
 import '../cloud/cloud_upload_flow.dart';
@@ -6,7 +7,6 @@ import '../cloud/cloud_library_view.dart';
 import '../cloud/cloud_settings_screen.dart';
 import '../../core/visualizer_position.dart';
 import '../music/group_info_dialog.dart';
-import '../../core/widgets/haptic_button.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -348,6 +348,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         onAmbience: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => AmbienceScreen(remote: remote)),
         ),
+        onComputer: remote
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ComputerScreen())),
         onKaraoke: remote
             ? null
             : () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -473,6 +476,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 }
+
+/// The music on a TV: kept for as long as the app runs, whatever screen is shown.
+final musicCastProvider = Provider.family<MusicCast, PlayerCore>((ref, core) {
+  final cast = MusicCast(engine: core.engine, library: core.library);
+  ref.onDispose(cast.dispose);
+  return cast;
+});
 
 /// What the player is showing right now: this phone's music, or a remote
 /// Player's, with the same few things the tabs need.
@@ -630,19 +640,11 @@ class _Active {
         sleepTimer: core.sleepTimer,
         onOpenLibrary: goLibrary,
         lyricsRequests: lyricsRequests,
-        // Shows or hides the visualizer without going to Settings.
         options: options,
-        castButton: CastButton(key: const ValueKey('cast-music-button'), engine: core.engine, library: core.library),
-        visualizerButton: Builder(
-          builder: (context) => HapticButton(
-            kind: HapticKind.selection,
-            tooltip: visualizer ? 'Hide the visualizer' : 'Show the visualizer',
-            onPressed: () =>
-                switchVisualizer(context, ref.read(settingsRepositoryProvider), !visualizer),
-            icon: Icon(Icons.graphic_eq_rounded,
-                color: visualizer ? Theme.of(context).colorScheme.primary : null),
-          ),
-        ),
+        cast: ref.watch(musicCastProvider(core)),
+        // Shows or hides the visualizer without going to Settings.
+        visualizerOn: visualizer,
+        onVisualizer: (context) => switchVisualizer(context, ref.read(settingsRepositoryProvider), !visualizer),
         visualizer: visualizer
             ? (playing) => VisualizerStrip(
                   isPlaying: playing,

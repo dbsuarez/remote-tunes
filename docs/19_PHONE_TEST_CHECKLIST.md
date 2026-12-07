@@ -365,6 +365,9 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Song menu:** search for a song, ⋮ > Edit info, save; the new title shows in the queue and on Now Playing. Now Playing > ⋮ > Edit info and Playback speed.
 - [ ] **Queues** open at the song playing: Queue tab, the other phone's Queue tab, the queue over full-screen lyrics (upright and sideways), the web page.
 - [ ] **Web:** playlist covers on the left; the four-cover picture; Cloud keys from a text file.
+- [ ] **Now Playing:** the row has five buttons; everything else is in ⋮. Set a sleep timer: a moon button appears; disable it: it goes. Cast to a TV: a cast button appears.
+- [ ] **Play on a computer:** menu > Play on a computer > Start; open the address on a computer, type the digits; play, seek, next. Lock the phone and leave it five minutes: it must go on. Stop on the phone: the computer says the phone does not answer.
+- [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.
 
 ---
 

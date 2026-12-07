@@ -59,6 +59,12 @@ jobs:
           flutter analyze
           flutter test
 
+      # The page the phone serves to a computer ("Play on a computer"): packed into the app.
+      - name: Build the web player
+        run: |
+          flutter build web -t lib/main_web.dart --release --no-web-resources-cdn
+          dart run tool/pack_web_player.dart
+
       - name: Set up signing
         env:
           KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}

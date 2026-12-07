@@ -90,6 +90,12 @@
             </intent-filter>
         </service>
 
+        <!-- Keeps the app running while a computer or a TV depends on it (KeepAliveService). -->
+        <service
+            android:name=".KeepAliveService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
         <!-- Phase 5 (External App Control): the component the user grants
              "Notification access" to, so RemoteTunes can see and control other
              apps' media sessions. It never reads notification contents. -->

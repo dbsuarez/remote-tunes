@@ -106,8 +106,14 @@ void main() {
       ),
     ));
     await tester.pump(const Duration(milliseconds: 500));
+    Future<void> openSleep() async {
+      await tester.tap(find.byKey(const Key('np-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('np-sleep')));
+    }
+
     Future<void> open() async {
-      await tester.tap(find.byTooltip('Set sleep timer'));
+      await openSleep();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sleep-night')));
       await tester.pump();
@@ -123,7 +129,7 @@ void main() {
 
     await open();
     expect(client.sent, isEmpty, reason: 'nothing was chosen');
-    await tester.tap(find.byTooltip('Set sleep timer'));
+    await openSleep();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Play last song to end'));
     await tester.pump();

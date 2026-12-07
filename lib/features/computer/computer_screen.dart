@@ -1,0 +1,72 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../providers/connection_providers.dart';
+import '../../providers/providers.dart';
+import 'computer_share.dart';
+
+/// Kept for as long as the app runs: leaving the screen does not switch it off.
+final computerShareProvider = ChangeNotifierProvider<ComputerShare>((ref) => ComputerShare());
+
+/// "Play on a computer": the address to open there, and the digits to type.
+class ComputerScreen extends ConsumerWidget {
+  const ComputerScreen({super.key});
+
+  Future<void> _start(WidgetRef ref) async {
+    final core = await ref.read(playerCoreProvider.future);
+    final settings = await ref.read(settingsRepositoryProvider).load();
+    await ref.read(computerShareProvider).start(core.library, settings.deviceName);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final share = ref.watch(computerShareProvider);
+    final theme = Theme.of(context);
+    final big = theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: theme.colorScheme.primary);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Play on a computer')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text(
+            'Your songs play on the computer, from this phone. Both must be on the same Wi-Fi. Your music does not go over the '
+            'internet and is not copied to the computer.',
+          ),
+          const SizedBox(height: 20),
+          if (share.isOn) ...[
+            Text('1. On the computer, open in Chrome or Edge:', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (final a in share.addresses) SelectableText(a, key: ValueKey('computer-address-$a'), style: big),
+            const SizedBox(height: 20),
+            Text('2. Type these digits there:', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(share.code, key: const Key('computer-code'), style: big?.copyWith(letterSpacing: 8)),
+            const SizedBox(height: 24),
+            FilledButton.tonalIcon(
+              key: const Key('computer-stop'),
+              onPressed: share.stop,
+              icon: const Icon(Icons.stop_rounded),
+              label: const Text('Stop'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'It keeps working with the phone locked; a notification shows while it is on. Anyone on this Wi-Fi who is good '
+              'with networks could listen in, so use it on a Wi-Fi you trust.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ] else
+            FilledButton.icon(
+              key: const Key('computer-start'),
+              onPressed: share.busy ? null : () => _start(ref),
+              icon: const Icon(Icons.computer_rounded),
+              label: Text(share.busy ? 'Starting…' : 'Start'),
+            ),
+          if (share.problem != null) ...[
+            const SizedBox(height: 16),
+            Text(share.problem!, key: const Key('computer-problem'), style: TextStyle(color: theme.colorScheme.error)),
+          ],
+        ],
+      ),
+    );
+  }
+}

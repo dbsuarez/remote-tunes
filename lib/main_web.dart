@@ -8,6 +8,8 @@ import 'features/cloud/cloud_pickers.dart';
 import 'providers/recent_links.dart';
 import 'web/web_app.dart';
 import 'web/studio/local_access.dart';
+import 'web/studio/phone_api.dart';
+import 'web/studio/phone_studio.dart';
 import 'web/web_file_picker.dart';
 import 'web/web_local_access.dart';
 import 'web/web_storage.dart';
@@ -29,11 +31,18 @@ Future<void> main() async {
   final localStore = IdbLocalStore();
   // Opened from a Player's QR code? Read it before Flutter rewrites the address.
   final link = PairingQr.fromFragment(Uri.base.fragment);
+  // Was this page served by a phone ("Play on a computer")? Only a plain http address can be one.
+  PhoneApi? phone;
+  if (Uri.base.scheme == 'http') {
+    final api = PhoneApi(Uri.base.origin);
+    if (await api.hello() != null) phone = api;
+  }
   runApp(
     ProviderScope(
       overrides: [
         webStorageProvider.overrideWithValue(storage),
         webLaunchLinkProvider.overrideWithValue(link),
+        webPhoneProvider.overrideWithValue(phone),
         recentLinksStoreProvider.overrideWithValue(WebRecentLinksStore(storage)),
         // Songs to upload are picked from the computer with the browser's file chooser.
         cloudSongPickerProvider.overrideWithValue(pickSongsFromComputer),

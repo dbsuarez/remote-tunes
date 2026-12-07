@@ -23,6 +23,9 @@ if ($info) {
 $name = (& $adb shell dumpsys package $package | Select-String -Pattern 'versionName=(\S+)' | Select-Object -First 1)
 Write-Host "Phone has build number $number ($($name.Matches[0].Groups[1].Value)); the preview gets the same number."
 
+# The page the phone serves to a computer.
+& (Join-Path $PSScriptRoot 'build_web_player.ps1')
+
 $defines = @()
 if (Test-Path 'docs\jamendo.json') { $defines += '--dart-define-from-file=docs\jamendo.json' }
 fvm flutter build apk --release --split-per-abi --target-platform android-arm64 `

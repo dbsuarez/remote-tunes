@@ -1,0 +1,147 @@
+package com.remotetunes.remote_tunes
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Keeps the app running with the screen locked while another device depends on it (a computer
+ * playing this phone's songs, a TV linked to it). A foreground service with a notification, plus
+ * the processor and the Wi-Fi kept awake: locks alone are not enough, Android stops the app anyway.
+ */
+class KeepAliveService : Service() {
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val text = intent?.getStringExtra(TEXT) ?: "Connected to another device"
+        val notification = build(text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(ID, notification)
+        }
+        hold()
+        // Not started again by itself: what it was keeping alive would be gone.
+        return START_NOT_STICKY
+    }
+
+    private fun build(text: String): Notification {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(CHANNEL) == null
+        ) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Connected devices", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+        val open = packageManager.getLaunchIntentForPackage(packageName)
+        val tap = open?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
+        @Suppress("DEPRECATION")
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL)
+        } else {
+            Notification.Builder(this)
+        }
+        return builder
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("RemoteTunes")
+            .setContentText(text)
+            .setContentIntent(tap)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun hold() {
+        if (wakeLock?.isHeld != true) {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RemoteTunes:keep")
+                .apply { setReferenceCounted(false) }
+            // A safety limit: let go by itself after 12 hours.
+            wakeLock?.acquire(12 * 60 * 60 * 1000L)
+        }
+        if (wifiLock?.isHeld != true) {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "RemoteTunes:keep")
+                .apply { setReferenceCounted(false) }
+            wifiLock?.acquire()
+        }
+    }
+
+    override fun onDestroy() {
+        if (wakeLock?.isHeld == true) wakeLock?.release()
+        if (wifiLock?.isHeld == true) wifiLock?.release()
+        super.onDestroy()
+    }
+
+    /** Swiped away from the recent apps: what was being served is gone with it. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopSelf()
+    }
+
+    companion object {
+        const val TEXT = "text"
+        private const val CHANNEL = "com.remotetunes.remote_tunes.keep"
+        private const val ID = 4207
+    }
+}
+
+/** The Dart side: each thing that needs the app alive holds it under its own name. */
+class KeepAliveSupport(private val context: Context, messenger: BinaryMessenger) {
+    private val channel = MethodChannel(messenger, "remotetunes/keepalive")
+    private val holders = LinkedHashMap<String, String>()
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            val name = call.argument<String>("name") ?: ""
+            try {
+                when (call.method) {
+                    "hold" -> {
+                        holders[name] = call.argument<String>("text") ?: ""
+                        update()
+                        result.success(null)
+                    }
+                    "release" -> {
+                        if (holders.remove(name) != null) update()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("keep_alive", e.message, null)
+            }
+        }
+    }
+
+    private fun update() {
+        val intent = Intent(context, KeepAliveService::class.java)
+        if (holders.isEmpty()) {
+            context.stopService(intent)
+            return
+        }
+        intent.putExtra(KeepAliveService.TEXT, holders.values.last())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+    }
+}

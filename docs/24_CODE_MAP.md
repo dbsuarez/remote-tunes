@@ -55,6 +55,8 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
   are in `EffectsSupport.kt` / `LoudnessSupport.kt` under `android/`. The usual engine does **not** use just_audio's own effects
   (they broke loading on some phones). `third_party/flutter_soloud/` is a copy of the package with our own equalizer filter (see its `README_REMOTETUNES.md`).
 - **One song menu:** `SongMenuButton` (`music/group_menu.dart`) is the ⋮ of every song row; a source that is `OwnLibrary` also gets edit, audiobook and remove (phone code in `music/local_song_actions.dart`).
+- **Play on a computer** (`lib/features/computer/`): `computer_server.dart` (serves the web player and the library, behind six digits), `computer_share.dart` + `computer_screen.dart`. The web side is `web/studio/phone_api.dart` + `phone_studio.dart`. The page is packed into the app by `tool/build_web_player.ps1` (also a step of `release.yml`).
+- **Staying alive with the screen locked:** `core/keep_alive.dart` + `KeepAliveService.kt` (computer and TV links).
 - **A queue opens at the song playing:** `music/opens_at_playing.dart` (the Queue tab does it itself in `queue_view.dart`).
 - **`AmbienceEngine` / `AmbienceFiles` / `PcmSynth`** (Ambience), **`KaraokeEngine`** (karaoke), **`BrowserAudio`** (web): the small
   interfaces that keep the real audio out of the logic, so tests use fakes.
@@ -88,4 +90,4 @@ Offline files (no cloud): `local_files.dart` + `pickLocalSongs`. Panel widths: `
   libraries (`pickFirsts` in `android/app/build.gradle.kts`); `AndroidManifest` no longer locks portrait (the app does in `main.dart`).
 - Very large files worth splitting some day: `ambience_view.dart` (3,600 lines), `ambience_controller.dart` (1,900), `studio_shell.dart` (1,400).
 - **TV mode** (`lib/features/tv/`, docs/26): `tv_protocol.dart` (the messages), `tv_display_server.dart` (the TV: websocket, pairing code, plays through its own `KaraokeEngine`), `tv_karaoke_engine.dart` (the phone: a `KaraokeEngine` that is a TV), `tv_display_screen.dart` (waiting page, the stage, remote keys), `tv_picker.dart` (list of TVs, the digits), `tv_app.dart`/`tv_device.dart` (a TV starts into the TV screen; `TvSupport.kt` says whether it is a TV). Karaoke tags: `MidiFile.withTags` + `karaoke_tags.dart`. `core/network_addresses.dart` is the one list of the device's IPv4 addresses.
-- **Music cast** (`lib/features/tv/`): `tv_link.dart` (the phone's connection, shared by karaoke and the cast), `tv_cast_controller.dart`, `cast_file_server.dart`, `cast_button.dart`, `cast_player.dart` (the TV's player).
+- **Music cast** (`lib/features/tv/`): `tv_link.dart` (the phone's connection, shared by karaoke and the cast), `tv_cast_controller.dart`, `cast_file_server.dart`, `music_cast.dart` (Now Playing's ⋮ > *Play on a TV*), `cast_player.dart` (the TV's player).

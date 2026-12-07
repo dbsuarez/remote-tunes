@@ -19,7 +19,7 @@ import '../../features/music/music_source.dart';
 import 'browser_audio.dart';
 
 class CloudPlayer extends ChangeNotifier implements PlaybackSession {
-  CloudPlayer({required this.config, required CloudCatalog catalog, BrowserAudio? audio, http.Client? client, math.Random? random})
+  CloudPlayer({required this.config, required CloudCatalog catalog, BrowserAudio? audio, http.Client? client, math.Random? random, this.lyricsFor})
       : _catalog = catalog,
         _audio = audio ?? JustAudioBrowser(),
         _http = client ?? http.Client(),
@@ -55,6 +55,9 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
   }
 
   final CloudConfig config;
+
+  /// Where the words come from (null: LRCLIB, asked from the browser).
+  final Future<RemoteLyrics> Function(CloudSong song)? lyricsFor;
   CloudCatalog _catalog;
   final BrowserAudio _audio;
   final http.Client _http;
@@ -225,6 +228,11 @@ class CloudPlayer extends ChangeNotifier implements PlaybackSession {
     if (s == null) return const RemoteLyrics();
     final cached = _lyricsCache[s.id];
     if (cached != null) return cached;
+    if (lyricsFor case final ask?) {
+      final answer = await ask(s);
+      // A failed try is asked again next time.
+      return answer.failed ? answer : _lyricsCache[s.id] = answer;
+    }
     RemoteLyrics found = const RemoteLyrics();
     try {
       // LRCLIB lets browsers ask it directly. Only the title, artist, album and length go to it.

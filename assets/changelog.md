@@ -10,7 +10,9 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **The TV can play the phone's music:** it said *This TV cannot play music from the phone*.
 - **Update on the TV:** the TV's waiting page has a button that checks, downloads and installs the new version with the remote. (The TV needs this version put on it by hand once.)
 - **Karaoke pauses when the phone is locked** (Settings > *Karaoke keeps playing when locked* for the old way; with a TV it plays on).
-- **Edit what is playing:** Now Playing has a ⋮ button with *Playback speed* and *Edit info*.
+- **Play your phone's songs on a computer:** Menu > *Play on a computer* shows an address and six digits. Open the address in Chrome or Edge on the same Wi-Fi, type the digits, and the web player there plays the phone's library. It keeps going with the phone locked (a notification shows while it is on). The app is about 8 MB bigger for this.
+- **A calmer Now Playing:** the row is favorite, shuffle, repeat, volume and ⋮. *Sleep timer*, *Visualizer*, *Play on a TV*, *Playback speed* and *Edit info* are in the ⋮; a running sleep timer or a TV that is playing gets its own button until it is off.
+- **A linked TV and a locked phone:** the app now stays running properly while linked (a notification shows). This may fix the TV dropping when the phone is locked.
 - **The same song menu everywhere:** *Edit info*, *Mark as audiobook* and *Remove from library* are now in search results, folders and the queue too.
 - **Diagnostics** is on the first page of Settings.
 - **A queue opens at the song playing**, wherever it is shown.

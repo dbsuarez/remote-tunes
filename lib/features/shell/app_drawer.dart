@@ -19,6 +19,7 @@ class AppDrawer extends StatelessWidget {
     this.onInsights,
     this.onAmbience,
     this.onKaraoke,
+    this.onComputer,
     this.ambienceName = 'Ambience',
     this.showEqualizer = true,
     this.version,
@@ -51,6 +52,9 @@ class AppDrawer extends StatelessWidget {
 
   /// The karaoke player for .mid and .kar songs (null: not shown).
   final VoidCallback? onKaraoke;
+
+  /// Play this phone's songs on a computer (null: not shown).
+  final VoidCallback? onComputer;
 
   /// What the owner calls them.
   final String ambienceName;
@@ -118,6 +122,7 @@ class AppDrawer extends StatelessWidget {
             if (showEqualizer) item(Icons.equalizer_rounded, 'Equalizer', onEqualizer),
             if (onInsights != null) item(Icons.insights_rounded, 'Insights', onInsights!),
             item(Icons.cast_connected_rounded, 'Remote playback', onRemotePlayback),
+            if (onComputer != null) item(Icons.computer_rounded, 'Play on a computer', onComputer!),
             if (onSkins != null) item(Icons.palette_outlined, 'Skin settings', onSkins!),
             item(Icons.settings_rounded, 'Settings', onSettings),
             const Divider(),

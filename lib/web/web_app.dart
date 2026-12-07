@@ -20,6 +20,7 @@ import '../features/cloud/cloud_pickers.dart';
 import '../features/cloud/cloud_settings_screen.dart';
 import '../features/cloud/cloud_web_upload.dart';
 import 'studio/cloud_studio.dart';
+import 'studio/phone_studio.dart';
 import 'studio/studio_shell.dart';
 import 'web_skin.dart';
 import 'web_storage.dart';
@@ -77,7 +78,8 @@ class WebControllerApp extends ConsumerWidget {
       themeMode: ThemeMode.dark,
       // The address after # may hold a pairing link, not a screen name.
       initialRoute: '/',
-      home: const WebHome(),
+      // Served by a phone: its songs play here. Otherwise the page on the internet.
+      home: switch (ref.watch(webPhoneProvider)) { final phone? => PhoneStudio(api: phone), null => const WebHome() },
     );
   }
 }

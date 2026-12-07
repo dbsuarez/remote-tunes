@@ -69,6 +69,8 @@ flutter:
   assets:
     # What changed in each version, shown in the menu under What's new (and used for the release notes).
     - assets/changelog.md
+    # The web player the phone serves to a computer (packed before a build, see the README there).
+    - assets/web_player/
     # The owner's guide, shown in Help (the same file as in the docs folder).
     - docs/22_USER_GUIDE.md
     # Shown where a song has no cover and an artist has no photo.

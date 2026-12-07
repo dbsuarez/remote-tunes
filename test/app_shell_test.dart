@@ -315,46 +315,54 @@ void main() {
       }
     }
 
-    testWidgets('sits just to the left of the volume button, in the row of quick actions',
-        (tester) async {
+    /// Opens the "more" menu of Now Playing.
+    Future<void> more(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('np-more')));
+      // Not "until still": the visualizer never is.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('is in the "more" menu, so the row of quick actions stays short', (tester) async {
       await open(tester);
-      final viz = tester.getCenter(find.byTooltip('Show the visualizer'));
-      final vol = tester.getCenter(find.byTooltip('Volume'));
-      final sleep = tester.getCenter(find.byTooltip('Set sleep timer'));
-      expect(viz.dx, greaterThan(sleep.dx));
-      expect(viz.dx, lessThan(vol.dx));
-      expect((viz.dy - vol.dy).abs(), lessThan(1), reason: 'the same row');
+      expect(find.byTooltip('Show the visualizer'), findsNothing);
+      expect(find.byTooltip('Set sleep timer'), findsNothing, reason: 'in the menu until a timer runs');
+      expect(find.byKey(const Key('cast-music')), findsNothing, reason: 'in the menu until the music is on a TV');
+      await more(tester);
+      expect(find.text('Show the visualizer'), findsOneWidget);
+      expect(find.text('Sleep timer'), findsOneWidget);
+      expect(find.text('Play on a TV'), findsOneWidget);
     });
 
     testWidgets('it fits on a narrow phone too (no overflow)', (tester) async {
       await open(tester, size: const Size(360, 780));
       expect(tester.takeException(), isNull);
-      expect(find.byTooltip('Show the visualizer'), findsOneWidget);
+      expect(find.byKey(const Key('np-more')), findsOneWidget);
       expect(find.byTooltip('Volume'), findsOneWidget);
     });
 
     testWidgets('a tap shows it, and again hides it, with no trip to Settings', (tester) async {
       final container = await open(tester);
       expect((await container.read(settingsRepositoryProvider).load()).visualizerEnabled, isFalse);
-      await tester.tap(find.byTooltip('Show the visualizer'));
+      await more(tester);
+      await tester.tap(find.text('Show the visualizer'));
       await settle(tester);
       expect(permissionAsked(), isTrue, reason: 'Android needs the microphone permission');
       expect((await container.read(settingsRepositoryProvider).load()).visualizerEnabled, isTrue);
-      expect(find.byTooltip('Hide the visualizer'), findsOneWidget);
-      await tester.tap(find.byTooltip('Hide the visualizer'));
+      await more(tester);
+      await tester.tap(find.text('Hide the visualizer'));
       await settle(tester);
       expect((await container.read(settingsRepositoryProvider).load()).visualizerEnabled, isFalse);
-      expect(find.byTooltip('Show the visualizer'), findsOneWidget);
     });
 
     testWidgets('without the permission it stays off and says why', (tester) async {
       VisualizerService.requestPermission = () async => false;
       final container = await open(tester);
-      await tester.tap(find.byTooltip('Show the visualizer'));
+      await more(tester);
+      await tester.tap(find.text('Show the visualizer'));
       await settle(tester);
       expect((await container.read(settingsRepositoryProvider).load()).visualizerEnabled, isFalse);
       expect(find.text('The visualizer needs the microphone permission.'), findsOneWidget);
-      expect(find.byTooltip('Show the visualizer'), findsOneWidget);
     });
   });
 
@@ -363,7 +371,6 @@ void main() {
     expect(find.byTooltip('Shuffle is off'), findsOneWidget);
     expect(find.byTooltip(RegExp('Repeat:')), findsOneWidget);
     expect(find.byKey(const Key('np-more')), findsOneWidget);
-    expect(find.byTooltip('Set sleep timer'), findsOneWidget);
     expect(find.byTooltip('Back 10 seconds'), findsOneWidget);
     expect(find.byTooltip('Show lyrics'), findsOneWidget);
     expect(find.text('Up next'), findsOneWidget, reason: 'the queue peek sheet');
@@ -385,7 +392,9 @@ void main() {
 
   testWidgets('the sleep timer works from this screen', (tester) async {
     await open(tester);
-    await tester.tap(find.byTooltip('Set sleep timer'));
+    await tester.tap(find.byKey(const Key('np-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('np-sleep')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sleep-ok')));
     await tester.pumpAndSettle();

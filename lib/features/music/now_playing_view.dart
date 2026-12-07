@@ -14,7 +14,9 @@ import 'landscape_player.dart';
 import 'lyrics_view.dart';
 import 'music_source.dart';
 import 'night_screen.dart';
+import 'cast_control.dart';
 import 'now_playing_controls.dart';
+import 'sleep_timer_dialog.dart';
 import 'own_library.dart';
 import 'queue_peek.dart';
 
@@ -63,20 +65,21 @@ class NowPlayingView extends StatefulWidget {
     this.onOpenLibrary,
     this.lyricsRequests,
     this.visualizer,
-    this.visualizerButton,
-    this.castButton,
+    this.visualizerOn,
+    this.onVisualizer,
+    this.cast,
     this.options = const NowPlayingOptions(),
   });
 
-  /// The button that sends the music to a TV (null: none, e.g. when controlling another phone).
-  final Widget? castButton;
+  /// Sends the music to a TV (null: none, e.g. when controlling another phone).
+  final CastControl? cast;
 
   /// How this screen behaves (from the settings).
   final NowPlayingOptions options;
 
-  /// A button in the row of quick actions, to the left of the volume button, that shows or
-  /// hides the visualizer (null: none, e.g. when controlling another phone).
-  final Widget? visualizerButton;
+  /// Whether the visualizer shows, and what switches it (null: no visualizer, e.g. when controlling another phone).
+  final bool? visualizerOn;
+  final void Function(BuildContext context)? onVisualizer;
 
   /// Moving bars under the cover (built with whether music is playing).
   final Widget Function(bool isPlaying)? visualizer;
@@ -277,18 +280,34 @@ class NowPlayingViewState extends State<NowPlayingView> {
     );
   }
 
-  /// Favorite, shuffle, repeat, speed and the sleep timer, right under the title.
+  Future<void> _openSleepTimer(PlaybackState p) async {
+    final choice = await showSleepTimerDialog(context,
+        secondsLeft: 0, waiting: false, offerFinishSong: true, onNight: _night);
+    if (choice != null && mounted) _run(() => session.setSleepTimer(choice.minutes, finishSong: choice.finishSong));
+  }
+
+  /// Favorite, shuffle, repeat, volume and "more", right under the title. The sleep timer and the
+  /// TV have a button there only while they are on.
   Widget _quickActions(PlaybackState p, bool enabled) {
+    final cast = widget.cast;
+    if (cast == null) return _quickRow(p, enabled);
+    return ListenableBuilder(listenable: cast, builder: (context, _) => _quickRow(p, enabled));
+  }
+
+  Widget _quickRow(PlaybackState p, bool enabled) {
     final primary = Theme.of(context).colorScheme.primary;
     final hasSong = p.songId != null && p.songId! > 0;
     final repeatIcon = switch (p.repeatMode) {
       RepeatMode.one => Icons.repeat_one_rounded,
       _ => Icons.repeat_rounded,
     };
-    final count = 6 + (widget.visualizerButton == null ? 0 : 1) + (widget.castButton == null ? 0 : 1);
+    final sleeping = p.sleepTimerSeconds > 0 || p.sleepAfterSong;
+    final cast = widget.cast;
+    final casting = cast?.tv;
+    final count = 5 + (sleeping ? 1 : 0) + (casting != null ? 1 : 0);
     return LayoutBuilder(
       builder: (context, box) {
-        // Seven buttons need a little less room each on a narrow phone.
+        // Many buttons need a little less room each on a narrow phone.
         final tight = box.maxWidth < count * 48;
         final row = Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -337,7 +356,8 @@ class NowPlayingViewState extends State<NowPlayingView> {
                 color: p.repeatMode == RepeatMode.off ? null : primary,
               ),
             ),
-            SleepTimerControl(
+            if (sleeping)
+              SleepTimerControl(
               compact: true,
               secondsLeft: p.sleepTimerSeconds,
               afterSong: p.sleepAfterSong,
@@ -345,8 +365,13 @@ class NowPlayingViewState extends State<NowPlayingView> {
               enabled: enabled,
               onSet: (m, finish) => _run(() => session.setSleepTimer(m, finishSong: finish)),
             ),
-            if (widget.visualizerButton != null) widget.visualizerButton!,
-            if (widget.castButton != null) widget.castButton!,
+            if (casting != null)
+              IconButton(
+                key: const Key('cast-music'),
+                tooltip: 'On $casting: tap to play on this phone',
+                icon: Icon(Icons.cast_connected_rounded, color: primary),
+                onPressed: () => cast!.toggle(context),
+              ),
             VolumeButton(
               volume: p.volume,
               enabled: enabled,
@@ -356,6 +381,10 @@ class NowPlayingViewState extends State<NowPlayingView> {
               speed: p.speed,
               enabled: enabled,
               onSpeed: (v) => _run(() => session.setSpeed(v)),
+              onSleep: sleeping ? null : () => _openSleepTimer(p),
+              visualizerOn: widget.onVisualizer == null ? null : widget.visualizerOn ?? false,
+              onVisualizer: () => widget.onVisualizer?.call(context),
+              onCast: cast == null || casting != null ? null : () => cast.toggle(context),
               onEdit: session.source is OwnLibrary && hasSong
                   ? () async {
                       if (await (session.source as OwnLibrary).editSong(context, p.songId!) && mounted) setState(() {});
