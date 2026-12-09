@@ -49,3 +49,13 @@ karaoke song browsing on the TV (karaoke keeps being started from the phone).
 - **"Dark mode" pill**: yes, a dimmed screen for night viewing, like Tube-oke's dim button.
 - **Search: both.** Type on the phone (it shows a text box while the TV is searching) and on the TV's own on-screen
   keyboard. Whichever types first fills the same search box.
+
+## Next: the TV like the web player (agreed 2026-12-09, not built)
+Goal: the TV is used like the web player, with a remote. All three parts are wanted; no order was chosen (build the library first, it is the smallest).
+- **Sound is always on the TV** (as casting does now); the TV does not control the phone's speaker.
+- **Navigation:** top bar (Home, Library, Search, Karaoke, Tube-oke, Queue) and a mini-player strip on every screen; the existing now-playing screen opens from it or from the remote's media key.
+- **Library** (left: Playlists, Artists, Albums, Genres, Years, Folders, Favorites, Recent; right: songs). First row of each list: Play all and Shuffle. OK plays a song; long OK or a "..." button gives Play next, Add to queue, Add to playlist, Go to artist/album. A-Z jump rail, and fast-forward/rewind keys page through long lists.
+- **Data:** tunnel the existing player commands (the ones the web player and the Controller use: songs, groups, folders, playlists, lyrics, queue, favorites) over the TV link as an `rpc` message, so nothing is written twice. The phone already trusts the TV after pairing.
+- **Queue:** viewable and jumpable only (no editing on the TV).
+- **Karaoke from the TV:** list songs, search, playlists, start one. Needs the karaoke session split from the phone's karaoke screen so the phone can start a song with no screen open.
+- **Connect from the TV:** a "Connect to my phone" button on the waiting page for a phone it already knows (token); works only while the phone's app is awake; otherwise say so and show the four digits. Related to the open lock-drop bug.
