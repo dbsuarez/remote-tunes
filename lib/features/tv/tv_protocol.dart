@@ -29,6 +29,7 @@ class TvTo {
   static const searchText = 'searchText'; // q: what the phone typed for the TV's search box
   static const ytPlay = 'ytPlay'; // name, ids, start, paused: a Tube-oke list the TV plays itself
   static const ytStop = 'ytStop';
+  static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again
 }
 
 /// TV to phone.
@@ -42,6 +43,7 @@ class TvFrom {
   static const error = 'error'; // message
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
   // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.
+  // Karaoke asks: klist {q, offset} (answered with a `list` of kind `karaoke`, id = q), kplay {id} (sing now), kreserve {id}, kstop.
   // More asks: playItem {id} (a song of the queue), browse (the home screen), search {q}, open {kind, id} (a card), typing (the TV
   // is searching: the phone may type), shuffle, repeat.
 }

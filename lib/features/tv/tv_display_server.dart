@@ -39,6 +39,12 @@ class TvDisplay extends ChangeNotifier {
   /// Its line broke and it is waited for.
   bool away = false;
   MidiFile? file;
+
+  /// The song was chosen with the TV's own remote (Back then goes to the song list, not out of the phone's link).
+  bool karaokeFromTv = false;
+
+  /// The home screen opens on the Karaoke tab (the last song was chosen there).
+  bool lastKaraoke = false;
   bool playing = false;
   bool done = false;
   int tick = 0;
@@ -269,6 +275,8 @@ class TvDisplayServer {
       ..yt = null
       ..lists.clear()
       ..file = null
+      ..karaokeFromTv = false
+      ..lastKaraoke = false
       ..playing = false
       ..done = false
       ..tick = 0
@@ -371,6 +379,8 @@ class TvDisplayServer {
           await _ytPlay(m);
         case TvTo.ytStop:
           _ytStop();
+        case TvTo.unload:
+          await _unload();
         case TvTo.bye:
           await disconnect();
       }
@@ -603,6 +613,34 @@ class TvDisplayServer {
   }
 
   /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.
+  Future<void> _unload() async {
+    if (display.file == null) return;
+    try {
+      await engine.stop();
+    } catch (_) {}
+    display
+      ..file = null
+      ..playing = false
+      ..done = false
+      ..tick = 0
+      ..karaokeFromTv = false;
+    display.changed();
+  }
+
+  /// Back on a song chosen with the TV's remote: the phone is told, the song is put away and the list shows again.
+  Future<void> leaveSong() async {
+    ask('kstop');
+    await _unload();
+  }
+
+  /// A song chosen on the TV: the phone sends it and starts it.
+  void singFromTv(String what, String id) {
+    display
+      ..karaokeFromTv = true
+      ..lastKaraoke = true;
+    ask(what, {'id': id});
+  }
+
   void ask(String what, [Map<String, Object?> more = const {}]) => _send(tvEncode(TvFrom.ask, {'what': what, ...more}));
 
   Future<void> stop() async {

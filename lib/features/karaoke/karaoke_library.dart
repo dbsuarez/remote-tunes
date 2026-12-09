@@ -14,6 +14,7 @@ import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
+import 'karaoke_shelf.dart';
 import 'karaoke_prefs.dart';
 import 'party_panels.dart' show showPartySettings;
 import 'karaoke_playlist_ui.dart';
@@ -162,11 +163,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
   /// Every song a party can sing, for the host panel (the pack's and the numbered ones of MyKarMid).
   List<PartySong> _partySongs() {
-    final pack = SongPack.current;
-    return [
-      if (pack != null) for (final s in pack.songs) PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path),
-      for (final e in _custom.entries) PartySong(number: e.key, title: songNameOf(e.value), artist: '', path: e.value),
-    ];
+    return KaraokeShelf.songs();
   }
 
   Future<void> _startParty() async {
@@ -226,6 +223,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       SongPack.current = pack;
       final intake = await sortMyKarMid(Directory(widget.customFolder), pack: pack);
       _custom = {for (final f in intake.songs) customNumberOf(f)!: f};
+      KaraokeShelf.custom = [for (final e in _custom.entries) PartySong(number: e.key, title: songNameOf(e.value), artist: '', path: e.value)];
       final found = <String>[...intake.songs, if (pack != null) ...pack.songs.map((s) => s.path)];
       found.sort((a, b) => songNameOf(a).toLowerCase().compareTo(songNameOf(b).toLowerCase()));
       _songs = found;

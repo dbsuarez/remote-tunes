@@ -200,6 +200,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     }
     if (_bar) {
       _hideBar();
+    } else if (_display.file != null && _display.karaokeFromTv) {
+      unawaited(_server.leaveSong());
     } else if (_display.phone != null) {
       unawaited(_server.disconnect());
     } else if (widget.exitable) {
@@ -281,7 +283,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, registerBack: (f) => _closePanel = f);
     if (d.cast != null) return _castView(d);
     if (file != null) return _song(d);
-    if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, registerBack: (f) => _closePanel = f);
+    if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, onSing: _server.singFromTv, registerBack: (f) => _closePanel = f);
     return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update);
   }
 

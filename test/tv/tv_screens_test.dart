@@ -229,6 +229,38 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('karaoke on the TV: the songs of the phone, OK sings one, the small button reserves it, Back goes home', (tester) async {
+    await open(tester);
+    server.display
+      ..phone = 'Dan phone'
+      ..rows = const [TvRow(title: 'Recently played', cards: [TvCard(kind: 'song', id: '1', title: 'Song', sub: 'Artist')])];
+    server.display.changed();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-tab-karaoke')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-karaoke')), findsOneWidget);
+    final list = server.display.lists['karaoke|']!;
+    expect(list.loading, isTrue, reason: 'the first page was asked for');
+    list
+      ..cards.addAll(const [TvCard(kind: 'ksong', id: '145', title: 'Bohemian Rhapsody', sub: '000145  –  Queen'), TvCard(kind: 'ksong', id: '7', title: 'Imagine', sub: '000007')])
+      ..total = 2
+      ..loading = false;
+    server.display.changed();
+    await tester.pump();
+    expect(find.text('Bohemian Rhapsody'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tv-karaoke-reserve-1')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-karaoke-said')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tv-karaoke-item-0')));
+    await tester.pump();
+    expect(server.display.karaokeFromTv, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-karaoke')), findsNothing);
+    expect(find.byKey(const Key('tv-home')), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('a Tube-oke list: the TV loads the ids into the player; the bar has the buttons; Stop ends it', (tester) async {
     final player = _Yt();
     // The screen builds the real player by default; the widget is tried with a fake one by itself.

@@ -9,7 +9,10 @@ import 'package:flutter/material.dart';
 import '../music/cast_control.dart';
 import '../player/queue_aware_engine.dart';
 import '../player/server/player_library.dart';
+import '../karaoke/karaoke_shelf.dart';
+import '../karaoke/song_pack.dart' show readSongBytes;
 import 'cast_file_server.dart';
+import 'tv_karaoke_host.dart';
 import 'tv_cast_controller.dart';
 import 'tv_catalogue.dart';
 import 'tv_link.dart';
@@ -66,6 +69,7 @@ class MusicCast extends ChangeNotifier implements CastControl {
       skin: skin,
       catalogue: TvCatalogue(library: library, engine: engine, server: server, link: link),
       onTyping: () => _type(cast),
+      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause),
     );
     _cast = cast;
     notifyListeners();

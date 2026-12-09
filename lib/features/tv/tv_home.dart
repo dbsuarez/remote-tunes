@@ -8,18 +8,22 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/skin.dart';
 import 'tv_display_server.dart';
+import 'tv_karaoke.dart';
 import 'tv_library.dart';
 import 'tv_models.dart';
 import 'tv_widgets.dart';
 
 class TvHome extends StatefulWidget {
-  const TvHome({super.key, required this.display, required this.onAsk, this.registerBack, this.searchDelay = const Duration(milliseconds: 450)});
+  const TvHome({super.key, this.onSing, required this.display, required this.onAsk, this.registerBack, this.searchDelay = const Duration(milliseconds: 450)});
 
   final TvDisplay display;
 
   /// Asks the phone (see `TvFrom.ask`).
   final void Function(String what, [Map<String, Object?> more]) onAsk;
   final void Function(bool Function()? closeFirst)? registerBack;
+
+  /// Sing (`kplay`) or reserve (`kreserve`) a karaoke song of the phone.
+  final void Function(String what, String id)? onSing;
 
   /// How long after the last letter the search is asked.
   final Duration searchDelay;
@@ -31,6 +35,7 @@ class TvHome extends StatefulWidget {
 class _TvHomeState extends State<TvHome> {
   bool _searching = false;
   bool _library = false;
+  late bool _karaoke = widget.display.lastKaraoke;
   bool Function()? _libBack;
   final _text = TextEditingController();
   Timer? _wait;
@@ -62,6 +67,10 @@ class _TvHomeState extends State<TvHome> {
   }
 
   bool _closeFirst() {
+    if (_karaoke) {
+      setState(() => _karaoke = false);
+      return true;
+    }
     if (_library) {
       // A level of the library first, then back to the home screen.
       if (_libBack?.call() != true) setState(() => _library = false);
@@ -111,22 +120,30 @@ class _TvHomeState extends State<TvHome> {
                 const SizedBox(width: 14),
                 Text('RemoteTunes', style: TextStyle(color: ink, fontSize: 32, fontWeight: FontWeight.w800)),
                 const Spacer(),
-                TvFocus(key: const Key('tv-tab-home'), skin: skin, radius: 40, onPressed: () => setState(() => _searching = _library = false), builder: (_, focused, c) => _tab(Icons.home_rounded, 'Home', !_searching && !_library, focused, skin, c)),
+                TvFocus(key: const Key('tv-tab-home'), skin: skin, radius: 40, onPressed: () => setState(() => _searching = _library = _karaoke = false), builder: (_, focused, c) => _tab(Icons.home_rounded, 'Home', !_searching && !_library && !_karaoke, focused, skin, c)),
                 const SizedBox(width: 14),
                 TvFocus(key: const Key('tv-tab-library'), skin: skin, radius: 40, onPressed: () => setState(() {
                       _library = true;
+                      _karaoke = false;
                       _searching = false;
                     }), builder: (_, focused, c) => _tab(Icons.library_music_rounded, 'Library', _library, focused, skin, c)),
+                const SizedBox(width: 14),
+                TvFocus(key: const Key('tv-tab-karaoke'), skin: skin, radius: 40, onPressed: () => setState(() {
+                      _karaoke = true;
+                      _library = false;
+                      _searching = false;
+                    }), builder: (_, focused, c) => _tab(Icons.mic_rounded, 'Karaoke', _karaoke, focused, skin, c)),
                 const SizedBox(width: 14),
                 TvFocus(key: const Key('tv-tab-search'), skin: skin, radius: 40, onPressed: () => setState(() {
                       _searching = true;
                       _library = false;
+                      _karaoke = false;
                     }), builder: (_, focused, c) => _tab(Icons.search_rounded, 'Search', _searching, focused, skin, c)),
                 const SizedBox(width: 24),
               ],
             ),
             const SizedBox(height: 24),
-            Expanded(child: _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
+            Expanded(child: _karaoke ? TvKaraoke(display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id) => widget.onAsk(what, {'id': id})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
           ],
         ),
       ),

@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.89 — Party countdown and port
 
+- **Karaoke from the TV's remote:** the TV's home screen has a *Karaoke* tab. Type a song number, a title or a singer (or tap *Type on the phone*), press OK on a song to sing it now, or the small button to reserve it. The phone keeps the songs and the waiting list and sends each song to the TV, which makes the sound and shows the words; when a song ends the next reserved one follows. Back on the TV goes back to the list.
 - **Countdown:** a big 3, 2, 1 on the party stage before each song starts (Settings > Countdown 3-2-1, on by default).
 - **Guest page port:** choose the port of the guests' page in Settings (it applies the next time the party starts; a busy one is skipped).
 - **Background videos:** with nothing playing, the picture changes on time; during a song it waits for the next one.

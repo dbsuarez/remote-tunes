@@ -13,11 +13,12 @@ import '../player/playback_log.dart';
 import '../player/queue/playable_song.dart';
 import '../player/server/player_library.dart';
 import 'cast_ports.dart';
+import 'tv_karaoke_host.dart';
 import 'tv_catalogue.dart';
 import 'tv_protocol.dart';
 
 class TvCastController {
-  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.pauseAtEnd = false, this.resendEvery = const Duration(seconds: 4), this.skin, this.catalogue, this.onTyping});
+  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.pauseAtEnd = false, this.resendEvery = const Duration(seconds: 4), this.skin, this.catalogue, this.onTyping, this.karaoke});
 
   final QueueAwareEngine engine;
   final CastSource server;
@@ -34,6 +35,9 @@ class TvCastController {
   final Map<String, Object?> Function()? skin;
   final TvCatalogue? catalogue;
   final void Function()? onTyping;
+
+  /// Karaoke chosen on the TV (its songs, its waiting list).
+  final TvKaraokeHost? karaoke;
   int _queueRev = -1;
   int _queueAt = -2;
   final Duration resendEvery;
@@ -231,6 +235,7 @@ class TvCastController {
 
   /// What was pressed on the TV's remote.
   void _asked(Map<String, Object?> m) {
+    if (karaoke?.hear(m) == true) return;
     if (m['t'] != TvFrom.ask) return;
     final s = engine.state;
     switch (m['what']) {
@@ -333,6 +338,8 @@ class TvCastController {
     await _backs?.cancel();
     if (!link.isLost) link.send(TvTo.castStop);
     if (!link.isLost) link.send(TvTo.ytStop);
+    if (karaoke != null && !link.isLost) link.send(TvTo.unload);
+    karaoke?.close();
     if (pause ?? pauseAtEnd) {
       // Before the sound is given back, so none of it comes out here.
       try {
