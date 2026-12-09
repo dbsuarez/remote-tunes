@@ -57,6 +57,10 @@ class MidiProEngine implements KaraokeEngine {
   String? _prepared;
   double _gain = 1;
 
+  /// Where the song was paused, so that play carries on from there (the synthesizer's own play after a pause
+  /// starts the song over). Null when the song is not paused.
+  int? _pausedAt;
+
   @override
   Future<void> prepare(SoundfontChoice choice) async {
     if (_prepared == choice.key && _soundfont != null) return;
@@ -89,20 +93,40 @@ class MidiProEngine implements KaraokeEngine {
   Future<void> load(Uint8List midi) async {
     final sf = _soundfont;
     if (sf == null) throw const KaraokeException('The sounds are not loaded yet.');
+    _pausedAt = null;
     await _midi.loadMidiData(data: midi, sfId: sf);
   }
 
   @override
-  Future<void> play() => _midi.playMidi();
+  Future<void> play() async {
+    final at = _pausedAt;
+    _pausedAt = null;
+    if (at != null && at > 0) await _midi.seekMidi(at);
+    await _midi.playMidi();
+  }
 
   @override
-  Future<void> pause() => _midi.pauseMidi();
+  Future<void> pause() async {
+    int? at;
+    try {
+      at = (await _midi.getMidiPlayerState()).currentTick;
+    } catch (_) {}
+    await _midi.pauseMidi();
+    _pausedAt = at;
+  }
 
   @override
-  Future<void> stop() => _midi.stopMidi();
+  Future<void> stop() async {
+    _pausedAt = null;
+    await _midi.stopMidi();
+  }
 
   @override
-  Future<void> seek(int tick) => _midi.seekMidi(tick);
+  Future<void> seek(int tick) async {
+    // Moving a paused song: it carries on from the new place.
+    if (_pausedAt != null) _pausedAt = tick;
+    await _midi.seekMidi(tick);
+  }
 
   @override
   Future<void> setTempo(double factor) => _midi.setMidiTempo(factor);

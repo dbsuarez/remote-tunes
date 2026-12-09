@@ -2,10 +2,13 @@
 /// lines at the bottom, Fit and move), over the lyrics that the Now Playing card already has. A tap on a line jumps the song.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
+import '../../core/screen_awake.dart';
 import '../karaoke/lyric_stage.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../karaoke/stage_lyrics.dart';
@@ -41,6 +44,9 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
 
   final _clock = StageClock();
 
+  // The screen stays on while the words are shown (it is let go when this screen is left).
+  final _awake = Completer<void>();
+
   // The lines of the words, made again only when the lyrics are another.
   Object? _linesFor;
   List<StageLine> _lines = const [];
@@ -51,6 +57,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
     super.initState();
     // Full-screen lyrics follow the phone when it is turned, upright or sideways.
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    unawaited(ScreenAwake.during(() => _awake.future));
     widget.tick.addListener(_onTick);
     _onTick();
   }
@@ -64,6 +71,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
   void dispose() {
     widget.tick.removeListener(_onTick);
     _clock.dispose();
+    if (!_awake.isCompleted) _awake.complete();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     super.dispose();
   }

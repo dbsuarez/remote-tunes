@@ -57,7 +57,7 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('tv-waiting')), findsNothing);
     expect(find.byKey(const Key('stage-current')), findsWidgets);
-    expect(tester.getTopLeft(find.byKey(const Key('tv-bar'))).dy, greaterThanOrEqualTo(1080), reason: 'out of sight');
+    expect(tester.getTopLeft(find.byKey(const Key('tv-bar'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('tv-fit'))).dy), reason: 'out of sight (below the picture, which is clipped)');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -163,7 +163,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getTopLeft(find.byKey(const Key('tv-bar'))).dy, greaterThanOrEqualTo(1080));
+    expect(tester.getTopLeft(find.byKey(const Key('tv-bar'))).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const Key('tv-fit'))).dy));
     expect(server.display.file, isNotNull);
     await tester.binding.handlePopRoute();
     await tester.pump();

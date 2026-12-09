@@ -24,6 +24,9 @@ import 'tv_protocol.dart';
 /// How far the arrows and the fast keys move the song.
 const tvSkipSeconds = 10.0;
 
+/// How much of the TV's width and height the picture uses (the rest is a margin, so a TV that cuts its edges loses nothing).
+const _tvSafe = 0.95;
+
 class TvDisplayScreen extends StatefulWidget {
   const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update});
 
@@ -211,22 +214,38 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         onKeyEvent: _onKey,
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update) : _song(d),
-              // The song goes on while a phone whose line broke is waited for.
-              if (d.away)
-                const Align(
-                  alignment: Alignment.topCenter,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Chip(key: Key('tv-away'), avatar: Icon(Icons.sync_rounded, size: 18), label: Text('Looking for the phone…')),
+          // Every TV screen is laid out as a 1920 x 1080 picture and scaled to fit, inside a margin: a TV may show less
+          // than its whole panel (overscan) and may count its pixels differently, and nothing must be cut off.
+          body: Center(
+            child: FractionallySizedBox(
+              widthFactor: _tvSafe,
+              heightFactor: _tvSafe,
+              child: FittedBox(
+                key: const Key('tv-fit'),
+                fit: BoxFit.contain,
+                child: ClipRect(
+                  child: SizedBox(
+                    width: 1920,
+                    height: 1080,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        d.cast != null ? _castView(d) : file == null ? _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update) : _song(d),
+                        // The song goes on while a phone whose line broke is waited for.
+                        if (d.away)
+                          const Align(
+                            alignment: Alignment.topCenter,
+                            child: Padding(
+                              padding: EdgeInsets.all(12),
+                              child: Chip(key: Key('tv-away'), avatar: Icon(Icons.sync_rounded, size: 18), label: Text('Looking for the phone…')),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
@@ -361,8 +380,6 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
             child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _back, cast: true),
           ),
         ),
-        if (d.phone != null && !_bar)
-          Positioned(left: 24, bottom: 12, child: IgnorePointer(child: Text('From ${d.phone}', style: const TextStyle(color: Colors.white38, fontSize: 18)))),
       ],
     );
   }
@@ -405,12 +422,6 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
             child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _back),
           ),
         ),
-        if (d.phone != null && !_bar)
-          Positioned(
-            left: 24,
-            bottom: 12,
-            child: IgnorePointer(child: Text('From ${d.phone}', style: const TextStyle(color: Colors.white38, fontSize: 18))),
-          ),
       ],
     );
   }

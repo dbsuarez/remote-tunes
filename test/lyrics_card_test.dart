@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/features/music/lyrics_stage_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show StageWords;
@@ -214,6 +215,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(NowPlayingLyricsStage), findsNothing);
       expect(find.byType(LyricsCard), findsOneWidget, reason: 'back on the card');
+    });
+
+    testWidgets('the screen stays on while the full-screen lyrics show, and is let go when they close', (tester) async {
+      final before = ScreenAwake.holds;
+      await open(tester);
+      expect(ScreenAwake.holds, before + 1);
+      await tester.tap(find.byKey(const Key('stage-tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stage-close')));
+      await tester.pumpAndSettle();
+      expect(ScreenAwake.holds, before);
     });
 
     testWidgets('the queue slides in over the full-screen lyrics held upright too', (tester) async {
