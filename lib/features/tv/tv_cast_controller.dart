@@ -257,6 +257,15 @@ class TvCastController {
         unawaited(engine.setRepeatMode(mode == RepeatMode.off ? RepeatMode.queue : mode == RepeatMode.queue ? RepeatMode.one : RepeatMode.off));
       case 'browse':
         unawaited(_browse());
+      case 'list':
+        unawaited(_list('${m['kind']}', '${m['id']}', (m['offset'] as num?)?.toInt() ?? 0));
+      case 'playAll':
+        final c = catalogue;
+        if (c != null) unawaited(c.playAll('${m['kind']}', '${m['id']}', startId: (m['startId'] as num?)?.toInt(), shuffle: m['shuffle'] == true).catchError((_) {}));
+      case 'queue':
+        final c = catalogue;
+        final id = (m['id'] as num?)?.toInt();
+        if (c != null && id != null) unawaited(c.enqueue(id, next: m['next'] == true).catchError((_) {}));
       case 'search':
         unawaited(_search((m['q'] as String?) ?? ''));
       case 'open':
@@ -271,6 +280,18 @@ class TvCastController {
     if (c == null || !_on) return;
     final rows = await c.home();
     if (_on) link.send(TvTo.catalogue, {'rows': rows});
+  }
+
+  Future<void> _list(String kind, String id, int offset) async {
+    final c = catalogue;
+    if (c == null || !_on) return;
+    try {
+      final page = await c.list(kind, id, offset);
+      if (_on) link.send(TvTo.list, {'kind': kind, 'id': id, 'offset': offset, 'total': page.total, 'cards': page.cards});
+    } catch (_) {
+      // A list that cannot be read is shown empty.
+      if (_on) link.send(TvTo.list, {'kind': kind, 'id': id, 'offset': offset, 'total': 0, 'cards': const <Object>[]});
+    }
   }
 
   Future<void> _search(String q) async {

@@ -111,7 +111,7 @@ class StageBackdrop {
   ];
 
   static const pictureExtensions = {'jpg', 'jpeg', 'png', 'webp'};
-  static const videoExtensions = {'mp4', 'mkv', 'webm', 'mov', '3gp', 'm4v'};
+  static const videoExtensions = {'mp4', 'mkv', 'webm', 'mov', '3gp', 'm4v', 'vob'};
 
   static const _key = 'lyric_stage_backdrop';
   static const _portraitKey = 'lyric_stage_backdrop_portrait';

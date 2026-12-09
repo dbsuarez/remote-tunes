@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/skin.dart';
 import 'tv_display_server.dart';
+import 'tv_library.dart';
 import 'tv_models.dart';
 import 'tv_widgets.dart';
 
@@ -29,6 +30,8 @@ class TvHome extends StatefulWidget {
 
 class _TvHomeState extends State<TvHome> {
   bool _searching = false;
+  bool _library = false;
+  bool Function()? _libBack;
   final _text = TextEditingController();
   Timer? _wait;
   String _asked = '';
@@ -59,6 +62,11 @@ class _TvHomeState extends State<TvHome> {
   }
 
   bool _closeFirst() {
+    if (_library) {
+      // A level of the library first, then back to the home screen.
+      if (_libBack?.call() != true) setState(() => _library = false);
+      return true;
+    }
     if (_searching) {
       setState(() => _searching = false);
       return true;
@@ -103,14 +111,22 @@ class _TvHomeState extends State<TvHome> {
                 const SizedBox(width: 14),
                 Text('RemoteTunes', style: TextStyle(color: ink, fontSize: 32, fontWeight: FontWeight.w800)),
                 const Spacer(),
-                TvFocus(key: const Key('tv-tab-home'), skin: skin, radius: 40, onPressed: () => setState(() => _searching = false), builder: (_, focused, c) => _tab(Icons.home_rounded, 'Home', !_searching, focused, skin, c)),
+                TvFocus(key: const Key('tv-tab-home'), skin: skin, radius: 40, onPressed: () => setState(() => _searching = _library = false), builder: (_, focused, c) => _tab(Icons.home_rounded, 'Home', !_searching && !_library, focused, skin, c)),
                 const SizedBox(width: 14),
-                TvFocus(key: const Key('tv-tab-search'), skin: skin, radius: 40, onPressed: () => setState(() => _searching = true), builder: (_, focused, c) => _tab(Icons.search_rounded, 'Search', _searching, focused, skin, c)),
+                TvFocus(key: const Key('tv-tab-library'), skin: skin, radius: 40, onPressed: () => setState(() {
+                      _library = true;
+                      _searching = false;
+                    }), builder: (_, focused, c) => _tab(Icons.library_music_rounded, 'Library', _library, focused, skin, c)),
+                const SizedBox(width: 14),
+                TvFocus(key: const Key('tv-tab-search'), skin: skin, radius: 40, onPressed: () => setState(() {
+                      _searching = true;
+                      _library = false;
+                    }), builder: (_, focused, c) => _tab(Icons.search_rounded, 'Search', _searching, focused, skin, c)),
                 const SizedBox(width: 24),
               ],
             ),
             const SizedBox(height: 24),
-            Expanded(child: _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
+            Expanded(child: _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
           ],
         ),
       ),

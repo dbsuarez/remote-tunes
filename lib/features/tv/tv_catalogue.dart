@@ -2,6 +2,8 @@
 /// recent and new songs), the answer to a search, and playing a card. The TV only shows and asks; the phone does the playing.
 library;
 
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../player/queue_aware_engine.dart';
@@ -78,6 +80,122 @@ class TvCatalogue {
       cards.addAll([for (final s in page.items) _song(s)]);
     } catch (_) {}
     return cards;
+  }
+
+  /// How many cards a page of a list has.
+  static const pageSize = 60;
+
+  /// The most songs played at once from a list.
+  static const mostSongs = 1000;
+
+  Map<String, Object?> _group(String kind, String id, String title, String sub, {String? art}) => {'kind': kind, 'id': id, 't': title, 'sub': sub, if (art != null) 'art': art};
+
+  Future<String?> _artOf(Future<LibraryPage<RemoteSong>> first) async {
+    try {
+      final page = await first;
+      return page.items.isEmpty ? null : server.artAt(page.items.first.id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A page of a list the TV browses: [kind] and [id] say which (see `cat` below), [offset] where the page starts. The cards are
+  /// groups to go into (playlists, artists, albums, genres, years, folders) or songs; `total` is how many there are.
+  Future<({int total, List<Map<String, Object?>> cards})> list(String kind, String id, int offset) async {
+    if (kind == 'cat') {
+      switch (id) {
+        case 'playlists':
+          final page = await library.playlists(query: '', offset: offset, limit: pageSize);
+          return (
+            total: page.total,
+            cards: [
+              for (final p in page.items) _group('playlist', '${p.id}', p.name, '${p.songCount} songs', art: await _artOf(library.songs(playlistId: p.id, offset: 0, limit: 1, query: ''))),
+            ],
+          );
+        case 'artists':
+          final page = await library.artists(query: '', offset: offset, limit: pageSize);
+          return (total: page.total, cards: [for (final a in page.items) _group('artist', a.name, a.name, '${a.songCount} songs')]);
+        case 'albums':
+          final page = await library.albums(query: '', offset: offset, limit: pageSize);
+          return (
+            total: page.total,
+            cards: [
+              for (final a in page.items) _group('album', jsonEncode([a.artist, a.name]), a.name, a.artist, art: await _artOf(library.songs(album: a.name, artist: a.artist, offset: 0, limit: 1, query: ''))),
+            ],
+          );
+        case 'genres' || 'years':
+          final g = id == 'genres' ? GroupKind.genre : GroupKind.year;
+          final page = await library.groups(kind: g, query: '', offset: offset, limit: pageSize);
+          return (total: page.total, cards: [for (final x in page.items) _group('group', jsonEncode([g, x.name]), x.name, '${x.songCount} songs')]);
+        case 'folders':
+          final root = await library.folderRoot();
+          if (root == null) return (total: 0, cards: const <Map<String, Object?>>[]);
+          return _folder(root.id, offset);
+      }
+    }
+    if (kind == 'folder') return _folder(int.parse(id), offset);
+    final page = await _songs(kind, id, offset, pageSize);
+    return (total: page.total, cards: [for (final s in page.items) _song(s)]);
+  }
+
+  /// A folder lists the folders inside it, then its own songs.
+  Future<({int total, List<Map<String, Object?>> cards})> _folder(int id, int offset) async {
+    final inside = (await library.folderChildren(parentId: id, query: '', offset: 0, limit: 500)).items;
+    final own = await library.songs(folderId: id, offset: 0, limit: 1, query: '');
+    final total = inside.length + own.total;
+    final cards = <Map<String, Object?>>[];
+    if (offset < inside.length) {
+      for (final f in inside.skip(offset).take(pageSize)) {
+        cards.add(_group('folder', '${f.id}', f.name, '${f.songCount} songs'));
+      }
+    }
+    final room = pageSize - cards.length;
+    if (room > 0 && own.total > 0) {
+      final songs = await library.songs(folderId: id, offset: (offset - inside.length).clamp(0, own.total), limit: room, query: '');
+      cards.addAll([for (final s in songs.items) _song(s)]);
+    }
+    return (total: total, cards: cards);
+  }
+
+  /// The songs of a list (a song list: a playlist, an artist, an album, a genre or year, a folder, favorites, recent, all).
+  Future<LibraryPage<RemoteSong>> _songs(String kind, String id, int offset, int limit) {
+    switch (kind) {
+      case 'playlist':
+        return library.songs(playlistId: int.parse(id), offset: offset, limit: limit, query: '');
+      case 'artist':
+        return library.songs(artist: id, offset: offset, limit: limit, query: '');
+      case 'album':
+        final [artist, name] = (jsonDecode(id) as List).cast<String>();
+        return library.songs(album: name, artist: artist, offset: offset, limit: limit, query: '');
+      case 'group':
+        final [group, value] = (jsonDecode(id) as List).cast<String>();
+        return library.songs(groupKind: group, groupValue: value, offset: offset, limit: limit, query: '');
+      case 'folder':
+        return library.songs(folderId: int.parse(id), offset: offset, limit: limit, query: '');
+      case 'cat' when id == 'favorites':
+        return library.songs(view: LibraryView.favorites, offset: offset, limit: limit, query: '');
+      case 'cat' when id == 'recent':
+        return library.songs(view: LibraryView.recent, offset: offset, limit: limit, query: '');
+      default:
+        return library.songs(offset: offset, limit: limit, query: '');
+    }
+  }
+
+  /// Plays a whole list from [startId] (the first song when none), shuffled when asked.
+  Future<void> playAll(String kind, String id, {int? startId, bool shuffle = false}) async {
+    final page = await _songs(kind, id, 0, mostSongs);
+    if (page.items.isEmpty) return;
+    final songs = await library.playableByIds([for (final s in page.items) s.id]);
+    if (songs.isEmpty) return;
+    final at = startId == null ? 0 : songs.indexWhere((s) => s.id == startId).clamp(0, songs.length - 1);
+    await engine.setShuffle(shuffle);
+    await engine.playSongs(songs, startIndex: shuffle && startId == null ? null : at);
+  }
+
+  /// One song added to the queue, or right after the one that plays.
+  Future<void> enqueue(int songId, {bool next = false}) async {
+    final songs = await library.playableByIds([songId]);
+    if (songs.isNotEmpty) await engine.enqueue(songs, playNext: next);
   }
 
   /// What the TV chose.

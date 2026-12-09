@@ -63,6 +63,9 @@ class TvDisplay extends ChangeNotifier {
   List<TvCard>? results;
   final typed = ValueNotifier<String>('');
 
+  /// The lists of the library being browsed, by `kind|id`.
+  final lists = <String, TvList>{};
+
   /// A Tube-oke list the TV is playing itself, or null.
   TvYt? yt;
 
@@ -264,6 +267,7 @@ class TvDisplayServer {
       ..rows = null
       ..results = null
       ..yt = null
+      ..lists.clear()
       ..file = null
       ..playing = false
       ..done = false
@@ -347,6 +351,16 @@ class TvDisplayServer {
           _castQueue(m);
         case TvTo.catalogue:
           display.rows = _rowsOf(m['rows']);
+          display.changed();
+        case TvTo.list:
+          final key = '${m['kind']}|${m['id']}';
+          final list = display.lists.putIfAbsent(key, TvList.new);
+          final offset = (m['offset'] as num?)?.toInt() ?? 0;
+          // A page that starts where the last one ended is added; one that starts again (the list was asked afresh) replaces it.
+          if (offset == 0) list.cards.clear();
+          if (offset == list.cards.length) list.cards.addAll(_cardsOf(m['cards']));
+          list.total = (m['total'] as num?)?.toInt() ?? list.cards.length;
+          list.loading = false;
           display.changed();
         case TvTo.results:
           display.results = _cardsOf(m['cards']);

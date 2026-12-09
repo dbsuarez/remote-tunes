@@ -3,13 +3,15 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../backup/backup_screen.dart' show writeNewFile;
+import '../library/folder_browser.dart';
 import '../music/landscape_player.dart' show TiltWatcher;
 import '../music/now_playing_view.dart';
 
@@ -20,13 +22,6 @@ import 'youtube_names.dart';
 import 'youtube_player.dart';
 import 'youtube_search.dart';
 import 'youtube_session.dart';
-
-/// Saves with Android's own screen (false: given up).
-Future<bool> _saveWithAndroid(String name, Uint8List bytes) async =>
-    await FilePicker.platform.saveFile(dialogTitle: 'Save the lists', fileName: name, bytes: bytes) != null;
-
-Future<Uint8List?> _openWithAndroid() async =>
-    (await FilePicker.platform.pickFiles(type: FileType.any, withData: true))?.files.singleOrNull?.bytes;
 
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = 'rt.youtube.key';
@@ -45,8 +40,8 @@ class YouTubeScreen extends StatefulWidget {
     this.sendToTv,
     this.bundled = bundledYtLists,
     this.client,
-    this.saveFile = _saveWithAndroid,
-    this.openFile = _openWithAndroid,
+    this.saveFile,
+    this.openFile,
     this.browser,
     this.name = 'Tube-oke',
   });
@@ -68,9 +63,9 @@ class YouTubeScreen extends StatefulWidget {
   final Future<String?> Function() bundled;
   final http.Client? client;
 
-  /// How a file of lists is written and chosen.
-  final Future<bool> Function(String name, Uint8List bytes) saveFile;
-  final Future<Uint8List?> Function() openFile;
+  /// How a file of lists is written and chosen (the app's own file browser, unless a test says otherwise).
+  final Future<bool> Function(String name, Uint8List bytes)? saveFile;
+  final Future<Uint8List?> Function()? openFile;
 
   @override
   State<YouTubeScreen> createState() => _YouTubeScreenState();
@@ -401,10 +396,27 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     }
   }
 
+  /// Saves in a folder chosen in the app's own browser (false: given up).
+  Future<bool> _save(String name, Uint8List bytes) async {
+    final custom = widget.saveFile;
+    if (custom != null) return custom(name, bytes);
+    final folder = await showFolderBrowser(context, title: 'Save the lists', action: 'Save here', showTypes: const {'json'}, needsAllFiles: true);
+    if (folder == null) return false;
+    await writeNewFile(folder, name, bytes);
+    return true;
+  }
+
+  Future<Uint8List?> _choose() async {
+    final custom = widget.openFile;
+    if (custom != null) return custom();
+    final path = await showFileBrowser(context, title: 'Choose a file of lists', extensions: const {'json'}, needsAllFiles: true);
+    return path == null ? null : File(path).readAsBytes();
+  }
+
   Future<void> _export() async {
     if (_lists.isEmpty) return _say('There are no saved lists yet.');
     try {
-      final saved = await widget.saveFile(ytListsFileName, exportYtLists(await SharedPreferences.getInstance(), _lists));
+      final saved = await _save(ytListsFileName, exportYtLists(await SharedPreferences.getInstance(), _lists));
       if (saved && mounted) _say('Saved. Send the file to your other phone, then Import lists there.');
     } catch (_) {
       if (mounted) _say('The file could not be saved.');
@@ -413,7 +425,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
 
   Future<void> _import() async {
     try {
-      final bytes = await widget.openFile();
+      final bytes = await _choose();
       if (bytes == null || !mounted) return;
       final result = await importYtLists(await SharedPreferences.getInstance(), _lists, bytes);
       if (!mounted) return;

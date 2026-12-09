@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.88 — Browse your library on the TV, a song pack for karaoke
+
+- **The TV browses your library:** a *Library* tab with Playlists, Artists, Albums, Genres, Years, Folders, Favourites, Recent and All songs, all moved with the remote. A list starts with *Play all* and *Shuffle*; OK on a song plays from there; small buttons put a song next in the queue or at the end. Long lists load as you go. Back goes up one level.
+- **Karaoke song pack:** thousands of karaoke songs in one pack (two files) instead of thousands of loose files, each with a song number. Put them in the folder `RemoteTunes/Karaoke` at the root of the phone and the Karaoke screen finds them by itself. Search works by title, artist or number.
+- **Background videos:** `.vob` files can be chosen as the lyrics background.
+- **Tube-oke lists** are saved and opened with the app's own file browser, not Android's.
+
 ## 1.0.87 — A TV screen from the menu
 
 - **Use this phone as a TV screen** is in the main menu now (it was only on the Karaoke screen).

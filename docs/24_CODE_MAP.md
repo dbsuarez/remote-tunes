@@ -35,7 +35,7 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
   `ambience_controller.dart` is the brain, `ambience_view.dart` the screen (both very large), `ambience_phone.dart` the SoLoud
   engine and files, `ambience_commands.dart` + `ambience_remote.dart` the remote control of it, `ambience_journey_*`, `ambience_sbg_*`.
 - **`karaoke/`**: `.kar`/`.mid` songs: `midi_file.dart` (reader, key change), `karaoke_engine.dart` (FluidSynth through
-  `flutter_midi_pro`), `karaoke_session.dart`, `karaoke_player.dart`, `karaoke_library.dart`, `karaoke_playlists.dart`,
+  `flutter_midi_pro`), `karaoke_session.dart`, `karaoke_player.dart`, `karaoke_library.dart`, `song_pack.dart` (the numbered song pack: `songs.rtidx` + `songs.rtpack`, built by `tool/build_song_pack.dart` after `tool/consolidate_songs.py`), `tv/tv_library.dart` (the TV's Library tab), `karaoke_playlists.dart`,
   `soundfont_store.dart`; and the **full-screen words**: `lyric_stage.dart` (`LyricStage`, `StageWords`, `StageTwoLines`),
   `stage_backdrop.dart` (moving colours, picture, video, placement), `backdrop_fit.dart`. The stage is also used by the sideways player,
   the web studio and the full-screen lyrics of Now Playing.

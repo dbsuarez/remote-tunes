@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import 'karaoke_library.dart' show songNameOf;
+import 'song_pack.dart' show readSongBytes;
 import 'midi_file.dart';
 
 /// Opens a window with the title and the artist of the song at [path]; Save writes them into the file itself (the old ones are
@@ -15,7 +16,7 @@ Future<bool> editKaraokeTags(BuildContext context, String path, {Future<Uint8Lis
   final messenger = ScaffoldMessenger.maybeOf(context);
   final MidiFile file;
   try {
-    file = MidiFile.parse(await (read ?? (p) => File(p).readAsBytes())(path), fallbackTitle: songNameOf(path));
+    file = MidiFile.parse(await (read ?? readSongBytes)(path), fallbackTitle: songNameOf(path));
   } catch (e) {
     messenger?.showSnackBar(SnackBar(content: Text('Could not read the file: $e')));
     return false;

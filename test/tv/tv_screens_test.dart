@@ -185,6 +185,50 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the library: groups on the left, a list on the right, one level deeper at a time, Back goes up then home', (tester) async {
+    await open(tester);
+    server.display
+      ..phone = 'Dan phone'
+      ..rows = const [TvRow(title: 'Recently played', cards: [TvCard(kind: 'song', id: '1', title: 'Song', sub: 'Artist')])];
+    server.display.changed();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-tab-library')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-library')), findsOneWidget);
+    expect(find.byKey(const Key('tv-cat-artists')), findsOneWidget);
+    final playlists = server.display.lists['cat|playlists']!;
+    expect(playlists.loading, isTrue, reason: 'the first page was asked for');
+    playlists
+      ..cards.add(const TvCard(kind: 'playlist', id: '3', title: 'Road trip', sub: '2 songs'))
+      ..total = 1
+      ..loading = false;
+    server.display.changed();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-library-item-0')));
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('tv-library-title'))).data, 'Road trip');
+    final songs = server.display.lists['playlist|3']!;
+    songs
+      ..cards.addAll(const [TvCard(kind: 'song', id: '7', title: 'Bulls on Parade', sub: 'Rage'), TvCard(kind: 'song', id: '8', title: 'Guerrilla Radio', sub: 'Rage')])
+      ..total = 2
+      ..loading = false;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-play-all')), findsOneWidget);
+    expect(find.byKey(const Key('tv-shuffle-all')), findsOneWidget);
+    expect(find.text('Bulls on Parade'), findsOneWidget);
+    expect(find.byKey(const Key('tv-next-0')), findsOneWidget);
+    expect(find.byKey(const Key('tv-queue-add-1')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('tv-library-title'))).data, 'Playlists');
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-library')), findsNothing);
+    expect(find.byKey(const Key('tv-home')), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('a Tube-oke list: the TV loads the ids into the player; the bar has the buttons; Stop ends it', (tester) async {
     final player = _Yt();
     // The screen builds the real player by default; the widget is tried with a fake one by itself.

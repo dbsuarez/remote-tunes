@@ -25,6 +25,7 @@ class TvTo {
   static const castQueue = 'castQueue'; // name, items: [{id, t, a, art}]: what follows the song that is playing
   static const catalogue = 'catalogue'; // rows: [{title, cards: [{kind, id, t, sub, art}]}]: the home screen
   static const results = 'results'; // q, cards: [...]: the answer to a search
+  static const list = 'list'; // kind, id, offset, total, cards: a page of a list of the library (see `TvCatalogue.list`)
   static const searchText = 'searchText'; // q: what the phone typed for the TV's search box
   static const ytPlay = 'ytPlay'; // name, ids, start, paused: a Tube-oke list the TV plays itself
   static const ytStop = 'ytStop';
@@ -40,6 +41,7 @@ class TvFrom {
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
+  // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.
   // More asks: playItem {id} (a song of the queue), browse (the home screen), search {q}, open {kind, id} (a card), typing (the TV
   // is searching: the phone may type), shuffle, repeat.
 }

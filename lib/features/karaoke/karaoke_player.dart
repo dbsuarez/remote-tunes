@@ -3,7 +3,6 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
+import 'song_pack.dart' show readSongBytes;
 import 'karaoke_session.dart';
 import 'lyric_stage.dart';
 import 'midi_file.dart';
@@ -112,7 +112,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
 
   Future<void> _open() async {
     try {
-      final bytes = (_path == widget.path ? widget.bytes : null) ?? await File(_path).readAsBytes();
+      final bytes = (_path == widget.path ? widget.bytes : null) ?? await readSongBytes(_path);
       final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: songNameOf(_path));
       if (!mounted) return;
       final session = KaraokeSession(engine: _engine, file: file);

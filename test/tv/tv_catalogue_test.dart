@@ -28,7 +28,15 @@ class _Library implements PlayerLibrary {
   @override
   Future<LibraryPage<RemoteSong>> songs({String query = '', String? artist, String? album, String? view, int? playlistId, int? folderId, String? groupKind, String? groupValue, String? sort, int offset = 0, int limit = 50}) async {
     List<RemoteSong> items;
-    if (playlistId == 5) {
+    if (artist != null && album == null) {
+      items = all.where((s) => s.artist == artist).toList();
+    } else if (album != null) {
+      items = album == 'A' ? all : const [];
+    } else if (groupKind != null) {
+      items = groupValue == 'Rock' ? [all[1], all[2]] : const [];
+    } else if (folderId != null) {
+      items = folderId == 9 ? [all[0]] : const [];
+    } else if (playlistId == 5) {
       items = [all[1], all[2]];
     } else if (playlistId != null) {
       items = const [];
@@ -43,6 +51,26 @@ class _Library implements PlayerLibrary {
   }
 
   @override
+  Future<LibraryPage<RemoteArtist>> artists({String query = '', int offset = 0, int limit = 50}) async =>
+      const LibraryPage(items: [RemoteArtist(name: 'Band', songCount: 1, albumCount: 1), RemoteArtist(name: 'Rage', songCount: 2, albumCount: 1)], total: 2, offset: 0);
+
+  @override
+  Future<LibraryPage<RemoteAlbum>> albums({String query = '', String? artist, int offset = 0, int limit = 50}) async =>
+      const LibraryPage(items: [RemoteAlbum(name: 'A', artist: 'Band', songCount: 3)], total: 1, offset: 0);
+
+  @override
+  Future<LibraryPage<RemoteGroup>> groups({required String kind, String query = '', int offset = 0, int limit = 50}) async =>
+      const LibraryPage(items: [RemoteGroup(name: 'Rock', songCount: 2)], total: 1, offset: 0);
+
+  @override
+  Future<RemoteFolder?> folderRoot() async => const RemoteFolder(id: 1, name: 'Music', songCount: 0, hasChildren: true);
+
+  @override
+  Future<LibraryPage<RemoteFolder>> folderChildren({int? parentId, String query = '', int offset = 0, int limit = 50}) async => parentId == 1
+      ? const LibraryPage(items: [RemoteFolder(id: 9, name: 'Rock', songCount: 1)], total: 1, offset: 0)
+      : const LibraryPage(items: [], total: 0, offset: 0);
+
+  @override
   Future<List<PlayableSong>> playableByIds(List<int> ids) async => [for (final id in ids) PlayableSong(id: id, title: 'S$id', artist: 'x', album: 'A', filePath: '/m/$id.mp3')];
 
   @override
@@ -52,6 +80,8 @@ class _Library implements PlayerLibrary {
 class _Engine implements QueueAwareEngine {
   final calls = <String>[];
   final played = <List<int>>[];
+  final starts = <int?>[];
+  final queued = <(List<int>, bool)>[];
   final _states = StreamController<PlaybackState>.broadcast();
   QueueSnapshot snapshot = const QueueSnapshot();
 
@@ -74,7 +104,13 @@ class _Engine implements QueueAwareEngine {
   @override
   Future<void> setSilent(bool silent) async {}
   @override
-  Future<void> playSongs(List<PlayableSong> songs, {int? startIndex}) async => played.add([for (final s in songs) s.id]);
+  Future<void> playSongs(List<PlayableSong> songs, {int? startIndex}) async {
+    played.add([for (final s in songs) s.id]);
+    starts.add(startIndex);
+  }
+
+  @override
+  Future<void> enqueue(List<PlayableSong> songs, {bool playNext = false}) async => queued.add(([for (final s in songs) s.id], playNext));
   @override
   Future<void> pause() async => calls.add('pause');
   @override
@@ -168,6 +204,41 @@ void main() {
     expect(sent['name'], "Dante's List");
     await catalogue.open('yt', 'a list that was deleted');
     expect(link.of(TvTo.ytPlay), hasLength(1));
+  });
+
+  test('the library lists: the groups, then what is in each, a page at a time', () async {
+    Future<List<String>> titles(String kind, String id) async => [for (final c in (await catalogue.list(kind, id, 0)).cards) '${c['t']}'];
+    expect(await titles('cat', 'playlists'), ['Road trip', 'Empty']);
+    expect(await titles('cat', 'artists'), ['Band', 'Rage']);
+    expect(await titles('cat', 'albums'), ['A']);
+    expect(await titles('cat', 'genres'), ['Rock']);
+    expect(await titles('cat', 'years'), ['Rock']);
+    expect(await titles('cat', 'recent'), ['One']);
+    expect(await titles('cat', 'songs'), ['One', 'Killing in the Name', 'Bulls on Parade']);
+    expect(await titles('artist', 'Rage'), ['Killing in the Name', 'Bulls on Parade']);
+    expect(await titles('playlist', '5'), ['Killing in the Name', 'Bulls on Parade']);
+    expect(await titles('album', '["Band","A"]'), ['One', 'Killing in the Name', 'Bulls on Parade']);
+    expect(await titles('group', '["genre","Rock"]'), ['Killing in the Name', 'Bulls on Parade']);
+    final folders = await catalogue.list('cat', 'folders', 0);
+    expect([for (final c in folders.cards) c['kind']], ['folder'], reason: 'the folder Music holds a folder and no songs');
+    final inner = await catalogue.list('folder', '9', 0);
+    expect([for (final c in inner.cards) c['t']], ['One']);
+    expect(inner.total, 1);
+    final albums = await catalogue.list('cat', 'albums', 0);
+    expect(albums.cards.single['art'], '/cast/art/1', reason: 'an album shows the cover of its first song');
+  });
+
+  test('playing a list from a song, shuffled, and adding one song to the queue', () async {
+    await catalogue.playAll('artist', 'Rage', startId: 3);
+    expect(engine.played.last, [2, 3]);
+    expect(engine.starts.last, 1, reason: 'it starts at the song that was chosen');
+    expect(engine.calls.last, 'shuffle false');
+    await catalogue.playAll('cat', 'songs', shuffle: true);
+    expect(engine.calls.last, 'shuffle true');
+    expect(engine.starts.last, isNull);
+    await catalogue.enqueue(2, next: true);
+    await catalogue.enqueue(3);
+    expect([for (final q in engine.queued) '${q.$1} ${q.$2}'], ['[2] true', '[3] false']);
   });
 
   test('a cast tells the TV the skin, the home rows and the queue, and answers what the TV asks', () async {

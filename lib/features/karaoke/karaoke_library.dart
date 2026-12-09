@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -19,14 +20,32 @@ import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
+import 'song_pack.dart';
 import 'soundfont_store.dart';
+
+/// Where the songs (and the song pack) are looked for when no folder was chosen: beside Downloads, Music and so on.
+const defaultKaraokeFolder = '/storage/emulated/0/RemoteTunes/Karaoke';
 
 const karaokeExtensions = {'mid', 'kar', 'midi'};
 
 bool isKaraokeFile(String path) => karaokeExtensions.contains(p.extension(path).toLowerCase().replaceFirst('.', ''));
 
 /// A file name as a song name: "Air_Supply_-_Here_I_am.mid" becomes "Air Supply - Here I am".
-String songNameOf(String path) => p.basenameWithoutExtension(path).replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+String songNameOf(String path) {
+  if (isPackPath(path)) return SongPack.current?.byPath(path)?.label ?? path;
+  return _fileSongName(path);
+}
+
+/// The line under a song in the lists: its folder, or for a song in the pack its number and artist (so a number can be searched).
+String songSubtitleOf(String path) {
+  if (isPackPath(path)) {
+    final s = SongPack.current?.byPath(path);
+    return s == null ? '' : '${s.number.toString().padLeft(6, '0')}${s.artist.isEmpty ? '' : ' · ${s.artist}'}';
+  }
+  return p.basename(p.dirname(path));
+}
+
+String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying});
@@ -78,7 +97,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
   Future<void> _load() async {
     try {
-      final folder = (await SharedPreferences.getInstance()).getString(_folderKey);
+      final prefs = await SharedPreferences.getInstance();
+      var folder = prefs.getString(_folderKey);
+      // Nothing chosen yet: the RemoteTunes/Karaoke folder at the root of the phone is used if it is there.
+      if (folder == null && Directory(defaultKaraokeFolder).existsSync()) {
+        folder = defaultKaraokeFolder;
+        await prefs.setString(_folderKey, folder);
+      }
       if (folder != null) {
         _folder = folder;
         await _scan();
@@ -96,10 +121,23 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     });
     final source = ref.read(folderSourceProvider);
     final found = <String>[];
+    SongPack? pack;
+    String? packProblem;
     Future<void> walk(String folder, int depth) async {
       if (found.length >= 3000 || depth > 6) return;
       final contents = await source.list(folder);
       found.addAll(contents.files.where(isKaraokeFile));
+      // A song pack (songs.rtidx beside songs.rtpack): all its songs, however many.
+      final index = contents.files.where((f) => p.basename(f) == packIndexName).firstOrNull;
+      if (index != null && pack == null) {
+        try {
+          pack = await SongPack.open(index);
+        } on SongPackException catch (e) {
+          packProblem = e.message;
+        } catch (_) {
+          packProblem = 'The song pack could not be read.';
+        }
+      }
       for (final sub in contents.folders) {
         await walk(sub, depth + 1);
       }
@@ -107,9 +145,12 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
     try {
       await walk(root, 0);
+      final opened = pack;
+      SongPack.current = opened;
+      if (opened != null) found.addAll(opened.songs.map((s) => s.path));
       found.sort((a, b) => songNameOf(a).toLowerCase().compareTo(songNameOf(b).toLowerCase()));
       _songs = found;
-      if (found.isEmpty) _message = 'There are no .mid or .kar files in that folder.';
+      if (found.isEmpty) _message = packProblem ?? 'There are no .mid or .kar files in that folder.';
     } catch (_) {
       _message = 'That folder could not be read.';
     }
@@ -177,7 +218,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    final shown = [for (final s in _songs) if (words.every((w) => '${songNameOf(s)} ${p.basename(p.dirname(s))}'.toLowerCase().contains(w))) s];
+    final shown = [for (final s in _songs) if (words.every((w) => '${songNameOf(s)} ${songSubtitleOf(s)}'.toLowerCase().contains(w))) s];
     return Scaffold(
       appBar: AppBar(
         title: const Text('Karaoke'),
@@ -201,7 +242,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                   children: [
                     const Icon(Icons.mic_external_on_rounded, size: 56),
                     const SizedBox(height: 12),
-                    const Text('Choose the folder with your .kar and .mid songs. The words in the files are shown as they are sung.', textAlign: TextAlign.center),
+                    const Text('Choose the folder with your .kar and .mid songs (or a song pack). The words in the files are shown as they are sung.\n\nTip: a folder named RemoteTunes/Karaoke at the root of the phone is found by itself.', textAlign: TextAlign.center),
                     const SizedBox(height: 16),
                     FilledButton.icon(key: const Key('karaoke-choose'), onPressed: _chooseFolder, icon: const Icon(Icons.folder_open_rounded), label: const Text('Choose the folder')),
                     if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!, textAlign: TextAlign.center)),
@@ -256,7 +297,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                           selected: path == playing,
                           leading: Icon(path == playing ? Icons.graphic_eq_rounded : Icons.music_note_rounded),
                           title: Text(songNameOf(path), maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(p.basename(p.dirname(path)), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                          subtitle: Text(songSubtitleOf(path), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
                           onTap: () => _open(path),
                           trailing: PopupMenuButton<String>(
                             key: ValueKey('karaoke-menu-$path'),

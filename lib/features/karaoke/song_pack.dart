@@ -1,0 +1,249 @@
+/// Our own song pack: thousands of karaoke songs in two files instead of thousands of loose files.
+///
+/// `songs.rtidx` lists every song (number, title, artist) and where it sits in `songs.rtpack`; the pack holds each song
+/// squeezed (raw deflate) and then scrambled with AES-256-CTR. The format and the key are our own.
+///
+/// Honest limit: the key is built from a secret inside the app, so this keeps the songs from being read or copied by
+/// opening the files, it is not protection against someone who takes the app apart.
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:cryptography/cryptography.dart';
+
+const packIndexName = 'songs.rtidx';
+const packDataName = 'songs.rtpack';
+
+/// A song in a pack is named in lists and paths as `pack:000145`.
+const packPathPrefix = 'pack:';
+
+bool isPackPath(String path) => path.startsWith(packPathPrefix);
+
+String packPathOf(int number) => '$packPathPrefix${number.toString().padLeft(6, '0')}';
+
+int? packNumberOf(String path) => isPackPath(path) ? int.tryParse(path.substring(packPathPrefix.length)) : null;
+
+class PackSong {
+  const PackSong({required this.number, required this.title, required this.artist, required this.offset, required this.packed, required this.size});
+
+  final int number;
+  final String title;
+  final String artist;
+  final int offset;
+  final int packed;
+  final int size;
+
+  String get path => packPathOf(number);
+  String get label => artist.isEmpty ? title : '$title - $artist';
+}
+
+class SongPackException implements Exception {
+  const SongPackException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+const _secret = 'rt-pack/7Qk2-vE9m-Lx4d-Zp8s-Hn3w-Ty6c';
+
+Future<SecretKey> _key(Uint8List salt) async => SecretKey(crypto.sha256.convert([...salt, ...utf8.encode(_secret)]).bytes);
+
+List<int> _nonce(Uint8List salt, int number) => [...crypto.sha256.convert([...salt, ...utf8.encode('n$number')]).bytes.sublist(0, 8), 0, 0, 0, 0, 0, 0, 0, 0];
+
+final _aes = AesCtr.with256bits(macAlgorithm: MacAlgorithm.empty);
+
+Future<Uint8List> _scramble(Uint8List data, Uint8List salt, int number) async {
+  final box = await _aes.encrypt(data, secretKey: await _key(salt), nonce: _nonce(salt, number));
+  return Uint8List.fromList(box.cipherText);
+}
+
+Future<Uint8List> _unscramble(Uint8List data, Uint8List salt, int number) async {
+  final plain = await _aes.decrypt(SecretBox(data, nonce: _nonce(salt, number), mac: Mac.empty), secretKey: await _key(salt));
+  return Uint8List.fromList(plain);
+}
+
+/// "000145 - Hark the Herald Angels Sing - Christmas Song.mid" as (145, title, artist); null if there is no number.
+({int number, String title, String artist})? parseSongFileName(String fileName) {
+  var name = fileName;
+  final dot = name.lastIndexOf('.');
+  if (dot > 0) name = name.substring(0, dot);
+  final m = RegExp(r'^\s*(\d+)\s*-\s*(.+)$').firstMatch(name);
+  if (m == null) return null;
+  final rest = m.group(2)!.trim();
+  final cut = rest.lastIndexOf(' - ');
+  final title = cut > 0 ? rest.substring(0, cut).trim() : rest;
+  final artist = cut > 0 ? rest.substring(cut + 3).trim() : '';
+  return (number: int.parse(m.group(1)!), title: title, artist: artist);
+}
+
+/// Builds `songs.rtidx` and `songs.rtpack` in [outDir] from the numbered `.mid`/`.kar` files of [source].
+/// Returns how many songs went in; [skipped] gets the names of files that have no number.
+Future<int> buildSongPack(Directory source, Directory outDir, {void Function(int done, int total)? onProgress, List<String>? skipped, Uint8List? salt}) async {
+  final files = <(File, ({int number, String title, String artist}))>[];
+  await for (final e in source.list(recursive: true, followLinks: false)) {
+    if (e is! File) continue;
+    final name = e.uri.pathSegments.last;
+    final ext = name.toLowerCase();
+    if (!(ext.endsWith('.mid') || ext.endsWith('.kar') || ext.endsWith('.midi'))) continue;
+    final info = parseSongFileName(name);
+    if (info == null) {
+      skipped?.add(name);
+      continue;
+    }
+    files.add((e, info));
+  }
+  files.sort((a, b) => a.$2.number.compareTo(b.$2.number));
+  final seen = <int>{};
+  final songs = <PackSong>[];
+  final saltBytes = salt ?? _randomSalt();
+  await outDir.create(recursive: true);
+  final pack = File('${outDir.path}${Platform.pathSeparator}$packDataName').openSync(mode: FileMode.write);
+  try {
+    pack.writeFromSync([...ascii.encode('RTPK'), 1, ...saltBytes]);
+    var at = 4 + 1 + 16;
+    var done = 0;
+    for (final (file, info) in files) {
+      done++;
+      if (!seen.add(info.number)) {
+        skipped?.add('${file.uri.pathSegments.last} (number used twice)');
+        continue;
+      }
+      final raw = await file.readAsBytes();
+      final packed = Uint8List.fromList(ZLibCodec(raw: true, level: 9).encode(raw));
+      final sealed = await _scramble(packed, saltBytes, info.number);
+      pack.writeFromSync(sealed);
+      songs.add(PackSong(number: info.number, title: info.title, artist: info.artist, offset: at, packed: sealed.length, size: raw.length));
+      at += sealed.length;
+      onProgress?.call(done, files.length);
+    }
+  } finally {
+    pack.closeSync();
+  }
+  final index = BytesBuilder();
+  index.add([...ascii.encode('RTIX'), 1]);
+  index.add(saltBytes);
+  final head = ByteData(4)..setUint32(0, songs.length, Endian.little);
+  index.add(head.buffer.asUint8List());
+  for (final s in songs) {
+    final title = utf8.encode(s.title);
+    final artist = utf8.encode(s.artist);
+    final b = ByteData(16)
+      ..setUint32(0, s.number, Endian.little)
+      ..setUint32(4, s.offset, Endian.little)
+      ..setUint32(8, s.packed, Endian.little)
+      ..setUint32(12, s.size, Endian.little);
+    index.add(b.buffer.asUint8List());
+    index.add([title.length & 255, title.length >> 8, ...title, artist.length & 255, artist.length >> 8, ...artist]);
+  }
+  await File('${outDir.path}${Platform.pathSeparator}$packIndexName').writeAsBytes(index.takeBytes());
+  return songs.length;
+}
+
+Uint8List _randomSalt() {
+  final r = Random.secure();
+  return Uint8List.fromList(List<int>.generate(16, (_) => r.nextInt(256)));
+}
+
+/// The MIDI bytes of a karaoke song: from the pack for a `pack:` path, else from the file.
+Future<Uint8List> readSongBytes(String path) async {
+  final number = packNumberOf(path);
+  if (number == null) return File(path).readAsBytes();
+  final pack = SongPack.current;
+  if (pack == null) throw const SongPackException('The song pack is not open.');
+  return pack.bytes(number);
+}
+
+/// An opened pack: the list of songs in memory, a song's bytes read from the file when it is wanted.
+class SongPack {
+  SongPack._(this._dataPath, this._salt, this.songs) : _byNumber = {for (final s in songs) s.number: s};
+
+  /// The pack in use (the library screen sets it) so a name can be shown for a `pack:` path anywhere.
+  static SongPack? current;
+
+  final String _dataPath;
+  final Uint8List _salt;
+  final List<PackSong> songs;
+  final Map<int, PackSong> _byNumber;
+
+  PackSong? byNumber(int number) => _byNumber[number];
+
+  PackSong? byPath(String path) {
+    final n = packNumberOf(path);
+    return n == null ? null : _byNumber[n];
+  }
+
+  /// Opens the pack whose index is [indexPath]; the data file sits beside it.
+  static Future<SongPack> open(String indexPath) async {
+    final idx = await File(indexPath).readAsBytes();
+    if (idx.length < 26 || ascii.decode(idx.sublist(0, 4), allowInvalid: true) != 'RTIX' || idx[4] != 1) {
+      throw const SongPackException('That is not a song pack index.');
+    }
+    final salt = Uint8List.fromList(idx.sublist(5, 21));
+    final data = File(indexPath.substring(0, indexPath.length - packIndexName.length) + packDataName);
+    if (!data.existsSync()) throw const SongPackException('The song pack file is missing next to its index.');
+    final raf = data.openSync();
+    try {
+      final head = raf.readSync(21);
+      if (head.length < 21 || ascii.decode(head.sublist(0, 4), allowInvalid: true) != 'RTPK' || !_same(head.sublist(5, 21), salt)) {
+        throw const SongPackException('The song pack and its index do not belong together.');
+      }
+    } finally {
+      raf.closeSync();
+    }
+    final view = ByteData.sublistView(idx);
+    final count = view.getUint32(21, Endian.little);
+    var at = 25;
+    final songs = <PackSong>[];
+    for (var i = 0; i < count; i++) {
+      if (at + 18 > idx.length) throw const SongPackException('The song pack index is cut short.');
+      final number = view.getUint32(at, Endian.little);
+      final offset = view.getUint32(at + 4, Endian.little);
+      final packed = view.getUint32(at + 8, Endian.little);
+      final size = view.getUint32(at + 12, Endian.little);
+      at += 16;
+      final tl = idx[at] | idx[at + 1] << 8;
+      at += 2;
+      final title = utf8.decode(idx.sublist(at, at + tl), allowMalformed: true);
+      at += tl;
+      final al = idx[at] | idx[at + 1] << 8;
+      at += 2;
+      final artist = utf8.decode(idx.sublist(at, at + al), allowMalformed: true);
+      at += al;
+      songs.add(PackSong(number: number, title: title, artist: artist, offset: offset, packed: packed, size: size));
+    }
+    return SongPack._(data.path, salt, songs);
+  }
+
+  static bool _same(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// The MIDI file of one song.
+  Future<Uint8List> bytes(int number) async {
+    final s = _byNumber[number];
+    if (s == null) throw const SongPackException('That song is not in the pack.');
+    final raf = await File(_dataPath).open();
+    final Uint8List sealed;
+    try {
+      await raf.setPosition(s.offset);
+      sealed = await raf.read(s.packed);
+    } finally {
+      await raf.close();
+    }
+    if (sealed.length != s.packed) throw const SongPackException('The song pack is cut short.');
+    try {
+      final packed = await _unscramble(sealed, _salt, number);
+      return Uint8List.fromList(ZLibCodec(raw: true).decode(packed));
+    } on FormatException {
+      throw const SongPackException('That song could not be opened from the pack.');
+    }
+  }
+}

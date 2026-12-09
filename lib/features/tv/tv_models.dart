@@ -61,6 +61,19 @@ class TvCard {
   final String? artUrl;
 }
 
+/// A list of the library the TV is browsing, filled page by page: [cards] are what has come, [total] how many there are.
+class TvList {
+  TvList({this.total = 0});
+
+  int total;
+  final List<TvCard> cards = [];
+
+  /// A page has been asked for and has not come yet.
+  bool loading = true;
+
+  bool get complete => cards.length >= total && !loading;
+}
+
 /// A line of cards under a heading.
 class TvRow {
   const TvRow({required this.title, required this.cards});
