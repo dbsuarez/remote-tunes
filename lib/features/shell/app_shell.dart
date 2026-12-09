@@ -347,13 +347,16 @@ class _AppShellState extends ConsumerState<AppShell> {
         onSkins: () => context.push(AppRoutes.skins),
         onInsights: remote ? null : () => context.push(AppRoutes.insights),
         ambienceName: ref.watch(settingsProvider).valueOrNull?.ambienceName ?? AppSettings.defaultAmbienceName,
+        youTubeName: ref.watch(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,
         onAmbience: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => AmbienceScreen(remote: remote)),
         ),
         onYouTube: remote
             ? null
             : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => YouTubeScreen(beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause()),
+                  builder: (_) => YouTubeScreen(
+                      name: ref.read(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,
+                      beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause()),
                 )),
         onComputer: remote
             ? null

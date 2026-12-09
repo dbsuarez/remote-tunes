@@ -54,6 +54,7 @@ class SettingKeys {
   static const listLooks = 'list_looks';
   static const rescanOnOpen = 'rescan_on_open';
   static const ambienceName = 'ambience_name';
+  static const youTubeName = 'youtube_name';
   static const playHistory = 'play_history';
   static const rememberAudiobooks = 'remember_audiobooks';
   static const onlineSuggestions = 'online_suggestions';
@@ -137,6 +138,7 @@ class AppSettings {
     this.listLooks = const {},
     this.rescanOnOpen = false,
     this.ambienceName = defaultAmbienceName,
+    this.youTubeName = defaultYouTubeName,
     this.playHistory = true,
     this.rememberAudiobooks = true,
     this.onlineSuggestions = true,
@@ -249,6 +251,11 @@ class AppSettings {
   /// What the layered sounds are called in the menu, on their screen and in the notification.
   final String ambienceName;
 
+  static const defaultYouTubeName = 'Tube-oke';
+
+  /// What the YouTube screen is called in the menu and at the top of its screen.
+  final String youTubeName;
+
   /// Look through the remembered music folders for new songs each time the app opens.
   final bool rescanOnOpen;
 
@@ -334,6 +341,10 @@ class AppSettings {
       ambienceName: switch (m[SettingKeys.ambienceName]?.trim()) {
         final n? when n.isNotEmpty => n,
         _ => defaultAmbienceName,
+      },
+      youTubeName: switch (m[SettingKeys.youTubeName]?.trim()) {
+        final n? when n.isNotEmpty => n,
+        _ => defaultYouTubeName,
       },
       playHistory: m[SettingKeys.playHistory] != 'false',
       rememberAudiobooks: m[SettingKeys.rememberAudiobooks] != 'false',
@@ -457,6 +468,15 @@ class SettingsRepository {
     return name.isEmpty || name == AppSettings.defaultAmbienceName
         ? _remove(SettingKeys.ambienceName)
         : _put(SettingKeys.ambienceName, name);
+  }
+
+  /// Blank (or the usual name) goes back to the usual name.
+  Future<void> setYouTubeName(String v) {
+    final t = v.trim();
+    final name = t.length > 30 ? t.substring(0, 30).trim() : t;
+    return name.isEmpty || name == AppSettings.defaultYouTubeName
+        ? _remove(SettingKeys.youTubeName)
+        : _put(SettingKeys.youTubeName, name);
   }
 
   /// Remembers the look of one kind of list (the standard look is not stored).

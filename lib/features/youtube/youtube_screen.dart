@@ -1,4 +1,4 @@
-/// YT-oke (YouTube in the app): browse YouTube's own site (or search with a key), play in YouTube's own player inside the app's
+/// Tube-oke (YouTube in the app; the name is a setting): browse YouTube's own site (or search with a key), play in YouTube's own player inside the app's
 /// Now Playing, keep lists on this phone, and dim the screen while it plays.
 library;
 
@@ -47,7 +47,11 @@ class YouTubeScreen extends StatefulWidget {
     this.saveFile = _saveWithAndroid,
     this.openFile = _openWithAndroid,
     this.browser,
+    this.name = 'Tube-oke',
   });
+
+  /// What the screen is called (a setting).
+  final String name;
 
   /// What plays, and the browser (a test passes pretend ones).
   final YtPlayer Function()? player;
@@ -509,7 +513,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
                   onPressed: () => setState(() => _browsing = false),
                 )
               : null,
-          title: const Text('YT-oke'),
+          title: Text(widget.name),
           actions: [
             if (session != null && _browsing)
               TextButton.icon(

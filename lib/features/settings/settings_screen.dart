@@ -459,6 +459,18 @@ final List<_Group> _groups = [
         ),
       ),
       _Entry(
+        id: 'youtubename',
+        title: 'Name of the YouTube screen',
+        keywords: 'youtube name rename call title tube oke karaoke video',
+        build: (c) => _SavedTextField(
+          label: 'Name of the YouTube screen (leave empty for "Tube-oke")',
+          value: c.s.youTubeName,
+          maxLength: 30,
+          validator: (v) => null,
+          onSave: c.repo.setYouTubeName,
+        ),
+      ),
+      _Entry(
         id: 'queuescroll',
         title: 'Queue opens at the song playing',
         keywords: 'queue scroll current playing',

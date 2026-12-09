@@ -22,6 +22,7 @@ class AppDrawer extends StatelessWidget {
     this.onKaraoke,
     this.onComputer,
     this.ambienceName = 'Ambience',
+    this.youTubeName = 'Tube-oke',
     this.showEqualizer = true,
     this.version,
     this.updateAvailable = false,
@@ -60,6 +61,7 @@ class AppDrawer extends StatelessWidget {
 
   /// What the owner calls them.
   final String ambienceName;
+  final String youTubeName;
 
   /// Skin settings (null: not shown).
   final VoidCallback? onSkins;
@@ -120,7 +122,7 @@ class AppDrawer extends StatelessWidget {
             item(Icons.format_list_numbered_rounded, 'Queue', onQueue),
             const Divider(),
             if (onAmbience != null) item(Icons.spa_rounded, ambienceName, onAmbience!),
-            if (onYouTube != null) item(Icons.smart_display_rounded, 'YT-oke', onYouTube!),
+            if (onYouTube != null) item(Icons.smart_display_rounded, youTubeName, onYouTube!),
             if (onKaraoke != null) item(Icons.mic_external_on_rounded, 'Karaoke', onKaraoke!),
             if (showEqualizer) item(Icons.equalizer_rounded, 'Equalizer', onEqualizer),
             if (onInsights != null) item(Icons.insights_rounded, 'Insights', onInsights!),

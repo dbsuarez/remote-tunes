@@ -117,6 +117,7 @@ class BackupService {
     SettingKeys.listLooks,
     SettingKeys.rescanOnOpen,
     SettingKeys.ambienceName,
+    SettingKeys.youTubeName,
     SettingKeys.playHistory,
     SettingKeys.rememberAudiobooks,
     SettingKeys.onlineSuggestions,
