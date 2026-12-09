@@ -1,0 +1,218 @@
+/// The karaoke party: the phone serves a page that guests open from a QR code (same Wi-Fi, no app needed). They give a name,
+/// search the songs and reserve them; the songs go into the same list the keypad fills, with the guest's name on them.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:shelf/shelf.dart';
+import 'package:shelf/shelf_io.dart' as shelf_io;
+
+import '../../core/network_addresses.dart';
+import 'karaoke_reservations.dart';
+import 'party_page.dart';
+
+/// A song a guest can ask for.
+class PartySong {
+  const PartySong({required this.number, required this.title, required this.artist, required this.path});
+
+  final int number;
+  final String title;
+  final String artist;
+
+  /// What the player is given to play it.
+  final String path;
+}
+
+class PartyServer {
+  PartyServer({
+    required this.reservations,
+    required this.search,
+    required this.byNumber,
+    required this.nowPlaying,
+    this.perGuest = 3,
+    this.addressesOf = localIpv4Addresses,
+    Random? random,
+  }) : _random = random ?? Random.secure();
+
+  final KaraokeReservations reservations;
+
+  /// The songs matching the words typed (at most [limit]).
+  final List<PartySong> Function(String words, int limit) search;
+  final PartySong? Function(int number) byNumber;
+
+  /// The song being sung now (null: none).
+  final String? Function() nowPlaying;
+
+  /// How many songs a guest can have waiting at once (0: no limit).
+  final int perGuest;
+  final Future<List<String>> Function() addressesOf;
+  final Random _random;
+
+  HttpServer? _http;
+  final Map<String, String> _guests = {};
+
+  /// How many guests joined.
+  final ValueNotifier<int> guestCount = ValueNotifier(0);
+
+  /// The code in the address: a request without it is turned away.
+  late final String room = _makeRoom();
+
+  String _makeRoom() {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    return '${List.generate(3, (_) => letters[_random.nextInt(letters.length)]).join()}-${1000 + _random.nextInt(9000)}';
+  }
+
+  bool get running => _http != null;
+  int get port => _http?.port ?? 0;
+
+  /// Starts serving (on [wanted] or the next free port; 0 takes any).
+  Future<void> start({int wanted = 8080}) async {
+    if (_http != null) return;
+    final handler = const Pipeline().addMiddleware(_cors()).addHandler(_handle);
+    HttpServer? server;
+    for (var p = wanted; p < wanted + 10 && server == null; p++) {
+      try {
+        server = await shelf_io.serve(handler, InternetAddress.anyIPv4, wanted == 0 ? 0 : p);
+      } on SocketException {
+        if (wanted == 0) rethrow;
+      }
+    }
+    server ??= await shelf_io.serve(handler, InternetAddress.anyIPv4, 0);
+    _http = server;
+  }
+
+  Future<void> stop() async {
+    final s = _http;
+    _http = null;
+    await s?.close(force: true);
+    _guests.clear();
+    guestCount.value = 0;
+  }
+
+  void dispose() {
+    final s = _http;
+    _http = null;
+    if (s != null) unawaited(s.close(force: true));
+    _guests.clear();
+    guestCount.dispose();
+  }
+
+  /// The addresses a guest can open (one for each network the phone is on).
+  Future<List<String>> urls() async => [for (final a in await addressesOf()) 'http://$a:$port/?r=$room'];
+
+  Middleware _cors() => (inner) => (request) async {
+        final response = await inner(request);
+        return response.change(headers: {'Cache-Control': 'no-store'});
+      };
+
+  Response _json(Object body, [int status = 200]) => Response(status, body: jsonEncode(body), headers: {'Content-Type': 'application/json; charset=utf-8'});
+
+  Future<Response> _handle(Request request) async {
+    final path = request.url.path;
+    if (path.isEmpty) return Response.ok(partyPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
+    if (!path.startsWith('api/')) return Response.notFound('Not found');
+    if (request.url.queryParameters['r'] != room) return _json({'error': 'Wrong room. Scan the code again.'}, 403);
+    final api = path.substring(4);
+    Map<String, dynamic> body = const {};
+    if (request.method == 'POST') {
+      try {
+        final decoded = jsonDecode(await request.readAsString());
+        if (decoded is Map<String, dynamic>) body = decoded;
+      } catch (_) {
+        return _json({'error': 'That did not make sense.'}, 400);
+      }
+    }
+    switch (api) {
+      case 'join':
+        return _join(body);
+      case 'songs':
+        return _songs(request.url.queryParameters['q'] ?? '');
+      case 'state':
+        return _state(request.url.queryParameters['token'] ?? '');
+      case 'reserve':
+        return _reserve(body);
+      case 'remove':
+        return _remove(body);
+    }
+    return Response.notFound('Not found');
+  }
+
+  Response _join(Map<String, dynamic> body) {
+    var name = (body['name'] as String? ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return _json({'error': 'Type your name first.'}, 400);
+    if (name.length > 20) name = name.substring(0, 20);
+    // The same name twice would mix two guests up.
+    final taken = _guests.values.map((n) => n.toLowerCase()).toSet();
+    var unique = name;
+    for (var n = 2; taken.contains(unique.toLowerCase()); n++) {
+      unique = '$name $n';
+    }
+    final token = List.generate(16, (_) => _random.nextInt(36).toRadixString(36)).join();
+    _guests[token] = unique;
+    guestCount.value = _guests.length;
+    return _json({'token': token, 'name': unique});
+  }
+
+  Response _songs(String words) {
+    final found = search(words, 40);
+    return _json({
+      'songs': [for (final s in found) {'number': s.number, 'title': s.title, 'artist': s.artist}],
+    });
+  }
+
+  Response _state(String token) {
+    final me = _guests[token];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final queue = [
+      for (final path in reservations.items)
+        () {
+          final song = _songOf(path);
+          final by = reservations.singerOf(path);
+          return {'number': song?.number ?? 0, 'title': song?.title ?? path, 'singer': by, 'mine': by == me};
+        }(),
+    ];
+    final now = nowPlaying();
+    return _json({
+      'room': room,
+      'now': now == null ? null : {'title': _songOf(now)?.title ?? now, 'singer': reservations.nowPath == now ? reservations.nowBy : null},
+      'queue': queue,
+      'guests': _guests.length,
+      'limit': perGuest,
+    });
+  }
+
+  PartySong? _songOf(String path) {
+    final tail = path.split(RegExp(r'[\\/]')).last;
+    final n = int.tryParse(path.startsWith('pack:') ? path.substring(5) : (RegExp(r'^(\d{6}) - ').firstMatch(tail)?.group(1) ?? ''));
+    return n == null ? null : byNumber(n);
+  }
+
+  Response _reserve(Map<String, dynamic> body) {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final number = body['number'];
+    final song = number is int ? byNumber(number) : null;
+    if (song == null) return _json({'error': 'That song is not in the list.'}, 404);
+    if (reservations.items.contains(song.path)) return _json({'error': 'Someone reserved that song already.'}, 409);
+    if (perGuest > 0 && reservations.items.where((p) => reservations.singerOf(p) == me).length >= perGuest) {
+      return _json({'error': 'You have $perGuest songs waiting. Sing one before reserving another.'}, 409);
+    }
+    final position = reservations.reserve(song.path, by: me);
+    return _json({'ok': true, 'title': song.title, 'position': position});
+  }
+
+  Response _remove(Map<String, dynamic> body) {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final number = body['number'];
+    final song = number is int ? byNumber(number) : null;
+    if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
+    final at = reservations.items.indexOf(song.path);
+    if (at >= 0) reservations.removeAt(at);
+    return _json({'ok': true});
+  }
+}

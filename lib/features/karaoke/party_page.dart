@@ -1,0 +1,128 @@
+/// The page guests open from the QR code: their name, a search for songs, the list of what is coming. Plain HTML and
+/// JavaScript, served by the phone itself (nothing is loaded from the internet).
+library;
+
+const partyPage = r'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaoke</title>
+<style>
+  :root { color-scheme: dark; --bg:#10161b; --card:#1a232b; --ink:#eef3f6; --dim:#8da0ad; --accent:#2ec4b6; --warn:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:14px 16px; background:var(--card); position:sticky; top:0; z-index:2; }
+  h1 { margin:0; font-size:18px; }
+  .sub { color:var(--dim); font-size:13px; margin-top:2px; }
+  main { padding:12px 16px 80px; max-width:560px; margin:0 auto; }
+  input { width:100%; padding:12px 14px; border-radius:12px; border:1px solid #2b3945; background:#0d1216; color:var(--ink); font-size:16px; }
+  button { border:0; border-radius:10px; padding:10px 14px; background:var(--accent); color:#04201d; font-weight:700; font-size:15px; }
+  button.ghost { background:transparent; color:var(--dim); border:1px solid #2b3945; }
+  .row { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #202c35; }
+  .row .t { flex:1; min-width:0; }
+  .row .t b, .row .t span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row .t span { color:var(--dim); font-size:13px; }
+  .num { color:var(--accent); font-variant-numeric: tabular-nums; font-size:13px; }
+  .now { background:var(--card); border-radius:14px; padding:12px 14px; margin:12px 0; }
+  .now small { color:var(--dim); display:block; }
+  .msg { color:var(--warn); min-height:20px; margin:8px 0; font-size:14px; }
+  .msg.ok { color:var(--accent); }
+  h2 { font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:18px 0 4px; }
+</style>
+</head>
+<body>
+<header><h1>Karaoke</h1><div class="sub" id="sub">Join and pick your songs</div></header>
+<main>
+  <section id="join">
+    <p>Your name, so everyone knows whose song is next.</p>
+    <input id="name" maxlength="20" placeholder="Your name" autocomplete="nickname">
+    <p><button id="go">Join</button></p>
+    <div class="msg" id="joinmsg"></div>
+  </section>
+  <section id="app" hidden>
+    <div class="now" id="now"></div>
+    <input id="q" placeholder="Search a title, an artist or a number" type="search">
+    <div class="msg" id="msg"></div>
+    <div id="results"></div>
+    <h2>Coming up</h2>
+    <div id="queue"></div>
+  </section>
+</main>
+<script>
+(function () {
+  var room = new URLSearchParams(location.search).get('r') || '';
+  var token = localStorage.getItem('party-token-' + room) || '';
+  var $ = function (id) { return document.getElementById(id); };
+  function api(path, body) {
+    var url = '/api/' + path + (path.indexOf('?') < 0 ? '?' : '&') + 'r=' + encodeURIComponent(room);
+    var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+    return fetch(url, opt).then(function (r) { return r.json().then(function (j) { j.status = r.status; return j; }); });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function say(text, ok) { var m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
+  function pad(n) { return String(n).padStart(6, '0'); }
+
+  function show(joined) { $('join').hidden = joined; $('app').hidden = !joined; }
+
+  $('go').onclick = function () {
+    var name = $('name').value.trim();
+    if (!name) { $('joinmsg').textContent = 'Type your name first.'; return; }
+    api('join', { name: name }).then(function (j) {
+      if (j.token) { token = j.token; localStorage.setItem('party-token-' + room, token); $('sub').textContent = 'Singing as ' + j.name; show(true); refresh(); }
+      else { $('joinmsg').textContent = j.error || 'Could not join.'; }
+    }).catch(function () { $('joinmsg').textContent = 'The host cannot be reached.'; });
+  };
+
+  function reserve(n) {
+    api('reserve', { token: token, number: n }).then(function (j) {
+      if (j.ok) { say('Reserved: ' + j.title + (j.position === 1 ? ' (next)' : ' (number ' + j.position + ')'), true); refresh(); }
+      else say(j.error || 'Could not reserve.');
+    });
+  }
+  function remove(n) { api('remove', { token: token, number: n }).then(function () { refresh(); }); }
+
+  var timer = null;
+  $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(search, 250); };
+  function search() {
+    var q = $('q').value.trim();
+    var box = $('results'); box.textContent = '';
+    if (!q) return;
+    api('songs?q=' + encodeURIComponent(q)).then(function (j) {
+      (j.songs || []).forEach(function (s) {
+        var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
+        t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
+        row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
+        b.onclick = function () { reserve(s.number); };
+        box.appendChild(row);
+      });
+      if (!(j.songs || []).length) box.appendChild(el('p', 'sub', 'Nothing found.'));
+    });
+  }
+
+  function refresh() {
+    if (!token) return;
+    api('state?token=' + encodeURIComponent(token)).then(function (j) {
+      if (j.error) { if (j.status === 401) { token = ''; localStorage.removeItem('party-token-' + room); show(false); } return; }
+      var now = $('now'); now.textContent = '';
+      if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
+      else now.appendChild(el('small', '', 'Nobody is singing yet.'));
+      var box = $('queue'); box.textContent = '';
+      if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved yet.'));
+      j.queue.forEach(function (s, i) {
+        var row = el('div', 'row'), t = el('div', 't');
+        t.appendChild(el('b', '', (i + 1) + '. ' + s.title)); t.appendChild(el('span', '', s.singer || 'Host'));
+        row.appendChild(t);
+        if (s.mine) { var x = el('button', 'ghost', 'Remove'); x.onclick = function () { remove(s.number); }; row.appendChild(x); }
+        box.appendChild(row);
+      });
+    }).catch(function () {});
+  }
+
+  if (token) { show(true); refresh(); } else show(false);
+  setInterval(refresh, 3000);
+})();
+</script>
+</body>
+</html>
+''';

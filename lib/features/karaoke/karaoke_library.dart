@@ -16,6 +16,8 @@ import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
+import 'party_invite.dart';
+import 'party_server.dart';
 import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
@@ -97,11 +99,57 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   void dispose() {
     _playlists.dispose();
     _reservations.dispose();
+    _party.dispose();
     _playing.dispose();
     _search.dispose();
     unawaited(_engine.release());
     super.dispose();
   }
+
+  /// The song being sung now (while the player is open), for the guests' page.
+  String? _singingNow;
+
+  /// The party: guests join from a web page and reserve songs (started from the Invite button).
+  late final PartyServer _party = PartyServer(
+    reservations: _reservations,
+    search: _partySearch,
+    byNumber: _partySong,
+    nowPlaying: () => _singingNow,
+  );
+
+  PartySong? _partySong(int n) {
+    final s = SongPack.current?.byNumber(n);
+    if (s != null) return PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path);
+    final own = _custom[n];
+    return own == null ? null : PartySong(number: n, title: songNameOf(own), artist: '', path: own);
+  }
+
+  /// The songs with all the [words] in their title, artist or number.
+  List<PartySong> _partySearch(String words, int limit) {
+    final w = words.toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+    if (w.isEmpty) return const [];
+    final found = <PartySong>[];
+    bool match(String text) => w.every(text.contains);
+    final pack = SongPack.current;
+    if (pack != null) {
+      for (final s in pack.songs) {
+        if (match('${s.title} ${s.artist} ${s.number}'.toLowerCase())) {
+          found.add(PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path));
+          if (found.length >= limit) return found;
+        }
+      }
+    }
+    for (final e in _custom.entries) {
+      final name = songNameOf(e.value);
+      if (match('$name ${e.key}'.toLowerCase())) {
+        found.add(PartySong(number: e.key, title: name, artist: '', path: e.value));
+        if (found.length >= limit) break;
+      }
+    }
+    return found;
+  }
+
+  Future<void> _invite() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PartyInviteSheet(server: _party));
 
   /// The numbered songs of RemoteTunes/MyKarMid by number.
   Map<int, String> _custom = const {};
@@ -170,7 +218,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         songs: _songs,
         queue: queue,
         reservations: _reservations,
-        onSong: (p) => _playing.value = p,
+        onSong: (p) {
+          _playing.value = p;
+          _singingNow = p;
+        },
         pickFile: (extensions, title) => showFileBrowser(
           context,
           title: title,
@@ -180,6 +231,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         ),
       ),
     ));
+    _singingNow = null;
   }
 
   Future<void> _sounds() async {
@@ -207,6 +259,11 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
             tooltip: 'Use this device as a TV screen',
             icon: const Icon(Icons.tv_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
+          ),
+          ValueListenableBuilder<int>(
+            valueListenable: _party.guestCount,
+            builder: (_, n, child) => Badge(label: Text('$n'), isLabelVisible: n > 0, child: child),
+            child: IconButton(key: const Key('karaoke-invite'), tooltip: 'Invite guests', icon: const Icon(Icons.qr_code_2_rounded), onPressed: _invite),
           ),
           IconButton(key: const Key('karaoke-sounds'), tooltip: 'Sounds', icon: const Icon(Icons.piano_rounded), onPressed: _sounds),
           IconButton(key: const Key('karaoke-rescan'), tooltip: 'Look for songs again', icon: const Icon(Icons.refresh_rounded), onPressed: _scanning ? null : _scan),
