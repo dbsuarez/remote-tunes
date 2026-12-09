@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:remote_tunes/core/models/enums.dart';
+import 'package:remote_tunes/features/music/landscape_player.dart';
 import 'package:remote_tunes/features/youtube/youtube_player.dart';
 import 'package:remote_tunes/features/youtube/youtube_screen.dart';
 import 'package:remote_tunes/features/youtube/youtube_search.dart';
@@ -27,6 +29,18 @@ class _Player implements YtPlayer {
   Future<void> next() async => calls.add('next');
   @override
   Future<void> previous() async => calls.add('previous');
+  @override
+  Future<void> play() async => calls.add('play');
+  @override
+  Future<void> playAt(int index) async => calls.add('playAt $index');
+  @override
+  Future<void> seek(int seconds) async => calls.add('seek $seconds');
+  @override
+  Future<void> setVolume(double volume) async => calls.add('volume $volume');
+  @override
+  Future<void> setSpeed(double speed) async => calls.add('speed $speed');
+  @override
+  Future<void> setRepeat(RepeatMode mode) async => calls.add('repeat ${mode.name}');
   @override
   void dispose() {}
 }
@@ -87,7 +101,11 @@ void main() {
     String? carried;
     http.Client? client;
 
+    late StreamController<(double, double, double)> tilt;
+
     setUp(() {
+      tilt = StreamController<(double, double, double)>.broadcast();
+      TiltWatcher.sensor = () => tilt.stream;
       SharedPreferences.setMockInitialValues({});
       player = _Player();
       screen.clear();
@@ -129,6 +147,8 @@ void main() {
       carried = lists();
       await open(tester);
       expect(player.calls, ['load aaaaaaaaaaa,bbbbbbbbbbb  @0']);
+      await tester.tap(find.byKey(const Key('yt-browse')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('World'));
       await tester.pumpAndSettle();
       expect(player.calls.last, 'load ccccccccccc  @0');
@@ -153,6 +173,8 @@ void main() {
       carried = lists();
       await open(tester);
       player.calls.clear();
+      await tester.tap(find.byKey(const Key('yt-browse')));
+      await tester.pumpAndSettle();
       await type(tester, 'https://www.youtube.com/playlist?list=PL1');
       expect(player.calls, ['load aaaaaaaaaaa,bbbbbbbbbbb  @0']);
     });
@@ -183,6 +205,57 @@ void main() {
       expect(ytProblemFor(150, asPlaylist: false), contains('does not let other apps'));
     });
 
+    testWidgets('the app\'s own Now Playing shows the video, and its buttons and queue drive YouTube', (tester) async {
+      client = MockClient((r) async => r.url.path == '/oembed'
+          ? http.Response(jsonEncode({'title': 'Named ${r.url.queryParameters['url']!.split('=').last}', 'author_name': 'A band'}), 200)
+          : http.Response('', 404));
+      carried = lists();
+      await open(tester);
+      player.said.add(const YtEvent(
+          videoId: 'aaaaaaaaaaa', title: 'First song', author: 'Singer', position: 12, duration: 200, isPlaying: true, index: 0, videos: ['aaaaaaaaaaa', 'bbbbbbbbbbb']));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('yt-view')), findsOneWidget);
+      expect(find.text('First song'), findsWidgets);
+      expect(find.text('Track 1 of 2'), findsOneWidget);
+      expect(find.text('0:12'), findsOneWidget);
+
+      player.calls.clear();
+      await tester.tap(find.byTooltip('Pause'));
+      await tester.tap(find.byTooltip('Next'));
+      await tester.tap(find.byTooltip('Forward 10 seconds'));
+      await tester.tap(find.byTooltip('Shuffle is off'));
+      await tester.tap(find.byTooltip('Repeat: ${RepeatMode.off.label}'));
+      await tester.pumpAndSettle();
+      // Shuffle hands the list back with the one playing first, at the same place.
+      expect(player.calls, ['pause', 'next', 'seek 22', 'load aaaaaaaaaaa,bbbbbbbbbbb  @0', 'repeat queue']);
+
+      // The queue, with names looked up for what has not played yet.
+      await tester.tapAt(tester.getBottomLeft(find.byType(Scaffold)) + const Offset(200, -15));
+      await tester.pumpAndSettle();
+      expect(find.text('Named bbbbbbbbbbb'), findsOneWidget);
+      await tester.tap(find.text('Named bbbbbbbbbbb'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'playAt 1');
+    });
+
+    testWidgets('turned on its side the video fills the screen, and stood up it is the player again', (tester) async {
+      await open(tester);
+      await type(tester, 'https://youtu.be/WRmBChQjZPs');
+      Future<void> hold((double, double, double) reading) async {
+        tilt.add(reading);
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+        tilt.add(reading);
+        await tester.pumpAndSettle();
+      }
+
+      await hold((9.5, 0.5, 1));
+      expect(find.byType(AppBar), findsNothing);
+      expect(tester.getSize(find.byKey(const Key('yt-view'))), tester.view.physicalSize / tester.view.devicePixelRatio);
+      await hold((0.5, 9.5, 1));
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.byTooltip('Next'), findsOneWidget);
+    });
+
     testWidgets('words need a key first, which is then remembered', (tester) async {
       await open(tester);
       await type(tester, 'one day');
@@ -197,13 +270,13 @@ void main() {
       await tester.tap(find.byKey(const Key('yt-dim')));
       await tester.pumpAndSettle();
       expect(screen, ['dim true']);
-      expect(find.byKey(const Key('yt-input')), findsNothing);
+      expect(find.byTooltip('Pause'), findsNothing);
       expect(find.byKey(const Key('yt-view')), findsOneWidget, reason: 'the video stays on show');
       expect(tester.getSize(find.byKey(const Key('yt-view'))).width, greaterThanOrEqualTo(200));
       await tester.longPress(find.byKey(const Key('yt-lock')));
       await tester.pumpAndSettle();
       expect(screen.last, 'dim false');
-      expect(find.byKey(const Key('yt-input')), findsOneWidget);
+      expect(find.byKey(const Key('yt-dim')), findsOneWidget);
     });
 
     testWidgets('it pauses when the app is left or the screen goes off, and the brightness is given back on leaving', (tester) async {

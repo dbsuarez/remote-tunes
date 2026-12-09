@@ -69,7 +69,16 @@ class NowPlayingView extends StatefulWidget {
     this.onVisualizer,
     this.cast,
     this.options = const NowPlayingOptions(),
+    this.picture,
+    this.onNight,
   });
+
+  /// Takes the cover's place (a video). Nothing is drawn over it, there are no lyrics or favorite, and the button for
+  /// the night screen sits where the heart is.
+  final Widget? picture;
+
+  /// What "night screen" does instead (a video must stay on show).
+  final VoidCallback? onNight;
 
   /// Sends the music to a TV (null: none, e.g. when controlling another phone).
   final CastControl? cast;
@@ -164,6 +173,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
   }
 
   void _night() {
+    if (widget.onNight != null) return widget.onNight!();
     _live.value = widget.session;
     Navigator.of(context, rootNavigator: true)
         .push(MaterialPageRoute<void>(builder: (_) => MusicNightScreen(session: _live)));
@@ -312,6 +322,9 @@ class NowPlayingViewState extends State<NowPlayingView> {
         final row = Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
+            if (widget.picture != null)
+              IconButton(key: const Key('yt-dim'), tooltip: 'Dim the screen', icon: const Icon(Icons.brightness_2_rounded), onPressed: _night)
+            else
             HapticButton(
               kind: HapticKind.selection,
               tooltip: p.favorite
@@ -496,7 +509,7 @@ class NowPlayingViewState extends State<NowPlayingView> {
                                 ? null
                                 : Padding(padding: const EdgeInsets.only(bottom: 8), child: widget.header!),
                             // The cover, with the lyrics button in its corner.
-                            art: (side) => CoverWithLyrics(
+                            art: (side) => widget.picture ?? CoverWithLyrics(
                               cover: session.art((p.songId ?? 0) <= 0 ? null : p.songId, size: side, radius: 20),
                               size: side,
                               radius: 20,

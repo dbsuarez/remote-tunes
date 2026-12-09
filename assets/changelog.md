@@ -8,7 +8,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **In-sync with the phone:** the computer now fades between songs like the phone does, on Next, Previous and at the end of a song. It uses the phone's Crossfade setting.
 - **Playing on the computer by itself:** the web page has its own setting, **⋮ > Crossfade**.
 - **Compact song list on the web** (the usual view now): one line a song with title, artist, album and length. **Compact ☰** above the list switches back to **List**, with covers.
-- **YouTube (test):** a new line in the menu. Paste a video or playlist link, or search with your own free YouTube key; it plays in YouTube's own player. **Dim** darkens and locks the screen while it plays. It pauses when the screen goes off. It opens with what was on last. YouTube's player refuses to load some playlists: with a key, the app reads their songs itself (the first 200).
+- **YouTube (test):** a new line in the menu. Paste a video or playlist link, or search with your own free YouTube key; it plays in YouTube's own player. **Dim** darkens and locks the screen while it plays. It pauses when the screen goes off. It looks like the app's own Now Playing, with the video in the cover's place and the list as the queue; turn the phone sideways for full screen. It opens with what was on last. YouTube's player refuses to load some playlists: with a key, the app reads their songs itself (the first 200).
 - **The bitrate under the seek bar** is right for MP3s with a variable bitrate: it showed 64 kbps for songs that average 220.
 - **The phone's web page** now always has a line to the online page in its ⋮, also when you typed the address yourself.
 

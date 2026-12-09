@@ -10,13 +10,19 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../../core/models/enums.dart';
+
 /// What to play: videos in order (from [start]), or one of YouTube's playlists.
 class YtRequest {
-  const YtRequest({this.videos = const [], this.playlist, this.start = 0});
+  const YtRequest({this.videos = const [], this.playlist, this.start = 0, this.at = 0, this.paused = false});
 
   final List<String> videos;
   final String? playlist;
   final int start;
+
+  /// Seconds into that video, and whether to wait there rather than play (for videos).
+  final int at;
+  final bool paused;
 
   static final _id = RegExp(r'^[\w-]{11}$');
 
@@ -41,13 +47,19 @@ class YtRequest {
 /// The video in the YouTube app or the browser (for one that may not be played inside this app).
 Future<void> openInYouTube(String id) => launchUrl(Uri.parse('https://www.youtube.com/watch?v=$id'), mode: LaunchMode.externalApplication);
 
-/// What the player says: the video it is on, or why one could not be played.
+/// What the player says: where it is, or why a video could not be played. [videos] comes only when the list changed.
 class YtEvent {
-  const YtEvent({this.title, this.videoId, this.problem});
+  const YtEvent({this.title, this.author, this.videoId, this.problem, this.position, this.duration, this.isPlaying, this.index, this.videos});
 
   final String? title;
+  final String? author;
   final String? videoId;
   final String? problem;
+  final int? position;
+  final int? duration;
+  final bool? isPlaying;
+  final int? index;
+  final List<String>? videos;
 }
 
 /// The player's error number in plain words.
@@ -63,9 +75,17 @@ abstract class YtPlayer {
   Widget get view;
   Stream<YtEvent> get events;
   Future<void> load(YtRequest request);
+  Future<void> play();
   Future<void> pause();
   Future<void> next();
   Future<void> previous();
+  Future<void> playAt(int index);
+  Future<void> seek(int seconds);
+
+  /// 0.0–1.0
+  Future<void> setVolume(double volume);
+  Future<void> setSpeed(double speed);
+  Future<void> setRepeat(RepeatMode mode);
   void dispose();
 }
 
@@ -77,15 +97,36 @@ const _page = '''
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body,#p{margin:0;padding:0;background:#000;width:100%;height:100%;overflow:hidden}</style></head>
 <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
-var player, ready = false, wanted = null;
+var player, ready = false, wanted = null, loop = false, once = false, sent = '';
 function say(m) { RemoteTunes.postMessage(JSON.stringify(m)); }
+// Where the player is, for the app's own Now Playing screen.
+function tell() {
+  if (!ready || !player.getVideoData) return;
+  var d = player.getVideoData() || {};
+  if (!d.video_id) return;
+  var s = player.getPlayerState(), list = player.getPlaylist() || [d.video_id];
+  var m = {id: d.video_id, title: d.title, by: d.author, t: Math.floor(player.getCurrentTime() || 0),
+    d: Math.floor(player.getDuration() || 0), on: s === 1 || s === 3, i: Math.max(0, player.getPlaylistIndex())};
+  if (list.join() !== sent) { sent = list.join(); m.list = list; }
+  say(m);
+}
+// "This one again": the player has no such thing, and moves down a list as soon as a video ends, so go back just before.
+function again() {
+  if (!once || player.getPlayerState() !== 1) return;
+  var d = player.getDuration();
+  if (d > 0 && d - player.getCurrentTime() < 0.7) player.seekTo(0, true);
+}
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('p', {
     width: '100%', height: '100%',
     playerVars: {playsinline: 1, rel: 0, origin: '$_origin'},
     events: {
-      onReady: function () { ready = true; if (wanted) play(wanted); },
-      onStateChange: function () { var d = player.getVideoData(); if (d && d.video_id) say({title: d.title, id: d.video_id}); },
+      onReady: function () { ready = true; setInterval(tell, 500); setInterval(again, 250); if (wanted) play(wanted); },
+      onStateChange: function (e) {
+        // A list forgets that it repeats when it is loaded.
+        if (e.data === 1) player.setLoop(loop);
+        tell();
+      },
       onError: function (e) {
         var d = player.getVideoData() || {};
         say({error: e.data, id: d.video_id || ''});
@@ -98,8 +139,10 @@ function onYouTubeIframeAPIReady() {
 }
 function play(r) {
   if (!ready) { wanted = r; return; }
+  sent = '';
   if (r.playlist) player.loadPlaylist({listType: 'playlist', list: r.playlist});
-  else player.loadPlaylist(r.videos, r.start);
+  else if (r.paused) player.cuePlaylist(r.videos, r.start, r.at);
+  else player.loadPlaylist(r.videos, r.start, r.at);
 }
 </script></body></html>
 ''';
@@ -133,7 +176,13 @@ class WebViewYtPlayer implements YtPlayer {
     final error = m['error'];
     _events.add(YtEvent(
       title: m['title'] as String?,
+      author: m['by'] as String?,
       videoId: m['id'] as String?,
+      position: (m['t'] as num?)?.toInt(),
+      duration: (m['d'] as num?)?.toInt(),
+      isPlaying: m['on'] as bool?,
+      index: (m['i'] as num?)?.toInt(),
+      videos: (m['list'] as List?)?.cast<String>(),
       problem: error == null ? null : ytProblemFor(error, asPlaylist: _asPlaylist),
     ));
   }
@@ -155,7 +204,7 @@ class WebViewYtPlayer implements YtPlayer {
   @override
   Future<void> load(YtRequest r) async {
     _asPlaylist = r.playlist != null;
-    final script = 'play(${jsonEncode({'videos': r.videos, 'playlist': r.playlist, 'start': r.start})})';
+    final script = 'play(${jsonEncode({'videos': r.videos, 'playlist': r.playlist, 'start': r.start, 'at': r.at, 'paused': r.paused})})';
     for (var i = 0; i < 20; i++) {
       try {
         await _web.runJavaScript(script);
@@ -167,7 +216,26 @@ class WebViewYtPlayer implements YtPlayer {
   }
 
   @override
+  Future<void> play() => _run('player && player.playVideo && player.playVideo()');
+
+  @override
   Future<void> pause() => _run('player && player.pauseVideo && player.pauseVideo()');
+
+  @override
+  Future<void> playAt(int index) => _run('player && player.playVideoAt && player.playVideoAt($index)');
+
+  @override
+  Future<void> seek(int seconds) => _run('player && player.seekTo && player.seekTo($seconds, true)');
+
+  @override
+  Future<void> setVolume(double volume) => _run('player && player.setVolume && player.setVolume(${(volume * 100).round()})');
+
+  @override
+  Future<void> setSpeed(double speed) => _run('player && player.setPlaybackRate && player.setPlaybackRate($speed)');
+
+  @override
+  Future<void> setRepeat(RepeatMode mode) =>
+      _run('loop = ${mode == RepeatMode.queue}; once = ${mode == RepeatMode.one}; player && player.setLoop && player.setLoop(loop)');
 
   @override
   Future<void> next() => _run('player && player.nextVideo && player.nextVideo()');

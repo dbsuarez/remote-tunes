@@ -8,9 +8,13 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../music/landscape_player.dart' show TiltWatcher;
+import '../music/now_playing_view.dart';
+
 import 'youtube_lists.dart';
 import 'youtube_player.dart';
 import 'youtube_search.dart';
+import 'youtube_session.dart';
 
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = 'rt.youtube.key';
@@ -39,16 +43,20 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   final _input = TextEditingController();
   final _keyInput = TextEditingController();
   final _box = GlobalKey();
-  YtPlayer? _player;
-  StreamSubscription<YtEvent>? _events;
+  YtSession? _session;
+
+  /// The search and the lists are in view (else Now Playing is).
+  bool _browsing = true;
   String _key = '';
   bool _askKey = false;
   bool _playlists = false;
   bool _busy = false;
   bool _dim = false;
+
+  /// The phone is on its side: the video fills the screen.
+  bool _full = false;
+  late final TiltWatcher _tilt = TiltWatcher(onChange: _tilted);
   String? _problem;
-  String _title = '';
-  String _videoId = '';
   List<YtResult> _results = const [];
   List<YtList> _lists = const [];
   String? _current;
@@ -58,6 +66,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tell('keepOn', true);
+    _tilt.start();
     unawaited(_start());
   }
 
@@ -70,7 +79,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     if (!mounted) return;
     setState(() => _lists = lists);
     final last = prefs.getString(_kLast) ?? lists.firstOrNull?.name;
-    if (last == null || _player != null) return;
+    if (last == null || _session != null) return;
     final list = lists.where((l) => l.name == last).firstOrNull;
     if (list != null) return _playList(list);
     final link = YtRequest.fromLink(last);
@@ -115,10 +124,12 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tilt.stop();
+    if (_full) _upright();
     _tell('dim', false);
     _tell('keepOn', false);
-    _events?.cancel();
-    _player?.dispose();
+    _session?.dispose();
+    _session?.player.dispose();
     _input.dispose();
     _keyInput.dispose();
     super.dispose();
@@ -129,7 +140,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // YouTube's player must be on show: with the screen off or the app left, the video pauses.
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) unawaited(_player?.pause());
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) unawaited(_session?.player.pause());
   }
 
   Future<void> _play(YtRequest request) async {
@@ -137,20 +148,19 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       await widget.beforePlaying?.call();
     } catch (_) {}
     if (!mounted) return;
-    if (_player == null) {
+    var session = _session;
+    if (session == null) {
       final player = widget.player?.call() ?? WebViewYtPlayer();
-      _events = player.events.listen((e) {
-        if (!mounted) return;
-        setState(() {
-          _title = e.title ?? _title;
-          _videoId = e.videoId ?? _videoId;
-          _problem = e.problem;
-        });
+      session = YtSession(player, client: widget.client, onChanged: () {
+        if (mounted) setState(() {});
       });
-      setState(() => _player = player);
     }
-    setState(() => _problem = null);
-    await _player!.load(request);
+    setState(() {
+      _session = session;
+      _problem = null;
+      _browsing = false;
+    });
+    await session.load(request);
   }
 
   Future<void> _go() async {
@@ -206,6 +216,28 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     return _play(YtRequest(videos: videos, start: videos.indexOf(r.videoId!)));
   }
 
+  /// The app is held upright elsewhere, so the turn is read from the phone's own sense of it.
+  void _tilted(bool sideways) {
+    if (!mounted) return;
+    if (!sideways) {
+      if (_full) _setFull(false);
+    } else if (!_full && !_dim && _session != null && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _setFull(true);
+    }
+  }
+
+  void _setFull(bool full) {
+    setState(() => _full = full);
+    if (!full) return _upright();
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  void _upright() {
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
   void _setDim(bool dim) {
     setState(() => _dim = dim);
     _tell('dim', dim);
@@ -215,8 +247,16 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final player = _player;
-    final video = player == null ? null : KeyedSubtree(key: _box, child: player.view);
+    final session = _session;
+    final video = session == null ? null : KeyedSubtree(key: _box, child: session.player.view);
+    if (_full && video != null) {
+      // Only the video, with YouTube's own controls. Back (or standing the phone up) returns.
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (_, __) => _setFull(false),
+        child: Scaffold(backgroundColor: Colors.black, body: SizedBox.expand(child: video)),
+      );
+    }
     if (_dim && video != null) {
       return PopScope(
         canPop: false,
@@ -246,17 +286,38 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       appBar: AppBar(
         title: const Text('YouTube (test)'),
         actions: [
+          if (session != null)
+            IconButton(
+              key: const Key('yt-browse'),
+              tooltip: _browsing ? 'Now playing' : 'Search and lists',
+              icon: Icon(_browsing ? Icons.music_video_rounded : Icons.search_rounded),
+              onPressed: () => setState(() => _browsing = !_browsing),
+            ),
           IconButton(
             tooltip: 'YouTube key',
             icon: const Icon(Icons.key_rounded),
             onPressed: () => setState(() {
               _keyInput.text = _key;
               _askKey = !_askKey;
+              if (_askKey) _browsing = true;
             }),
           ),
         ],
       ),
-      body: Column(
+      body: session != null && !_browsing
+          ? NowPlayingView(
+              session: session,
+              // The app's own player design, with the video where the cover goes (never smaller than YouTube asks).
+              picture: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 200),
+                child: AspectRatio(aspectRatio: 16 / 9, child: video),
+              ),
+              onNight: () => _setDim(true),
+              extras: session.problem == null || session.videoId.isEmpty
+                  ? null
+                  : TextButton(onPressed: () => openInYouTube(session.videoId), child: const Text('Open in YouTube')),
+            )
+          : Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -313,21 +374,13 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
               ),
             ),
             Row(children: [
-              IconButton(tooltip: 'Previous', onPressed: () => player!.previous(), icon: const Icon(Icons.skip_previous_rounded)),
-              IconButton(tooltip: 'Next', onPressed: () => player!.next(), icon: const Icon(Icons.skip_next_rounded)),
-              Expanded(child: Text(_title, maxLines: 2, overflow: TextOverflow.ellipsis)),
-              TextButton.icon(key: const Key('yt-dim'), onPressed: () => _setDim(true), icon: const Icon(Icons.brightness_2_rounded), label: const Text('Dim')),
+              IconButton(tooltip: 'Previous', onPressed: () => session!.previous(), icon: const Icon(Icons.skip_previous_rounded)),
+              IconButton(tooltip: 'Next', onPressed: () => session!.next(), icon: const Icon(Icons.skip_next_rounded)),
+              Expanded(child: Text(session!.state.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
             ]),
           ],
           if (_busy) const LinearProgressIndicator(),
-          if (_problem != null)
-            ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
-              title: Text(_problem!),
-              trailing: _videoId.isEmpty || player == null
-                  ? null
-                  : TextButton(onPressed: () => openInYouTube(_videoId), child: const Text('Open in YouTube')),
-            ),
+          if (_problem != null) ListTile(leading: const Icon(Icons.info_outline_rounded), title: Text(_problem!)),
           Expanded(
             child: ListView.builder(
               itemCount: _results.length,
@@ -339,7 +392,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
                       : Image.network(r.thumbnail!, width: 72, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.play_circle_outline_rounded)),
                   title: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text(r.channel, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  selected: r.videoId != null && r.videoId == _videoId,
+                  selected: r.videoId != null && r.videoId == session?.videoId,
                   onTap: () => _pick(r),
                 );
               },
