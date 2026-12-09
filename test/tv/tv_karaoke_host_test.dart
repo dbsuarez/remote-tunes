@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -118,5 +119,63 @@ void main() {
   test('asks that are not karaoke are left alone', () {
     expect(host.hear(ask('toggle')), isFalse);
     expect(link.sent, isEmpty);
+  });
+
+  group('the background video', () {
+    var settings = (use: true, send: false);
+    final videos = ['/bgv/a.mp4', '/bgv/b.mp4'];
+
+    TvKaraokeHost withVideos() => TvKaraokeHost(
+          link: link,
+          songs: () => songs,
+          readBytes: (p) async => Uint8List(3),
+          videos: () => videos,
+          bgvAt: (p) => {'path': '/cast/bgv/${videos.indexOf(p)}', 'port': 9, 'key': 'k'},
+          bgvSettings: () async => settings,
+          random: Random(1),
+        );
+
+    Future<void> sing(TvKaraokeHost h, String id) async {
+      h.hear(ask('kplay', {'id': id}));
+      await Future<void>.delayed(Duration.zero);
+      h.hear({'t': TvFrom.loaded});
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test('each song is told a video first (streamed by default), a different one each time', () async {
+      settings = (use: true, send: false);
+      final h = withVideos();
+      await sing(h, '145');
+      expect(link.kinds.take(2), [TvTo.bgv, TvTo.load]);
+      final first = link.sent.first.$2;
+      expect(first['send'], false);
+      expect(first['name'], anyOf('a.mp4', 'b.mp4'));
+      expect(first['port'], 9);
+      h.hear({'t': TvFrom.state, 'done': true});
+      h.hear(ask('kplay', {'id': '7'}));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final bgvs = link.sent.where((s) => s.$1 == TvTo.bgv).toList();
+      expect(bgvs.length, 2);
+      expect(bgvs[1].$2['path'], isNot(bgvs[0].$2['path']));
+    });
+
+    test('send: the TV is told to keep a copy', () async {
+      settings = (use: true, send: true);
+      await sing(withVideos(), '145');
+      expect(link.sent.first.$2['send'], true);
+    });
+
+    test('off, or no video: the TV is told to use its own background', () async {
+      settings = (use: false, send: false);
+      await sing(withVideos(), '145');
+      expect(link.sent.first.$1, TvTo.bgv);
+      expect(link.sent.first.$2['path'], isNull);
+      link.sent.clear();
+      settings = (use: true, send: false);
+      videos.clear();
+      await sing(withVideos(), '7');
+      expect(link.sent.first.$2['path'], isNull);
+      videos.addAll(['/bgv/a.mp4', '/bgv/b.mp4']);
+    });
   });
 }

@@ -462,6 +462,8 @@ class _KaraokeSection extends StatefulWidget {
 class _KaraokeSectionState extends State<_KaraokeSection> {
   bool _startParty = true;
   bool _locked = false;
+  bool _tvBgv = true;
+  bool _tvSend = false;
 
   @override
   void initState() {
@@ -471,10 +473,13 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
       try {
         locked = (await SharedPreferences.getInstance()).getBool(karaokeWhenLockedKey) ?? false;
       } catch (_) {}
+      final tv = await tvBgvSettings();
       if (mounted) {
         setState(() {
           _startParty = v;
           _locked = locked;
+          _tvBgv = tv.use;
+          _tvSend = tv.send;
         });
       }
     });
@@ -516,6 +521,31 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
             _set(karaokeWhenLockedKey, v);
           },
         ),
+        SwitchListTile(
+          key: const Key('ks-tv-bgv'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Background videos on the TV'),
+          subtitle: const Text('The videos of RemoteTunes/BGV play behind the words on the TV too, a new one with each song.', style: TextStyle(color: Colors.white60)),
+          value: _tvBgv,
+          activeThumbColor: partyPink,
+          onChanged: (v) {
+            setState(() => _tvBgv = v);
+            _set(karaokeTvBgvKey, v);
+          },
+        ),
+        if (_tvBgv)
+          SwitchListTile(
+            key: const Key('ks-tv-bgv-send'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Send the videos to the TV'),
+            subtitle: const Text('Off: the TV plays each video from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', style: TextStyle(color: Colors.white60)),
+            value: _tvSend,
+            activeThumbColor: partyPink,
+            onChanged: (v) {
+              setState(() => _tvSend = v);
+              _set(karaokeTvBgvSendKey, v);
+            },
+          ),
         if (widget.onSounds != null)
           ListTile(
             key: const Key('ks-sounds'),

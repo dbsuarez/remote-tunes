@@ -29,6 +29,7 @@ class TvTo {
   static const searchText = 'searchText'; // q: what the phone typed for the TV's search box
   static const ytPlay = 'ytPlay'; // name, ids, start, paused: a Tube-oke list the TV plays itself
   static const ytStop = 'ytStop';
+  static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again
 }
 

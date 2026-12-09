@@ -354,7 +354,11 @@ class _PoolEntry {
   _PoolEntry(String path) {
     ready = () async {
       // Mixed with the other sound: the song must not stop because a video is behind the words.
-      final c = VideoPlayerController.file(File(path), videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+      final options = VideoPlayerOptions(mixWithOthers: true);
+      // An address (the TV plays the phone's video as it goes) or a file.
+      final c = path.startsWith('http')
+          ? VideoPlayerController.networkUrl(Uri.parse(path), videoPlayerOptions: options)
+          : VideoPlayerController.file(File(path), videoPlayerOptions: options);
       try {
         await c.initialize();
         await c.setVolume(0);

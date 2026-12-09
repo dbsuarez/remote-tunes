@@ -19,6 +19,9 @@ class CastFileServer implements CastSource {
   final PlayerLibrary library;
   HttpServer? _http;
 
+  /// The background videos handed out, by the number in their address (only these can be asked for).
+  final _videos = <String>[];
+
   /// What the TV must give with each request.
   final key = base64Url.encode(List<int>.generate(12, (_) => math.Random.secure().nextInt(256))).replaceAll('=', '');
 
@@ -26,6 +29,16 @@ class CastFileServer implements CastSource {
 
   @override
   Map<String, Object?> audioAt(int songId) => {'path': '/cast/audio/$songId', 'port': port, 'key': key};
+
+  /// Where the TV gets the video at [path] from (the address part, the port and the key); only a file handed out here can be fetched.
+  Map<String, Object?> bgvAt(String path) {
+    var i = _videos.indexOf(path);
+    if (i < 0) {
+      _videos.add(path);
+      i = _videos.length - 1;
+    }
+    return {'path': '/cast/bgv/$i', 'port': port, 'key': key};
+  }
 
   @override
   String artAt(int songId) => '/cast/art/$songId';
@@ -47,6 +60,10 @@ class CastFileServer implements CastSource {
     if (segs.length != 3 || segs[0] != 'cast' || request.url.queryParameters['k'] != key) return Response.forbidden('Not allowed.');
     final id = int.tryParse(segs[2]);
     if (id == null) return Response.notFound('No such song.');
+    if (segs[1] == 'bgv') {
+      if (id < 0 || id >= _videos.length) return Response.notFound('No such video.');
+      return audioFileResponse(request, File(_videos[id]), type: videoTypeOf(_videos[id]));
+    }
     if (segs[1] == 'art') {
       final bytes = await library.artThumbnail(id, size: 600);
       if (bytes == null) return Response.notFound('No cover.');

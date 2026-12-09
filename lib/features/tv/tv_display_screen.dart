@@ -327,7 +327,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
           child: LyricStage(
             lines: _lines,
             position: d.position,
-            backdrop: backdrop,
+            backdrop: d.bgv == null ? backdrop : backdrop.copyWith(kind: BackdropKind.video, path: d.bgv),
             onBackdrop: changeBackdrop,
             onBackdropSettings: reloadBackdrop,
             onClose: () {},

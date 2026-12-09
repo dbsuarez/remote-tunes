@@ -4,6 +4,8 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import '../karaoke/party_server.dart' show PartySong;
@@ -11,7 +13,7 @@ import 'cast_ports.dart';
 import 'tv_protocol.dart';
 
 class TvKaraokeHost {
-  TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40});
+  TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40, this.videos, this.bgvAt, this.bgvSettings, Random? random}) : _random = random ?? Random();
 
   final CastLink link;
 
@@ -22,6 +24,14 @@ class TvKaraokeHost {
   /// Called before a song starts: the phone's own music must not play on.
   final Future<void> Function()? pauseMusic;
   final int pageSize;
+
+  /// The phone's background videos, where the TV can get one from (the address part, port and key), and how the owner wants them to
+  /// reach the TV (see `tvBgvSettings`). Without these the TV keeps its own background.
+  final List<String> Function()? videos;
+  final Map<String, Object?> Function(String path)? bgvAt;
+  final Future<({bool use, bool send})> Function()? bgvSettings;
+  final Random _random;
+  String? _lastVideo;
 
   final List<PartySong> _waiting = [];
   PartySong? _now;
@@ -123,6 +133,7 @@ class TvKaraokeHost {
     try {
       await pauseMusic?.call();
     } catch (_) {}
+    await _tellBackground();
     final bytes = await readBytes(song.path);
     if (_closed || link.isLost) return;
     final wait = Completer<void>();
@@ -139,6 +150,30 @@ class TvKaraokeHost {
     if (_closed || _now != song) return;
     _started = true;
     link.send(TvTo.play);
+  }
+
+  /// A different video behind each song's words (none when the owner turned it off or there are none: the TV's own background).
+  Future<void> _tellBackground() async {
+    final list = videos, at = bgvAt;
+    if (list == null || at == null) return;
+    try {
+      final set = await (bgvSettings?.call() ?? Future.value((use: true, send: false)));
+      final all = list();
+      if (!set.use || all.isEmpty) {
+        link.send(TvTo.bgv, const {});
+        return;
+      }
+      final others = all.where((v) => v != _lastVideo).toList();
+      final pick = (others.isEmpty ? all : others)[_random.nextInt(others.isEmpty ? all.length : others.length)];
+      _lastVideo = pick;
+      var size = 0;
+      try {
+        size = await File(pick).length();
+      } catch (_) {}
+      link.send(TvTo.bgv, {...at(pick), 'name': pick.split(RegExp(r'[\/]')).last, 'size': size, 'send': set.send});
+    } catch (_) {
+      // The song goes on without a video.
+    }
   }
 
   void close() => _closed = true;

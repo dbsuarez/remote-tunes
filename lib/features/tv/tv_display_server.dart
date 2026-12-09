@@ -43,6 +43,9 @@ class TvDisplay extends ChangeNotifier {
   /// The song was chosen with the TV's own remote (Back then goes to the song list, not out of the phone's link).
   bool karaokeFromTv = false;
 
+  /// The video the phone chose to play behind the karaoke words: an address (streamed) or a file kept on the TV; null: the TV's own background.
+  String? bgv;
+
   /// The home screen opens on the Karaoke tab (the last song was chosen there).
   bool lastKaraoke = false;
   bool playing = false;
@@ -277,6 +280,7 @@ class TvDisplayServer {
       ..file = null
       ..karaokeFromTv = false
       ..lastKaraoke = false
+      ..bgv = null
       ..playing = false
       ..done = false
       ..tick = 0
@@ -379,6 +383,8 @@ class TvDisplayServer {
           await _ytPlay(m);
         case TvTo.ytStop:
           _ytStop();
+        case TvTo.bgv:
+          unawaited(_background(m, remote));
         case TvTo.unload:
           await _unload();
         case TvTo.bye:
@@ -613,6 +619,64 @@ class TvDisplayServer {
   }
 
   /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.
+  /// How many videos the TV keeps when the phone sends them.
+  static const _keepVideos = 4;
+  int _bgvAsked = 0;
+
+  /// The video behind the words: played from the phone as it goes, or (the phone said `send`) fetched once and kept on the TV.
+  Future<void> _background(Map<String, Object?> m, String remote) async {
+    final asked = ++_bgvAsked;
+    final path = m['path'];
+    if (path is! String || path.isEmpty) {
+      display.bgv = null;
+      display.changed();
+      return;
+    }
+    final host = remote.contains(':') ? '[$remote]' : remote;
+    final url = 'http://$host:${m['port']}$path?k=${m['key']}';
+    if (m['send'] != true) {
+      display.bgv = url;
+      display.changed();
+      return;
+    }
+    try {
+      final name = ((m['name'] as String?) ?? 'video').replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final size = (m['size'] as num?)?.toInt() ?? 0;
+      final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}tv_bgv')..createSync(recursive: true);
+      final file = File('${dir.path}${Platform.pathSeparator}${size}_$name');
+      if (!(file.existsSync() && (size == 0 || file.lengthSync() == size))) {
+        // Until the copy is there the TV goes on with what it has.
+        final part = File('${file.path}.part');
+        final client = HttpClient();
+        try {
+          final reply = await (await client.getUrl(Uri.parse(url))).close();
+          if (reply.statusCode != 200) throw const HttpException('refused');
+          await reply.pipe(part.openWrite());
+          await part.rename(file.path);
+        } finally {
+          client.close(force: true);
+        }
+        final old = dir.listSync().whereType<File>().where((f) => !f.path.endsWith('.part') && f.path != file.path).toList()
+          ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+        for (final f in old.skip(_keepVideos - 1)) {
+          try {
+            f.deleteSync();
+          } catch (_) {}
+        }
+      }
+      if (asked == _bgvAsked) {
+        display.bgv = file.path;
+        display.changed();
+      }
+    } catch (_) {
+      // No copy: the TV plays it from the phone as it goes.
+      if (asked == _bgvAsked) {
+        display.bgv = url;
+        display.changed();
+      }
+    }
+  }
+
   Future<void> _unload() async {
     if (display.file == null) return;
     try {
@@ -623,6 +687,7 @@ class TvDisplayServer {
       ..playing = false
       ..done = false
       ..tick = 0
+      ..bgv = null
       ..karaokeFromTv = false;
     display.changed();
   }

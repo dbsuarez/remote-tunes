@@ -13,3 +13,18 @@ Future<bool> startInPartyMode() async {
     return true;
   }
 }
+
+/// The phone's background videos (RemoteTunes/BGV) also play behind the words on the TV. On unless the owner turned it off.
+const karaokeTvBgvKey = 'karaoke_tv_bgv';
+
+/// How a video reaches the TV: streamed from the phone as it plays (off, the default) or sent to the TV first and played from there.
+const karaokeTvBgvSendKey = 'karaoke_tv_bgv_send';
+
+Future<({bool use, bool send})> tvBgvSettings() async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    return (use: p.getBool(karaokeTvBgvKey) ?? true, send: p.getBool(karaokeTvBgvSendKey) ?? false);
+  } catch (_) {
+    return (use: true, send: false);
+  }
+}

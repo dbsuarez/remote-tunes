@@ -8,7 +8,7 @@ import 'dart:typed_data';
 import 'package:shelf/shelf.dart';
 
 /// The song file, or the part of it that was asked for: a player asks for ranges to move about in it.
-Future<Response> audioFileResponse(Request request, File file) async {
+Future<Response> audioFileResponse(Request request, File file, {String? type}) async {
   try {
     final size = await file.length();
     var start = 0;
@@ -33,7 +33,7 @@ Future<Response> audioFileResponse(Request request, File file) async {
       status,
       body: file.openRead(start, end + 1),
       headers: {
-        'content-type': audioTypeOf(file.path),
+        'content-type': type ?? audioTypeOf(file.path),
         'accept-ranges': 'bytes',
         'content-length': '${end - start + 1}',
         if (status == 206) 'content-range': 'bytes $start-$end/$size',
@@ -57,3 +57,16 @@ String audioTypeOf(String path) {
 }
 
 String imageTypeOf(Uint8List b) => b.length > 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 ? 'image/png' : 'image/jpeg';
+
+String videoTypeOf(String path) {
+  final dot = path.lastIndexOf('.');
+  return switch (dot < 0 ? '' : path.substring(dot + 1).toLowerCase()) {
+    'mp4' || 'm4v' => 'video/mp4',
+    'webm' => 'video/webm',
+    'mkv' => 'video/x-matroska',
+    'mov' => 'video/quicktime',
+    '3gp' => 'video/3gpp',
+    'mpg' || 'mpeg' || 'vob' => 'video/mpeg',
+    _ => 'application/octet-stream',
+  };
+}
