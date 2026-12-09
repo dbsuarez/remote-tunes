@@ -74,7 +74,7 @@ void main() {
       expect(songNameOf('pack:000145'), 'Hark - Christmas Song');
       expect(songSubtitleOf('pack:000145'), '000145 · Christmas Song');
       expect(await readSongBytes('pack:000145'), [...'MThd'.codeUnits, 9, 9]);
-      expect(defaultKaraokeFolder, '/storage/emulated/0/RemoteTunes/Karaoke');
+      expect(defaultKaraokeFolder, '/storage/emulated/0/RemoteTunes/DATA');
     } finally {
       SongPack.current = null;
       await dir.delete(recursive: true);

@@ -26,7 +26,7 @@ import 'song_pack.dart';
 import 'soundfont_store.dart';
 
 /// Where the songs (and the song pack) are looked for when no folder was chosen: beside Downloads, Music and so on.
-const defaultKaraokeFolder = '/storage/emulated/0/RemoteTunes/Karaoke';
+const defaultKaraokeFolder = '/storage/emulated/0/RemoteTunes/DATA';
 
 const karaokeExtensions = {'mid', 'kar', 'midi'};
 
@@ -105,8 +105,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       var folder = prefs.getString(_folderKey);
-      // Nothing chosen yet: the RemoteTunes/Karaoke folder at the root of the phone is used if it is there.
-      if (folder == null && Directory(defaultKaraokeFolder).existsSync()) {
+      // Nothing chosen yet: the RemoteTunes/DATA folder at the root of the phone is used if it is there (also when the folder chosen before is gone).
+      if ((folder == null || !Directory(folder).existsSync()) && Directory(defaultKaraokeFolder).existsSync()) {
         folder = defaultKaraokeFolder;
         await prefs.setString(_folderKey, folder);
       }
@@ -255,7 +255,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                   children: [
                     const Icon(Icons.mic_external_on_rounded, size: 56),
                     const SizedBox(height: 12),
-                    const Text('Choose the folder with your .kar and .mid songs (or a song pack). The words in the files are shown as they are sung.\n\nTip: a folder named RemoteTunes/Karaoke at the root of the phone is found by itself.', textAlign: TextAlign.center),
+                    const Text('Choose the folder with your .kar and .mid songs (or a song pack). The words in the files are shown as they are sung.\n\nTip: a folder named RemoteTunes/DATA at the root of the phone is found by itself.', textAlign: TextAlign.center),
                     const SizedBox(height: 16),
                     FilledButton.icon(key: const Key('karaoke-choose'), onPressed: _chooseFolder, icon: const Icon(Icons.folder_open_rounded), label: const Text('Choose the folder')),
                     if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!, textAlign: TextAlign.center)),
