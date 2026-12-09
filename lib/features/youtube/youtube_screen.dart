@@ -1,4 +1,5 @@
-/// YouTube (a test): paste a link or search, play in YouTube's own player, and dim the screen while it plays.
+/// YouTube (a test): browse YouTube's own site (or search with a key), play in YouTube's own player inside the app's
+/// Now Playing, keep lists on this phone, and dim the screen while it plays.
 library;
 
 import 'dart:async';
@@ -12,7 +13,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../music/landscape_player.dart' show TiltWatcher;
 import '../music/now_playing_view.dart';
 
+import 'youtube_browser.dart';
 import 'youtube_lists.dart';
+import 'youtube_lists_screen.dart';
+import 'youtube_names.dart';
 import 'youtube_player.dart';
 import 'youtube_search.dart';
 import 'youtube_session.dart';
@@ -27,14 +31,27 @@ Future<Uint8List?> _openWithAndroid() async =>
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = 'rt.youtube.key';
 
+/// Whether searching is done on YouTube's site (else with the key).
+const _kBrowser = 'rt.youtube.browser';
+
 /// What was on last: a saved list's name, or a link.
 const _kLast = 'rt.youtube.last';
 
 class YouTubeScreen extends StatefulWidget {
-  const YouTubeScreen({super.key, this.player, this.beforePlaying, this.bundled = bundledYtLists, this.client, this.saveFile = _saveWithAndroid, this.openFile = _openWithAndroid});
+  const YouTubeScreen({
+    super.key,
+    this.player,
+    this.beforePlaying,
+    this.bundled = bundledYtLists,
+    this.client,
+    this.saveFile = _saveWithAndroid,
+    this.openFile = _openWithAndroid,
+    this.browser,
+  });
 
-  /// What plays (a test passes a pretend one).
+  /// What plays, and the browser (a test passes pretend ones).
   final YtPlayer Function()? player;
+  final YtBrowser Function()? browser;
 
   /// Stops the app's own music, so the two do not play over each other.
   final Future<void> Function()? beforePlaying;
@@ -55,10 +72,15 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   final _input = TextEditingController();
   final _keyInput = TextEditingController();
   final _box = GlobalKey();
+  late final YtNames _names = YtNames(client: widget.client);
   YtSession? _session;
+  YtBrowser? _browser;
+  final _heard = <StreamSubscription<Object?>>[];
+  YtPage? _page;
 
   /// The search and the lists are in view (else Now Playing is).
   bool _browsing = true;
+  bool _useBrowser = true;
   String _key = '';
   bool _askKey = false;
   bool _playlists = false;
@@ -72,6 +94,9 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   List<YtResult> _results = const [];
   List<YtList> _lists = const [];
   String? _current;
+
+  /// A playlist being played so that it can be kept as a list once the player has said what is in it.
+  ({String name, String id, String before})? _saving;
 
   @override
   void initState() {
@@ -87,9 +112,11 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     _key = prefs.getString(_kKey) ?? '';
+    _useBrowser = prefs.getBool(_kBrowser) ?? true;
     final lists = await loadYtLists(prefs, bundled: widget.bundled);
     if (!mounted) return;
     setState(() => _lists = lists);
+    if (_useBrowser) _ensureBrowser();
     final last = prefs.getString(_kLast) ?? lists.firstOrNull?.name;
     if (last == null || _session != null) return;
     final list = lists.where((l) => l.name == last).firstOrNull;
@@ -100,12 +127,35 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     await _open(link);
   }
 
+  void _ensureBrowser() {
+    if (_browser != null) return;
+    final browser = _browser = (widget.browser ?? WebViewYtBrowser.new)();
+    _heard
+      ..add(browser.opened.listen((id) => unawaited(_playVideo(id))))
+      ..add(browser.pages.listen((p) {
+        if (mounted) setState(() => _page = p);
+      }));
+  }
+
   Future<void> _remember(String what) async => (await SharedPreferences.getInstance()).setString(_kLast, what);
 
-  Future<void> _playList(YtList list) {
+  Future<void> _keepLists(List<YtList> lists) async {
+    setState(() => _lists = lists);
+    await saveYtLists(await SharedPreferences.getInstance(), lists);
+  }
+
+  Future<void> _playList(YtList list, {int start = 0}) {
     setState(() => _current = list.name);
     unawaited(_remember(list.name));
-    return _play(YtRequest(videos: list.videos.take(200).toList()));
+    return _play(YtRequest(videos: list.videos.take(200).toList(), start: start));
+  }
+
+  /// A video from the browser.
+  Future<void> _playVideo(String id) {
+    if (!mounted) return Future.value();
+    setState(() => _current = null);
+    unawaited(_remember('https://www.youtube.com/watch?v=$id'));
+    return _play(YtRequest(videos: [id]));
   }
 
   /// Plays a link. YouTube's player refuses some playlists, so their videos are handed to it one by one where the app
@@ -120,10 +170,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
         final fresh = await YouTubeSearch(_key, client: widget.client).videosOf(id);
         if (fresh.isNotEmpty) {
           videos = fresh;
-          if (saved != null) {
-            _lists = [for (final l in _lists) l == saved ? YtList(name: l.name, videos: fresh, playlist: id) : l];
-            await saveYtLists(await SharedPreferences.getInstance(), _lists);
-          }
+          if (saved != null) await _keepLists(withYtList(_lists, YtList(name: saved.name, videos: fresh, playlist: id)));
         }
       } on YtProblem catch (_) {
         // The player may still manage by itself, or there is a saved copy.
@@ -140,6 +187,10 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     if (_full) _upright();
     _tell('dim', false);
     _tell('keepOn', false);
+    for (final s in _heard) {
+      s.cancel();
+    }
+    _browser?.dispose();
     _session?.dispose();
     _session?.player.dispose();
     _input.dispose();
@@ -163,8 +214,10 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     var session = _session;
     if (session == null) {
       final player = widget.player?.call() ?? WebViewYtPlayer();
-      session = YtSession(player, client: widget.client, onChanged: () {
-        if (mounted) setState(() {});
+      session = YtSession(player, names: _names, client: widget.client, onChanged: () {
+        if (!mounted) return;
+        setState(() {});
+        _checkSaving();
       });
     }
     setState(() {
@@ -214,12 +267,12 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     await (await SharedPreferences.getInstance()).setString(_kKey, key);
     if (!mounted) return;
     setState(() => _askKey = false);
-    await _go();
+    if (_input.text.trim().isNotEmpty) await _go();
   }
 
   /// The saved lists, from the player: a tap plays one.
   Future<void> _chooseList() async {
-    final chosen = await showModalBottomSheet<YtList>(
+    final chosen = await showModalBottomSheet<Object>(
       context: context,
       builder: (context) => SafeArea(
         child: ListView(
@@ -233,16 +286,89 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
                 selected: list.name == _current,
                 onTap: () => Navigator.of(context).pop(list),
               ),
+            ListTile(
+              key: const Key('yt-edit-lists'),
+              leading: const Icon(Icons.edit_note_rounded),
+              title: const Text('Edit my lists…'),
+              onTap: () => Navigator.of(context).pop('edit'),
+            ),
           ],
         ),
       ),
     );
-    if (chosen != null && mounted) await _playList(chosen);
+    if (!mounted) return;
+    if (chosen is YtList) await _playList(chosen);
+    if (chosen == 'edit') await _manageLists();
   }
+
+  Future<void> _manageLists() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (ctx) => YtListsScreen(
+          lists: _lists,
+          names: _names,
+          onChanged: (lists) => unawaited(_keepLists(lists)),
+          onPlay: (list, start) {
+            Navigator.of(ctx).pop();
+            unawaited(_playList(list, start: start));
+          },
+        ),
+      ));
 
   void _say(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
+
+  /// Puts a video in one of the owner's lists (asking which).
+  Future<void> _addVideo(String id) async {
+    if (id.isEmpty) return;
+    final name = await pickYtList(context, _lists);
+    if (name == null || !mounted) return;
+    final had = _lists.where((l) => l.name == name).firstOrNull?.videos.contains(id) ?? false;
+    await _keepLists(withYtVideo(_lists, name, id));
+    unawaited(_names.save());
+    if (mounted) _say(had ? 'It is in "$name" already.' : 'Added to "$name".');
+  }
+
+  /// A playlist or channel from the browser: kept as a list (and played, when asked).
+  Future<void> _savePage(YtPage page, {required bool play}) async {
+    final id = page.playlistId ?? page.uploadsId;
+    if (id == null) return;
+    final name = freeYtName(_lists, page.name);
+    if (_key.isNotEmpty) {
+      try {
+        final videos = await YouTubeSearch(_key, client: widget.client).videosOf(id);
+        if (!mounted) return;
+        if (videos.isEmpty) return _say('There is nothing in it.');
+        final list = YtList(name: name, videos: videos, playlist: id);
+        await _keepLists(withYtList(_lists, list));
+        if (!mounted) return;
+        _say('Saved "$name" (${videos.length} songs${videos.length >= 200 ? ', the first 200' : ''}).');
+        if (play) await _playList(list);
+      } on YtProblem catch (e) {
+        if (mounted) _say(e.message);
+      }
+      return;
+    }
+    // Without a key the player is asked for it, and the list is kept once it says what is in it.
+    _saving = (name: name, id: id, before: _session?.videos.join(',') ?? '');
+    _say('Playing it. It is saved as "$name" once its songs are known.');
+    await _open(YtRequest(playlist: id));
+  }
+
+  void _checkSaving() {
+    final saving = _saving;
+    final session = _session;
+    if (saving == null || session == null) return;
+    if (session.problem != null) {
+      _saving = null;
+      _say("YouTube's player will not open this one. With a key (the key button) the app can read it itself.");
+    } else if (session.videos.isNotEmpty && session.videos.join(',') != saving.before) {
+      _saving = null;
+      final list = YtList(name: saving.name, videos: session.videos.take(200).toList(), playlist: saving.id);
+      unawaited(_keepLists(withYtList(_lists, list)).then((_) {
+        if (mounted) _say('Saved "${saving.name}" (${list.videos.length} songs).');
+      }));
+    }
+  }
 
   Future<void> _export() async {
     if (_lists.isEmpty) return _say('There are no saved lists yet.');
@@ -266,6 +392,16 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     } catch (_) {
       if (mounted) _say('The file could not be read.');
     }
+  }
+
+  Future<void> _toggleSearch() async {
+    final browser = !_useBrowser;
+    setState(() {
+      _useBrowser = browser;
+      _askKey = false;
+    });
+    await (await SharedPreferences.getInstance()).setBool(_kBrowser, browser);
+    if (browser) _ensureBrowser();
   }
 
   /// A tap on a result plays it and carries on down the list.
@@ -307,9 +443,19 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     SystemChrome.setEnabledSystemUIMode(dim ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
   }
 
+  /// The back button: a step back in the browser, then to the player, then out.
+  Future<void> _back() async {
+    if (await (_browser?.back() ?? Future.value(false))) return;
+    if (!mounted) return;
+    if (_session != null) {
+      setState(() => _browsing = false);
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final session = _session;
     final video = session == null ? null : KeyedSubtree(key: _box, child: session.player.view);
     if (_full && video != null) {
@@ -345,60 +491,181 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
         ),
       );
     }
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('YouTube (test)'),
-        actions: [
-          if (session != null)
+    final playing = session != null && !_browsing;
+    return PopScope(
+      // In the browser the back button goes back a page first.
+      canPop: playing || !_useBrowser,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_back());
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('YouTube (test)'),
+          actions: [
+            if (session != null)
+              IconButton(
+                key: const Key('yt-browse'),
+                tooltip: _browsing ? 'Now playing' : 'Search and lists',
+                icon: Icon(_browsing ? Icons.music_video_rounded : Icons.search_rounded),
+                onPressed: () => setState(() => _browsing = !_browsing),
+              ),
             IconButton(
-              key: const Key('yt-browse'),
-              tooltip: _browsing ? 'Now playing' : 'Search and lists',
-              icon: Icon(_browsing ? Icons.music_video_rounded : Icons.search_rounded),
-              onPressed: () => setState(() => _browsing = !_browsing),
+              tooltip: 'YouTube key',
+              icon: const Icon(Icons.key_rounded),
+              onPressed: () => setState(() {
+                _keyInput.text = _key;
+                _askKey = !_askKey;
+                if (_askKey) _browsing = true;
+              }),
             ),
-          IconButton(
-            tooltip: 'YouTube key',
-            icon: const Icon(Icons.key_rounded),
-            onPressed: () => setState(() {
-              _keyInput.text = _key;
-              _askKey = !_askKey;
-              if (_askKey) _browsing = true;
-            }),
+            PopupMenuButton<String>(
+              key: const Key('yt-menu'),
+              onSelected: (v) => switch (v) {
+                'export' => _export(),
+                'import' => _import(),
+                'manage' => _manageLists(),
+                _ => _toggleSearch(),
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'manage', child: Text('My lists')),
+                const PopupMenuItem(value: 'export', child: Text('Export lists')),
+                const PopupMenuItem(value: 'import', child: Text('Import lists')),
+                PopupMenuItem(value: 'search', child: Text(_useBrowser ? 'Search with my key instead' : 'Search on the YouTube site instead')),
+              ],
+            ),
+          ],
+        ),
+        body: playing ? _player(session, video!) : (_useBrowser ? _browsePage(session, video) : _keySearch(session, video)),
+      ),
+    );
+  }
+
+  /// Now Playing, the app's own, with the video where the cover goes.
+  Widget _player(YtSession session, Widget video) => NowPlayingView(
+        session: session,
+        header: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_lists.isNotEmpty)
+              Flexible(
+                child: OutlinedButton.icon(
+                  key: const Key('yt-lists'),
+                  onPressed: _chooseList,
+                  icon: const Icon(Icons.queue_music_rounded),
+                  label: Text(_current ?? 'Lists', maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              key: const Key('yt-add'),
+              onPressed: session.videoId.isEmpty ? null : () => _addVideo(session.videoId),
+              icon: const Icon(Icons.playlist_add_rounded),
+              label: const Text('Add'),
+            ),
+          ],
+        ),
+        // The app's own player design, with the video where the cover goes (never smaller than YouTube asks).
+        picture: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 200),
+          child: AspectRatio(aspectRatio: 16 / 9, child: video),
+        ),
+        onNight: () => _setDim(true),
+        extras: session.problem == null || session.videoId.isEmpty
+            ? null
+            : TextButton(onPressed: () => openInYouTube(session.videoId), child: const Text('Open in YouTube')),
+      );
+
+  /// What is playing, small, above the browser or the results (it has to stay on show to play).
+  List<Widget> _miniPlayer(YtSession? session, Widget? video) => [
+        if (video != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            // Never more than a part of the screen, so the list stays in reach when the phone is sideways.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+              child: AspectRatio(aspectRatio: 16 / 9, child: video),
+            ),
           ),
-          PopupMenuButton<String>(
-            key: const Key('yt-menu'),
-            onSelected: (v) => v == 'export' ? _export() : _import(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'export', child: Text('Export lists')),
-              PopupMenuItem(value: 'import', child: Text('Import lists')),
+          Row(children: [
+            IconButton(tooltip: 'Previous', onPressed: () => session!.previous(), icon: const Icon(Icons.skip_previous_rounded)),
+            IconButton(tooltip: 'Next', onPressed: () => session!.next(), icon: const Icon(Icons.skip_next_rounded)),
+            Expanded(child: Text(session!.state.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          ]),
+        ],
+      ];
+
+  Widget _chips({required bool withKinds}) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(children: [
+          if (withKinds) ...[
+            ChoiceChip(label: const Text('Videos'), selected: !_playlists, onSelected: (_) => setState(() => _playlists = false)),
+            const SizedBox(width: 8),
+            ChoiceChip(label: const Text('Playlists'), selected: _playlists, onSelected: (_) => setState(() => _playlists = true)),
+          ],
+          // The saved lists, a tap away.
+          for (final list in _lists) ...[
+            const SizedBox(width: 8),
+            ActionChip(
+              avatar: Icon(list.name == _current ? Icons.equalizer_rounded : Icons.playlist_play_rounded, size: 18),
+              label: Text(list.name),
+              onPressed: () => _playList(list),
+            ),
+          ],
+          const SizedBox(width: 8),
+          ActionChip(
+            key: const Key('yt-my-lists'),
+            avatar: const Icon(Icons.edit_note_rounded, size: 18),
+            label: const Text('My lists'),
+            onPressed: _manageLists,
+          ),
+        ]),
+      );
+
+  Widget _keyPanel() => !_askKey
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'A free YouTube key lets the app search without the site, and read playlists YouTube\'s player refuses. At console.cloud.google.com: make a project, switch on "YouTube Data API v3", then Credentials > Create credentials > API key.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Row(children: [
+                Expanded(child: TextField(key: const Key('yt-key'), controller: _keyInput, obscureText: true, decoration: const InputDecoration(labelText: 'API key'), onSubmitted: (_) => _saveKey())),
+                TextButton(onPressed: _saveKey, child: const Text('Save')),
+              ]),
             ],
           ),
-        ],
-      ),
-      body: session != null && !_browsing
-          ? NowPlayingView(
-              session: session,
-              header: _lists.isEmpty
-                  ? null
-                  : Center(
-                      child: OutlinedButton.icon(
-                        key: const Key('yt-lists'),
-                        onPressed: _chooseList,
-                        icon: const Icon(Icons.queue_music_rounded),
-                        label: Text(_current ?? 'Lists', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                    ),
-              // The app's own player design, with the video where the cover goes (never smaller than YouTube asks).
-              picture: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 200),
-                child: AspectRatio(aspectRatio: 16 / 9, child: video),
-              ),
-              onNight: () => _setDim(true),
-              extras: session.problem == null || session.videoId.isEmpty
-                  ? null
-                  : TextButton(onPressed: () => openInYouTube(session.videoId), child: const Text('Open in YouTube')),
-            )
-          : Column(
+        );
+
+  /// YouTube's own site, with the saved lists above it and a bar when the page is a playlist or a channel.
+  Widget _browsePage(YtSession? session, Widget? video) {
+    final page = _page;
+    return Column(
+      children: [
+        ..._miniPlayer(session, video),
+        const SizedBox(height: 4),
+        _chips(withKinds: false),
+        _keyPanel(),
+        if (page != null && page.savable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Row(children: [
+              Expanded(child: Text(page.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
+              TextButton(key: const Key('yt-page-play'), onPressed: () => _open(YtRequest(playlist: page.playlistId ?? page.uploadsId)), child: const Text('Play')),
+              FilledButton(key: const Key('yt-page-save'), onPressed: () => _savePage(page, play: false), child: const Text('Save as list')),
+            ]),
+          ),
+        Expanded(child: _browser?.view ?? const SizedBox.shrink()),
+      ],
+    );
+  }
+
+  /// Search with the key: the field, and what was found.
+  Widget _keySearch(YtSession? session, Widget? video) => Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -413,53 +680,9 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(children: [
-              ChoiceChip(label: const Text('Videos'), selected: !_playlists, onSelected: (_) => setState(() => _playlists = false)),
-              const SizedBox(width: 8),
-              ChoiceChip(label: const Text('Playlists'), selected: _playlists, onSelected: (_) => setState(() => _playlists = true)),
-              // The saved lists, a tap away.
-              for (final list in _lists) ...[
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: Icon(list.name == _current ? Icons.equalizer_rounded : Icons.playlist_play_rounded, size: 18),
-                  label: Text(list.name),
-                  onPressed: () => _playList(list),
-                ),
-              ],
-            ]),
-          ),
-          if (_askKey)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Searching needs a free YouTube key (pasted links play without one). At console.cloud.google.com: make a project, switch on "YouTube Data API v3", then Credentials > Create credentials > API key.', style: theme.textTheme.bodySmall),
-                  Row(children: [
-                    Expanded(child: TextField(key: const Key('yt-key'), controller: _keyInput, obscureText: true, decoration: const InputDecoration(labelText: 'API key'), onSubmitted: (_) => _saveKey())),
-                    TextButton(onPressed: _saveKey, child: const Text('Save')),
-                  ]),
-                ],
-              ),
-            ),
-          if (video != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              // Never more than a part of the screen, so the list stays in reach when the phone is sideways.
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
-                child: AspectRatio(aspectRatio: 16 / 9, child: video),
-              ),
-            ),
-            Row(children: [
-              IconButton(tooltip: 'Previous', onPressed: () => session!.previous(), icon: const Icon(Icons.skip_previous_rounded)),
-              IconButton(tooltip: 'Next', onPressed: () => session!.next(), icon: const Icon(Icons.skip_next_rounded)),
-              Expanded(child: Text(session!.state.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
-            ]),
-          ],
+          _chips(withKinds: true),
+          _keyPanel(),
+          ..._miniPlayer(session, video),
           if (_busy) const LinearProgressIndicator(),
           if (_problem != null) ListTile(leading: const Icon(Icons.info_outline_rounded), title: Text(_problem!)),
           Expanded(
@@ -475,12 +698,21 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
                   subtitle: Text(r.channel, maxLines: 1, overflow: TextOverflow.ellipsis),
                   selected: r.videoId != null && r.videoId == session?.videoId,
                   onTap: () => _pick(r),
+                  trailing: r.videoId == null
+                      ? null
+                      : IconButton(
+                          key: Key('yt-result-add-$i'),
+                          tooltip: 'Add to a list',
+                          icon: const Icon(Icons.playlist_add_rounded),
+                          onPressed: () {
+                            _names.note(r.videoId!, r.title, r.channel);
+                            unawaited(_addVideo(r.videoId!));
+                          },
+                        ),
                 );
               },
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
 }

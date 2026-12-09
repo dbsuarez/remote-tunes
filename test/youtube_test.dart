@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:remote_tunes/core/models/enums.dart';
 import 'package:remote_tunes/features/music/landscape_player.dart';
+import 'package:remote_tunes/features/youtube/youtube_browser.dart';
 import 'package:remote_tunes/features/youtube/youtube_player.dart';
 import 'package:remote_tunes/features/youtube/youtube_screen.dart';
 import 'package:remote_tunes/features/youtube/youtube_search.dart';
@@ -44,6 +45,31 @@ class _Player implements YtPlayer {
   @override
   void dispose() {}
 }
+
+class _Browser implements YtBrowser {
+  final tapped = StreamController<String>.broadcast();
+  final came = StreamController<YtPage>.broadcast();
+  int backs = 0;
+  bool canGoBack = false;
+
+  @override
+  Widget get view => const ColoredBox(key: Key('yt-browser-view'), color: Colors.blueGrey);
+  @override
+  Stream<String> get opened => tapped.stream;
+  @override
+  Stream<YtPage> get pages => came.stream;
+  @override
+  Future<bool> back() async {
+    backs++;
+    return canGoBack;
+  }
+
+  @override
+  void dispose() {}
+}
+
+/// Searching with the key is what most of these try; the ones about the site say so.
+const _withKey = {'rt.youtube.browser': false};
 
 void main() {
   group('what was typed', () {
@@ -96,6 +122,7 @@ void main() {
 
   group('the screen', () {
     late _Player player;
+    late _Browser browser;
     final screen = <String>[];
     var stopped = 0;
     String? carried;
@@ -108,7 +135,8 @@ void main() {
     setUp(() {
       tilt = StreamController<(double, double, double)>.broadcast();
       TiltWatcher.sensor = () => tilt.stream;
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({..._withKey});
+      browser = _Browser();
       player = _Player();
       screen.clear();
       stopped = 0;
@@ -123,7 +151,7 @@ void main() {
         screen.add('${c.method} ${c.arguments}');
         return null;
       });
-      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, bundled: () async => carried, client: client, saveFile: (name, bytes) async {
+      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, bundled: () async => carried, client: client, browser: () => browser, saveFile: (name, bytes) async {
         saved = bytes;
         return true;
       }, openFile: () async => chosen)));
@@ -167,6 +195,25 @@ void main() {
       expect(player.calls, ['load ccccccccccc  @0']);
     });
 
+    testWidgets('shuffle and repeat are remembered, and a list then starts shuffled with the one asked for first', (tester) async {
+      SharedPreferences.setMockInitialValues({..._withKey, 'rt.youtube.shuffle': true, 'rt.youtube.repeat': 'one'});
+      final many = [for (var i = 0; i < 30; i++) 'v${i.toString().padLeft(10, '0')}'];
+      carried = jsonEncode({
+        'lists': [
+          {'name': 'Long', 'videos': many}
+        ]
+      });
+      await open(tester);
+      final load = player.calls.firstWhere((c) => c.startsWith('load '));
+      final played = load.split(' ')[1].split(',');
+      expect(played.first, many.first);
+      expect(played.toSet(), many.toSet());
+      expect(played, isNot(many), reason: 'the rest are shuffled');
+      expect(player.calls, contains('repeat one'));
+      expect(find.byTooltip('Shuffle is on'), findsOneWidget);
+      expect(find.byTooltip('Repeat: ${RepeatMode.one.label}'), findsOneWidget);
+    });
+
     testWidgets('the button on the player opens the saved lists', (tester) async {
       carried = lists();
       await open(tester);
@@ -187,7 +234,7 @@ void main() {
     }
 
     testWidgets('lists are exported with the names known, and imported on another phone', (tester) async {
-      SharedPreferences.setMockInitialValues({'rt.youtube.titles': jsonEncode({'aaaaaaaaaaa': ['A name', 'A band'], 'zzzzzzzzzzz': ['Not in a list', '']})});
+      SharedPreferences.setMockInitialValues({..._withKey, 'rt.youtube.titles': jsonEncode({'aaaaaaaaaaa': ['A name', 'A band'], 'zzzzzzzzzzz': ['Not in a list', '']})});
       carried = lists();
       await open(tester);
       await menu(tester, 'Export lists');
@@ -197,7 +244,7 @@ void main() {
 
       // The other phone: nothing of its own.
       await tester.pumpWidget(const SizedBox());
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({..._withKey});
       carried = null;
       player = _Player();
       chosen = saved;
@@ -236,7 +283,7 @@ void main() {
     });
 
     testWidgets('with a key, a playlist is read from YouTube, page after page', (tester) async {
-      SharedPreferences.setMockInitialValues({'rt.youtube.key': 'KEY'});
+      SharedPreferences.setMockInitialValues({..._withKey, 'rt.youtube.key': 'KEY'});
       client = MockClient((r) async {
         final second = r.url.queryParameters['pageToken'] == 'two';
         return http.Response(
@@ -310,6 +357,219 @@ void main() {
       await hold((0.5, 9.5, 1));
       expect(find.byType(AppBar), findsOneWidget);
       expect(find.byTooltip('Next'), findsOneWidget);
+    });
+
+    group('on the YouTube site', () {
+      const onSite = <String, Object>{'rt.youtube.browser': true};
+
+      Future<void> openSite(WidgetTester tester, {Map<String, Object> more = const {}}) async {
+        SharedPreferences.setMockInitialValues({...onSite, ...more});
+        await open(tester);
+      }
+
+      Future<Map> kept() async => jsonDecode((await SharedPreferences.getInstance()).getString('rt.youtube.lists')!) as Map;
+
+      testWidgets('a tapped video plays in the app\'s player, and is what opens next time', (tester) async {
+        await openSite(tester);
+        expect(find.byKey(const Key('yt-browser-view')), findsOneWidget);
+        browser.tapped.add('aaaaaaaaaaa');
+        await tester.pumpAndSettle();
+        expect(player.calls, ['load aaaaaaaaaaa  @0']);
+        expect(find.byKey(const Key('yt-view')), findsOneWidget);
+        expect(find.byKey(const Key('yt-browser-view')), findsNothing);
+        expect(find.byTooltip('Play'), findsOneWidget, reason: 'the app\'s own Now Playing');
+        expect((await SharedPreferences.getInstance()).getString('rt.youtube.last'), 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+      });
+
+      testWidgets('back goes back in the browser first, then to the player, then out', (tester) async {
+        await openSite(tester);
+        browser.tapped.add('aaaaaaaaaaa');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-browse')));
+        await tester.pumpAndSettle();
+        browser.canGoBack = true;
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(browser.backs, 1);
+        expect(find.byKey(const Key('yt-browser-view')), findsOneWidget, reason: 'it went back a page');
+        browser.canGoBack = false;
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-browser-view')), findsNothing, reason: 'then the player');
+        expect(find.byTooltip('Play'), findsOneWidget);
+      });
+
+      testWidgets('a playlist page is saved as a list with the key, and a channel as its uploads', (tester) async {
+        final asked = <String>[];
+        client = MockClient((r) async {
+          asked.add(r.url.queryParameters['playlistId']!);
+          return http.Response(
+              jsonEncode({
+                'items': [
+                  {'contentDetails': {'videoId': 'aaaaaaaaaaa'}},
+                  {'contentDetails': {'videoId': 'bbbbbbbbbbb'}},
+                ]
+              }),
+              200);
+        });
+        await openSite(tester, more: {'rt.youtube.key': 'KEY'});
+        expect(find.byKey(const Key('yt-page-save')), findsNothing, reason: 'a results page is not one to keep');
+        browser.came.add(const YtPage(url: 'https://m.youtube.com/playlist?list=PLabc', title: 'Road trip - YouTube', canonical: 'https://www.youtube.com/playlist?list=PLabc'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-page-save')));
+        await tester.pumpAndSettle();
+        expect(asked, ['PLabc']);
+        expect(find.text('Saved "Road trip" (2 songs).'), findsOneWidget);
+        expect(find.widgetWithText(ActionChip, 'Road trip'), findsOneWidget);
+        expect(((await kept())['lists'] as List).single['videos'], ['aaaaaaaaaaa', 'bbbbbbbbbbb']);
+
+        browser.came.add(const YtPage(url: 'https://m.youtube.com/@band', title: 'The Band - YouTube', channel: 'UCabcdefghijklmnopqrstuv'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-page-save')));
+        await tester.pumpAndSettle();
+        expect(asked.last, 'UUabcdefghijklmnopqrstuv');
+        expect(find.widgetWithText(ActionChip, 'The Band'), findsOneWidget);
+      });
+
+      testWidgets('without a key the player is asked for the playlist, and the list is kept once it says what is in it', (tester) async {
+        await openSite(tester);
+        browser.came.add(const YtPage(url: 'https://m.youtube.com/playlist?list=PLabc', title: 'Mix - YouTube', canonical: 'https://www.youtube.com/playlist?list=PLabc'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-page-save')));
+        await tester.pumpAndSettle();
+        expect(player.calls, ['load  PLabc @0']);
+        player.said.add(const YtEvent(videoId: 'aaaaaaaaaaa', title: 'One', index: 0, videos: ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']));
+        await tester.pumpAndSettle();
+        final list = ((await kept())['lists'] as List).single as Map;
+        expect(list['name'], 'Mix');
+        expect(list['videos'], ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+        expect(list['playlist'], 'PLabc');
+      });
+
+      testWidgets('a playlist the player refuses says what to do', (tester) async {
+        await openSite(tester);
+        browser.came.add(const YtPage(url: 'https://m.youtube.com/playlist?list=PLabc', title: 'Mix - YouTube', canonical: 'https://www.youtube.com/playlist?list=PLabc'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-page-save')));
+        await tester.pumpAndSettle();
+        player.said.add(YtEvent(problem: ytProblemFor(2, asPlaylist: true)));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('will not open this one'), findsOneWidget);
+        expect(((await SharedPreferences.getInstance()).getString('rt.youtube.lists')), isNull);
+      });
+
+      testWidgets('the player\'s Add puts the song in a new list, then in that list again is said so', (tester) async {
+        await openSite(tester);
+        browser.tapped.add('aaaaaaaaaaa');
+        await tester.pumpAndSettle();
+        player.said.add(const YtEvent(videoId: 'aaaaaaaaaaa', title: 'A song', author: 'A band', isPlaying: true, index: 0, videos: ['aaaaaaaaaaa']));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-add')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-new-list')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('yt-name')), 'Mine now');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.text('Added to "Mine now".'), findsOneWidget);
+        expect(((await kept())['lists'] as List).single['videos'], ['aaaaaaaaaaa']);
+
+        await tester.tap(find.byKey(const Key('yt-add')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mine now'));
+        await tester.pumpAndSettle();
+        expect(find.text('It is in "Mine now" already.'), findsOneWidget);
+      });
+
+      testWidgets('my lists: rename, take a song out, delete', (tester) async {
+        carried = jsonEncode({
+          'lists': [
+            {'name': 'First', 'playlist': 'PL1', 'videos': ['aaaaaaaaaaa', 'bbbbbbbbbbb']},
+            {'name': 'Second', 'videos': ['ccccccccccc']},
+          ]
+        });
+        client = MockClient((r) async => http.Response(jsonEncode({'title': 'Name of ${r.url.queryParameters['url']!.split('=').last}', 'author_name': 'Someone'}), 200));
+        await openSite(tester, more: {'rt.youtube.last': 'nothing'});
+        await tester.tap(find.byKey(const Key('yt-my-lists')));
+        await tester.pumpAndSettle();
+        expect(find.text('2 songs'), findsOneWidget);
+        await tester.tap(find.text('First'));
+        await tester.pumpAndSettle();
+        expect(find.text('Name of bbbbbbbbbbb'), findsOneWidget, reason: 'names are looked up');
+
+        await tester.tap(find.byKey(const Key('yt-remove-0')));
+        await tester.pumpAndSettle();
+        expect(find.text('Name of aaaaaaaaaaa'), findsNothing);
+        var lists = (await kept())['lists'] as List;
+        expect(lists.first['videos'], ['bbbbbbbbbbb']);
+        expect(lists.first.containsKey('playlist'), isFalse, reason: 'a changed list is the owner\'s, not YouTube\'s');
+
+        await tester.tap(find.byTooltip('Rename'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('yt-name')), 'Renamed');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.text('Renamed'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Delete the list'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        lists = (await kept())['lists'] as List;
+        expect([for (final l in lists) l['name']], ['Second']);
+        expect(find.text('Second'), findsOneWidget, reason: 'back to the lists');
+      });
+
+      testWidgets('a song picked in a list plays from there', (tester) async {
+        carried = jsonEncode({
+          'lists': [
+            {'name': 'First', 'videos': ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']},
+          ]
+        });
+        await openSite(tester, more: {'rt.youtube.last': 'nothing'});
+        await tester.tap(find.byKey(const Key('yt-my-lists')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('First'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Video 2'));
+        await tester.pumpAndSettle();
+        expect(player.calls.last, 'load aaaaaaaaaaa,bbbbbbbbbbb,ccccccccccc  @1');
+      });
+
+      testWidgets('the menu switches to searching with a key, and back', (tester) async {
+        await openSite(tester);
+        await tester.tap(find.byKey(const Key('yt-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Search with my key instead'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-input')), findsOneWidget);
+        expect(find.byKey(const Key('yt-browser-view')), findsNothing);
+        expect((await SharedPreferences.getInstance()).getBool('rt.youtube.browser'), isFalse);
+      });
+    });
+
+    testWidgets('a search result can be added to a list', (tester) async {
+      SharedPreferences.setMockInitialValues({..._withKey, 'rt.youtube.key': 'KEY'});
+      client = MockClient((r) async => http.Response(
+          jsonEncode({
+            'items': [
+              {'id': {'videoId': 'aaaaaaaaaaa'}, 'snippet': {'title': 'Found', 'channelTitle': 'Band'}},
+            ]
+          }),
+          200));
+      await open(tester);
+      await type(tester, 'one day');
+      await tester.tap(find.byKey(const Key('yt-result-add-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('yt-new-list')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('yt-name')), 'Searched');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Added to "Searched".'), findsOneWidget);
+      final saved = jsonDecode((await SharedPreferences.getInstance()).getString('rt.youtube.lists')!) as Map;
+      expect((saved['lists'] as List).single['videos'], ['aaaaaaaaaaa']);
+      expect(jsonDecode((await SharedPreferences.getInstance()).getString('rt.youtube.titles')!), containsPair('aaaaaaaaaaa', ['Found', 'Band']));
     });
 
     testWidgets('words need a key first, which is then remembered', (tester) async {

@@ -3,7 +3,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -15,13 +14,28 @@ import '../../core/protocol/library_models.dart';
 import '../../core/protocol/protocol.dart';
 import '../../core/session/playback_session.dart';
 import '../music/music_source.dart';
-import 'youtube_lists.dart';
+import 'youtube_names.dart';
 import 'youtube_player.dart';
 
 class YtSession implements PlaybackSession {
-  YtSession(this.player, {required this.onChanged, http.Client? client}) : _http = client ?? http.Client() {
+  YtSession(this.player, {required this.names, required this.onChanged, http.Client? client}) : _http = client ?? http.Client() {
     _events = player.events.listen(_heard);
-    unawaited(_readTitles());
+    unawaited(names.load());
+  }
+
+  /// The names of videos (shared with the lists).
+  final YtNames names;
+
+  /// Shuffle and repeat are kept for next time.
+  static const _kShuffle = 'rt.youtube.shuffle';
+  static const _kRepeat = 'rt.youtube.repeat';
+  late final Future<void> _remembered = _remember();
+
+  Future<void> _remember() async {
+    final prefs = await SharedPreferences.getInstance();
+    _shuffle = prefs.getBool(_kShuffle) ?? false;
+    final name = prefs.getString(_kRepeat);
+    _repeat = RepeatMode.values.where((m) => m.name == name).firstOrNull ?? RepeatMode.off;
   }
 
   final YtPlayer player;
@@ -29,9 +43,6 @@ class YtSession implements PlaybackSession {
   final http.Client _http;
   late final StreamSubscription<YtEvent> _events;
   late final YtQueue _queue = YtQueue._(this);
-
-  /// Name and channel of the videos seen so far.
-  final Map<String, ({String title, String by})> _titles = {};
 
   /// A number for each video, as the queue's rows want one.
   final List<String> _numbered = [];
@@ -54,7 +65,6 @@ class YtSession implements PlaybackSession {
   Timer? _sleep;
   int _sleepLeft = 0;
   bool _sleepAfterSong = false;
-  int _naming = 0;
   bool _closed = false;
 
   int _number(String id) {
@@ -66,11 +76,20 @@ class YtSession implements PlaybackSession {
     return i + 1;
   }
 
-  Future<void> load(YtRequest request) {
+  Future<void> load(YtRequest request) async {
+    await _remembered;
     problem = null;
-    _shuffle = false;
     _unshuffled = const [];
-    return player.load(request);
+    var asked = request;
+    if (_shuffle && request.videos.length > 1) {
+      // The one asked for first, then the others in a shuffled order.
+      _unshuffled = request.videos;
+      final first = request.start.clamp(0, request.videos.length - 1);
+      asked = YtRequest(videos: [request.videos[first], ...[...request.videos]..removeAt(first)..shuffle()]);
+    }
+    await player.load(asked);
+    if (_repeat != RepeatMode.off) await player.setRepeat(_repeat);
+    onChanged();
   }
 
   void _heard(YtEvent e) {
@@ -87,7 +106,7 @@ class YtSession implements PlaybackSession {
     }
     if (e.problem != null) problem = e.problem;
     final title = e.title;
-    if (title != null && title.isNotEmpty && videoId.isNotEmpty) _titles[videoId] = (title: title, by: e.author ?? '');
+    if (title != null && videoId.isNotEmpty) names.note(videoId, title, e.author ?? '');
     _position = e.position ?? _position;
     _duration = e.duration ?? _duration;
     _playing = e.isPlaying ?? _playing;
@@ -96,55 +115,15 @@ class YtSession implements PlaybackSession {
     if (list != null && list.join() != videos.join()) {
       videos = list;
       _revision++;
-      unawaited(_name(list));
-    }
-    onChanged();
-  }
-
-  Future<void> _readTitles() async {
-    try {
-      final saved = jsonDecode((await SharedPreferences.getInstance()).getString(ytTitlesKey) ?? '{}') as Map;
-      for (final e in saved.entries) {
-        _titles['${e.key}'] ??= (title: '${(e.value as List)[0]}', by: '${(e.value as List)[1]}');
-      }
-    } catch (_) {}
-  }
-
-  /// Looks up the names the queue does not have yet (YouTube's public lookup for a video's title, no key), a few at a
-  /// time, and keeps them.
-  Future<void> _name(List<String> ids) async {
-    final turn = ++_naming;
-    await _readTitles();
-    final missing = [for (final id in ids) if (!_titles.containsKey(id)) id];
-    for (var i = 0; i < missing.length; i += 4) {
-      if (_closed || turn != _naming) return;
-      await Future.wait(missing.skip(i).take(4).map(_nameOne));
-      // The queue is read again now and then, not for every name.
-      if (_closed) return;
-      if (i % 16 == 0 || i + 4 >= missing.length) {
+      unawaited(names.lookUp(list, progress: () {
+        if (_closed) return;
         _revision++;
         onChanged();
-      }
+      }));
+      // A list YouTube gave (not its videos one by one) is shuffled once it is known.
+      if (_shuffle && _unshuffled.isEmpty && list.length > 1) unawaited(_reorder(true));
     }
-    if (_closed) return;
-    _revision++;
     onChanged();
-    final keep = _titles.entries.toList();
-    await (await SharedPreferences.getInstance()).setString(
-        ytTitlesKey, jsonEncode({for (final e in keep.skip(keep.length > 1000 ? keep.length - 1000 : 0)) e.key: [e.value.title, e.value.by]}));
-  }
-
-  Future<void> _nameOne(String id) async {
-    try {
-      final r = await _http
-          .get(Uri.https('www.youtube.com', '/oembed', {'url': 'https://www.youtube.com/watch?v=$id', 'format': 'json'}))
-          .timeout(const Duration(seconds: 10));
-      if (r.statusCode != 200) return;
-      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
-      _titles[id] = (title: '${j['title'] ?? ''}', by: '${j['author_name'] ?? ''}');
-    } catch (_) {
-      // It keeps its number until another time.
-    }
   }
 
   void dispose() {
@@ -155,7 +134,7 @@ class YtSession implements PlaybackSession {
 
   @override
   PlaybackState get state {
-    final named = _titles[videoId];
+    final named = names[videoId];
     return PlaybackState(
       title: named?.title ?? (videoId.isEmpty ? 'Loading…' : ''),
       artist: named?.by ?? '',
@@ -221,6 +200,11 @@ class YtSession implements PlaybackSession {
     if (enabled == _shuffle) return;
     _shuffle = enabled;
     onChanged();
+    unawaited(SharedPreferences.getInstance().then((p) => p.setBool(_kShuffle, enabled)));
+    await _reorder(enabled);
+  }
+
+  Future<void> _reorder(bool enabled) async {
     if (videos.length < 2) return;
     final List<String> order;
     if (enabled) {
@@ -235,10 +219,11 @@ class YtSession implements PlaybackSession {
   }
 
   @override
-  Future<void> setRepeat(RepeatMode mode) {
+  Future<void> setRepeat(RepeatMode mode) async {
     _repeat = mode;
     onChanged();
-    return player.setRepeat(mode);
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString(_kRepeat, mode.name)));
+    await player.setRepeat(mode);
   }
 
   @override
@@ -293,8 +278,8 @@ class YtQueue implements MusicSource {
             isCurrent: i == s._index,
             song: RemoteSong(
               id: s._number(s.videos[i]),
-              title: s._titles[s.videos[i]]?.title ?? 'Video ${i + 1}',
-              artist: s._titles[s.videos[i]]?.by ?? '',
+              title: s.names.titleOf(s.videos[i], i + 1),
+              artist: s.names[s.videos[i]]?.by ?? '',
               album: '',
             ),
           ),

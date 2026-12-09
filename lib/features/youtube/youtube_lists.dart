@@ -100,3 +100,59 @@ Future<({List<YtList> lists, int taken})?> importYtLists(SharedPreferences prefs
   }
   return (lists: all, taken: found.length);
 }
+
+// ---- The owner's own lists: every change gives the new set of lists. A list that is changed no longer follows the
+// YouTube playlist it came from (it is the owner's now). ----
+
+YtList _changed(YtList l, List<String> videos) => YtList(name: l.name, videos: videos);
+
+/// A name not taken yet: [wanted], or with a number after it.
+String freeYtName(List<YtList> lists, String wanted) {
+  final base = wanted.trim().isEmpty ? 'New list' : wanted.trim();
+  var name = base;
+  for (var n = 2; lists.any((l) => l.name == name); n++) {
+    name = '$base ($n)';
+  }
+  return name;
+}
+
+/// A new list, or one of that name replaced.
+List<YtList> withYtList(List<YtList> lists, YtList list) =>
+    lists.any((l) => l.name == list.name) ? [for (final l in lists) l.name == list.name ? list : l] : [...lists, list];
+
+/// [id] at the end of the list [name] (made if there is none). Nothing changes if it is in it already.
+List<YtList> withYtVideo(List<YtList> lists, String name, String id) {
+  final at = lists.indexWhere((l) => l.name == name);
+  if (at < 0) return [...lists, YtList(name: name, videos: [id])];
+  if (lists[at].videos.contains(id)) return lists;
+  return [for (var i = 0; i < lists.length; i++) i == at ? _changed(lists[i], [...lists[i].videos, id]) : lists[i]];
+}
+
+List<YtList> withoutYtVideo(List<YtList> lists, String name, int index) => [
+      for (final l in lists)
+        if (l.name == name && index >= 0 && index < l.videos.length) _changed(l, [...l.videos]..removeAt(index)) else l,
+    ];
+
+/// The video at [from] moved to [to] (a position in the list as it is after it is taken out).
+List<YtList> movedYtVideo(List<YtList> lists, String name, int from, int to) => [
+      for (final l in lists)
+        if (l.name == name && from >= 0 && from < l.videos.length && to >= 0 && to < l.videos.length)
+          _changed(l, _moved(l.videos, from, to))
+        else
+          l,
+    ];
+
+List<String> _moved(List<String> videos, int from, int to) {
+  final all = [...videos];
+  all.insert(to, all.removeAt(from));
+  return all;
+}
+
+/// The list [from] under another name (nothing changes if the name is taken or empty).
+List<YtList> renamedYtList(List<YtList> lists, String from, String to) {
+  final name = to.trim();
+  if (name.isEmpty || (name != from && lists.any((l) => l.name == name))) return lists;
+  return [for (final l in lists) l.name == from ? YtList(name: name, videos: l.videos, playlist: l.playlist) : l];
+}
+
+List<YtList> withoutYtList(List<YtList> lists, String name) => [for (final l in lists) if (l.name != name) l];
