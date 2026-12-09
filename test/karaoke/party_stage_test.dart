@@ -775,6 +775,7 @@ void main() {
     await type(tester, '5');
     await tester.tap(find.byKey(const Key('pk-play')));
     await settle(tester);
+    tester.view.physicalSize = const Size(2000, 500); // wide enough for the number, title and artist
     await tester.pump(const Duration(seconds: 9));
     expect(find.byKey(const Key('party-now-title')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const Key('party-now-title')), matching: find.byType(Transform)), findsNothing);

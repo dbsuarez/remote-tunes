@@ -173,7 +173,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rotateTimer?.cancel();
     _rotateTimer = null;
     if (now.$1 && now.$2 > 0) {
-      _rotateTimer = Timer.periodic(Duration(seconds: now.$2), (_) => _bgvDue = true);
+      _rotateTimer = Timer.periodic(
+        Duration(seconds: now.$2),
+        (_) => _bgvDue = true,
+      );
     }
   }
 
@@ -185,7 +188,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final others = all.where((p) => p != backdrop.path).toList();
     if (others.isEmpty) return;
     final next = others[_random.nextInt(others.length)];
-    setState(() => backdrop = backdrop.copyWith(kind: BackdropKind.video, path: next));
+    setState(
+      () => backdrop = backdrop.copyWith(kind: BackdropKind.video, path: next),
+    );
   }
 
   bool _starting = false;
@@ -218,12 +223,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   VoiceNumbers? _voice;
 
   /// Nothing is playing, being scored or waiting.
-  bool get _quiet => _song == null && !_starting && _result == null && _res.isEmpty;
+  bool get _quiet =>
+      _song == null && !_starting && _result == null && _res.isEmpty;
 
   void _press(String d) {
     // Six digits show; a seventh pushes the first one out (1234567 shows 234567).
     final typed = _digits.value + d;
-    _digits.value = typed.length > 6 ? typed.substring(typed.length - 6) : typed;
+    _digits.value = typed.length > 6
+        ? typed.substring(typed.length - 6)
+        : typed;
     // The number is said only while there is no song playing or queued (it would talk over the song).
     if (_rules.speakNumbers && _quiet) {
       final say = widget.speakDigit ?? (_voice ??= VoiceNumbers()).speak;
@@ -697,7 +705,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                       padding: const EdgeInsets.only(top: 8, left: 4),
                       child: PartyMarquee(
                         key: const Key('party-toast'),
-                        parts: [StrokedPart(_toast!, size: 18, color: Colors.white)],
+                        parts: [
+                          StrokedPart(_toast!, size: 18, color: Colors.white),
+                        ],
                       ),
                     ),
                 ],
@@ -796,7 +806,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                     ? _selecting(typed)
                     : ListenableBuilder(
                         listenable: Listenable.merge([_info, _res]),
-                        builder: (_, __) => _infoLine(song, _info.value) ?? const SizedBox(height: 26),
+                        builder: (_, __) =>
+                            _infoLine(song, _info.value) ??
+                            const SizedBox(height: 26),
                       ),
               ),
             ),
@@ -815,31 +827,42 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   static const _introMs = 8000;
 
   Widget _intro(PartySong song) => IgnorePointer(
-        child: ValueListenableBuilder<int>(
-          valueListenable: _position,
-          builder: (_, ms, __) => AnimatedOpacity(
-            key: const Key('party-intro'),
-            duration: const Duration(milliseconds: 700),
-            opacity: ms < _introMs ? 1 : 0,
-            child: Align(
-              alignment: const Alignment(0, -0.3),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 48),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PartyStroked(song.title, size: 44, maxLines: 2, key: const Key('party-intro-title')),
-                    if (song.artist.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      PartyStroked(song.artist, size: 28, color: _yellow, maxLines: 2, key: const Key('party-intro-artist')),
-                    ],
-                  ],
+    child: ValueListenableBuilder<int>(
+      valueListenable: _position,
+      builder: (_, ms, __) => AnimatedOpacity(
+        key: const Key('party-intro'),
+        duration: const Duration(milliseconds: 700),
+        opacity: ms < _introMs ? 1 : 0,
+        child: Align(
+          alignment: const Alignment(0, -0.3),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PartyStroked(
+                  song.title,
+                  size: 44,
+                  maxLines: 2,
+                  key: const Key('party-intro-title'),
                 ),
-              ),
+                if (song.artist.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  PartyStroked(
+                    song.artist,
+                    size: 28,
+                    color: _yellow,
+                    maxLines: 2,
+                    key: const Key('party-intro-artist'),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   // ---- the line at the top: now playing and what is reserved, taking turns ----
 
@@ -854,7 +877,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   void _startInfo() {
     _infoTimer?.cancel();
     _info.value = -(_introMs ~/ 1000);
-    _infoTimer = Timer.periodic(const Duration(seconds: 1), (_) => _info.value++);
+    _infoTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _info.value++,
+    );
   }
 
   /// What the line says now: "Now playing", then the reserved songs one by one (null: nothing for the moment).
@@ -868,7 +894,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     return PartyMarquee(
       key: const Key('party-reserved-line'),
       parts: [
-        StrokedPart(at == 1 ? 'Next:  ' : 'Then:  ', size: 15, weight: FontWeight.w600),
+        StrokedPart(
+          at == 1 ? 'Next:  ' : 'Then:  ',
+          size: 15,
+          weight: FontWeight.w600,
+        ),
+        if (next != null) ...[
+          StrokedPart(padNumber(next.number), size: 22, color: partyPink),
+          const StrokedPart('  –  ', size: 22),
+        ],
         StrokedPart(next?.title ?? reserved[at - 1], size: 22),
         if (next != null && next.artist.isNotEmpty) ...[
           const StrokedPart('  –  ', size: 22),
@@ -881,16 +915,18 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// "Now playing: title – artist" (a long one scrolls along; its size does not change).
   Widget _nowPlaying(PartySong song) => PartyMarquee(
-        key: const Key('party-now-title'),
-        parts: [
-          const StrokedPart('Now playing:  ', size: 15, weight: FontWeight.w600),
-          StrokedPart(song.title, size: 22),
-          if (song.artist.isNotEmpty) ...[
-            const StrokedPart('  –  ', size: 22),
-            StrokedPart(song.artist, size: 20, color: _yellow),
-          ],
-        ],
-      );
+    key: const Key('party-now-title'),
+    parts: [
+      const StrokedPart('Now playing:  ', size: 15, weight: FontWeight.w600),
+      StrokedPart(padNumber(song.number), size: 22, color: partyPink),
+      const StrokedPart('  –  ', size: 22),
+      StrokedPart(song.title, size: 22),
+      if (song.artist.isNotEmpty) ...[
+        const StrokedPart('  –  ', size: 22),
+        StrokedPart(song.artist, size: 20, color: _yellow),
+      ],
+    ],
+  );
 
   /// The number being typed while a song plays: boxed in pink with the song's name and artist when there is such a song,
   /// plain yellow digits when there is not.
@@ -898,15 +934,28 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final found = _byNumber[int.parse(typed)];
     final digits = typed.padLeft(6, '0');
     if (found == null) {
-      return PartyStroked(digits, size: 26, color: _yellow, key: const Key('party-sel-number'));
+      return PartyStroked(
+        digits,
+        size: 26,
+        color: _yellow,
+        key: const Key('party-sel-number'),
+      );
     }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(border: Border.all(color: partyPink, width: 3), borderRadius: BorderRadius.circular(8)),
-          child: PartyStroked(digits, size: 24, color: partyPink, key: const Key('party-sel-number')),
+          decoration: BoxDecoration(
+            border: Border.all(color: partyPink, width: 3),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: PartyStroked(
+            digits,
+            size: 24,
+            color: partyPink,
+            key: const Key('party-sel-number'),
+          ),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1183,7 +1232,12 @@ class PartyStroked extends StatelessWidget {
 
 /// A piece of the words in a line: its own colour and size.
 class StrokedPart {
-  const StrokedPart(this.text, {required this.size, this.color = Colors.white, this.weight = FontWeight.w900});
+  const StrokedPart(
+    this.text, {
+    required this.size,
+    this.color = Colors.white,
+    this.weight = FontWeight.w900,
+  });
 
   final String text;
   final double size;
@@ -1202,7 +1256,8 @@ class PartyMarquee extends StatefulWidget {
   State<PartyMarquee> createState() => _PartyMarqueeState();
 }
 
-class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderStateMixin {
+class _PartyMarqueeState extends State<PartyMarquee>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this);
 
   /// How fast a long line moves, in pixels a second.
@@ -1226,10 +1281,10 @@ class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderSt
               height: 1.1,
               foreground: outline
                   ? (Paint()
-                    ..style = PaintingStyle.stroke
-                    ..strokeWidth = (p.size * 0.14).clamp(3.0, 9.0)
-                    ..strokeJoin = StrokeJoin.round
-                    ..color = Colors.black)
+                      ..style = PaintingStyle.stroke
+                      ..strokeWidth = (p.size * 0.14).clamp(3.0, 9.0)
+                      ..strokeJoin = StrokeJoin.round
+                      ..color = Colors.black)
                   : null,
               color: outline ? null : p.color,
             ),
@@ -1242,17 +1297,31 @@ class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final painter = TextPainter(text: _spans(outline: false), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+        final painter = TextPainter(
+          text: _spans(outline: false),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
         final width = painter.width + 6;
         final height = painter.height;
         painter.dispose();
         final room = box.maxWidth;
         Widget line() => Stack(
-              children: [
-                Text.rich(_spans(outline: true), maxLines: 1, softWrap: false, overflow: TextOverflow.visible),
-                Text.rich(_spans(outline: false), maxLines: 1, softWrap: false, overflow: TextOverflow.visible),
-              ],
-            );
+          children: [
+            Text.rich(
+              _spans(outline: true),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
+            Text.rich(
+              _spans(outline: false),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.visible,
+            ),
+          ],
+        );
         if (!room.isFinite || width <= room) {
           if (_controller.isAnimating) _controller.stop();
           return SizedBox(height: height, child: line());
@@ -1287,7 +1356,10 @@ class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderSt
               maxWidth: width,
               child: AnimatedBuilder(
                 animation: _controller,
-                builder: (_, child) => Transform.translate(offset: Offset(-distance * along(_controller.value), 0), child: child),
+                builder: (_, child) => Transform.translate(
+                  offset: Offset(-distance * along(_controller.value), 0),
+                  child: child,
+                ),
                 child: line(),
               ),
             ),
