@@ -120,7 +120,7 @@ class AppDrawer extends StatelessWidget {
             item(Icons.format_list_numbered_rounded, 'Queue', onQueue),
             const Divider(),
             if (onAmbience != null) item(Icons.spa_rounded, ambienceName, onAmbience!),
-            if (onYouTube != null) item(Icons.smart_display_rounded, 'YouTube (test)', onYouTube!),
+            if (onYouTube != null) item(Icons.smart_display_rounded, 'YT-oke', onYouTube!),
             if (onKaraoke != null) item(Icons.mic_external_on_rounded, 'Karaoke', onKaraoke!),
             if (showEqualizer) item(Icons.equalizer_rounded, 'Equalizer', onEqualizer),
             if (onInsights != null) item(Icons.insights_rounded, 'Insights', onInsights!),

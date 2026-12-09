@@ -1,4 +1,4 @@
-/// YouTube (a test): browse YouTube's own site (or search with a key), play in YouTube's own player inside the app's
+/// YT-oke (YouTube in the app): browse YouTube's own site (or search with a key), play in YouTube's own player inside the app's
 /// Now Playing, keep lists on this phone, and dim the screen while it plays.
 library;
 
@@ -509,7 +509,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
                   onPressed: () => setState(() => _browsing = false),
                 )
               : null,
-          title: const Text('YouTube (test)'),
+          title: const Text('YT-oke'),
           actions: [
             if (session != null && _browsing)
               TextButton.icon(
