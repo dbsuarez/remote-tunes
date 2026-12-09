@@ -1,0 +1,734 @@
+/// The panels of the karaoke party stage: the host panel (queue and songs), the song keypad, the invitation with the QR code,
+/// and the pages for the singers and the settings. Dark, with a pink accent, to sit beside the stage picture.
+library;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'karaoke_reservations.dart';
+import 'party_rules.dart';
+import 'party_server.dart';
+
+const partyPink = Color(0xFFE5195E);
+const partyPanel = Color(0xFF1B1B20);
+const partyKey = Color(0xFF303036);
+
+/// Dark colours with the pink accent, for what sits in a panel (so text fields, switches and tabs match).
+ThemeData partyTheme(BuildContext context) {
+  final base = ThemeData.dark(useMaterial3: true);
+  return base.copyWith(
+    colorScheme: base.colorScheme.copyWith(primary: partyPink, secondary: partyPink, surface: partyPanel),
+    scaffoldBackgroundColor: partyPanel,
+    dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF1F1F25)),
+    tabBarTheme: const TabBarThemeData(indicatorColor: partyPink, labelColor: partyPink, unselectedLabelColor: Colors.white60),
+  );
+}
+
+String padNumber(int n) => n.toString().padLeft(6, '0');
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The host panel
+// ---------------------------------------------------------------------------------------------------------------------
+
+enum _Sort { number, title, artist }
+
+class PartyHostPanel extends StatefulWidget {
+  const PartyHostPanel({
+    super.key,
+    required this.rules,
+    required this.reservations,
+    required this.songs,
+    required this.songOf,
+    required this.now,
+    required this.onReserve,
+    required this.onEnd,
+  });
+
+  final PartyRules rules;
+  final KaraokeReservations reservations;
+
+  /// Every song, for the list and its search.
+  final List<PartySong> songs;
+
+  /// The song a reserved path stands for.
+  final PartySong? Function(String path) songOf;
+
+  /// What is being sung now (null: nothing): the title and the singer.
+  final ValueListenable<({String title, String singer})?> now;
+
+  /// The host reserves [song] (the stage says what came of it).
+  final void Function(PartySong song) onReserve;
+  final VoidCallback onEnd;
+
+  @override
+  State<PartyHostPanel> createState() => _PartyHostPanelState();
+}
+
+class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+  final _search = TextEditingController();
+  _Sort _sort = _Sort.number;
+  String _words = '';
+  List<PartySong> _shown = const [];
+  final Map<_Sort, List<PartySong>> _sorted = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _refilter();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  List<PartySong> _inOrder(_Sort sort) => _sorted.putIfAbsent(sort, () {
+        final list = [...widget.songs];
+        switch (sort) {
+          case _Sort.number:
+            list.sort((a, b) => a.number.compareTo(b.number));
+          case _Sort.title:
+            list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+          case _Sort.artist:
+            list.sort((a, b) {
+              final c = a.artist.toLowerCase().compareTo(b.artist.toLowerCase());
+              return c != 0 ? c : a.title.toLowerCase().compareTo(b.title.toLowerCase());
+            });
+        }
+        return list;
+      });
+
+  void _refilter() {
+    final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final all = _inOrder(_sort);
+    _shown = words.isEmpty ? all : [for (final s in all) if (words.every('${s.title} ${s.artist} ${padNumber(s.number)} ${s.number}'.toLowerCase().contains)) s];
+  }
+
+  Future<void> _askName() async {
+    final rules = widget.rules;
+    final controller = TextEditingController(text: rules.hostName);
+    final names = [for (final s in rules.everyone) s.name];
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: AlertDialog(
+          title: const Text('SINGING AS'),
+          content: SizedBox(
+            width: 320,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Songs you reserve go under this name.'),
+                const SizedBox(height: 8),
+                TextField(key: const Key('hp-as-field'), controller: controller, maxLength: 20, decoration: const InputDecoration(hintText: 'A name')),
+                Wrap(spacing: 8, children: [for (final n in names) ActionChip(label: Text(n), onPressed: () => Navigator.pop(ctx, n))]),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL')),
+            TextButton(key: const Key('hp-as-ok'), onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('OK')),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (chosen != null) widget.rules.setHostName(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = partyTheme(context);
+    return Theme(
+      data: theme,
+      child: Material(
+        color: partyPanel,
+        child: SafeArea(
+          right: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('HOST PANEL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
+                    IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
+                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules)),
+                  ],
+                ),
+              ),
+              TabBar(
+                controller: _tabs,
+                tabs: const [Tab(key: Key('hp-tab-queue'), text: 'QUEUE'), Tab(key: Key('hp-tab-songs'), text: 'SONGS')],
+              ),
+              Expanded(child: TabBarView(controller: _tabs, children: [_queue(context), _songs(context)])),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _queue(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.reservations, widget.rules]),
+      builder: (context, _) {
+        final items = widget.reservations.items;
+        final fair = widget.rules.mode == QueueMode.fair;
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ValueListenableBuilder<({String title, String singer})?>(
+                  valueListenable: widget.now,
+                  builder: (_, now, __) => Text(
+                    now == null ? 'Host: ${widget.rules.hostName} • Nothing playing' : 'Now: ${now.title} • ${now.singer}',
+                    key: const Key('hp-now'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(child: Text(fair ? 'NEXT • fair queue' : 'NEXT', style: const TextStyle(color: Colors.white54, fontWeight: FontWeight.w700, letterSpacing: 1))),
+                  if (items.isNotEmpty) TextButton(key: const Key('hp-clear'), onPressed: widget.reservations.clear, child: const Text('CLEAR')),
+                ],
+              ),
+            ),
+            Expanded(
+              child: items.isEmpty
+                  ? const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 0), child: Align(alignment: Alignment.topLeft, child: Text('No one queued yet. Tap SONGS to add one.', key: Key('hp-empty'), style: TextStyle(color: Colors.white60, fontSize: 15))))
+                  : ListView.builder(
+                      key: const Key('hp-queue'),
+                      itemCount: items.length,
+                      itemBuilder: (_, i) {
+                        final path = items[i];
+                        final song = widget.songOf(path);
+                        final by = widget.reservations.singerOf(path) ?? widget.rules.hostName;
+                        return ListTile(
+                          key: ValueKey('hp-queue-$i'),
+                          dense: true,
+                          leading: CircleAvatar(radius: 14, backgroundColor: i == 0 ? partyPink : partyKey, child: Text('${i + 1}', style: const TextStyle(fontSize: 13, color: Colors.white))),
+                          title: Text(song?.title ?? path, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(by, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!fair && i > 0) IconButton(key: ValueKey('hp-up-$i'), tooltip: 'Move up', icon: const Icon(Icons.arrow_upward_rounded, size: 20), onPressed: () => widget.reservations.moveUp(i)),
+                              IconButton(key: ValueKey('hp-remove-$i'), tooltip: 'Take out', icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => widget.reservations.removeAt(i)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton(
+                  key: const Key('hp-end'),
+                  style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFE53935), side: const BorderSide(color: Color(0xFFE57373)), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  onPressed: widget.onEnd,
+                  child: const Text('End Session', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _songs(BuildContext context) {
+    Widget chip(_Sort sort, String label) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            key: Key('hp-sort-${sort.name}'),
+            label: Text(label),
+            selected: _sort == sort,
+            showCheckmark: false,
+            selectedColor: partyPink,
+            labelStyle: TextStyle(color: _sort == sort ? Colors.white : Colors.white70, fontWeight: FontWeight.w700),
+            onSelected: (_) => setState(() {
+              _sort = sort;
+              _refilter();
+            }),
+          ),
+        );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: TextField(
+            key: const Key('hp-search'),
+            controller: _search,
+            decoration: InputDecoration(
+              hintText: 'Search title, artist or number',
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              filled: true,
+              fillColor: const Color(0xFF141418),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+            ),
+            onChanged: (v) => setState(() {
+              _words = v;
+              _refilter();
+            }),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 12, 0),
+          child: ListenableBuilder(
+            listenable: widget.rules,
+            builder: (_, __) => Row(
+              children: [
+                const Icon(Icons.mic_rounded, size: 18, color: Colors.white60),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: InkWell(
+                    key: const Key('hp-as'),
+                    onTap: _askName,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Flexible(child: Text('Singing as ${widget.rules.hostName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70))),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.edit_rounded, size: 14, color: Colors.white60),
+                      ]),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text('${_shown.length} songs', key: const Key('hp-count'), style: const TextStyle(color: Colors.white60)),
+              ],
+            ),
+          ),
+        ),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 4), child: Row(children: [chip(_Sort.number, 'No.'), chip(_Sort.title, 'Title'), chip(_Sort.artist, 'Artist')])),
+        Expanded(
+          child: ListView.builder(
+            key: const Key('hp-songs'),
+            itemExtent: 64,
+            itemCount: _shown.length,
+            itemBuilder: (_, i) {
+              final s = _shown[i];
+              return InkWell(
+                key: ValueKey('hp-song-${s.number}'),
+                onTap: () => widget.onReserve(s),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 84,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: partyPink.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(8)),
+                        child: Text(padNumber(s.number), style: const TextStyle(color: partyPink, fontWeight: FontWeight.w800, fontSize: 15)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                            if (s.artist.isNotEmpty) Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60)),
+                          ],
+                        ),
+                      ),
+                      IconButton(key: ValueKey('hp-add-${s.number}'), tooltip: 'Reserve', icon: const Icon(Icons.add_circle_rounded, color: partyPink, size: 30), onPressed: () => widget.onReserve(s)),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The singers
+// ---------------------------------------------------------------------------------------------------------------------
+
+Future<void> showSingers(BuildContext context, PartyRules rules) => showDialog<void>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: AlertDialog(
+          title: const Text('SINGERS'),
+          content: SizedBox(
+            width: 380,
+            child: ListenableBuilder(
+              listenable: rules,
+              builder: (_, __) {
+                final all = rules.everyone;
+                if (all.length < 2) return const Text('No one has joined yet.', key: Key('singers-empty'));
+                return ListView(
+                  key: const Key('singers-list'),
+                  shrinkWrap: true,
+                  children: [
+                    for (final s in all)
+                      ListTile(
+                        key: ValueKey('singer-${s.name}'),
+                        dense: true,
+                        leading: const Icon(Icons.mic_rounded),
+                        title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('Sang ${s.sung} • waiting ${rules.reservations.waitingOf(s.name)}${s.scores.isEmpty ? '' : ' • last score ${s.scores.last}'}'),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+          actions: [TextButton(key: const Key('singers-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE'))],
+        ),
+      ),
+    );
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The settings
+// ---------------------------------------------------------------------------------------------------------------------
+
+Future<void> showPartySettings(BuildContext context, PartyRules rules) => showDialog<void>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: AlertDialog(
+          title: const Text('SETTINGS'),
+          content: SizedBox(width: 420, child: SingleChildScrollView(child: _PartySettings(rules: rules))),
+          actions: [TextButton(key: const Key('ps-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE'))],
+        ),
+      ),
+    );
+
+class _PartySettings extends StatelessWidget {
+  const _PartySettings({required this.rules});
+
+  final PartyRules rules;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: rules,
+      builder: (context, _) {
+        Widget stepper({required String label, required String help, required String value, required Key minus, required Key plus, required Key valueKey, required VoidCallback onMinus, required VoidCallback onPlus}) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              subtitle: Text(help, style: const TextStyle(color: Colors.white60)),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(key: minus, icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: onMinus),
+                SizedBox(width: 64, child: Text(value, key: valueKey, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
+                IconButton(key: plus, icon: const Icon(Icons.add_circle_outline_rounded), onPressed: onPlus),
+              ]),
+            );
+        Widget toggle(Key key, String label, String help, bool value, ValueChanged<bool> on) => SwitchListTile(
+              key: key,
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              subtitle: Text(help, style: const TextStyle(color: Colors.white60)),
+              value: value,
+              activeThumbColor: partyPink,
+              onChanged: (v) {
+                on(v);
+                rules.changed();
+              },
+            );
+        final limit = rules.limit;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Queue', style: TextStyle(color: partyPink, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            SegmentedButton<QueueMode>(
+              key: const Key('ps-mode'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: QueueMode.fair, label: Text('Fair queue', key: Key('ps-mode-fair'))),
+                ButtonSegment(value: QueueMode.normal, label: Text('Normal queue', key: Key('ps-mode-normal'))),
+              ],
+              selected: {rules.mode},
+              onSelectionChanged: (v) => rules.setMode(v.first),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
+              child: Text(
+                rules.mode == QueueMode.fair ? 'Everyone gets a turn before anyone sings again: whoever has sung fewest goes first.' : 'Songs are sung strictly in the order they were reserved.',
+                key: const Key('ps-mode-help'),
+                style: const TextStyle(color: Colors.white60),
+              ),
+            ),
+            stepper(
+              label: 'Reservation limit',
+              help: 'Songs one singer can have waiting.',
+              value: limit < 0 ? 'No limit' : '$limit',
+              minus: const Key('ps-limit-minus'),
+              plus: const Key('ps-limit-plus'),
+              valueKey: const Key('ps-limit-value'),
+              onMinus: () {
+                rules.limit = limit <= 1 ? -1 : limit - 1;
+                rules.changed();
+              },
+              onPlus: () {
+                rules.limit = limit < 0 ? 1 : (limit >= 10 ? 10 : limit + 1);
+                rules.changed();
+              },
+            ),
+            stepper(
+              label: 'Cooldown',
+              help: 'Seconds to wait after singing before reserving again.',
+              value: rules.cooldown == 0 ? 'None' : '${rules.cooldown} s',
+              minus: const Key('ps-cooldown-minus'),
+              plus: const Key('ps-cooldown-plus'),
+              valueKey: const Key('ps-cooldown-value'),
+              onMinus: () {
+                rules.cooldown = (rules.cooldown - 15).clamp(0, 300);
+                rules.changed();
+              },
+              onPlus: () {
+                rules.cooldown = (rules.cooldown + 15).clamp(0, 300);
+                rules.changed();
+              },
+            ),
+            toggle(const Key('ps-dups'), 'Prevent duplicates', 'A singer cannot reserve the same song twice.', rules.preventDuplicates, (v) => rules.preventDuplicates = v),
+            toggle(const Key('ps-first'), 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
+            toggle(const Key('ps-remove'), 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
+            const SizedBox(height: 8),
+            const Text('Scoring', style: TextStyle(color: partyPink, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            toggle(const Key('ps-scoring'), 'Score the songs', 'Guests who are not singing give a score from 0 to 100.', rules.scoring, (v) => rules.scoring = v),
+            toggle(const Key('ps-auto'), 'Auto score when no one votes', 'Otherwise no score is shown.', rules.autoScore, (v) => rules.autoScore = v),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The song keypad
+// ---------------------------------------------------------------------------------------------------------------------
+
+class PartyKeypadPanel extends StatelessWidget {
+  const PartyKeypadPanel({
+    super.key,
+    required this.keyText,
+    required this.tempoText,
+    required this.onKey,
+    required this.onTempo,
+    required this.onDigit,
+    required this.onDelete,
+    required this.onClear,
+    required this.onReserve,
+    required this.onFirst,
+    required this.onList,
+    required this.onBackground,
+    required this.onPlay,
+    required this.onStop,
+    required this.playing,
+    this.canTune = false,
+    this.listCount = 0,
+  });
+
+  final String keyText;
+  final String tempoText;
+  final bool canTune;
+  final void Function(int delta) onKey;
+  final void Function(int delta) onTempo;
+  final void Function(String digit) onDigit;
+  final VoidCallback onDelete;
+  final VoidCallback onClear;
+  final VoidCallback onReserve;
+
+  /// Null: FIRST is locked (the settings do not allow it).
+  final VoidCallback? onFirst;
+  final VoidCallback onList;
+  final VoidCallback onBackground;
+  final VoidCallback onPlay;
+  final VoidCallback onStop;
+
+  /// A song is being sung: the button reads PAUSE.
+  final bool playing;
+  final int listCount;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget key({required Key k, required Widget child, VoidCallback? onTap, VoidCallback? onLong, Color color = partyKey}) => Padding(
+          padding: const EdgeInsets.all(3),
+          child: Material(
+            color: color,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(key: k, borderRadius: BorderRadius.circular(14), onTap: onTap, onLongPress: onLong, child: Center(child: child)),
+          ),
+        );
+    Widget label(String text, {IconData? icon, Color? iconColor}) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 20, color: iconColor ?? Colors.white), const SizedBox(width: 6)],
+            Text(text, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: Colors.white)),
+          ]),
+        );
+    Widget digit(String d) => key(k: Key('pk-$d'), onTap: () => onDigit(d), child: FittedBox(fit: BoxFit.scaleDown, child: Text(d, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w500, color: Colors.white))));
+    Widget stepper(String name, String value, Key minusKey, Key plusKey, Key valueKey, void Function(int) on) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Material(
+              color: partyKey,
+              borderRadius: BorderRadius.circular(14),
+              child: Row(
+                children: [
+                  IconButton(key: minusKey, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 34, height: 34), icon: const Icon(Icons.remove_rounded), onPressed: canTune ? () => on(-1) : null),
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(name, style: const TextStyle(fontSize: 11, letterSpacing: 1.5, color: Colors.white60)),
+                        Text(value, key: valueKey, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                  ),
+                  IconButton(key: plusKey, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 34, height: 34), icon: const Icon(Icons.add_rounded), onPressed: canTune ? () => on(1) : null),
+                ],
+              ),
+            ),
+          ),
+        );
+    Widget row(List<Widget> cells) => Expanded(child: Row(children: [for (final c in cells) Expanded(child: c)]));
+    return Theme(
+      data: partyTheme(context),
+      child: Material(
+        color: partyPanel,
+        child: SafeArea(
+          left: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 2),
+                  child: Row(children: const [
+                    Icon(Icons.dialpad_rounded, color: partyPink, size: 20),
+                    SizedBox(width: 12),
+                    Text('SONG KEYPAD', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 2)),
+                  ]),
+                ),
+                Expanded(child: Row(children: [stepper('KEY', keyText, const Key('pk-key-minus'), const Key('pk-key-plus'), const Key('pk-key'), onKey), stepper('TEMPO', tempoText, const Key('pk-tempo-minus'), const Key('pk-tempo-plus'), const Key('pk-tempo'), onTempo)])),
+                row([digit('1'), digit('2'), digit('3')]),
+                row([digit('4'), digit('5'), digit('6')]),
+                row([digit('7'), digit('8'), digit('9')]),
+                row([
+                  key(k: const Key('pk-del'), onTap: onDelete, onLong: onClear, child: label('DEL', icon: Icons.backspace_outlined)),
+                  digit('0'),
+                  key(k: const Key('pk-res'), onTap: onReserve, color: const Color(0xFF2E8B3E), child: label('RES', icon: Icons.playlist_add_rounded)),
+                ]),
+                row([
+                  key(k: const Key('pk-first'), onTap: onFirst, color: const Color(0xFF8A5A12), child: label('FIRST', icon: onFirst == null ? Icons.lock_rounded : Icons.vertical_align_top_rounded)),
+                  key(k: const Key('pk-list'), onTap: onList, color: const Color(0xFF7B4FD1), child: label(listCount > 0 ? 'LIST $listCount' : 'LIST', icon: Icons.queue_music_rounded)),
+                  key(k: const Key('pk-bgv'), onTap: onBackground, color: const Color(0xFF7B4FD1), child: label('BGV', icon: Icons.photo_library_outlined)),
+                ]),
+                Expanded(
+                  child: Row(children: [
+                    Expanded(flex: 5, child: key(k: const Key('pk-play'), onTap: onPlay, color: const Color(0xFF1976D2), child: label(playing ? 'PAUSE' : 'PLAY', icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded))),
+                    Expanded(flex: 5, child: key(k: const Key('pk-stop'), onTap: onStop, color: const Color(0xFFD32F2F), child: label('STOP', icon: Icons.stop_rounded))),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The invitation
+// ---------------------------------------------------------------------------------------------------------------------
+
+class PartyJoinPanel extends StatefulWidget {
+  const PartyJoinPanel({super.key, required this.server, required this.hostName, this.port = 8080});
+
+  final PartyServer server;
+  final String hostName;
+
+  /// The port wanted first (a test asks for any).
+  final int port;
+
+  @override
+  State<PartyJoinPanel> createState() => _PartyJoinPanelState();
+}
+
+class _PartyJoinPanelState extends State<PartyJoinPanel> {
+  late final Future<List<String>> _urls = () async {
+    await widget.server.start(wanted: widget.port);
+    return widget.server.urls();
+  }();
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: partyTheme(context),
+      child: Material(
+        color: partyPanel,
+        child: SafeArea(
+          left: false,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: FutureBuilder<List<String>>(
+                future: _urls,
+                builder: (context, snap) {
+                  if (snap.hasError) return const Text('The party could not start.', key: Key('party-error'));
+                  if (!snap.hasData) return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()));
+                  final urls = snap.data!;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('JOIN KARAOKE', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 2)),
+                      Text('Hosted by ${widget.hostName}', style: const TextStyle(fontSize: 15, color: Colors.white70)),
+                      const SizedBox(height: 10),
+                      if (urls.isEmpty)
+                        const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Text('This phone is not on a Wi-Fi network, so guests cannot reach it.', key: Key('party-no-network'), textAlign: TextAlign.center))
+                      else
+                        Container(
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+                          padding: const EdgeInsets.all(10),
+                          child: QrImageView(key: const Key('party-qr'), data: urls.first, size: 170, padding: EdgeInsets.zero),
+                        ),
+                      const SizedBox(height: 8),
+                      Text(widget.server.room, key: const Key('party-room'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 5, color: partyPink)),
+                      const Text('Using existing Wi-Fi', style: TextStyle(color: Colors.white54)),
+                      const Text('Scan to join and pick your song', textAlign: TextAlign.center, style: TextStyle(fontSize: 15)),
+                      for (final u in urls) SelectableText(u, key: const Key('party-url'), style: const TextStyle(fontSize: 11, color: Colors.white38)),
+                      ValueListenableBuilder<int>(
+                        valueListenable: widget.server.guestCount,
+                        builder: (_, n, __) => Padding(padding: const EdgeInsets.only(top: 4), child: Text('$n connected', key: const Key('party-count'), style: const TextStyle(color: Colors.white54))),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

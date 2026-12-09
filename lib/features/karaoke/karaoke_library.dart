@@ -17,7 +17,9 @@ import 'karaoke_keypad.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
 import 'party_invite.dart';
+import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
@@ -100,6 +102,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     _playlists.dispose();
     _reservations.dispose();
     _party.dispose();
+    _rules.dispose();
     _playing.dispose();
     _search.dispose();
     unawaited(_engine.release());
@@ -110,8 +113,11 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   String? _singingNow;
 
   /// The party: guests join from a web page and reserve songs (started from the Invite button).
+  late final PartyRules _rules = PartyRules(reservations: _reservations);
+
   late final PartyServer _party = PartyServer(
     reservations: _reservations,
+    rules: _rules,
     search: _partySearch,
     byNumber: _partySong,
     nowPlaying: () => _singingNow,
@@ -147,6 +153,38 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       }
     }
     return found;
+  }
+
+  /// Every song a party can sing, for the host panel (the pack's and the numbered ones of MyKarMid).
+  List<PartySong> _partySongs() {
+    final pack = SongPack.current;
+    return [
+      if (pack != null) for (final s in pack.songs) PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path),
+      for (final e in _custom.entries) PartySong(number: e.key, title: songNameOf(e.value), artist: '', path: e.value),
+    ];
+  }
+
+  Future<void> _startParty() async {
+    await widget.beforePlaying?.call();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PartyStageScreen(
+        engine: _engine,
+        store: _store,
+        reservations: _reservations,
+        rules: _rules,
+        server: _party,
+        songs: _partySongs(),
+        onNow: (p) => _singingNow = p,
+        pickFile: (extensions, title) => showFileBrowser(
+          context,
+          title: title,
+          extensions: extensions,
+          needsAllFiles: true,
+          systemPicker: () async => (await FilePicker.platform.pickFiles(type: FileType.any))?.files.singleOrNull?.path,
+        ),
+      ),
+    ));
   }
 
   Future<void> _invite() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PartyInviteSheet(server: _party));
@@ -260,6 +298,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
             icon: const Icon(Icons.tv_rounded),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
           ),
+          IconButton(key: const Key('karaoke-party'), tooltip: 'Start a karaoke party', icon: const Icon(Icons.celebration_rounded), onPressed: _songs.isEmpty ? null : _startParty),
           ValueListenableBuilder<int>(
             valueListenable: _party.guestCount,
             builder: (_, n, child) => Badge(label: Text('$n'), isLabelVisible: n > 0, child: child),

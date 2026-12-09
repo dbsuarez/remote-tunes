@@ -1,4 +1,5 @@
-/// The reserved songs: what plays next, in the order it was asked for (the "RES" of the song keypad).
+/// The reserved songs: what plays next (the "RES" of the song keypad). In the normal queue it is the order the songs were asked
+/// for; in the fair queue the singer who has sung the fewest songs goes first.
 library;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,15 @@ class KaraokeReservations extends ChangeNotifier {
   /// Who asked for a song (a guest's name), by song.
   final Map<String, String> _by = {};
 
+  /// The songs put first (FIRST): they go before all others, in either queue.
+  final Set<String> _firsts = {};
+
+  /// Fair queue: those who sang fewer songs go first (ties: the earlier reservation). Normal: strictly in the order asked.
+  bool fair = false;
+
+  /// How many songs a singer has sung (the host is null). Used by the fair queue.
+  int Function(String? singer)? sungBy;
+
   /// Who sings the song that was taken from the list last (null: the host, or not known).
   String? nowBy;
 
@@ -18,14 +28,37 @@ class KaraokeReservations extends ChangeNotifier {
   /// Who reserved [path] (null: the host).
   String? singerOf(String path) => _by[path];
 
+  /// Changes the way the queue is ordered (the list shown follows at once).
+  void setFair(bool value, {int Function(String? singer)? sungBy}) {
+    if (value == fair && sungBy == null) return;
+    fair = value;
+    if (sungBy != null) this.sungBy = sungBy;
+    notifyListeners();
+  }
+
+  /// The order the songs will be sung in.
+  List<String> get _ordered {
+    if (!fair || _items.length < 2) return _items;
+    final sung = sungBy ?? (_) => 0;
+    final at = {for (var i = 0; i < _items.length; i++) _items[i]: i};
+    final sorted = [..._items];
+    sorted.sort((a, b) {
+      final fa = _firsts.contains(a), fb = _firsts.contains(b);
+      if (fa != fb) return fa ? -1 : 1;
+      final c = sung(_by[a]).compareTo(sung(_by[b]));
+      return c != 0 ? c : at[a]!.compareTo(at[b]!);
+    });
+    return sorted;
+  }
+
   /// The reserved songs, the next one first.
-  List<String> get items => List.unmodifiable(_items);
+  List<String> get items => List.unmodifiable(_ordered);
 
   int get length => _items.length;
   bool get isEmpty => _items.isEmpty;
 
   /// The song that plays next, or null.
-  String? get next => _items.isEmpty ? null : _items.first;
+  String? get next => _items.isEmpty ? null : _ordered.first;
 
   /// Puts [path] at the end. Returns its place in the list (1 is next), or 0 when it was reserved already (nothing changes).
   int reserve(String path, {String? by}) {
@@ -33,21 +66,28 @@ class KaraokeReservations extends ChangeNotifier {
     _items.add(path);
     if (by != null) _by[path] = by;
     notifyListeners();
-    return _items.length;
+    return _ordered.indexOf(path) + 1;
   }
 
   /// Puts [path] first (it is moved there when it was reserved already).
   void reserveFirst(String path, {String? by}) {
     _items.remove(path);
     _items.insert(0, path);
+    _firsts.add(path);
     if (by != null) _by[path] = by;
     notifyListeners();
   }
 
+  void _drop(String path) {
+    _items.remove(path);
+    _firsts.remove(path);
+  }
+
   /// Takes the next song out of the list and gives it (null when there is none).
   String? takeNext() {
-    if (_items.isEmpty) return null;
-    final path = _items.removeAt(0);
+    final path = next;
+    if (path == null) return null;
+    _drop(path);
     nowBy = _by.remove(path);
     nowPath = path;
     notifyListeners();
@@ -56,30 +96,40 @@ class KaraokeReservations extends ChangeNotifier {
 
   /// Takes [path] out when it is reserved (a song played by hand that was waiting).
   void forget(String path) {
-    if (_items.remove(path)) {
+    if (_items.contains(path)) {
+      _drop(path);
       nowBy = _by.remove(path);
       nowPath = path;
       notifyListeners();
     }
   }
 
+  /// Takes out the song at [index] of the list as it is shown.
   void removeAt(int index) {
-    if (index < 0 || index >= _items.length) return;
-    _by.remove(_items.removeAt(index));
+    final shown = _ordered;
+    if (index < 0 || index >= shown.length) return;
+    final path = shown[index];
+    _drop(path);
+    _by.remove(path);
     notifyListeners();
   }
 
+  /// Moves the song at [index] one place up (the normal queue only: the fair queue decides the order itself).
   void moveUp(int index) {
-    if (index <= 0 || index >= _items.length) return;
+    if (fair || index <= 0 || index >= _items.length) return;
     final path = _items.removeAt(index);
     _items.insert(index - 1, path);
     notifyListeners();
   }
 
+  /// How many songs [singer] has waiting (the host is null).
+  int waitingOf(String? singer) => _items.where((p) => _by[p] == singer).length;
+
   void clear() {
     if (_items.isEmpty) return;
     _items.clear();
     _by.clear();
+    _firsts.clear();
     notifyListeners();
   }
 }

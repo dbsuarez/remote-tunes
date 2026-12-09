@@ -1,0 +1,677 @@
+/// The karaoke party screen, laid out like a karaoke box: the stage picture fills the screen; "Select a Song" and the number
+/// typed show in the middle; the host panel slides in from the left, the song keypad (or the invitation with its QR code)
+/// from the right. Songs are reserved from the keypad, the host panel or the guests' phones, and play one after the other.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/screen_awake.dart';
+import 'karaoke_engine.dart';
+import 'karaoke_keypad.dart' show ReservationsSheet;
+import 'karaoke_reservations.dart';
+import 'karaoke_session.dart';
+import 'lyric_stage.dart';
+import 'midi_file.dart';
+import 'party_panels.dart';
+import 'party_rules.dart';
+import 'party_server.dart';
+import 'song_pack.dart' show readSongBytes;
+import 'soundfont_store.dart';
+import 'stage_backdrop.dart';
+
+enum _Side { none, keypad, join }
+
+class PartyStageScreen extends StatefulWidget {
+  const PartyStageScreen({
+    super.key,
+    required this.engine,
+    required this.store,
+    required this.reservations,
+    required this.rules,
+    required this.server,
+    required this.songs,
+    this.pickFile,
+    this.onNow,
+    this.port = 8080,
+    this.afterScore = const Duration(seconds: 9),
+  });
+
+  final KaraokeEngine engine;
+  final SoundfontStore store;
+  final KaraokeReservations reservations;
+  final PartyRules rules;
+  final PartyServer server;
+
+  /// Every song the party can sing.
+  final List<PartySong> songs;
+  final Future<String?> Function(Set<String> extensions, String title)? pickFile;
+
+  /// Told which song is being sung (null: none), for the guests' page.
+  final ValueChanged<String?>? onNow;
+  final int port;
+
+  /// How long the score stays up before the next song starts.
+  final Duration afterScore;
+
+  @override
+  State<PartyStageScreen> createState() => _PartyStageScreenState();
+}
+
+class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropHolder<PartyStageScreen> {
+  late final Map<int, PartySong> _byNumber = {for (final s in widget.songs) s.number: s};
+  late final Map<String, PartySong> _byPath = {for (final s in widget.songs) s.path: s};
+
+  final _digits = ValueNotifier<String>('');
+  final _now = ValueNotifier<({String title, String singer})?>(null);
+  final _position = ValueNotifier<int>(0);
+  final _awake = Completer<void>();
+
+  bool _left = false;
+  _Side _side = _Side.none;
+  bool _chrome = true;
+  Timer? _chromeTimer;
+  Timer? _advance;
+
+  KaraokeSession? _session;
+  PartySong? _song;
+  List<StageLine> _lines = const [];
+  bool _loading = false;
+  String? _error;
+  bool _finishing = false;
+  SongResult? _result;
+
+  KaraokeReservations get _res => widget.reservations;
+  PartyRules get _rules => widget.rules;
+
+  @override
+  void initState() {
+    super.initState();
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    unawaited(ScreenAwake.during(() => _awake.future));
+    _rules.addListener(_changed);
+    _res.addListener(_changed);
+    unawaited(_rules.load());
+  }
+
+  @override
+  void dispose() {
+    _rules.removeListener(_changed);
+    _res.removeListener(_changed);
+    _chromeTimer?.cancel();
+    _advance?.cancel();
+    final s = _session;
+    if (s != null) {
+      _rules.cancelSong();
+      unawaited(widget.engine.stop().catchError((_) {}));
+      s.dispose();
+    }
+    widget.onNow?.call(null);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    _digits.dispose();
+    _now.dispose();
+    _position.dispose();
+    if (!_awake.isCompleted) _awake.complete();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, width: 420, duration: const Duration(seconds: 3)));
+  }
+
+  // ---- the keypad ----
+
+  PartySong? get _typed => _digits.value.isEmpty ? null : _byNumber[int.parse(_digits.value)];
+
+  void _press(String d) {
+    if (_digits.value.length < 6) _digits.value += d;
+  }
+
+  void _delete() {
+    if (_digits.value.isNotEmpty) _digits.value = _digits.value.substring(0, _digits.value.length - 1);
+  }
+
+  void _reserveTyped({required bool first}) {
+    if (_digits.value.isEmpty) return _say('Type a song number first.');
+    final song = _typed;
+    if (song == null) return _say('There is no song ${_digits.value}.');
+    if (_reserve(song, first: first)) _digits.value = '';
+  }
+
+  /// Reserves [song] for the host's name. Returns false (and says why) when the rules do not allow it.
+  bool _reserve(PartySong song, {bool first = false}) {
+    final host = _rules.hostName;
+    final problem = _rules.reserveProblem(host, song.path, isHost: true);
+    if (problem != null) {
+      _say(problem);
+      return false;
+    }
+    if (first && _rules.allowFirst) {
+      _res.reserveFirst(song.path, by: host);
+      _say('${song.title} plays next.');
+    } else {
+      final place = _res.reserve(song.path, by: host);
+      _say('${song.title} reserved (${place == 1 ? 'next' : 'number $place'}).');
+    }
+    _rules.addSinger(host);
+    return true;
+  }
+
+  Future<void> _playButton() async {
+    final s = _session;
+    if (s != null && !s.loading && !s.done && _result == null) return s.togglePlay();
+    final song = _typed;
+    if (song != null) {
+      _digits.value = '';
+      return _startSong(song.path);
+    }
+    if (_digits.value.isNotEmpty) return _say('There is no song ${_digits.value}.');
+    final next = _res.next;
+    if (next == null) return _say('Type a song number, or reserve songs first.');
+    await _startSong(next);
+  }
+
+  Future<void> _stopButton() async {
+    _advance?.cancel();
+    if (_session == null && _result == null) return;
+    _rules.cancelSong();
+    await _teardown();
+    if (mounted) {
+      setState(() {
+        _result = null;
+        _song = null;
+        _lines = const [];
+      });
+    }
+    _now.value = null;
+    widget.onNow?.call(null);
+  }
+
+  Future<void> _list() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => ReservationsSheet(
+          reservations: _res,
+          onPlay: _startSong,
+        ),
+      );
+
+  Future<void> _background() async {
+    final chosen = await showModalBottomSheet<StageBackdrop>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => BackdropSheet(current: backdrop, pickFile: widget.pickFile, portrait: false),
+    );
+    if (chosen != null) {
+      changeBackdrop(chosen);
+    } else {
+      unawaited(reloadBackdrop());
+    }
+  }
+
+  // ---- singing ----
+
+  Future<void> _teardown() async {
+    final s = _session;
+    _session = null;
+    if (s == null) return;
+    try {
+      await widget.engine.stop();
+    } catch (_) {}
+    s.dispose();
+  }
+
+  Future<void> _startSong(String path) async {
+    _advance?.cancel();
+    final reserved = _res.items.contains(path);
+    final who = reserved ? (_res.singerOf(path) ?? _rules.hostName) : _rules.hostName;
+    _res.forget(path);
+    if (_session != null) _rules.cancelSong();
+    await _teardown();
+    final song = _byPath[path];
+    final title = song?.title ?? path.split(RegExp(r'[\\/]')).last;
+    if (!mounted) return;
+    setState(() {
+      _song = song ?? PartySong(number: 0, title: title, artist: '', path: path);
+      _result = null;
+      _error = null;
+      _loading = true;
+      _finishing = false;
+      _lines = const [];
+      _chrome = true;
+    });
+    _position.value = 0;
+    try {
+      final bytes = await readSongBytes(path);
+      final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: title);
+      if (!mounted) return;
+      final session = KaraokeSession(engine: widget.engine, file: file);
+      _lines = [
+        for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
+      ];
+      session.addListener(() {
+        if (!identical(_session, session)) return;
+        _position.value = (file.secondsAt(session.tick) * 1000).round();
+        if (session.done && !_finishing) _finish();
+      });
+      _session = session;
+      _rules.startSong(title: title, singer: who);
+      _now.value = (title: title, singer: who);
+      widget.onNow?.call(path);
+      setState(() {});
+      await session.start(await widget.store.choice());
+      _scheduleChromeHide();
+    } on MidiFormatException catch (e) {
+      _error = e.message;
+      await _failed();
+    } catch (_) {
+      _error = 'That song could not be opened.';
+      await _failed();
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _failed() async {
+    _rules.cancelSong();
+    await _teardown();
+    _now.value = null;
+    widget.onNow?.call(null);
+    if (mounted) {
+      setState(() => _song = null);
+      _say(_error ?? 'That song could not be played.');
+    }
+  }
+
+  /// The song ended: it is scored, then the next one follows.
+  void _finish() {
+    _finishing = true;
+    final result = _rules.finishSong();
+    _now.value = null;
+    widget.onNow?.call(null);
+    setState(() {
+      _result = result;
+      _chrome = true;
+    });
+    _advance?.cancel();
+    _advance = Timer(result == null ? const Duration(milliseconds: 1500) : widget.afterScore, _afterScore);
+  }
+
+  Future<void> _afterScore() async {
+    if (!mounted) return;
+    _advance?.cancel();
+    final next = _res.next;
+    if (next != null) {
+      await _startSong(next);
+      return;
+    }
+    await _teardown();
+    if (mounted) {
+      setState(() {
+        _result = null;
+        _song = null;
+        _lines = const [];
+      });
+    }
+  }
+
+  Future<void> _key(int delta) async {
+    final s = _session;
+    if (s != null && !s.loading) await s.setKey(s.key + delta);
+  }
+
+  Future<void> _tempo(int delta) async {
+    final s = _session;
+    if (s == null || s.loading) return;
+    final steps = ((s.tempo - 1) / 0.05).round() + delta;
+    await s.setTempo((1 + steps * 0.05).clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh));
+  }
+
+  // ---- the screen ----
+
+  void _scheduleChromeHide() {
+    _chromeTimer?.cancel();
+    if (_session == null) return;
+    _chromeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _session != null && _result == null && !_left && _side == _Side.none) setState(() => _chrome = false);
+    });
+  }
+
+  void _poke() {
+    if (!_chrome) setState(() => _chrome = true);
+    _scheduleChromeHide();
+  }
+
+  Future<void> _end() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: AlertDialog(
+          title: const Text('END SESSION?'),
+          content: const Text('The song stops, the queue is cleared and the guests are disconnected.'),
+          actions: [
+            TextButton(key: const Key('end-no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('KEEP GOING')),
+            TextButton(key: const Key('end-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('END', style: TextStyle(color: Color(0xFFE53935)))),
+          ],
+        ),
+      ),
+    );
+    if (yes != true || !mounted) return;
+    _advance?.cancel();
+    _rules.cancelSong();
+    await _teardown();
+    _res.clear();
+    await widget.server.stop();
+    _rules.reset();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  void _back() {
+    if (_left) return setState(() => _left = false);
+    if (_side != _Side.none) return setState(() => _side = _Side.none);
+    unawaited(_end());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final leftWidth = (size.width * 0.4).clamp(320.0, 460.0);
+    final rightWidth = (size.width * 0.28).clamp(260.0, 360.0);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Row(
+          children: [
+            if (_left)
+              SizedBox(
+                width: leftWidth,
+                child: PartyHostPanel(
+                  key: const Key('party-host-panel'),
+                  rules: _rules,
+                  reservations: _res,
+                  songs: widget.songs,
+                  songOf: (path) => _byPath[path],
+                  now: _now,
+                  onReserve: (s) => _reserve(s),
+                  onEnd: _end,
+                ),
+              ),
+            Expanded(child: _stage(context)),
+            if (_side == _Side.keypad)
+              SizedBox(
+                width: rightWidth,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([_res, _rules, if (_session != null) _session!]),
+                  builder: (_, __) => _keypad(),
+                ),
+              ),
+            if (_side == _Side.join)
+              SizedBox(
+                width: rightWidth,
+                child: PartyJoinPanel(key: const Key('party-join-panel'), server: widget.server, hostName: _rules.hostName, port: widget.port),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _keypad() {
+    final s = _session;
+    final key = s?.key ?? 0;
+    final pct = s == null ? 0 : ((s.tempo - 1) * 100).round();
+    return PartyKeypadPanel(
+      keyText: key > 0 ? '+$key' : '$key',
+      tempoText: pct == 0 ? '0' : (pct > 0 ? '+$pct%' : '$pct%'),
+      canTune: s != null && !s.loading,
+      onKey: _key,
+      onTempo: _tempo,
+      onDigit: _press,
+      onDelete: _delete,
+      onClear: () => _digits.value = '',
+      onReserve: () => _reserveTyped(first: false),
+      onFirst: _rules.allowFirst ? () => _reserveTyped(first: true) : null,
+      onList: _list,
+      onBackground: _background,
+      onPlay: _playButton,
+      onStop: _stopButton,
+      playing: s != null && s.playing && _result == null,
+      listCount: _res.length,
+    );
+  }
+
+  Widget _stage(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final s = _session;
+    final singing = _song != null;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        StageBackdropView(backdrop: backdrop),
+        // A tap brings the buttons back while a song is on.
+        Positioned.fill(child: GestureDetector(key: const Key('party-stage-tap'), behavior: HitTestBehavior.translucent, onTap: _poke)),
+        if (!singing) Center(child: _selectScreen(context, size)),
+        if (singing && _result == null) ...[
+          if (s != null && _lines.isNotEmpty)
+            Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: _lines, position: _position, dim: backdrop.dim, fontScale: 1.0)),
+          if (s != null && !_loading && _lines.isEmpty) const Center(child: PartyStroked('This song has no words in it.', size: 26)),
+          if (_loading) const Center(child: CircularProgressIndicator(color: partyPink)),
+        ],
+        if (_result != null) Center(child: _scoreCard(context, _result!)),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            child: Align(alignment: Alignment.topCenter, child: _topBar(context, singing)),
+          ),
+        ),
+        // The pink tab at the right edge opens the keypad.
+        if (_side != _Side.keypad)
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Material(
+                color: partyPink,
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+                child: InkWell(
+                  key: const Key('party-keypad-tab'),
+                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+                  onTap: () => setState(() => _side = _Side.keypad),
+                  child: const SizedBox(width: 44, height: 78, child: Icon(Icons.dialpad_rounded, color: Colors.white, size: 28)),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _round({required Key k, required IconData icon, required VoidCallback onTap, String? tooltip}) => Material(
+        color: const Color(0xE6202228),
+        shape: const CircleBorder(),
+        child: InkWell(key: k, customBorder: const CircleBorder(), onTap: onTap, child: Tooltip(message: tooltip ?? '', child: SizedBox(width: 40, height: 40, child: Icon(icon, color: Colors.white, size: 22)))),
+      );
+
+  Widget _topBar(BuildContext context, bool singing) {
+    final showButtons = _chrome || !singing || _result != null;
+    final song = _song;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showButtons) _round(k: const Key('party-host-button'), icon: Icons.tune_rounded, tooltip: 'Host panel', onTap: () => setState(() => _left = !_left)),
+        if (singing && song != null) ...[
+          const SizedBox(width: 8),
+          _reservedBadge(),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (song.number > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(border: Border.all(color: partyPink, width: 2), borderRadius: BorderRadius.circular(8)),
+                    child: PartyStroked(padNumber(song.number), size: 22, color: partyPink, key: const Key('party-now-number')),
+                  ),
+                const SizedBox(width: 8),
+                Flexible(child: PartyStroked(song.title, size: 22, key: const Key('party-now-title'))),
+                if (song.artist.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Flexible(child: PartyStroked(song.artist, size: 20, color: const Color(0xFFFFC107), key: const Key('party-now-artist'))),
+                ],
+              ],
+            ),
+          ),
+        ],
+        const Spacer(),
+        if (showButtons) _invitePill(),
+      ],
+    );
+  }
+
+  /// "R 2": the songs reserved.
+  Widget _reservedBadge() => Container(
+        key: const Key('party-reserved-badge'),
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: const Color(0xFF1E6FD9), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white70, width: 1.5)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
+            child: const Text('R', style: TextStyle(color: Color(0xFF1E6FD9), fontWeight: FontWeight.w900, fontSize: 16)),
+          ),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('${_res.length}', key: const Key('party-reserved-count'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18))),
+        ]),
+      );
+
+  Widget _invitePill() => ValueListenableBuilder<int>(
+        valueListenable: widget.server.guestCount,
+        builder: (_, n, __) => Material(
+          color: const Color(0xE6202228),
+          borderRadius: BorderRadius.circular(24),
+          child: InkWell(
+            key: const Key('party-invite'),
+            borderRadius: BorderRadius.circular(24),
+            onTap: () => setState(() => _side = _side == _Side.join ? _Side.none : _Side.join),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.qr_code_2_rounded, color: Colors.white, size: 22),
+                const SizedBox(width: 8),
+                Text('Invite • $n', key: const Key('party-invite-count'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+  /// "Select a Song" and the number typed (with the song's name and artist under it once it is a real song).
+  Widget _selectScreen(BuildContext context, Size size) {
+    final big = (size.shortestSide * 0.2).clamp(48.0, 120.0);
+    return ValueListenableBuilder<String>(
+      valueListenable: _digits,
+      builder: (_, digits, __) {
+        final song = digits.isEmpty ? null : _byNumber[int.parse(digits)];
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PartyStroked('Select a Song', size: big * 0.5, key: const Key('party-select')),
+            const SizedBox(height: 6),
+            // Never wider than the stage (it is narrower while a panel is open).
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                key: const Key('party-digits'),
+                mainAxisSize: MainAxisSize.min,
+                children: [for (final c in digits.padLeft(6, '0').split('')) Padding(padding: EdgeInsets.symmetric(horizontal: big * 0.04), child: PartyStroked(c, size: big, color: partyPink))],
+              ),
+            ),
+            SizedBox(
+              height: big * 0.9,
+              child: digits.isEmpty
+                  ? null
+                  : song == null
+                      ? Padding(padding: const EdgeInsets.only(top: 8), child: PartyStroked('No song $digits', size: big * 0.3, color: const Color(0xFFFF8A80), key: const Key('party-none')))
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PartyStroked(song.title, size: big * 0.34, key: const Key('party-typed-title')),
+                            if (song.artist.isNotEmpty) PartyStroked(song.artist, size: big * 0.3, color: const Color(0xFFFFC107), key: const Key('party-typed-artist')),
+                          ],
+                        ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _scoreCard(BuildContext context, SongResult r) {
+    final tier = r.tier;
+    return GestureDetector(
+      key: const Key('party-result'),
+      onTap: _afterScore,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
+        decoration: BoxDecoration(color: const Color(0xDD14141A), borderRadius: BorderRadius.circular(28), border: Border.all(color: partyPink, width: 3)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(tier.title, key: const Key('party-tier'), style: const TextStyle(color: partyPink, fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 3)),
+            Text('${r.score}', key: const Key('party-score'), style: const TextStyle(color: Colors.white, fontSize: 84, fontWeight: FontWeight.w900, height: 1.05)),
+            Text(tier.line, style: const TextStyle(color: Colors.white70, fontSize: 18)),
+            const SizedBox(height: 6),
+            Text('${r.singer} • ${r.auto ? 'auto score' : '${r.votes} guest vote${r.votes == 1 ? '' : 's'}'}', key: const Key('party-score-by'), style: const TextStyle(color: Colors.white54, fontSize: 14)),
+            const SizedBox(height: 4),
+            const Text('Tap to go on', style: TextStyle(color: Colors.white38, fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Words with a black outline, readable on any picture.
+class PartyStroked extends StatelessWidget {
+  const PartyStroked(this.text, {super.key, required this.size, this.color = Colors.white, this.weight = FontWeight.w900});
+
+  final String text;
+  final double size;
+  final Color color;
+  final FontWeight weight;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = TextStyle(fontSize: size, fontWeight: weight, height: 1.1);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (size * 0.14).clamp(3.0, 9.0)
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.black;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: base.copyWith(foreground: stroke)),
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: base.copyWith(color: color)),
+      ],
+    );
+  }
+}

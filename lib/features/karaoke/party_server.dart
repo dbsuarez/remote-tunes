@@ -14,6 +14,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import '../../core/network_addresses.dart';
 import 'karaoke_reservations.dart';
 import 'party_page.dart';
+import 'party_rules.dart';
 
 /// A song a guest can ask for.
 class PartySong {
@@ -34,6 +35,7 @@ class PartyServer {
     required this.byNumber,
     required this.nowPlaying,
     this.perGuest = 3,
+    this.rules,
     this.addressesOf = localIpv4Addresses,
     Random? random,
   }) : _random = random ?? Random.secure();
@@ -47,8 +49,11 @@ class PartyServer {
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
 
-  /// How many songs a guest can have waiting at once (0: no limit).
+  /// How many songs a guest can have waiting at once (0: no limit). Ignored when [rules] is given: they have their own.
   final int perGuest;
+
+  /// The party's rules (queue mode, limits, scoring). Without them the guests are held only to [perGuest].
+  final PartyRules? rules;
   final Future<List<String>> Function() addressesOf;
   final Random _random;
 
@@ -137,6 +142,8 @@ class PartyServer {
         return _reserve(body);
       case 'remove':
         return _remove(body);
+      case 'vote':
+        return _vote(body);
     }
     return Response.notFound('Not found');
   }
@@ -146,7 +153,7 @@ class PartyServer {
     if (name.isEmpty) return _json({'error': 'Type your name first.'}, 400);
     if (name.length > 20) name = name.substring(0, 20);
     // The same name twice would mix two guests up.
-    final taken = _guests.values.map((n) => n.toLowerCase()).toSet();
+    final taken = {..._guests.values.map((n) => n.toLowerCase()), if (rules != null) rules!.hostName.toLowerCase()};
     var unique = name;
     for (var n = 2; taken.contains(unique.toLowerCase()); n++) {
       unique = '$name $n';
@@ -154,6 +161,7 @@ class PartyServer {
     final token = List.generate(16, (_) => _random.nextInt(36).toRadixString(36)).join();
     _guests[token] = unique;
     guestCount.value = _guests.length;
+    rules?.addSinger(unique);
     return _json({'token': token, 'name': unique});
   }
 
@@ -176,12 +184,24 @@ class PartyServer {
         }(),
     ];
     final now = nowPlaying();
+    final r = rules;
+    final singerNow = r?.singerNow ?? (now != null && reservations.nowPath == now ? reservations.nowBy : null);
+    final limit = r?.limit ?? perGuest;
     return _json({
       'room': room,
-      'now': now == null ? null : {'title': _songOf(now)?.title ?? now, 'singer': reservations.nowPath == now ? reservations.nowBy : null},
+      'now': now == null
+          ? null
+          : {
+              'title': _songOf(now)?.title ?? now,
+              'singer': singerNow,
+              'canVote': r != null && r.scoring && singerNow != null && singerNow != me,
+              'myVote': r?.voteOf(me),
+            },
       'queue': queue,
       'guests': _guests.length,
-      'limit': perGuest,
+      'limit': limit,
+      'canRemove': r?.guestsRemove ?? true,
+      'last': r?.lastResult == null ? null : {'title': r!.lastResult!.title, 'singer': r.lastResult!.singer, 'score': r.lastResult!.score, 'tier': r.lastResult!.tier.title, 'line': r.lastResult!.tier.line},
     });
   }
 
@@ -197,9 +217,15 @@ class PartyServer {
     final number = body['number'];
     final song = number is int ? byNumber(number) : null;
     if (song == null) return _json({'error': 'That song is not in the list.'}, 404);
-    if (reservations.items.contains(song.path)) return _json({'error': 'Someone reserved that song already.'}, 409);
-    if (perGuest > 0 && reservations.items.where((p) => reservations.singerOf(p) == me).length >= perGuest) {
-      return _json({'error': 'You have $perGuest songs waiting. Sing one before reserving another.'}, 409);
+    final r = rules;
+    if (r != null) {
+      final problem = r.reserveProblem(me, song.path);
+      if (problem != null) return _json({'error': problem}, 409);
+    } else {
+      if (reservations.items.contains(song.path)) return _json({'error': 'Someone reserved that song already.'}, 409);
+      if (perGuest > 0 && reservations.items.where((p) => reservations.singerOf(p) == me).length >= perGuest) {
+        return _json({'error': 'You have $perGuest songs waiting. Sing one before reserving another.'}, 409);
+      }
     }
     final position = reservations.reserve(song.path, by: me);
     return _json({'ok': true, 'title': song.title, 'position': position});
@@ -210,9 +236,21 @@ class PartyServer {
     if (me == null) return _json({'error': 'Join first.'}, 401);
     final number = body['number'];
     final song = number is int ? byNumber(number) : null;
+    if (rules != null && !rules!.guestsRemove) return _json({'error': 'The host does not let guests take songs out.'}, 403);
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     final at = reservations.items.indexOf(song.path);
     if (at >= 0) reservations.removeAt(at);
     return _json({'ok': true});
+  }
+
+  Response _vote(Map<String, dynamic> body) {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final r = rules;
+    if (r == null) return _json({'error': 'Scoring is off.'}, 409);
+    final score = body['score'];
+    if (score is! num) return _json({'error': 'Give a score from 0 to 100.'}, 400);
+    final problem = r.vote(me, score.round());
+    return problem == null ? _json({'ok': true}) : _json({'error': problem}, 409);
   }
 }

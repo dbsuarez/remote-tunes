@@ -42,6 +42,13 @@ const partyPage = r'''<!DOCTYPE html>
   </section>
   <section id="app" hidden>
     <div class="now" id="now"></div>
+    <div class="now" id="vote" hidden>
+      <small>Give the singer a score</small>
+      <input id="score" type="range" min="0" max="100" value="80">
+      <p><b id="scoreval">80</b> <button id="send">Send score</button></p>
+      <div class="msg ok" id="votemsg"></div>
+    </div>
+    <div class="now" id="last" hidden></div>
     <input id="q" placeholder="Search a title, an artist or a number" type="search">
     <div class="msg" id="msg"></div>
     <div id="results"></div>
@@ -82,6 +89,13 @@ const partyPage = r'''<!DOCTYPE html>
   }
   function remove(n) { api('remove', { token: token, number: n }).then(function () { refresh(); }); }
 
+  $('score').oninput = function () { $('scoreval').textContent = $('score').value; };
+  $('send').onclick = function () {
+    api('vote', { token: token, score: parseInt($('score').value, 10) }).then(function (j) {
+      $('votemsg').textContent = j.ok ? 'Thanks! You can change it until the song ends.' : (j.error || 'Could not send.');
+    });
+  };
+
   var timer = null;
   $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(search, 250); };
   function search() {
@@ -107,13 +121,20 @@ const partyPage = r'''<!DOCTYPE html>
       var now = $('now'); now.textContent = '';
       if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
+      var vote = $('vote');
+      var canVote = !!(j.now && j.now.canVote);
+      if (canVote && vote.hidden) { $('votemsg').textContent = ''; if (j.now.myVote !== null && j.now.myVote !== undefined) { $('score').value = j.now.myVote; $('scoreval').textContent = j.now.myVote; } }
+      vote.hidden = !canVote;
+      var last = $('last'); last.textContent = '';
+      if (j.last && !j.now) { last.hidden = false; last.appendChild(el('small', '', 'Last song: ' + j.last.title + ' (' + j.last.singer + ')')); last.appendChild(el('b', '', j.last.score + ' - ' + j.last.tier)); last.appendChild(el('small', '', j.last.line)); }
+      else last.hidden = true;
       var box = $('queue'); box.textContent = '';
       if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved yet.'));
       j.queue.forEach(function (s, i) {
         var row = el('div', 'row'), t = el('div', 't');
         t.appendChild(el('b', '', (i + 1) + '. ' + s.title)); t.appendChild(el('span', '', s.singer || 'Host'));
         row.appendChild(t);
-        if (s.mine) { var x = el('button', 'ghost', 'Remove'); x.onclick = function () { remove(s.number); }; row.appendChild(x); }
+        if (s.mine && j.canRemove !== false) { var x = el('button', 'ghost', 'Remove'); x.onclick = function () { remove(s.number); }; row.appendChild(x); }
         box.appendChild(row);
       });
     }).catch(function () {});

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
+import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 
 const _songs = [
@@ -116,12 +117,12 @@ void main() {
     // The host starts Ana's song.
     now = res.takeNext();
     state = (await call('state?token=$ben')).$2;
-    expect(state['now'], {'title': 'Waterloo', 'singer': 'Ana'});
+    expect(state['now'], {'title': 'Waterloo', 'singer': 'Ana', 'canVote': false, 'myVote': null});
     expect((state['queue'] as List).length, 1);
     // A song started by hand does not borrow the last singer's name.
     now = 'pack:000001';
     state = (await call('state?token=$ben')).$2;
-    expect(state['now'], {'title': 'Boom Boom', 'singer': null});
+    expect(state['now'], {'title': 'Boom Boom', 'singer': null, 'canVote': false, 'myVote': null});
     expect((await call('state?token=nope')).$1, 401);
   });
 
@@ -140,5 +141,80 @@ void main() {
     await server.stop();
     expect(server.running, isFalse);
     expect(server.guestCount.value, 0);
+  });
+
+  group('with the party rules', () {
+    late PartyRules rules;
+    late PartyServer ruled;
+
+    Future<(int, Map<String, dynamic>)> callRuled(String path, {Map<String, dynamic>? body}) async {
+      final sep = path.contains('?') ? '&' : '?';
+      final uri = Uri.parse('http://127.0.0.1:${ruled.port}/api/$path${sep}r=${ruled.room}');
+      final req = body == null ? await client.getUrl(uri) : await client.postUrl(uri);
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(body));
+      }
+      final r = await req.close();
+      return (r.statusCode, jsonDecode(await r.transform(utf8.decoder).join()) as Map<String, dynamic>);
+    }
+
+    Future<String> joinRuled(String name) async => (await callRuled('join', body: {'name': name})).$2['token'] as String;
+
+    setUp(() async {
+      rules = PartyRules(reservations: res, random: Random(2));
+      ruled = PartyServer(
+        reservations: res,
+        rules: rules,
+        search: (_, __) => const [],
+        byNumber: (n) => _songs.where((s) => s.number == n).firstOrNull,
+        nowPlaying: () => now,
+        addressesOf: () async => ['192.168.1.20'],
+        random: Random(1),
+      );
+      await ruled.start(wanted: 0);
+    });
+    tearDown(() => ruled.dispose());
+
+    test("joining lists the guest as a singer, and the host's name cannot be taken", () async {
+      await joinRuled('Ana');
+      final host = (await callRuled('join', body: {'name': 'host'})).$2['name'];
+      expect(rules.singers.keys, contains('Ana'));
+      expect(host, 'host 2');
+    });
+
+    test('the limit and the duplicates come from the rules', () async {
+      rules.limit = 1;
+      final ana = await joinRuled('Ana');
+      expect((await callRuled('reserve', body: {'token': ana, 'number': 21})).$1, 200);
+      final again = await callRuled('reserve', body: {'token': ana, 'number': 22});
+      expect(again.$1, 409);
+      expect(again.$2['error'], contains('limit'));
+    });
+
+    test('guests may be stopped from taking songs out', () async {
+      final ana = await joinRuled('Ana');
+      await callRuled('reserve', body: {'token': ana, 'number': 21});
+      rules.guestsRemove = false;
+      expect((await callRuled('remove', body: {'token': ana, 'number': 21})).$1, 403);
+      expect((await callRuled('state?token=$ana')).$2['canRemove'], isFalse);
+    });
+
+    test('guests score the singer, the singer cannot, and the last result is shown', () async {
+      final ana = await joinRuled('Ana');
+      final ben = await joinRuled('Ben');
+      rules.startSong(title: 'Waterloo', singer: 'Ana');
+      now = 'pack:000021';
+      expect((await callRuled('state?token=$ana')).$2['now']['canVote'], isFalse);
+      expect((await callRuled('state?token=$ben')).$2['now']['canVote'], isTrue);
+      expect((await callRuled('vote', body: {'token': ana, 'score': 100})).$1, 409);
+      expect((await callRuled('vote', body: {'token': ben, 'score': 88})).$1, 200);
+      expect((await callRuled('state?token=$ben')).$2['now']['myVote'], 88);
+      expect((await callRuled('vote', body: {'token': ben, 'score': 'lots'})).$1, 400);
+      rules.finishSong();
+      now = null;
+      final last = (await callRuled('state?token=$ben')).$2['last'] as Map;
+      expect((last['title'], last['singer'], last['score'], last['tier']), ('Waterloo', 'Ana', 88, 'GREAT JOB'));
+    });
   });
 }

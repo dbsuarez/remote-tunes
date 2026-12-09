@@ -1,0 +1,274 @@
+/// The rules of a karaoke party: who may reserve a song, who goes next, and the score a song gets. No screens in here.
+///
+/// Queue: *fair* (everyone gets a turn before anyone sings again: the singer who has sung fewest goes first) or *normal*
+/// (strictly in the order asked). A singer can have only so many songs waiting (the reservation limit) and may have to wait
+/// a while after singing (the cooldown). Scores: the guests who are not singing give 0 to 100; the score is their average.
+library;
+
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'karaoke_reservations.dart';
+
+enum QueueMode { fair, normal }
+
+/// What a singer has done in this party.
+class SingerStats {
+  SingerStats(this.name);
+
+  final String name;
+  int sung = 0;
+  DateTime? lastSang;
+  final List<int> scores = [];
+}
+
+/// The score a song was given.
+class SongResult {
+  const SongResult({required this.singer, required this.title, required this.score, required this.votes});
+
+  final String singer;
+  final String title;
+  final int score;
+
+  /// How many guests gave a score (0: the score was worked out by the app).
+  final int votes;
+
+  bool get auto => votes == 0;
+  ScoreTier get tier => tierOf(score);
+}
+
+class ScoreTier {
+  const ScoreTier(this.title, this.line);
+  final String title;
+  final String line;
+}
+
+/// PERFECT, AMAZING, GREAT JOB, NICE ONE, GOOD TRY, KEEP SINGING.
+ScoreTier tierOf(int score) {
+  if (score >= 95) return const ScoreTier('PERFECT', 'A flawless performance');
+  if (score >= 90) return const ScoreTier('AMAZING', 'Absolutely outstanding');
+  if (score >= 80) return const ScoreTier('GREAT JOB', 'Powerful and confident');
+  if (score >= 70) return const ScoreTier('NICE ONE', 'A solid performance');
+  if (score >= 60) return const ScoreTier('GOOD TRY', 'You are getting there');
+  return const ScoreTier('KEEP SINGING', 'Practice makes perfect');
+}
+
+class PartyRules extends ChangeNotifier {
+  PartyRules({required this.reservations, DateTime Function()? now, Random? random})
+      : _now = now ?? DateTime.now,
+        _random = random ?? Random() {
+    reservations.setFair(true, sungBy: _sungBy);
+  }
+
+  final KaraokeReservations reservations;
+  final DateTime Function() _now;
+  final Random _random;
+
+  static const hostDefault = 'Host';
+
+  /// The name the host's songs go under ("Singing as ...").
+  String hostName = hostDefault;
+
+  QueueMode _mode = QueueMode.fair;
+  QueueMode get mode => _mode;
+
+  /// Songs one singer can have waiting at once (-1: no limit).
+  int limit = 3;
+
+  /// Seconds a singer waits after singing before reserving again (0: none).
+  int cooldown = 0;
+
+  /// A singer cannot reserve a song they already have waiting.
+  bool preventDuplicates = true;
+
+  /// The host may put a song first (FIRST).
+  bool allowFirst = true;
+  bool scoring = true;
+
+  /// A score is worked out by the app when no guest gave one.
+  bool autoScore = true;
+
+  /// Guests can take their own waiting songs out.
+  bool guestsRemove = true;
+
+  final Map<String, SingerStats> singers = {};
+
+  int _sungBy(String? singer) => singers[singer ?? hostName]?.sung ?? 0;
+
+  // ---- who is here ----
+
+  /// Makes sure [name] is listed (a guest who joined, or a name the host typed).
+  SingerStats addSinger(String name) {
+    final s = singers.putIfAbsent(name, () => SingerStats(name));
+    notifyListeners();
+    return s;
+  }
+
+  void removeSinger(String name) {
+    singers.remove(name);
+    notifyListeners();
+  }
+
+  /// Everyone who can sing: the host and those who joined, with the host first.
+  List<SingerStats> get everyone {
+    final host = singers.putIfAbsent(hostName, () => SingerStats(hostName));
+    return [host, ...singers.values.where((s) => s.name != hostName)];
+  }
+
+  void setHostName(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return;
+    hostName = n;
+    singers.putIfAbsent(n, () => SingerStats(n));
+    notifyListeners();
+  }
+
+  // ---- the queue ----
+
+  void setMode(QueueMode mode) {
+    _mode = mode;
+    reservations.setFair(mode == QueueMode.fair);
+    notifyListeners();
+    save();
+  }
+
+  /// Why [singer] cannot reserve [path] now (null: they can). The host is not held to the limit or the cooldown.
+  String? reserveProblem(String singer, String path, {bool isHost = false}) {
+    if (reservations.items.contains(path)) {
+      return reservations.singerOf(path) == singer && preventDuplicates ? 'You have that song waiting already.' : 'Someone reserved that song already.';
+    }
+    if (isHost) return null;
+    if (limit >= 0 && reservations.waitingOf(singer) >= limit) {
+      return limit == 0 ? 'Reservations are closed.' : 'Reservation limit reached. Sing one before reserving another.';
+    }
+    final last = singers[singer]?.lastSang;
+    if (cooldown > 0 && last != null) {
+      final wait = cooldown - _now().difference(last).inSeconds;
+      if (wait > 0) return 'Wait $wait more second${wait == 1 ? '' : 's'} before reserving again.';
+    }
+    return null;
+  }
+
+  // ---- the song being sung and its score ----
+
+  String? _songTitle;
+  String? _singer;
+  final Map<String, int> _votes = {};
+
+  /// The score of the song sung last (guests see it on their page).
+  SongResult? lastResult;
+
+  /// Who is singing now (null: nobody).
+  String? get singerNow => _singer;
+  String? get songNow => _songTitle;
+
+  /// A song starts: [singer] sings it.
+  void startSong({required String title, required String singer}) {
+    _songTitle = title;
+    _singer = singer;
+    _votes.clear();
+    lastResult = null;
+    addSinger(singer);
+  }
+
+  /// A song was stopped before the end: no score, and it does not count as sung.
+  void cancelSong() {
+    _songTitle = null;
+    _singer = null;
+    _votes.clear();
+    notifyListeners();
+  }
+
+  /// Guest [who] scores the song being sung. Returns why not, or null when it was taken. The singer cannot score themselves.
+  String? vote(String who, int score) {
+    if (!scoring) return 'Scoring is off.';
+    if (_singer == null) return 'Nobody is singing now.';
+    if (who == _singer) return 'You cannot score your own song.';
+    _votes[who] = score.clamp(0, 100);
+    notifyListeners();
+    return null;
+  }
+
+  int? voteOf(String who) => _votes[who];
+  int get voteCount => _votes.length;
+
+  /// The song ended: it counts as sung, and its score is worked out (null: none to show).
+  SongResult? finishSong() {
+    final singer = _singer, title = _songTitle;
+    if (singer == null || title == null) return null;
+    final stats = addSinger(singer);
+    stats.sung++;
+    stats.lastSang = _now();
+    SongResult? result;
+    if (scoring) {
+      if (_votes.isNotEmpty) {
+        final avg = (_votes.values.reduce((a, b) => a + b) / _votes.length).round();
+        result = SongResult(singer: singer, title: title, score: avg, votes: _votes.length);
+      } else if (autoScore) {
+        result = SongResult(singer: singer, title: title, score: 70 + _random.nextInt(30), votes: 0);
+      }
+    }
+    if (result != null) stats.scores.add(result.score);
+    lastResult = result;
+    _songTitle = null;
+    _singer = null;
+    _votes.clear();
+    notifyListeners();
+    return result;
+  }
+
+  /// The party is over: the singers, the votes and the last score are forgotten (the settings stay).
+  void reset() {
+    singers.clear();
+    lastResult = null;
+    _songTitle = null;
+    _singer = null;
+    _votes.clear();
+    notifyListeners();
+  }
+
+  // ---- kept settings ----
+
+  static const _prefix = 'party_';
+
+  Future<void> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      _mode = p.getString('${_prefix}mode') == 'normal' ? QueueMode.normal : QueueMode.fair;
+      limit = p.getInt('${_prefix}limit') ?? limit;
+      cooldown = p.getInt('${_prefix}cooldown') ?? cooldown;
+      preventDuplicates = p.getBool('${_prefix}dups') ?? preventDuplicates;
+      allowFirst = p.getBool('${_prefix}first') ?? allowFirst;
+      scoring = p.getBool('${_prefix}scoring') ?? scoring;
+      autoScore = p.getBool('${_prefix}auto') ?? autoScore;
+      guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
+      final host = p.getString('${_prefix}host');
+      if (host != null && host.trim().isNotEmpty) hostName = host;
+      reservations.setFair(_mode == QueueMode.fair);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> save() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('${_prefix}mode', _mode.name);
+      await p.setInt('${_prefix}limit', limit);
+      await p.setInt('${_prefix}cooldown', cooldown);
+      await p.setBool('${_prefix}dups', preventDuplicates);
+      await p.setBool('${_prefix}first', allowFirst);
+      await p.setBool('${_prefix}scoring', scoring);
+      await p.setBool('${_prefix}auto', autoScore);
+      await p.setBool('${_prefix}remove', guestsRemove);
+      await p.setString('${_prefix}host', hostName);
+    } catch (_) {}
+  }
+
+  /// A setting was changed on the settings page.
+  void changed() {
+    notifyListeners();
+    save();
+  }
+}
