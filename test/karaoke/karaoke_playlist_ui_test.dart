@@ -23,8 +23,8 @@ void main() {
     lists = KaraokePlaylists(newId: () => 'p${++n}');
   });
 
-  Future<void> shrink(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(500, 1200);
+  Future<void> shrink(WidgetTester tester, {Size size = const Size(500, 1200)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }
@@ -121,8 +121,8 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false}) async {
-      await shrink(tester);
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, Size size = const Size(500, 1200)}) async {
+      await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
       for (final name in ['Alpha Song', 'Bravo Song', 'Charlie Song']) {
@@ -200,13 +200,16 @@ void main() {
 
     testWidgets('Start on Party Mode (on unless turned off) opens the party screen by itself, once', (tester) async {
       SharedPreferences.setMockInitialValues({});
-      await openLibrary(tester, startInParty: true);
+      // The party screen is for a phone held sideways.
+      await openLibrary(tester, startInParty: true, size: const Size(1000, 500));
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 150));
       }
       expect(find.byKey(const Key('party-select')), findsOneWidget);
       // Leaving the party lands on the list of songs, which stays.
-      await tester.tap(find.byKey(const Key('party-exit')));
+      await tester.tap(find.byKey(const Key('party-host-button')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('hp-end')));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const Key('end-yes')));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));

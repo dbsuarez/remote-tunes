@@ -127,6 +127,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
     _chromeTimer?.cancel();
+    _toastTimer?.cancel();
     _rotateTimer?.cancel();
     unawaited(_voice?.dispose());
     _advance?.cancel();
@@ -191,18 +192,17 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (next != null) unawaited(_startSong(next));
   }
 
+  String? _toast;
+  Timer? _toastTimer;
+
+  /// A short message at the top of the stage (what was reserved, why a song was refused).
   void _say(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          width: 420,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+    _toastTimer?.cancel();
+    setState(() => _toast = text);
+    _toastTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _toast = null);
+    });
   }
 
   // ---- the keypad ----
@@ -676,7 +676,21 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             child: Align(
               alignment: Alignment.topCenter,
-              child: _topBar(context, singing),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _topBar(context, singing),
+                  if (_toast != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, left: 4),
+                      child: PartyMarquee(
+                        key: const Key('party-toast'),
+                        parts: [StrokedPart(_toast!, size: 18, color: Colors.white)],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -753,14 +767,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             icon: Icons.tune_rounded,
             tooltip: 'Host panel',
             onTap: () => setState(() {
-          _left = !_left;
-          if (_left) _side = _Side.none;
-        }),
+              _left = !_left;
+              if (_left) _side = _Side.none;
+            }),
           ),
-        if (showButtons) ...[
-          const SizedBox(width: 8),
-          _round(k: const Key('party-exit'), icon: Icons.close_rounded, tooltip: 'Leave the party', onTap: _end),
-        ],
         if (singing && song != null) ...[
           const SizedBox(width: 8),
           _reservedBadge(),
@@ -771,8 +781,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               alignment: Alignment.centerLeft,
               child: ValueListenableBuilder<String>(
                 valueListenable: _digits,
-                builder: (_, typed, __) =>
-                    typed.isEmpty ? _nowPlaying(song) : _selecting(typed),
+                builder: (_, typed, __) => typed.isEmpty ? _nowPlaying(song) : _selecting(typed),
               ),
             ),
           ),
@@ -784,84 +793,51 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     );
   }
 
-  /// "Now playing: title – artist".
-  Widget _nowPlaying(PartySong song) => FittedBox(
-    fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const PartyStroked('Now playing:', size: 15, weight: FontWeight.w600),
-        const SizedBox(width: 8),
-        (PartyStroked(song.title, size: 22, key: const Key('party-now-title'))),
-        if (song.artist.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          const PartyStroked('–', size: 22),
-          const SizedBox(width: 8),
-          (PartyStroked(
-            song.artist,
-            size: 20,
-            color: const Color(0xFFFFC107),
-            key: const Key('party-now-artist'),
-          )),
+  static const _yellow = Color(0xFFFFC107);
+
+  /// "Now playing: title – artist" (a long one scrolls along; its size does not change).
+  Widget _nowPlaying(PartySong song) => PartyMarquee(
+        key: const Key('party-now-title'),
+        parts: [
+          const StrokedPart('Now playing:  ', size: 15, weight: FontWeight.w600),
+          StrokedPart(song.title, size: 22),
+          if (song.artist.isNotEmpty) ...[
+            const StrokedPart('  –  ', size: 22),
+            StrokedPart(song.artist, size: 20, color: _yellow),
+          ],
         ],
-      ],
-    ),
-  );
+      );
 
   /// The number being typed while a song plays: boxed in pink with the song's name and artist when there is such a song,
   /// plain yellow digits when there is not.
   Widget _selecting(String typed) {
     final found = _byNumber[int.parse(typed)];
     final digits = typed.padLeft(6, '0');
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          found == null
-              ? PartyStroked(
-                  digits,
-                  size: 26,
-                  color: const Color(0xFFFFC107),
-                  key: const Key('party-sel-number'),
-                )
-              : Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: partyPink, width: 3),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: PartyStroked(
-                    digits,
-                    size: 24,
-                    color: partyPink,
-                    key: const Key('party-sel-number'),
-                  ),
-                ),
-          if (found != null) ...[
-            const SizedBox(width: 10),
-            (PartyStroked(
-              found.title,
-              size: 22,
-              key: const Key('party-sel-title'),
-            )),
-            if (found.artist.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              (PartyStroked(
-                found.artist,
-                size: 20,
-                color: const Color(0xFFFFC107),
-                key: const Key('party-sel-artist'),
-              )),
+    if (found == null) {
+      return PartyStroked(digits, size: 26, color: _yellow, key: const Key('party-sel-number'));
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(border: Border.all(color: partyPink, width: 3), borderRadius: BorderRadius.circular(8)),
+          child: PartyStroked(digits, size: 24, color: partyPink, key: const Key('party-sel-number')),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: PartyMarquee(
+            key: const Key('party-sel-title'),
+            parts: [
+              StrokedPart(found.title, size: 22),
+              if (found.artist.isNotEmpty) ...[
+                const StrokedPart('  ', size: 22),
+                StrokedPart(found.artist, size: 20, color: _yellow),
+              ],
             ],
-          ],
-        ],
-      ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1115,6 +1091,115 @@ class PartyStroked extends StatelessWidget {
           style: base.copyWith(color: color),
         ),
       ],
+    );
+  }
+}
+
+/// A piece of the words in a line: its own colour and size.
+class StrokedPart {
+  const StrokedPart(this.text, {required this.size, this.color = Colors.white, this.weight = FontWeight.w900});
+
+  final String text;
+  final double size;
+  final Color color;
+  final FontWeight weight;
+}
+
+/// One line of outlined words that keeps its size: when it is longer than its room it scrolls along (waiting a moment at
+/// each end), when it fits it stands still.
+class PartyMarquee extends StatefulWidget {
+  const PartyMarquee({super.key, required this.parts});
+
+  final List<StrokedPart> parts;
+
+  @override
+  State<PartyMarquee> createState() => _PartyMarqueeState();
+}
+
+class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this);
+
+  /// How fast a long line moves, in pixels a second.
+  static const _speed = 45.0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  TextSpan _spans({required bool outline}) {
+    return TextSpan(
+      children: [
+        for (final p in widget.parts)
+          TextSpan(
+            text: p.text,
+            style: TextStyle(
+              fontSize: p.size,
+              fontWeight: p.weight,
+              height: 1.1,
+              foreground: outline
+                  ? (Paint()
+                    ..style = PaintingStyle.stroke
+                    ..strokeWidth = (p.size * 0.14).clamp(3.0, 9.0)
+                    ..strokeJoin = StrokeJoin.round
+                    ..color = Colors.black)
+                  : null,
+              color: outline ? null : p.color,
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(text: _spans(outline: false), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+        final width = painter.width + 6;
+        final height = painter.height;
+        painter.dispose();
+        final room = box.maxWidth;
+        Widget line() => Stack(
+              children: [
+                Text.rich(_spans(outline: true), maxLines: 1, softWrap: false, overflow: TextOverflow.visible),
+                Text.rich(_spans(outline: false), maxLines: 1, softWrap: false, overflow: TextOverflow.visible),
+              ],
+            );
+        if (!room.isFinite || width <= room) {
+          if (_controller.isAnimating) _controller.stop();
+          return SizedBox(height: height, child: line());
+        }
+        final distance = width - room;
+        final run = Duration(milliseconds: (distance / _speed * 1000).round() + 3000);
+        if (_controller.duration != run || !_controller.isAnimating) {
+          _controller.duration = run;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _controller.repeat();
+          });
+        }
+        final hold = 1500 / run.inMilliseconds;
+        return ClipRect(
+          child: SizedBox(
+            height: height,
+            width: room,
+            child: OverflowBox(
+              alignment: Alignment.centerLeft,
+              minWidth: width,
+              maxWidth: width,
+              child: AnimatedBuilder(
+                animation: _controller,
+                builder: (_, child) {
+                  final t = ((_controller.value - hold) / (1 - 2 * hold)).clamp(0.0, 1.0);
+                  return Transform.translate(offset: Offset(-distance * t, 0), child: child);
+                },
+                child: line(),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

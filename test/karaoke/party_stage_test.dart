@@ -219,7 +219,7 @@ void main() {
     await settle(tester);
     expect(engine.calls, contains('play'));
     expect(find.byKey(const Key('party-now-title')), findsOneWidget);
-    expect(find.text('Boom Boom'), findsWidgets);
+    expect(find.textContaining('Boom Boom'), findsWidgets);
     expect(find.text('PAUSE'), findsOneWidget);
     expect(rules.singerNow, 'Host');
     expect(nowPlaying.last, songs[0].path);
@@ -504,14 +504,14 @@ void main() {
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
-    expect(find.text('Now playing:'), findsWidgets);
+    expect(find.textContaining('Now playing:'), findsWidgets);
     expect(find.byKey(const Key('party-now-title')), findsOneWidget);
     await type(tester, '145');
     expect(find.byKey(const Key('party-now-title')), findsNothing);
     expect(find.text('000145'), findsWidgets);
     expect(find.byKey(const Key('party-sel-title')), findsOneWidget);
-    expect(find.byKey(const Key('party-sel-artist')), findsOneWidget);
-    expect(find.text('Hark the Herald'), findsWidgets);
+    expect(find.textContaining('Christmas Song'), findsWidgets);
+    expect(find.textContaining('Hark the Herald'), findsWidgets);
     await tester.tap(find.byKey(const Key('pk-del')));
     await tester.pump();
     await type(tester, '9');
@@ -600,25 +600,6 @@ void main() {
     await tester.pump();
     expect(tester.widget<Text>(find.byKey(const Key('ps-bgv-value'))).data, '1 min');
     expect(rules.bgvEvery, 60);
-    await finish(tester);
-  });
-
-  testWidgets('the X in the corner leaves the party (after asking), and Keep going stays', (tester) async {
-    await open(tester);
-    await tester.tap(find.byKey(const Key('party-exit')));
-    await ui(tester);
-    expect(find.text('END SESSION?'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('end-no')));
-    await ui(tester);
-    expect(find.byKey(const Key('party-select')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('party-exit')));
-    await ui(tester);
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('end-yes')));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await ui(tester);
-    expect(find.byKey(const Key('go')), findsOneWidget);
     await finish(tester);
   });
 
@@ -716,6 +697,60 @@ void main() {
     }
     expect(rules.hideButtons, 0);
     expect(tester.widget<Text>(find.byKey(const Key('ps-hide-value'))).data, 'Never');
+    await finish(tester);
+  });
+
+  testWidgets('what is reserved while a song plays is said at the top of the screen, not in the middle', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    await type(tester, '145');
+    await tester.tap(find.byKey(const Key('pk-res')));
+    await tester.pump();
+    expect(find.byKey(const Key('party-toast')), findsOneWidget);
+    expect(find.textContaining('Hark the Herald reserved'), findsWidgets);
+    expect(tester.getTopLeft(find.byKey(const Key('party-toast'))).dy, lessThan(100));
+    expect(find.byType(SnackBar), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const Key('party-reserved-count'))).data, '1');
+    // It goes by itself.
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const Key('party-toast')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a long title keeps its size and scrolls along; a short one stands still', (tester) async {
+    final long = PartySong(
+      number: 77,
+      title: 'A very very long song title that cannot possibly fit in the corner of the screen at all',
+      artist: 'An Artist With A Long Name Too',
+      path: (File('${dir.path}/77.mid')..writeAsBytesSync(song().bytes)).path,
+    );
+    final short = PartySong(number: 5, title: 'Hi', artist: '', path: (File('${dir.path}/5.mid')..writeAsBytesSync(song().bytes)).path);
+    songs = [...songs, long, short];
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '77');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    final marquee = find.byKey(const Key('party-now-title'));
+    expect(marquee, findsOneWidget);
+    double fontOf() => (tester.widgetList<Text>(find.descendant(of: marquee, matching: find.byType(Text))).first.textSpan! as TextSpan).children!.whereType<TextSpan>().map((t) => t.style!.fontSize!).reduce(max);
+    final size = fontOf();
+    double shift() => tester.widget<Transform>(find.descendant(of: marquee, matching: find.byType(Transform))).transform.getTranslation().x;
+    await tester.pump(const Duration(milliseconds: 100));
+    final start = shift();
+    await tester.pump(const Duration(seconds: 4));
+    final later = shift();
+    expect(later, lessThan(start), reason: 'the words move to the left');
+    expect(fontOf(), size, reason: 'the size does not change');
+    expect(size, 22);
+    // A short title does not move.
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 3);
+    await type(tester, '5');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    expect(find.descendant(of: find.byKey(const Key('party-now-title')), matching: find.byType(Transform)), findsNothing);
     await finish(tester);
   });
 }
