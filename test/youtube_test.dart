@@ -129,6 +129,7 @@ void main() {
     http.Client? client;
     Uint8List? saved;
     Uint8List? chosen;
+    Future<bool> Function(String, List<String>)? toTv;
 
     late StreamController<(double, double, double)> tilt;
 
@@ -144,6 +145,7 @@ void main() {
       client = null;
       saved = null;
       chosen = null;
+      toTv = null;
     });
 
     Future<void> open(WidgetTester tester) async {
@@ -151,7 +153,7 @@ void main() {
         screen.add('${c.method} ${c.arguments}');
         return null;
       });
-      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, bundled: () async => carried, client: client, browser: () => browser, saveFile: (name, bytes) async {
+      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, sendToTv: toTv, bundled: () async => carried, client: client, browser: () => browser, saveFile: (name, bytes) async {
         saved = bytes;
         return true;
       }, openFile: () async => chosen)));
@@ -232,6 +234,35 @@ void main() {
       await tester.tap(find.text(item));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('a list can be sent to the TV from the menu; with no TV linked it says so', (tester) async {
+      carried = lists();
+      final sent = <(String, List<String>)>[];
+      var linked = false;
+      toTv = (name, ids) async {
+        sent.add((name, ids));
+        return linked;
+      };
+      await open(tester);
+      await menu(tester, 'Play a list on the TV');
+      await tester.tap(find.byKey(const Key('yt-tv-World')));
+      await tester.pumpAndSettle();
+      expect(sent.single.$1, 'World');
+      expect(find.textContaining('No TV is linked'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      linked = true;
+      await menu(tester, 'Play a list on the TV');
+      await tester.tap(find.byKey(const Key('yt-tv-World')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('is playing on the TV'), findsOneWidget);
+    });
+
+    testWidgets('the menu has no TV entry on a phone that cannot send to one', (tester) async {
+      await open(tester);
+      await tester.tap(find.byKey(const Key('yt-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Play a list on the TV'), findsNothing);
+    });
 
     testWidgets('lists are exported with the names known, and imported on another phone', (tester) async {
       SharedPreferences.setMockInitialValues({..._withKey, 'rt.youtube.titles': jsonEncode({'aaaaaaaaaaa': ['A name', 'A band'], 'zzzzzzzzzzz': ['Not in a list', '']})});

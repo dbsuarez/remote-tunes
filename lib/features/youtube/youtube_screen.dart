@@ -42,6 +42,7 @@ class YouTubeScreen extends StatefulWidget {
     super.key,
     this.player,
     this.beforePlaying,
+    this.sendToTv,
     this.bundled = bundledYtLists,
     this.client,
     this.saveFile = _saveWithAndroid,
@@ -59,6 +60,9 @@ class YouTubeScreen extends StatefulWidget {
 
   /// Stops the app's own music, so the two do not play over each other.
   final Future<void> Function()? beforePlaying;
+
+  /// Sends a list to the TV that is linked (false: no TV is linked). Null: this phone cannot (the Controller).
+  final Future<bool> Function(String name, List<String> ids)? sendToTv;
 
   /// The lists this build carries, and what asks YouTube (a test passes its own).
   final Future<String?> Function() bundled;
@@ -317,6 +321,29 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
         ),
       ));
 
+  /// Chooses one of the lists and sends it to the TV, which plays it itself.
+  Future<void> _playOnTv() async {
+    final send = widget.sendToTv;
+    if (send == null) return;
+    if (_lists.isEmpty) return _say('Make a list first (My lists).');
+    final list = await showModalBottomSheet<YtList>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Play on the TV')),
+            for (final l in _lists)
+              ListTile(key: Key('yt-tv-${l.name}'), leading: const Icon(Icons.tv_rounded), title: Text(l.name), subtitle: Text('${l.videos.length} songs'), onTap: () => Navigator.pop(ctx, l)),
+          ],
+        ),
+      ),
+    );
+    if (list == null) return;
+    final sent = await send(list.name, list.videos);
+    if (mounted) _say(sent ? '"${list.name}" is playing on the TV.' : 'No TV is linked. Menu > Where should the music play? > a TV.');
+  }
+
   void _say(String text) => ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(text)));
@@ -544,10 +571,12 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
                 'export' => _export(),
                 'import' => _import(),
                 'manage' => _manageLists(),
+                'tv' => _playOnTv(),
                 _ => _toggleSearch(),
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'manage', child: Text('My lists')),
+                if (widget.sendToTv != null) const PopupMenuItem(value: 'tv', child: Text('Play a list on the TV')),
                 const PopupMenuItem(value: 'export', child: Text('Export lists')),
                 const PopupMenuItem(value: 'import', child: Text('Import lists')),
                 PopupMenuItem(value: 'search', child: Text(_useBrowser ? 'Search with my key instead' : 'Search on the YouTube site instead')),

@@ -13,10 +13,12 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../core/theme/skin.dart';
 import '../karaoke/karaoke_engine.dart';
 import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
+import 'tv_models.dart';
 import 'tv_protocol.dart';
 
 /// What the TV screen shows: nothing yet (the waiting page), or the song that the phone sent.
@@ -49,6 +51,21 @@ class TvDisplay extends ChangeNotifier {
   List<(int, String)> castLines = const [];
   bool castTimed = true;
 
+  /// The colours the owner chose on the phone (the last it told).
+  Skin skin = Skin.remoteTunes;
+
+  /// What follows the song that is playing, and what that is called.
+  List<TvQueueItem> queue = const [];
+  String queueName = 'Next in the queue';
+
+  /// The home screen (null: not asked yet or not answered), the search results (null: none) and what the phone typed for the search.
+  List<TvRow>? rows;
+  List<TvCard>? results;
+  final typed = ValueNotifier<String>('');
+
+  /// A Tube-oke list the TV is playing itself, or null.
+  TvYt? yt;
+
   /// What the phone has set (the speed, and the key in semitones), to show on the TV.
   double tempo = 1;
   int key = 0;
@@ -61,6 +78,7 @@ class TvDisplay extends ChangeNotifier {
   @override
   void dispose() {
     position.dispose();
+    typed.dispose();
     super.dispose();
   }
 }
@@ -74,6 +92,7 @@ class TvDisplayServer {
     this.tokens,
     this.onTokens,
     this.castPlayer,
+    this.onSkin,
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
     this.holdFor = const Duration(seconds: 90),
@@ -102,6 +121,13 @@ class TvDisplayServer {
 
   /// Plays the music the phone casts (null: the TV only does karaoke).
   final CastPlayer? castPlayer;
+
+  /// Told when the phone sends its colours, to keep them for the next run.
+  final void Function(Skin skin)? onSkin;
+
+  // Where the phone's files are (set by a cast), so a cover named by a path can be fetched.
+  String? _mediaBase;
+  String? _mediaKey;
 
   /// The four digits the phone is asked for the first time.
   String pin;
@@ -234,6 +260,10 @@ class TvDisplayServer {
     display.cast = null;
     display
       ..phone = null
+      ..queue = const []
+      ..rows = null
+      ..results = null
+      ..yt = null
       ..file = null
       ..playing = false
       ..done = false
@@ -306,6 +336,27 @@ class TvDisplayServer {
           await _castNext(m, remote);
         case TvTo.castLyrics:
           _castLyrics(m);
+        case TvTo.skin:
+          final skin = skinFromTv(m);
+          if (skin != null) {
+            display.skin = skin;
+            display.changed();
+            onSkin?.call(skin);
+          }
+        case TvTo.castQueue:
+          _castQueue(m);
+        case TvTo.catalogue:
+          display.rows = _rowsOf(m['rows']);
+          display.changed();
+        case TvTo.results:
+          display.results = _cardsOf(m['cards']);
+          display.changed();
+        case TvTo.searchText:
+          display.typed.value = (m['q'] as String?) ?? '';
+        case TvTo.ytPlay:
+          await _ytPlay(m);
+        case TvTo.ytStop:
+          _ytStop();
         case TvTo.bye:
           await disconnect();
       }
@@ -326,6 +377,10 @@ class TvDisplayServer {
     }
     final host = remote.contains(':') ? '[$remote]' : remote;
     String? url(Object? path) => path is String && path.isNotEmpty ? 'http://$host:${m['port']}$path?k=${m['key']}' : null;
+    if (m['port'] != null) {
+      _mediaBase = 'http://$host:${m['port']}';
+      _mediaKey = m['key'] as String?;
+    }
     // A song of the phone is fetched from the phone; an internet or cloud song from where it is.
     final songUrl = m['url'] is String ? m['url'] as String : url(m['path']);
     if (songUrl == null) {
@@ -363,6 +418,71 @@ class TvDisplayServer {
     final path = m['path'];
     final url = m['url'] is String ? m['url'] as String : (path is String ? 'http://$host:${m['port']}$path?k=${m['key']}' : null);
     if (url != null) await player.preload(url);
+  }
+
+  /// A cover or picture the phone names by a path, as an address the TV can fetch.
+  String? _media(Object? path) => path is String && path.isNotEmpty && _mediaBase != null ? '$_mediaBase$path?k=$_mediaKey' : null;
+
+  List<TvCard> _cardsOf(Object? raw) => [
+        if (raw is List)
+          for (final c in raw)
+            if (c is Map && c['id'] != null)
+              TvCard(
+                kind: (c['kind'] as String?) ?? 'song',
+                id: '${c['id']}',
+                title: (c['t'] as String?) ?? '',
+                sub: (c['sub'] as String?) ?? '',
+                artUrl: c['artUrl'] is String ? c['artUrl'] as String : _media(c['art']),
+              ),
+      ];
+
+  List<TvRow> _rowsOf(Object? raw) => [
+        if (raw is List)
+          for (final r in raw)
+            if (r is Map) TvRow(title: (r['title'] as String?) ?? '', cards: _cardsOf(r['cards'])),
+      ];
+
+  void _castQueue(Map<String, Object?> m) {
+    final raw = m['items'];
+    display.queueName = (m['name'] as String?) ?? 'Next in the queue';
+    display.queue = [
+      if (raw is List)
+        for (final e in raw)
+          if (e is Map && e['id'] is num)
+            TvQueueItem(id: (e['id'] as num).toInt(), title: (e['t'] as String?) ?? '', artist: (e['a'] as String?) ?? '', artUrl: e['artUrl'] is String ? e['artUrl'] as String : _media(e['art'])),
+    ];
+    display.changed();
+  }
+
+  /// A Tube-oke list: the TV plays it itself (the picture is the YouTube player's). Karaoke and the cast are put away.
+  Future<void> _ytPlay(Map<String, Object?> m) async {
+    final ids = [
+      if (m['ids'] is List)
+        for (final v in m['ids'] as List)
+          if (v is String && v.isNotEmpty) v,
+    ];
+    if (ids.isEmpty) return;
+    if (display.file != null) {
+      try {
+        await engine.stop();
+      } catch (_) {}
+      display
+        ..file = null
+        ..playing = false;
+    }
+    if (display.cast != null) await _castStop();
+    display.yt = TvYt(name: (m['name'] as String?) ?? 'Tube-oke', ids: ids, start: (m['start'] as num?)?.toInt() ?? 0, paused: m['paused'] == true);
+    display.error = null;
+    display.changed();
+  }
+
+  /// The person ended the Tube-oke video on the TV.
+  void stopYt() => _ytStop();
+
+  void _ytStop() {
+    if (display.yt == null) return;
+    display.yt = null;
+    display.changed();
   }
 
   void _castLyrics(Map<String, Object?> m) {
@@ -403,6 +523,7 @@ class TvDisplayServer {
     display
       ..cast = null
       ..castLines = const []
+      ..queue = const []
       ..playing = false;
     display.position.value = 0;
     display.changed();
@@ -468,7 +589,7 @@ class TvDisplayServer {
   }
 
   /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.
-  void ask(String what) => _send(tvEncode(TvFrom.ask, {'what': what}));
+  void ask(String what, [Map<String, Object?> more = const {}]) => _send(tvEncode(TvFrom.ask, {'what': what, ...more}));
 
   Future<void> stop() async {
     _timer?.cancel();

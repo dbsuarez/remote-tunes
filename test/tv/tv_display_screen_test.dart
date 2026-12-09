@@ -87,7 +87,7 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('music cast from the phone: the cover, the song and the artist very large; the bar has only the player buttons', (tester) async {
+  testWidgets('music cast from the phone: the song and the artist large, the time, and the player buttons always there', (tester) async {
     await open(tester);
     server.display
       ..cast = const TvCast(title: 'Killing in the Name', artist: 'Rage', durationMs: 200000)
@@ -99,14 +99,11 @@ void main() {
     expect(find.byKey(const Key('tv-cast')), findsOneWidget);
     expect(find.text('Killing in the Name'), findsOneWidget);
     expect(find.text('Rage'), findsOneWidget);
-    expect(find.text('1:05 / 3:20'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byKey(const Key('tv-next')), findsOneWidget);
+    expect(find.text('1:05'), findsOneWidget);
+    expect(find.text('-2:15'), findsOneWidget);
+    expect(find.byKey(const Key('tv-next')), findsOneWidget, reason: 'no key press is needed to see the buttons');
     expect(find.byKey(const Key('tv-slower')), findsNothing, reason: 'speed and key are karaoke only');
     expect(find.byKey(const Key('tv-key-up')), findsNothing);
-    await tester.pump(const Duration(seconds: 7));
     await close(tester);
   });
 
@@ -120,11 +117,13 @@ void main() {
     server.display.position.value = 1500;
     server.display.changed();
     await tester.pump();
+    expect(find.byKey(const Key('tv-cast-words')), findsNothing, reason: 'the words come with the Lyrics pill');
+    await tester.tap(find.byKey(const Key('tv-pill-words')));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('tv-cast-words')), findsOneWidget);
     expect(find.text('Killing in the Name'), findsOneWidget);
     expect(find.text('First words', findRichText: true), findsWidgets);
-    await tester.pump(const Duration(seconds: 7));
     await close(tester);
   });
 

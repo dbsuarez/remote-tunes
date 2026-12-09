@@ -21,6 +21,13 @@ class TvTo {
   static const castNext = 'castNext'; // path, port, key | url: the song that follows, to be got ready
   static const castLyrics = 'castLyrics'; // lines: [[ms, text], ...] of the song that is playing
   static const info = 'info'; // key (semitones): what the phone has set, for the TV to show
+  static const skin = 'skin'; // bg, surface, surfaceHigh, outline, primary, secondary, radius: the colours the owner chose
+  static const castQueue = 'castQueue'; // name, items: [{id, t, a, art}]: what follows the song that is playing
+  static const catalogue = 'catalogue'; // rows: [{title, cards: [{kind, id, t, sub, art}]}]: the home screen
+  static const results = 'results'; // q, cards: [...]: the answer to a search
+  static const searchText = 'searchText'; // q: what the phone typed for the TV's search box
+  static const ytPlay = 'ytPlay'; // name, ids, start, paused: a Tube-oke list the TV plays itself
+  static const ytStop = 'ytStop';
 }
 
 /// TV to phone.
@@ -33,6 +40,8 @@ class TvFrom {
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
+  // More asks: playItem {id} (a song of the queue), browse (the home screen), search {q}, open {kind, id} (a card), typing (the TV
+  // is searching: the phone may type), shuffle, repeat.
 }
 
 /// The service name the TV is found by on the network.

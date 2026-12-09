@@ -5,6 +5,7 @@ library;
 
 import 'dart:async';
 
+import '../../core/models/enums.dart' show RepeatMode;
 import '../../core/protocol/protocol.dart';
 import '../player/queue_aware_engine.dart';
 import '../karaoke/stage_lyrics.dart';
@@ -12,10 +13,11 @@ import '../player/playback_log.dart';
 import '../player/queue/playable_song.dart';
 import '../player/server/player_library.dart';
 import 'cast_ports.dart';
+import 'tv_catalogue.dart';
 import 'tv_protocol.dart';
 
 class TvCastController {
-  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.pauseAtEnd = false, this.resendEvery = const Duration(seconds: 4)});
+  TvCastController({required this.engine, required this.server, required this.link, required this.library, this.pauseAtEnd = false, this.resendEvery = const Duration(seconds: 4), this.skin, this.catalogue, this.onTyping});
 
   final QueueAwareEngine engine;
   final CastSource server;
@@ -26,6 +28,14 @@ class TvCastController {
 
   /// Where the words of a song come from.
   final PlayerLibrary library;
+
+  /// The colours the owner chose (told to the TV so its screens match), what the TV browses and chooses from, and what happens when the
+  /// TV's search box wants the phone's keyboard.
+  final Map<String, Object?> Function()? skin;
+  final TvCatalogue? catalogue;
+  final void Function()? onTyping;
+  int _queueRev = -1;
+  int _queueAt = -2;
   final Duration resendEvery;
 
   StreamSubscription<PlaybackState>? _states;
@@ -63,7 +73,34 @@ class TvCastController {
     _backs = link.back.listen(_cameBack);
     _timer = Timer.periodic(resendEvery, (_) => _resend());
     unawaited(link.lost.then((_) => stop()));
+    _sendSkin();
     _changed(engine.state);
+    // The TV shows its home screen as soon as it has something to choose from.
+    unawaited(_browse());
+  }
+
+  void _sendSkin() {
+    final s = skin?.call();
+    if (s != null) link.send(TvTo.skin, s);
+  }
+
+  /// What follows the song that is playing, for the TV's queue card (only when it changed).
+  void _sendQueue({bool force = false}) {
+    try {
+      final q = engine.queueSnapshot();
+      if (!force && q.revision == _queueRev && q.currentIndex == _queueAt) return;
+      _queueRev = q.revision;
+      _queueAt = q.currentIndex;
+      final after = q.items.skip(q.currentIndex + 1).take(30);
+      link.send(TvTo.castQueue, {
+        'name': 'Next in the queue',
+        'items': [
+          for (final i in after) {'id': i.queueItemId, 't': i.song.title, 'a': i.song.artist, if (i.song.id > 0) 'art': server.artAt(i.song.id)},
+        ],
+      });
+    } catch (_) {
+      // No queue to show: the card stays empty.
+    }
   }
 
   int _expectedMs() => _refMs + (_playing ? (DateTime.now().difference(_refAt).inMilliseconds * _speed).round() : 0);
@@ -113,6 +150,7 @@ class TvCastController {
         ..._fades,
       });
       unawaited(_sendLyrics(song, key, s.durationSeconds));
+      _sendQueue(force: true);
       _sendNext();
       return;
     }
@@ -126,6 +164,7 @@ class TvCastController {
       _refAt = DateTime.now();
       link.send(TvTo.castState, {'positionMs': ms, 'playing': s.isPlaying, 'volume': s.volume, 'speed': s.speed, ..._fades});
     }
+    _sendQueue();
     _sendNext();
   }
 
@@ -179,6 +218,7 @@ class TvCastController {
   void _cameBack(bool sendSong) {
     if (!_on) return;
     _seenClock = null;
+    _sendSkin();
     if (!sendSong) {
       _resend();
       return;
@@ -207,8 +247,60 @@ class TvCastController {
         unawaited(engine.seek((s.positionSeconds - 10).clamp(0, s.durationSeconds)));
       case 'seekForward':
         unawaited(engine.seek((s.positionSeconds + 10).clamp(0, s.durationSeconds)));
+      case 'playItem':
+        final id = (m['id'] as num?)?.toInt();
+        if (id != null) unawaited(engine.playQueueItem(id));
+      case 'shuffle':
+        unawaited(engine.setShuffle(!engine.queueSnapshot().shuffle));
+      case 'repeat':
+        final mode = engine.queueSnapshot().repeat;
+        unawaited(engine.setRepeatMode(mode == RepeatMode.off ? RepeatMode.queue : mode == RepeatMode.queue ? RepeatMode.one : RepeatMode.off));
+      case 'browse':
+        unawaited(_browse());
+      case 'search':
+        unawaited(_search((m['q'] as String?) ?? ''));
+      case 'open':
+        unawaited(_open(m['kind'] as String?, '${m['id']}'));
+      case 'typing':
+        onTyping?.call();
     }
   }
+
+  Future<void> _browse() async {
+    final c = catalogue;
+    if (c == null || !_on) return;
+    final rows = await c.home();
+    if (_on) link.send(TvTo.catalogue, {'rows': rows});
+  }
+
+  Future<void> _search(String q) async {
+    final c = catalogue;
+    if (c == null || !_on) return;
+    final cards = await c.search(q);
+    if (_on) link.send(TvTo.results, {'q': q, 'cards': cards});
+  }
+
+  Future<void> _open(String? kind, String id) async {
+    final c = catalogue;
+    if (c == null || !_on || kind == null) return;
+    try {
+      await c.open(kind, id);
+    } catch (_) {
+      // A card that is gone (a list deleted meanwhile): nothing happens.
+    }
+  }
+
+  /// A Tube-oke list for the TV to play itself (the phone's own music waits).
+  Future<void> playYt(String name, List<String> ids) async {
+    if (!_on || ids.isEmpty) return;
+    try {
+      await engine.pause();
+    } catch (_) {}
+    link.send(TvTo.ytPlay, {'name': name, 'ids': ids.take(tvMostVideos).toList()});
+  }
+
+  /// What the phone typed for the TV's search box.
+  void typed(String q) => link.send(TvTo.searchText, {'q': q});
 
   /// The music comes back to this phone's speaker ([pause]: paused; by default as [pauseAtEnd] says).
   Future<void> stop({bool? pause}) async {
@@ -219,6 +311,7 @@ class TvCastController {
     await _asks?.cancel();
     await _backs?.cancel();
     if (!link.isLost) link.send(TvTo.castStop);
+    if (!link.isLost) link.send(TvTo.ytStop);
     if (pause ?? pauseAtEnd) {
       // Before the sound is given back, so none of it comes out here.
       try {

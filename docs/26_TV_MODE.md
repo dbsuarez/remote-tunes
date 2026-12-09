@@ -62,3 +62,10 @@ A locked phone or a Wi-Fi hiccup can close the socket with no goodbye. Neither s
 - The phone (`TvLink`) tries again every 2 s for 60 s with its token. `lost` completes only when it gives up. `back` tells the music cast and the karaoke engine whether to send the song again.
 - A deliberate end is said: the TV sends `bye` (Back on the TV, or another phone took over) and the phone does not come back; the phone sends `bye` when it leaves.
 - A TV of an older version does not say `holds`, and the phone gives up at once, as before.
+
+## The TV screens (added in 1.0.86; design in docs/tv_screen_design.md)
+- **Canvas:** every TV screen is drawn on a 1920 x 1080 picture, scaled into a 5% margin (`_tvSafe`, `tv-fit`), so a TV that cuts its edges loses nothing.
+- **Skin:** the phone sends the owner's skin (`TvTo.skin`, `skinToTv`/`skinFromTv` in `tv_models.dart`) when the cast starts and after a broken line; the TV keeps the last (`tv_skin` in its preferences) and draws every new screen with it.
+- **Now playing** (`tv_now_playing.dart`): the cover over a blurred copy of itself, song and artist, time, round buttons (previous, play, next, shuffle, repeat) and pills: Lyrics (the words beside the song), Queue (the card "Next in the queue", from `TvTo.castQueue`; OK plays that song with the ask `playItem`), Dark mode. Back closes an open pill first (`registerBack`).
+- **Home and search** (`tv_home.dart`): shown when a phone is linked, nothing plays and the phone has sent rows (`TvTo.catalogue`, built by `TvCatalogue`: Tube-oke lists, playlists, recently played, new). Cards ask `open {kind, id}`; search asks `search {q}` and gets `TvTo.results`. The TV types on its own on-screen keyboard (the TextField) or the phone does (`typing` ask opens a box on the phone; `TvTo.searchText` fills the TV's box).
+- **Tube-oke** (`tv_youtube.dart`): `TvTo.ytPlay {name, ids}` and the TV runs `WebViewYtPlayer` full screen, with a bar of buttons on a key press. The phone sends it from a Tube-oke card on the TV's home, or from the phone's Tube-oke menu *Play a list on the TV* (`MusicCast.sendYt`). The phone's own music is paused; ending the cast sends `ytStop`.

@@ -11,15 +11,22 @@ import 'package:go_router/go_router.dart';
 import '../../core/router/app_router.dart';
 import '../../core/widgets/place_row.dart';
 import '../../providers/connection_providers.dart';
+import '../../providers/providers.dart' show settingsProvider;
 import '../../providers/shell_providers.dart';
 import '../computer/computer_screen.dart';
 import '../controller/controller_client.dart';
 import '../player/player_core.dart';
 import '../tv/music_cast.dart';
+import '../tv/tv_models.dart';
+import '../../data/repositories/settings_repository.dart';
 
 /// The music on a TV: kept for as long as the app runs, whatever screen is shown.
 final musicCastProvider = Provider.family<MusicCast, PlayerCore>((ref, core) {
-  final cast = MusicCast(engine: core.engine, library: core.library);
+  final cast = MusicCast(
+    engine: core.engine,
+    library: core.library,
+    skin: () => skinToTv((ref.read(settingsProvider).valueOrNull ?? const AppSettings()).skin),
+  );
   ref.onDispose(cast.dispose);
   return cast;
 });

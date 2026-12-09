@@ -11,14 +11,19 @@ import '../player/queue_aware_engine.dart';
 import '../player/server/player_library.dart';
 import 'cast_file_server.dart';
 import 'tv_cast_controller.dart';
+import 'tv_catalogue.dart';
 import 'tv_link.dart';
 import 'tv_picker.dart';
 
 class MusicCast extends ChangeNotifier implements CastControl {
-  MusicCast({required this.engine, required this.library, this.connect = connectToTvLink});
+  MusicCast({required this.engine, required this.library, this.connect = connectToTvLink, this.skin});
 
   final QueueAwareEngine engine;
   final PlayerLibrary library;
+
+  /// The colours the owner chose, to tell the TV (see `skinToTv`).
+  final Map<String, Object?> Function()? skin;
+  BuildContext? _screen;
 
   /// Finds a TV and connects (a test passes its own).
   final Future<TvLink?> Function(BuildContext context) connect;
@@ -28,6 +33,14 @@ class MusicCast extends ChangeNotifier implements CastControl {
 
   @override
   String? get tv => _cast?.tv;
+
+  /// Sends a Tube-oke list to the TV that is linked (false: there is none).
+  Future<bool> sendYt(String name, List<String> ids) async {
+    final cast = _cast;
+    if (cast == null || ids.isEmpty) return false;
+    await cast.playYt(name, ids);
+    return true;
+  }
 
   @override
   Future<void> toggle(BuildContext context) async {
@@ -40,9 +53,20 @@ class MusicCast extends ChangeNotifier implements CastControl {
     }
     // Taken now: the button that was pressed may be gone by the time the TV is.
     final messenger = ScaffoldMessenger.maybeOf(context);
+    _screen = context;
     final link = await connect(context);
     if (link == null || _gone) return;
-    final cast = TvCastController(engine: engine, server: CastFileServer(library), link: link, library: library);
+    final server = CastFileServer(library);
+    late final TvCastController cast;
+    cast = TvCastController(
+      engine: engine,
+      server: server,
+      link: link,
+      library: library,
+      skin: skin,
+      catalogue: TvCatalogue(library: library, engine: engine, server: server, link: link),
+      onTyping: () => _type(cast),
+    );
     _cast = cast;
     notifyListeners();
     await cast.start();
@@ -52,6 +76,20 @@ class MusicCast extends ChangeNotifier implements CastControl {
       _cast = null;
       notifyListeners();
     }));
+  }
+
+  /// The TV is searching and asks for this phone's keyboard: a box whose words go to the TV's search box as they are typed.
+  void _type(TvCastController cast) {
+    final screen = _screen;
+    if (screen == null || !screen.mounted) return;
+    unawaited(showDialog<void>(
+      context: screen,
+      builder: (_) => AlertDialog(
+        title: Text('Type for ${cast.tv}'),
+        content: TextField(key: const Key('tv-type'), autofocus: true, onChanged: cast.typed, textInputAction: TextInputAction.search, decoration: const InputDecoration(hintText: 'What to look for')),
+        actions: [TextButton(onPressed: () => Navigator.of(screen, rootNavigator: true).pop(), child: const Text('Done'))],
+      ),
+    ));
   }
 
   @override

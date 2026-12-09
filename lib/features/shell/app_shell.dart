@@ -356,7 +356,11 @@ class _AppShellState extends ConsumerState<AppShell> {
             : () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => YouTubeScreen(
                       name: ref.read(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,
-                      beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause()),
+                      beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
+                      sendToTv: (name, ids) async {
+                        final core = await ref.read(playerCoreProvider.future);
+                        return ref.read(musicCastProvider(core)).sendYt(name, ids);
+                      }),
                 )),
         onComputer: remote
             ? null
