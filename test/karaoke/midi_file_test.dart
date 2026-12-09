@@ -72,6 +72,25 @@ void main() {
     expect(f.lines.map((l) => l.text), ['w0w1w2w3w4', 'Fivew6w7w8w9']);
   });
 
+  test('a file with phonetic Lyric events and real words in text events shows the real words', () {
+    const phonemes = ['DHUX', 'mUWd', 'IHz', 'rAYt', 'DHUX', 'spER', 'IHts', 'UXp', 'wIR', 'hIR'];
+    final f = MidiFile.parse(smf(metas: [
+      (0, 1, '@KMIDI KARAOKE FILE'),
+      for (var i = 0; i < phonemes.length; i++) (480 + i * 10, 5, phonemes[i]),
+      for (var i = 0; i < 10; i++) (480 + i * 10, 1, i == 0 ? r'\The' : i == 5 ? '/mood' : ' w$i'),
+    ]));
+    expect(f.lines.map((l) => l.text).join(' '), isNot(contains('mUWd')));
+    expect(f.lines.first.text, startsWith('The'));
+  });
+
+  test('ordinary Lyric events with a few capitals are not taken for phonetic ones', () {
+    final f = MidiFile.parse(smf(metas: [
+      for (var i = 0; i < 10; i++) (480 + i * 10, 5, i % 5 == 0 ? 'Hello' : 'world'),
+      for (var i = 0; i < 10; i++) (480 + i * 10, 1, 'x$i'),
+    ]));
+    expect(f.lines.first.text, contains('Hello'));
+  });
+
   test('moving the key shifts the notes but not the drums, and 0 gives the same file', () {
     final f = MidiFile.parse(smf(note: 60));
     final up = MidiFile.parse(f.transposed(2));

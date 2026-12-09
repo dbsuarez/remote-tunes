@@ -485,10 +485,19 @@ class _SoundsSheetState extends State<_SoundsSheet> {
               ),
             if (_busy) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinearProgressIndicator(key: const Key('karaoke-sf-progress'), value: _done)),
             if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(_error!, style: TextStyle(color: theme.colorScheme.error))),
+            // The soundfonts put in RemoteTunes/SF on the phone: listed by themselves.
+            for (final (i, path) in soundfontsIn().indexed)
+              ListTile(
+                key: Key('karaoke-sf-file-$i'),
+                leading: Icon(_choice.kind == SoundfontKind.own && _choice.path == path ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded),
+                title: Text(path.split(RegExp(r'[\\/]')).last, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: const Text('From the RemoteTunes/SF folder.'),
+                onTap: () => _pick(SoundfontChoice(SoundfontKind.own, path)),
+              ),
             radio(
               SoundfontKind.own,
-              'A file of your own',
-              _choice.kind == SoundfontKind.own ? _choice.label : 'Choose an .sf2 or .sf3 file.',
+              'Another file',
+              _choice.kind == SoundfontKind.own && !soundfontsIn().contains(_choice.path) ? _choice.label : 'Choose an .sf2 or .sf3 file from anywhere.',
               onTap: _own,
             ),
             Padding(

@@ -7,7 +7,8 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 - **The TV browses your library:** a *Library* tab with Playlists, Artists, Albums, Genres, Years, Folders, Favourites, Recent and All songs, all moved with the remote. A list starts with *Play all* and *Shuffle*; OK on a song plays from there; small buttons put a song next in the queue or at the end. Long lists load as you go. Back goes up one level.
 - **Karaoke song pack:** thousands of karaoke songs in one pack (two files) instead of thousands of loose files, each with a song number. Put them in the folder `RemoteTunes/Karaoke` at the root of the phone and the Karaoke screen finds them by itself. Search works by title, artist or number.
-- **Background videos:** `.vob` files can be chosen as the lyrics background.
+- **Your own folders on the phone:** the app reads `RemoteTunes/BGV` (background videos, `.vob`, `.mpg` and the usual ones, folders inside too), `RemoteTunes/BGP` (background pictures) and `RemoteTunes/SF` (soundfonts) by itself. They are listed under *BGV videos…*, *BGP pictures…* (Behind the words) and in Karaoke > Sounds. *Other video…* and *Other picture…* still browse for extra ones.
+- **Karaoke words:** a song that keeps its words twice, once as ordinary text and once as phonetic spelling for a singing synthesizer (like `mUWd`, `rAYt`), now shows the real words.
 - **Tube-oke lists** are saved and opened with the app's own file browser, not Android's.
 
 ## 1.0.87 — A TV screen from the menu

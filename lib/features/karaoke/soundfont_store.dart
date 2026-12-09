@@ -90,6 +90,25 @@ const downloadableFonts = [fluidR3Font, fluidR3StereoFont, museScoreFont];
 
 enum SoundfontKind { bundled, fluidR3, fluidR3Stereo, museScore, own }
 
+/// The folder the app reads soundfonts from by itself (the `.sf2` and `.sf3` files in it), beside Downloads, Music and so on.
+const defaultSoundfontFolder = '/storage/emulated/0/RemoteTunes/SF';
+
+/// The soundfont files in [folder], by name (empty when there is no such folder).
+List<String> soundfontsIn([String folder = defaultSoundfontFolder]) {
+  try {
+    final dir = Directory(folder);
+    if (!dir.existsSync()) return const [];
+    final found = [
+      for (final e in dir.listSync(followLinks: false))
+        if (e is File && const {'sf2', 'sf3'}.contains(e.path.split('.').last.toLowerCase())) e.path,
+    ];
+    found.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return found;
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// Which sounds the player uses.
 class SoundfontChoice {
   const SoundfontChoice(this.kind, [this.path]);

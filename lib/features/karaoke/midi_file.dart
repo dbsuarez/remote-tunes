@@ -356,8 +356,11 @@ class MidiFile {
     if (tempos.isEmpty || tempos.first.$1 != 0) tempos.insert(0, (0, 500000));
 
     // The words: Lyric events when there are some, otherwise the track with the most text.
+    // Some files also keep the words as phonetic spelling for a singing synthesizer ("DHUX mUWd IHz rAYt"): those are not shown
+    // when the file has its words as ordinary text too.
     var source = lyricEvents;
-    if (source.length < 8) {
+    final phonetic = _looksPhonetic(lyricEvents);
+    if (source.length < 8 || phonetic) {
       source = const [];
       for (final events in textByTrack.values) {
         if (events.length > source.length) source = events;
@@ -378,6 +381,23 @@ class MidiFile {
       artist: artist,
       noteBytes: Int32List.fromList(noteBytes),
     );
+  }
+
+  /// Whether the texts are phoneme spellings: many pieces with letters in an irregular case (`mUWd`, `rAYt`, `spER`), which
+  /// real words hardly ever have (a word is all lower case, all capitals, or one capital then lower case).
+  static bool _looksPhonetic(List<(int, String)> events) {
+    var words = 0;
+    var odd = 0;
+    for (final (_, text) in events) {
+      final t = text.replaceAll(RegExp('[^A-Za-z]'), '');
+      if (t.length < 2) continue;
+      words++;
+      final lower = t == t.toLowerCase();
+      final upper = t == t.toUpperCase();
+      final capitalized = t.substring(0, 1) == t.substring(0, 1).toUpperCase() && t.substring(1) == t.substring(1).toLowerCase();
+      if (!lower && !upper && !capitalized) odd++;
+    }
+    return words >= 8 && odd / words >= 0.25;
   }
 
   static String _decode(List<int> body) {

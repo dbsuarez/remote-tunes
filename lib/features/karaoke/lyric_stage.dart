@@ -777,7 +777,11 @@ class _Outlined extends StatelessWidget {
 
 /// The choice of what is behind the words, and how dark it is.
 class BackdropSheet extends StatefulWidget {
-  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false});
+  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false, this.bgvFolder = StageBackdrop.defaultBgvFolder, this.bgpFolder = StageBackdrop.defaultBgpFolder});
+
+  /// The folder whose videos are listed by themselves (a test points it elsewhere).
+  final String bgvFolder;
+  final String bgpFolder;
 
   final StageBackdrop current;
 
@@ -802,6 +806,76 @@ class _BackdropSheetState extends State<BackdropSheet> {
   }
 
   void _use(StageBackdrop b) => setState(() => _b = b);
+
+  /// The files of a default folder (BGV videos, BGP pictures), read when this is opened: one tap uses one.
+  Future<void> _pickFrom({
+    required List<String> files,
+    required String root,
+    required String title,
+    required String emptyText,
+    required BackdropKind kind,
+    required IconData icon,
+    required String listKey,
+  }) async {
+    final base = root.replaceAll(RegExp(r'[\\/]'), '/');
+    String folderOf(String path) {
+      final rel = path.replaceAll(RegExp(r'[\\/]'), '/').replaceFirst(base, '').replaceFirst(RegExp('^/'), '');
+      final i = rel.lastIndexOf('/');
+      return i < 0 ? '' : rel.substring(0, i);
+    }
+
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: files.isEmpty
+            ? Text(emptyText)
+            : SizedBox(
+                width: double.maxFinite,
+                child: ListView.builder(
+                  key: Key(listKey),
+                  shrinkWrap: true,
+                  itemCount: files.length,
+                  itemBuilder: (_, i) {
+                    final path = files[i];
+                    final folder = folderOf(path);
+                    return ListTile(
+                      key: ValueKey('$listKey-$i'),
+                      dense: true,
+                      selected: _b.kind == kind && _b.path == path,
+                      leading: Icon(icon),
+                      title: Text(path.split(RegExp(r'[\\/]')).last, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: folder.isEmpty ? null : Text(folder),
+                      onTap: () => Navigator.pop(ctx, path),
+                    );
+                  },
+                ),
+              ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+    if (chosen != null) _use(_b.copyWith(kind: kind, path: chosen, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
+  }
+
+  Future<void> _pickBgv() => _pickFrom(
+        files: StageBackdrop.bgvVideos(widget.bgvFolder),
+        root: widget.bgvFolder,
+        title: 'Background videos',
+        emptyText: 'No videos found in ${widget.bgvFolder}. Put them there (folders inside are read too).',
+        kind: BackdropKind.video,
+        icon: Icons.movie_rounded,
+        listKey: 'bgv-list',
+      );
+
+  Future<void> _pickBgp() => _pickFrom(
+        files: StageBackdrop.bgpPictures(widget.bgpFolder),
+        root: widget.bgpFolder,
+        title: 'Background pictures',
+        emptyText: 'No pictures found in ${widget.bgpFolder}. Put them there (folders inside are read too).',
+        kind: BackdropKind.picture,
+        icon: Icons.image_rounded,
+        listKey: 'bgp-list',
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -844,12 +918,14 @@ class _BackdropSheetState extends State<BackdropSheet> {
                 for (final (path, name) in StageBackdrop.presets)
                   tile('bd-${name.toLowerCase()}', name, Icons.image_rounded, _b.kind == BackdropKind.asset && _b.path == path,
                       () => _use(_b.copyWith(kind: BackdropKind.asset, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0))),
+                tile('bd-bgp', 'BGP pictures…', Icons.photo_library_rounded, false, _pickBgp),
+                tile('bd-bgv', 'BGV videos…', Icons.video_library_rounded, false, _pickBgv),
                 if (widget.pickFile != null) ...[
-                  tile('bd-picture', _b.kind == BackdropKind.picture ? 'My picture (change)' : 'My picture…', Icons.photo_rounded, _b.kind == BackdropKind.picture, () async {
+                  tile('bd-picture', _b.kind == BackdropKind.picture ? 'Other picture (change)' : 'Other picture…', Icons.photo_rounded, _b.kind == BackdropKind.picture, () async {
                     final path = await widget.pickFile!(StageBackdrop.pictureExtensions, 'Choose a picture');
                     if (path != null) _use(_b.copyWith(kind: BackdropKind.picture, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
                   }),
-                  tile('bd-video', _b.kind == BackdropKind.video ? 'My video (change)' : 'My video…', Icons.movie_rounded, _b.kind == BackdropKind.video, () async {
+                  tile('bd-video', _b.kind == BackdropKind.video ? 'Other video (change)' : 'Other video…', Icons.movie_rounded, _b.kind == BackdropKind.video, () async {
                     final path = await widget.pickFile!(StageBackdrop.videoExtensions, 'Choose a video');
                     if (path != null) _use(_b.copyWith(kind: BackdropKind.video, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
                   }),

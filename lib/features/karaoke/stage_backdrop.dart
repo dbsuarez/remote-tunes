@@ -111,7 +111,33 @@ class StageBackdrop {
   ];
 
   static const pictureExtensions = {'jpg', 'jpeg', 'png', 'webp'};
-  static const videoExtensions = {'mp4', 'mkv', 'webm', 'mov', '3gp', 'm4v', 'vob'};
+  static const videoExtensions = {'mp4', 'mkv', 'webm', 'mov', '3gp', 'm4v', 'vob', 'mpg', 'mpeg'};
+
+  /// The folders the app reads background videos (BGV) and pictures (BGP) from by itself, subfolders too, beside Downloads, Music
+  /// and so on. Browsing is only for extra ones.
+  static const defaultBgvFolder = '/storage/emulated/0/RemoteTunes/BGV';
+  static const defaultBgpFolder = '/storage/emulated/0/RemoteTunes/BGP';
+
+  /// The videos in [folder] and the folders under it, sorted by path (empty when there is no such folder).
+  static List<String> bgvVideos([String folder = defaultBgvFolder]) => _filesUnder(folder, videoExtensions);
+
+  /// The pictures in [folder] and the folders under it.
+  static List<String> bgpPictures([String folder = defaultBgpFolder]) => _filesUnder(folder, pictureExtensions);
+
+  static List<String> _filesUnder(String folder, Set<String> extensions) {
+    try {
+      final dir = Directory(folder);
+      if (!dir.existsSync()) return const [];
+      final found = [
+        for (final e in dir.listSync(recursive: true, followLinks: false))
+          if (e is File && extensions.contains(e.path.split('.').last.toLowerCase())) e.path,
+      ];
+      found.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      return found;
+    } catch (_) {
+      return const [];
+    }
+  }
 
   static const _key = 'lyric_stage_backdrop';
   static const _portraitKey = 'lyric_stage_backdrop_portrait';

@@ -1,0 +1,85 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
+import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  late Directory dir;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    dir = Directory.systemTemp.createTempSync('default_folders');
+  });
+  tearDown(() => dir.deleteSync(recursive: true));
+
+  File touch(String rel) => File('${dir.path}/$rel')
+    ..createSync(recursive: true)
+    ..writeAsBytesSync([1, 2, 3]);
+
+  test('the BGV folder is read by itself, folders inside too, and vob and mpg count as videos', () {
+    touch('BGV/View/001.vob');
+    touch('BGV/3D/002.MPG');
+    touch('BGV/loose.mp4');
+    touch('BGV/notes.txt');
+    final found = StageBackdrop.bgvVideos('${dir.path}/BGV').map((p) => p.replaceAll(RegExp(r'[\\/]'), '/').split('BGV/').last).toList();
+    expect(found, ['3D/002.MPG', 'loose.mp4', 'View/001.vob']);
+    expect(StageBackdrop.bgvVideos('${dir.path}/nothing'), isEmpty);
+  });
+
+  test('the BGP folder gives pictures, the SF folder soundfonts', () {
+    touch('BGP/a.jpg');
+    touch('BGP/more/b.PNG');
+    touch('BGP/clip.mp4');
+    touch('SF/Big One.sf2');
+    touch('SF/other.SF3');
+    touch('SF/readme.txt');
+    expect(StageBackdrop.bgpPictures('${dir.path}/BGP').length, 2);
+    expect(soundfontsIn('${dir.path}/SF').map((p) => p.split(RegExp(r'[\\/]')).last), ['Big One.sf2', 'other.SF3']);
+  });
+
+  testWidgets('the background sheet lists the BGV videos and one tap uses one', (tester) async {
+    touch('BGV/View/001.vob');
+    touch('BGV/Event/005.vob');
+    StageBackdrop? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            key: const Key('open'),
+            onPressed: () async => result = await showModalBottomSheet<StageBackdrop>(
+              context: context,
+              isScrollControlled: true,
+              builder: (_) => BackdropSheet(current: const StageBackdrop(), bgvFolder: '${dir.path}/BGV', bgpFolder: '${dir.path}/BGP'),
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-bgv')));
+    await tester.tap(find.byKey(const Key('bd-bgv')));
+    await tester.pumpAndSettle();
+    expect(find.text('005.vob'), findsOneWidget);
+    expect(find.text('Event'), findsOneWidget, reason: 'its folder under it');
+    await tester.tap(find.byKey(const ValueKey('bgv-list-0')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-done')));
+    await tester.tap(find.byKey(const Key('bd-done')));
+    await tester.pumpAndSettle();
+    expect(result?.kind, BackdropKind.video);
+    expect(result?.path?.replaceAll(RegExp(r'[\\/]'), '/').endsWith('BGV/Event/005.vob'), isTrue);
+    // No pictures there: a message, not an empty list.
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('bd-bgp')));
+    await tester.tap(find.byKey(const Key('bd-bgp')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No pictures found'), findsOneWidget);
+  });
+}
