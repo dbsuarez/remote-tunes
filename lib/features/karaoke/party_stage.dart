@@ -130,6 +130,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _toastTimer?.cancel();
     _infoTimer?.cancel();
     _info.dispose();
+    _count.dispose();
     _rotateTimer?.cancel();
     unawaited(_voice?.dispose());
     _advance?.cancel();
@@ -175,7 +176,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (now.$1 && now.$2 > 0) {
       _rotateTimer = Timer.periodic(
         Duration(seconds: now.$2),
-        (_) => _bgvDue = true,
+        (_) {
+          // With nothing playing the picture changes at once; during a song it waits.
+          if (_song == null) {
+            _rotateBgv();
+          } else {
+            _bgvDue = true;
+          }
+        },
       );
     }
   }
@@ -309,6 +317,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       setState(() {
         _result = null;
         _song = null;
+        _loading = false;
         _lines = const [];
       });
     }
@@ -343,6 +352,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Future<void> _teardown() async {
     _infoTimer?.cancel();
+    if (mounted) _count.value = 0;
     final s = _session;
     _session = null;
     if (s == null) return;
@@ -415,7 +425,17 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _now.value = (title: title, singer: who);
       widget.onNow?.call(path);
       setState(() {});
-      await session.start(await widget.store.choice());
+      final choice = await widget.store.choice();
+      if (_rules.countdown) {
+        for (var n = 3; n >= 1; n--) {
+          if (!mounted || !identical(_session, session)) return;
+          _count.value = n;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        _count.value = 0;
+        if (!mounted || !identical(_session, session)) return;
+      }
+      await session.start(choice);
       _armHide();
     } on MidiFormatException catch (e) {
       _error = e.message;
@@ -688,6 +708,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             const Center(child: CircularProgressIndicator(color: partyPink)),
           // The name and the artist of the song, in the middle, as it starts.
           if (s != null && !_loading && _song != null) _intro(_song!),
+          _countdown(),
         ],
         if (_result != null) Center(child: _scoreCard(context, _result!)),
         SafeArea(
@@ -826,6 +847,22 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// How long the song's name stays in the middle of the screen as it starts.
   static const _introMs = 8000;
 
+  Widget _countdown() => IgnorePointer(
+    child: ValueListenableBuilder<int>(
+      valueListenable: _count,
+      builder: (_, n, __) => n == 0
+          ? const SizedBox.shrink()
+          : Center(
+              child: PartyStroked(
+                '$n',
+                size: 140,
+                color: _yellow,
+                key: const Key('party-countdown'),
+              ),
+            ),
+    ),
+  );
+
   Widget _intro(PartySong song) => IgnorePointer(
     child: ValueListenableBuilder<int>(
       valueListenable: _position,
@@ -867,6 +904,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   // ---- the line at the top: now playing and what is reserved, taking turns ----
 
   /// Seconds the song has been going, less the time its name is in the middle (the line starts when that is over).
+  /// 3, 2, 1 before a song (0: not counting).
+  final _count = ValueNotifier<int>(0);
   final _info = ValueNotifier<int>(-(_introMs ~/ 1000));
   Timer? _infoTimer;
 

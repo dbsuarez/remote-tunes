@@ -36,7 +36,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     engine = FakeKaraokeEngine();
     res = KaraokeReservations();
-    rules = PartyRules(reservations: res, random: Random(4))..hideButtons = 0; // most tests do not want the buttons to hide
+    rules = PartyRules(reservations: res, random: Random(4))..hideButtons = 0
+      ..countdown = false; // most tests do not want the buttons to hide
     server = _QuietServer(res, rules);
     nowPlaying = [];
     said.clear();
@@ -599,6 +600,25 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('a countdown 3-2-1 comes before the song when it is on', (tester) async {
+    rules.countdown = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester, rounds: 8);
+    final seen = <String>[];
+    for (var i = 0; i < 4; i++) {
+      final f = find.byKey(const Key('party-countdown'));
+      if (f.evaluate().isNotEmpty) seen.add('x');
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(seen, isNotEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('party-countdown')), findsNothing);
+    await finish(tester);
+  });
+
   testWidgets('the settings offer the rotation and how long a video stays', (tester) async {
     await open(tester);
     await tester.tap(find.byKey(const Key('party-host-button')));
@@ -716,6 +736,25 @@ void main() {
     }
     expect(rules.hideButtons, 0);
     expect(tester.widget<Text>(find.byKey(const Key('ps-hide-value'))).data, 'Never');
+    await finish(tester);
+  });
+
+  testWidgets('the settings turn the countdown off and step the guest page port', (tester) async {
+    rules.countdown = true;
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-settings')));
+    await ui(tester);
+    await tester.ensureVisible(find.byKey(const Key('ps-countdown')));
+    await tester.tap(find.byKey(const Key('ps-countdown')));
+    await tester.pump();
+    expect(rules.countdown, isFalse);
+    await tester.ensureVisible(find.byKey(const Key('ps-port-plus')));
+    expect(tester.widget<Text>(find.byKey(const Key('ps-port-value'))).data, '8080');
+    await tester.tap(find.byKey(const Key('ps-port-plus')));
+    await tester.pump();
+    expect(rules.port, 8081);
     await finish(tester);
   });
 

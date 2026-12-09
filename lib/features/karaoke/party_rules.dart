@@ -102,6 +102,13 @@ class PartyRules extends ChangeNotifier {
   /// Each number tapped on the keypad is said aloud while nothing is playing or waiting (needs RemoteTunes/Vocal Numbers).
   bool speakNumbers = true;
 
+  /// The door the guests' page opens on (the next free one is used when it is busy). Takes effect when the party starts.
+  int port = 8080;
+  static const ports = [8080, 8081, 8088, 8888, 9090];
+
+  /// A 3-2-1 on the stage before each song starts.
+  bool countdown = true;
+
   /// The background videos (RemoteTunes/BGV) take turns: a new one with each song, or after [bgvEvery] seconds.
   bool bgvRotate = false;
 
@@ -263,6 +270,8 @@ class PartyRules extends ChangeNotifier {
       autoScore = p.getBool('${_prefix}auto') ?? autoScore;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
+      countdown = p.getBool('${_prefix}countdown') ?? countdown;
+      port = p.getInt('${_prefix}port') ?? port;
       hideButtons = p.getInt('${_prefix}hide') ?? hideButtons;
       bgvRotate = p.getBool('${_prefix}bgv') ?? bgvRotate;
       bgvEvery = p.getInt('${_prefix}bgv_every') ?? bgvEvery;
@@ -285,6 +294,8 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}auto', autoScore);
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}speak', speakNumbers);
+      await p.setBool('${_prefix}countdown', countdown);
+      await p.setInt('${_prefix}port', port);
       await p.setInt('${_prefix}hide', hideButtons);
       await p.setBool('${_prefix}bgv', bgvRotate);
       await p.setInt('${_prefix}bgv_every', bgvEvery);

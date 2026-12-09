@@ -623,6 +623,7 @@ class _PartySettings extends StatelessWidget {
             toggle(const Key('ps-dups'), 'Prevent duplicates', 'A singer cannot reserve the same song twice.', rules.preventDuplicates, (v) => rules.preventDuplicates = v),
             toggle(const Key('ps-first'), 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
+            toggle(const Key('ps-countdown'), 'Countdown 3-2-1', 'Three seconds of 3, 2, 1 on the stage before a song starts.', rules.countdown, (v) => rules.countdown = v),
             toggle(const Key('ps-remove'), 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
             stepper(
               label: 'Hide the buttons',
@@ -639,6 +640,24 @@ class _PartySettings extends StatelessWidget {
               onPlus: () {
                 final i = PartyRules.hideTimes.indexOf(rules.hideButtons);
                 rules.hideButtons = PartyRules.hideTimes[i < 0 ? 0 : (i >= PartyRules.hideTimes.length - 1 ? i : i + 1)];
+                rules.changed();
+              },
+            ),
+            stepper(
+              label: 'Guest page port',
+              help: 'The number after the address in the invite. Applies the next time the party starts; a busy one is skipped.',
+              value: '${rules.port}',
+              minus: const Key('ps-port-minus'),
+              plus: const Key('ps-port-plus'),
+              valueKey: const Key('ps-port-value'),
+              onMinus: () {
+                final i = PartyRules.ports.indexOf(rules.port);
+                rules.port = PartyRules.ports[i <= 0 ? 0 : i - 1];
+                rules.changed();
+              },
+              onPlus: () {
+                final i = PartyRules.ports.indexOf(rules.port);
+                rules.port = PartyRules.ports[i < 0 ? 0 : (i >= PartyRules.ports.length - 1 ? i : i + 1)];
                 rules.changed();
               },
             ),

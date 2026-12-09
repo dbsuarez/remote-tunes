@@ -179,6 +179,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         reservations: _reservations,
         rules: _rules,
         server: _party,
+        port: _rules.port,
         songs: _partySongs(),
         onNow: (p) => _singingNow = p,
         onSounds: _sounds,
@@ -193,7 +194,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     ));
   }
 
-  Future<void> _invite() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PartyInviteSheet(server: _party));
+  Future<void> _invite() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PartyInviteSheet(server: _party, port: _rules.port));
 
   /// The numbered songs of RemoteTunes/MyKarMid by number.
   Map<int, String> _custom = const {};
