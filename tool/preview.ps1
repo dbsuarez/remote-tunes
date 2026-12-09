@@ -24,6 +24,11 @@ $name = (& $adb shell dumpsys package $package | Select-String -Pattern 'version
 # The preview keeps the phone's real version name: the app's own updater compares names, and a name that is
 # not a version number (like 'preview') would stop it from ever offering a GitHub release.
 $versionName = $name.Matches[0].Groups[1].Value
+# An older preview may have left the name 'preview' on the phone: then the latest release's name is used instead.
+if ($versionName -notmatch '^\d+\.\d+\.\d+') {
+  $tag = (git tag --sort=-v:refname | Select-Object -First 1)
+  if ($tag) { $versionName = $tag.TrimStart('v') }
+}
 Write-Host "Phone has build number $number ($($name.Matches[0].Groups[1].Value)); the preview gets the same number."
 
 # The page the phone serves to a computer.
