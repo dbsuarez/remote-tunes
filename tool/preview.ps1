@@ -2,7 +2,7 @@
 #
 #   powershell -File tool\preview.ps1
 #
-# The preview gets the version number the phone has now (so Android accepts it over the app that is
+# The preview gets the version name and number the phone has now (so Android accepts it over the app that is
 # there) and keeps its data. The next GitHub release has a higher number and updates it as usual.
 # Signed with this computer's key, the same one the releases are signed with (tool\export_signing_key.ps1).
 $ErrorActionPreference = 'Stop'
@@ -21,6 +21,9 @@ if ($info) {
   if ($code -gt 2000) { $number = $code - 2000 }
 }
 $name = (& $adb shell dumpsys package $package | Select-String -Pattern 'versionName=(\S+)' | Select-Object -First 1)
+# The preview keeps the phone's real version name: the app's own updater compares names, and a name that is
+# not a version number (like 'preview') would stop it from ever offering a GitHub release.
+$versionName = $name.Matches[0].Groups[1].Value
 Write-Host "Phone has build number $number ($($name.Matches[0].Groups[1].Value)); the preview gets the same number."
 
 # The page the phone serves to a computer.
@@ -29,7 +32,7 @@ Write-Host "Phone has build number $number ($($name.Matches[0].Groups[1].Value))
 $defines = @()
 if (Test-Path 'docs\jamendo.json') { $defines += '--dart-define-from-file=docs\jamendo.json' }
 fvm flutter build apk --release --split-per-abi --target-platform android-arm64 `
-  "--build-name=preview" "--build-number=$number" @defines
+  "--build-name=$versionName" "--build-number=$number" @defines
 if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 
 $apk = 'build\app\outputs\flutter-apk\app-arm64-v8a-release.apk'
