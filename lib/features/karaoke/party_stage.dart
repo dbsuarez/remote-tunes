@@ -40,6 +40,7 @@ class PartyStageScreen extends StatefulWidget {
     this.port = 8080,
     this.bgvList = StageBackdrop.bgvVideos,
     this.speakDigit,
+    this.onSounds,
     this.afterScore = const Duration(seconds: 9),
   });
 
@@ -60,6 +61,9 @@ class PartyStageScreen extends StatefulWidget {
 
   /// The background videos that take turns when the BGV is set to rotate (a test gives its own).
   final List<String> Function() bgvList;
+
+  /// Opens the choice of sounds, from the settings (null: not offered).
+  final VoidCallback? onSounds;
 
   /// Says a digit aloud (null: the recordings in RemoteTunes/Vocal Numbers are played).
   final void Function(String digit)? speakDigit;
@@ -566,6 +570,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   now: _now,
                   onReserve: (s) => _reserve(s),
                   onEnd: _end,
+                  onSounds: widget.onSounds,
                 ),
               ),
             Expanded(child: _stage(context)),

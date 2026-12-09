@@ -14,6 +14,8 @@ import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
+import 'karaoke_prefs.dart';
+import 'party_panels.dart' show showPartySettings;
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
 import 'party_invite.dart';
@@ -54,7 +56,10 @@ String songSubtitleOf(String path) {
 String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.startInParty = false});
+
+  /// Opens the party screen as soon as the songs are found, when the owner's setting says so (the app does; a test does not).
+  final bool startInParty;
 
   /// The two places the songs are read from (a test points them at its own folders).
   final String dataFolder;
@@ -176,6 +181,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         server: _party,
         songs: _partySongs(),
         onNow: (p) => _singingNow = p,
+        onSounds: _sounds,
         pickFile: (extensions, title) => showFileBrowser(
           context,
           title: title,
@@ -233,7 +239,14 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       _message = 'The songs could not be read.';
     }
     if (mounted) setState(() => _scanning = false);
+    if (mounted && widget.startInParty && !_openedParty) {
+      _openedParty = true;
+      if (_songs.isNotEmpty && await startInPartyMode() && mounted) unawaited(_startParty());
+    }
   }
+
+  /// The party screen was opened by itself once; ending the session leaves the list of songs.
+  bool _openedParty = false;
 
   /// The song a number on the keypad stands for: the pack's numbers, and the numbers given in MyKarMid.
   KeypadSong? _byNumber(int n) {
@@ -291,21 +304,41 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Karaoke'),
+        // Everything that is not the songs lives in one menu.
         actions: [
-          IconButton(
-            key: const Key('karaoke-tv-screen'),
-            tooltip: 'Use this device as a TV screen',
-            icon: const Icon(Icons.tv_rounded),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
-          ),
-          IconButton(key: const Key('karaoke-party'), tooltip: 'Start a karaoke party', icon: const Icon(Icons.celebration_rounded), onPressed: _songs.isEmpty ? null : _startParty),
           ValueListenableBuilder<int>(
             valueListenable: _party.guestCount,
-            builder: (_, n, child) => Badge(label: Text('$n'), isLabelVisible: n > 0, child: child),
-            child: IconButton(key: const Key('karaoke-invite'), tooltip: 'Invite guests', icon: const Icon(Icons.qr_code_2_rounded), onPressed: _invite),
+            builder: (_, n, child) => Badge(label: Text('$n'), isLabelVisible: n > 0, offset: const Offset(-4, 4), child: child),
+            child: PopupMenuButton<String>(
+              key: const Key('karaoke-menu'),
+              tooltip: 'More',
+              onSelected: (v) {
+                switch (v) {
+                  case 'party':
+                    _startParty();
+                  case 'invite':
+                    _invite();
+                  case 'tv':
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)')));
+                  case 'sounds':
+                    _sounds();
+                  case 'rescan':
+                    _scan();
+                  case 'settings':
+                    showPartySettings(context, _rules, onSounds: _sounds);
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(key: const Key('karaoke-party'), value: 'party', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.celebration_rounded, 'Party mode')),
+                PopupMenuItem(key: const Key('karaoke-invite'), value: 'invite', child: _MenuRow(Icons.qr_code_2_rounded, _party.guestCount.value > 0 ? 'Invite guests (${_party.guestCount.value} joined)' : 'Invite guests')),
+                const PopupMenuItem(key: Key('karaoke-tv-screen'), value: 'tv', child: _MenuRow(Icons.tv_rounded, 'Use this device as a TV screen')),
+                const PopupMenuItem(key: Key('karaoke-sounds'), value: 'sounds', child: _MenuRow(Icons.piano_rounded, 'Sounds')),
+                PopupMenuItem(key: const Key('karaoke-rescan'), value: 'rescan', enabled: !_scanning, child: const _MenuRow(Icons.refresh_rounded, 'Look for songs again')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(key: Key('karaoke-settings'), value: 'settings', child: _MenuRow(Icons.settings_rounded, 'Settings')),
+              ],
+            ),
           ),
-          IconButton(key: const Key('karaoke-sounds'), tooltip: 'Sounds', icon: const Icon(Icons.piano_rounded), onPressed: _sounds),
-          IconButton(key: const Key('karaoke-rescan'), tooltip: 'Look for songs again', icon: const Icon(Icons.refresh_rounded), onPressed: _scanning ? null : _scan),
         ],
       ),
       body: _songs.isEmpty
@@ -476,6 +509,17 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
           );
         },
       );
+}
+
+/// An icon and its words, in a menu.
+class _MenuRow extends StatelessWidget {
+  const _MenuRow(this.icon, this.text);
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [Icon(icon, size: 22), const SizedBox(width: 14), Flexible(child: Text(text))]);
 }
 
 /// The choice of sounds: the one that comes with the app, the larger one to download, or a file of the owner's.

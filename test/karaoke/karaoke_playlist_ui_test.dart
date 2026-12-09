@@ -121,7 +121,7 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false}) async {
       await shrink(tester);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
@@ -135,6 +135,7 @@ void main() {
             store: SoundfontStore(folder: () async => throw UnimplementedError()),
             dataFolder: '${mine.path}${Platform.pathSeparator}no-data',
             customFolder: mine.path,
+            startInParty: startInParty,
           ),
         ),
       ));
@@ -174,6 +175,57 @@ void main() {
       expect(find.text('Alpha_Song.kar'), findsNothing, reason: 'named like the song list names them');
       expect(find.text('Alpha Song'), findsOneWidget);
       expect(find.text('Charlie Song'), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('the app bar has one menu with everything but the songs; the party and Settings are in it', (tester) async {
+      await openLibrary(tester);
+      expect(find.byKey(const Key('karaoke-menu')), findsOneWidget);
+      expect(find.byIcon(Icons.celebration_rounded), findsNothing, reason: 'no loose icons in the bar');
+      expect(find.byIcon(Icons.piano_rounded), findsNothing);
+      await tester.tap(find.byKey(const Key('karaoke-menu')));
+      await tester.pumpAndSettle();
+      for (final k in ['karaoke-party', 'karaoke-invite', 'karaoke-tv-screen', 'karaoke-sounds', 'karaoke-rescan', 'karaoke-settings']) {
+        expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+      }
+      await tester.tap(find.byKey(const Key('karaoke-settings')));
+      await tester.pumpAndSettle();
+      expect(find.text('SETTINGS'), findsOneWidget);
+      expect(find.byKey(const Key('ks-start-party')), findsOneWidget);
+      expect(find.byKey(const Key('ks-sounds')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ps-close')));
+      await tester.pumpAndSettle();
+      await done(tester);
+    });
+
+    testWidgets('Start on Party Mode (on unless turned off) opens the party screen by itself, once', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await openLibrary(tester, startInParty: true);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(find.byKey(const Key('party-select')), findsOneWidget);
+      // Leaving the party lands on the list of songs, which stays.
+      await tester.tap(find.byKey(const Key('party-exit')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('end-yes')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(find.byKey(const Key('karaoke-list')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('with Start on Party Mode off the list of songs stays', (tester) async {
+      SharedPreferences.setMockInitialValues({'karaoke_start_party': false});
+      await openLibrary(tester, startInParty: true);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(find.byKey(const Key('party-select')), findsNothing);
+      expect(find.byKey(const Key('karaoke-list')), findsOneWidget);
       await done(tester);
     });
 

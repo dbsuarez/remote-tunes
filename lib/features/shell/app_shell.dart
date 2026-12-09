@@ -373,6 +373,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             ? null
             : () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => KaraokeLibraryScreen(
+                    startInParty: true,
                     // The music stops when a song is opened: the two do not play over each other.
                     beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
                   ),

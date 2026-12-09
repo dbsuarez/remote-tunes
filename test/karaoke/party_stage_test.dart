@@ -393,11 +393,13 @@ void main() {
     await tester.tap(find.byKey(const Key('hp-settings')));
     await ui(tester);
     expect(rules.mode, QueueMode.fair);
+    await tester.ensureVisible(find.byKey(const Key('ps-mode-normal')));
     await tester.tap(find.byKey(const Key('ps-mode-normal')));
     await ui(tester);
     expect(rules.mode, QueueMode.normal);
     expect(res.fair, isFalse);
     expect(tester.widget<Text>(find.byKey(const Key('ps-limit-value'))).data, '3');
+    await tester.ensureVisible(find.byKey(const Key('ps-limit-minus')));
     for (var i = 0; i < 3; i++) {
       await tester.tap(find.byKey(const Key('ps-limit-minus')));
       await tester.pump();
@@ -617,6 +619,24 @@ void main() {
     });
     await ui(tester);
     expect(find.byKey(const Key('go')), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('the settings reached from the host panel hold Start on Party Mode (on) and keep what is changed', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-settings')));
+    await ui(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('ks-start-party'))).value, isTrue);
+    await tester.tap(find.byKey(const Key('ks-start-party')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('ks-start-party'))).value, isFalse);
+    expect((await SharedPreferences.getInstance()).getBool('karaoke_start_party'), isFalse);
+    expect(find.byKey(const Key('ks-sounds')), findsNothing, reason: 'no sounds page was given here');
     await finish(tester);
   });
 }

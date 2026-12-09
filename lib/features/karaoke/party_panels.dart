@@ -6,7 +6,11 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'karaoke_prefs.dart';
 import 'karaoke_reservations.dart';
+import 'karaoke_session.dart' show karaokeWhenLockedKey;
 import 'party_rules.dart';
 import 'party_server.dart';
 
@@ -43,7 +47,11 @@ class PartyHostPanel extends StatefulWidget {
     required this.now,
     required this.onReserve,
     required this.onEnd,
+    this.onSounds,
   });
+
+  /// Opens the choice of sounds (null: not offered).
+  final VoidCallback? onSounds;
 
   final PartyRules rules;
   final KaraokeReservations reservations;
@@ -159,7 +167,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                   children: [
                     const Expanded(child: Text('HOST PANEL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
                     IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
-                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules)),
+                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules, onSounds: widget.onSounds)),
                   ],
                 ),
               ),
@@ -407,17 +415,121 @@ Future<void> showSingers(BuildContext context, PartyRules rules) => showDialog<v
 // The settings
 // ---------------------------------------------------------------------------------------------------------------------
 
-Future<void> showPartySettings(BuildContext context, PartyRules rules) => showDialog<void>(
+/// The settings of Karaoke: how it starts and sounds, then the party's queue, scoring and backgrounds. [onSounds] opens the
+/// choice of sounds (the dialog closes first).
+Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCallback? onSounds}) => showDialog<void>(
       context: context,
       builder: (ctx) => Theme(
         data: partyTheme(ctx),
         child: AlertDialog(
           title: const Text('SETTINGS'),
-          content: SizedBox(width: 420, child: SingleChildScrollView(child: _PartySettings(rules: rules))),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _KaraokeSection(
+                    onSounds: onSounds == null
+                        ? null
+                        : () {
+                            Navigator.pop(ctx);
+                            onSounds();
+                          },
+                  ),
+                  const SizedBox(height: 12),
+                  _PartySettings(rules: rules),
+                ],
+              ),
+            ),
+          ),
           actions: [TextButton(key: const Key('ps-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE'))],
         ),
       ),
     );
+
+/// How Karaoke as a whole behaves: opening on the party screen, playing with the phone locked, and the sounds.
+class _KaraokeSection extends StatefulWidget {
+  const _KaraokeSection({this.onSounds});
+
+  final VoidCallback? onSounds;
+
+  @override
+  State<_KaraokeSection> createState() => _KaraokeSectionState();
+}
+
+class _KaraokeSectionState extends State<_KaraokeSection> {
+  bool _startParty = true;
+  bool _locked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    startInPartyMode().then((v) async {
+      var locked = false;
+      try {
+        locked = (await SharedPreferences.getInstance()).getBool(karaokeWhenLockedKey) ?? false;
+      } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _startParty = v;
+          _locked = locked;
+        });
+      }
+    });
+  }
+
+  Future<void> _set(String key, bool v) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(key, v);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Karaoke', style: TextStyle(color: partyPink, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        SwitchListTile(
+          key: const Key('ks-start-party'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Start on Party Mode'),
+          subtitle: const Text('Opening Karaoke goes straight to the party screen. Off: the list of songs.', style: TextStyle(color: Colors.white60)),
+          value: _startParty,
+          activeThumbColor: partyPink,
+          onChanged: (v) {
+            setState(() => _startParty = v);
+            _set(karaokeStartPartyKey, v);
+          },
+        ),
+        SwitchListTile(
+          key: const Key('ks-locked'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Keep playing when the phone is locked'),
+          subtitle: const Text('Off: the song waits until you come back.', style: TextStyle(color: Colors.white60)),
+          value: _locked,
+          activeThumbColor: partyPink,
+          onChanged: (v) {
+            setState(() => _locked = v);
+            _set(karaokeWhenLockedKey, v);
+          },
+        ),
+        if (widget.onSounds != null)
+          ListTile(
+            key: const Key('ks-sounds'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.piano_rounded),
+            title: const Text('Sounds'),
+            subtitle: const Text('The sound font the songs are played with.', style: TextStyle(color: Colors.white60)),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: widget.onSounds,
+          ),
+      ],
+    );
+  }
+}
 
 class _PartySettings extends StatelessWidget {
   const _PartySettings({required this.rules});
