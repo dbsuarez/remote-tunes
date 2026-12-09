@@ -8,13 +8,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/permissions.dart';
-import '../../providers/library_providers.dart' show permissionsProvider;
 import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
+import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
@@ -44,13 +42,19 @@ String songSubtitleOf(String path) {
     final s = SongPack.current?.byPath(path);
     return s == null ? '' : '${s.number.toString().padLeft(6, '0')}${s.artist.isEmpty ? '' : ' · ${s.artist}'}';
   }
+  final own = customNumberOf(path);
+  if (own != null) return '${own.toString().padLeft(6, '0')} · My songs';
   return p.basename(p.dirname(path));
 }
 
-String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder});
+
+  /// The two places the songs are read from (a test points them at its own folders).
+  final String dataFolder;
+  final String customFolder;
 
   /// What plays (the phone's synthesizer; a test passes its own).
   final KaraokeEngine? engine;
@@ -64,7 +68,6 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
-  static const _folderKey = 'karaoke_folder';
   late final KaraokeEngine _engine = widget.engine ?? MidiProEngine();
   late final SoundfontStore _store = widget.store ?? SoundfontStore();
   final _search = TextEditingController();
@@ -79,16 +82,15 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   /// 0: the songs; 1: the playlists.
   int _tab = 0;
   String _words = '';
-  String? _folder;
   List<String> _songs = const [];
-  bool _scanning = false;
+  bool _scanning = true;
   String? _message;
 
   @override
   void initState() {
     super.initState();
     _playlists.load();
-    _load();
+    unawaited(_scan());
   }
 
   @override
@@ -101,94 +103,58 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      var folder = prefs.getString(_folderKey);
-      // Nothing chosen yet: the RemoteTunes/DATA folder at the root of the phone is used if it is there (also when the folder chosen before is gone).
-      if ((folder == null || !Directory(folder).existsSync()) && Directory(defaultKaraokeFolder).existsSync()) {
-        folder = defaultKaraokeFolder;
-        await prefs.setString(_folderKey, folder);
-      }
-      if (folder != null) {
-        _folder = folder;
-        await _scan();
-      }
-    } catch (_) {}
-    if (mounted) setState(() {});
-  }
+  /// The numbered songs of RemoteTunes/MyKarMid by number.
+  Map<int, String> _custom = const {};
 
+  /// The right to change files is missing (the songs are sorted and renamed in RemoteTunes/MyKarMid).
+  bool _needsAccess = false;
+
+  /// Reads the two places the songs live in, and nowhere else: the song pack in [KaraokeLibraryScreen.dataFolder] and the
+  /// owner's own files in [KaraokeLibraryScreen.customFolder] (sorted out first: see [sortMyKarMid]).
   Future<void> _scan() async {
-    final root = _folder;
-    if (root == null) return;
     setState(() {
       _scanning = true;
       _message = null;
     });
-    final source = ref.read(folderSourceProvider);
-    final found = <String>[];
     SongPack? pack;
-    String? packProblem;
-    Future<void> walk(String folder, int depth) async {
-      if (found.length >= 3000 || depth > 6) return;
-      final contents = await source.list(folder);
-      found.addAll(contents.files.where(isKaraokeFile));
-      // A song pack (songs.rtidx beside songs.rtpack): all its songs, however many.
-      final index = contents.files.where((f) => p.basename(f) == packIndexName).firstOrNull;
-      if (index != null && pack == null) {
+    String? problem;
+    try {
+      _needsAccess = !await ref.read(fileAccessProvider).canWriteAll();
+      final index = File('${widget.dataFolder}/$packIndexName');
+      if (index.existsSync()) {
         try {
-          pack = await SongPack.open(index);
+          pack = await SongPack.open(index.path);
         } on SongPackException catch (e) {
-          packProblem = e.message;
+          problem = e.message;
         } catch (_) {
-          packProblem = 'The song pack could not be read.';
+          problem = 'The song pack could not be read.';
         }
       }
-      for (final sub in contents.folders) {
-        await walk(sub, depth + 1);
-      }
-    }
-
-    try {
-      await walk(root, 0);
-      final opened = pack;
-      SongPack.current = opened;
-      if (opened != null) found.addAll(opened.songs.map((s) => s.path));
+      SongPack.current = pack;
+      final intake = await sortMyKarMid(Directory(widget.customFolder), pack: pack);
+      _custom = {for (final f in intake.songs) customNumberOf(f)!: f};
+      final found = <String>[...intake.songs, if (pack != null) ...pack.songs.map((s) => s.path)];
       found.sort((a, b) => songNameOf(a).toLowerCase().compareTo(songNameOf(b).toLowerCase()));
       _songs = found;
-      if (found.isEmpty) _message = packProblem ?? 'There are no .mid or .kar files in that folder.';
+      final notes = <String>[
+        if (intake.added > 0) '${intake.added} new song${intake.added == 1 ? '' : 's'} numbered in MyKarMid.',
+        if (intake.rejected > 0) '${intake.rejected} already in the song pack, moved to MyKarMid/rejected.',
+        if (intake.unreadable > 0) '${intake.unreadable} not MIDI files, moved to MyKarMid/rejected.',
+      ];
+      _message = problem ?? (found.isEmpty ? null : (notes.isEmpty ? null : notes.join(' ')));
+      if (found.isEmpty && problem == null && _needsAccess) _message = 'Allow "All files access" so RemoteTunes can read RemoteTunes/DATA and RemoteTunes/MyKarMid.';
     } catch (_) {
-      _message = 'That folder could not be read.';
+      _message = 'The songs could not be read.';
     }
     if (mounted) setState(() => _scanning = false);
   }
 
-  Future<void> _chooseFolder() async {
-    final permissions = ref.read(permissionsProvider);
-    if (await permissions.ensureMusicAccess() != PermissionOutcome.granted) {
-      if (mounted) setState(() => _message = "To find songs, allow RemoteTunes to read music and audio in the phone's settings.");
-      return;
-    }
-    if (!mounted) return;
-    final folder = await showFolderBrowser(
-      context,
-      title: 'Choose the karaoke folder',
-      action: 'Use this folder',
-      showTypes: karaokeExtensions,
-      needsAllFiles: true,
-    );
-    if (folder == null) return;
-    _folder = folder;
-    try {
-      await (await SharedPreferences.getInstance()).setString(_folderKey, folder);
-    } catch (_) {}
-    await _scan();
-  }
-
-  /// The song a number on the keypad stands for: the pack's numbers.
+  /// The song a number on the keypad stands for: the pack's numbers, and the numbers given in MyKarMid.
   KeypadSong? _byNumber(int n) {
     final s = SongPack.current?.byNumber(n);
-    return s == null ? null : KeypadSong(s.path, s.title, s.artist);
+    if (s != null) return KeypadSong(s.path, s.title, s.artist);
+    final own = _custom[n];
+    return own == null ? null : KeypadSong(own, songNameOf(own));
   }
 
   /// Plays [path]; with a [queue] (a playlist) the songs after it follow, one by one.
@@ -243,25 +209,31 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
           ),
           IconButton(key: const Key('karaoke-sounds'), tooltip: 'Sounds', icon: const Icon(Icons.piano_rounded), onPressed: _sounds),
-          IconButton(key: const Key('karaoke-folder'), tooltip: 'Choose the folder', icon: const Icon(Icons.folder_open_rounded), onPressed: _chooseFolder),
+          IconButton(key: const Key('karaoke-rescan'), tooltip: 'Look for songs again', icon: const Icon(Icons.refresh_rounded), onPressed: _scanning ? null : _scan),
         ],
       ),
-      body: _folder == null
+      body: _songs.isEmpty
           ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.mic_external_on_rounded, size: 56),
-                    const SizedBox(height: 12),
-                    const Text('Choose the folder with your .kar and .mid songs (or a song pack). The words in the files are shown as they are sung.\n\nTip: a folder named RemoteTunes/DATA at the root of the phone is found by itself.', textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(key: const Key('karaoke-choose'), onPressed: _chooseFolder, icon: const Icon(Icons.folder_open_rounded), label: const Text('Choose the folder')),
-                    if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!, textAlign: TextAlign.center)),
-                  ],
-                ),
-              ),
+              child: _scanning
+                  ? const CircularProgressIndicator()
+                  : Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.mic_external_on_rounded, size: 56),
+                          const SizedBox(height: 12),
+                          const Text(
+                              'No songs yet.\n\nPut the song pack (songs.rtidx and songs.rtpack) in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.',
+                              textAlign: TextAlign.center),
+                          if (_needsAccess) ...[
+                            const SizedBox(height: 16),
+                            FilledButton(key: const Key('karaoke-allow'), onPressed: () => ref.read(fileAccessProvider).openSettings(), child: const Text('Allow access to files')),
+                          ],
+                          if (_message != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_message!, textAlign: TextAlign.center)),
+                        ],
+                      ),
+                    ),
             )
           : Column(
               children: [

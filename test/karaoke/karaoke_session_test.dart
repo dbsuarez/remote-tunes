@@ -16,6 +16,9 @@ class FakeKaraokeEngine implements KaraokeEngine {
   int tick = 0;
   bool playing = false;
   bool done = false;
+
+  /// Like the real synthesizer: its pause is a stop, and a stopped song is reported as done.
+  bool doneAfterPause = false;
   int total = 480;
   Uint8List? loaded;
   String? failWith;
@@ -43,6 +46,7 @@ class FakeKaraokeEngine implements KaraokeEngine {
   Future<void> pause() async {
     calls.add('pause');
     playing = false;
+    if (doneAfterPause) done = true;
   }
 
   @override
@@ -189,6 +193,24 @@ void main() {
     expect(s.key, KaraokeSession.keyMost);
     await s.setKey(0);
     expect(engine.loaded, same(s.file.bytes), reason: 'key 0 is the file as it is');
+  });
+
+  test('pause then play carries on from the same place, though the synthesizer calls a paused song done', () async {
+    engine.doneAfterPause = true;
+    await s.start(SoundfontChoice.bundled);
+    engine.tick = 1500;
+    await s.refresh();
+    expect(s.tick, 1500);
+    await s.togglePlay();
+    expect(s.playing, isFalse);
+    engine.calls.clear();
+    await s.refresh(); // the poll after the pause: the engine says "done", which is not believed
+    expect(s.done, isFalse);
+    expect(s.tick, 1500);
+    await s.togglePlay();
+    expect(engine.calls, ['play'], reason: 'no stop, no start over');
+    expect(s.playing, isTrue);
+    expect(s.tick, 1500);
   });
 
   test('a paused song stays paused when its key is changed', () async {

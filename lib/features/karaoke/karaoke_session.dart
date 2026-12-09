@@ -34,6 +34,10 @@ class KaraokeSession extends ChangeNotifier {
   int key = 0;
 
   Timer? _timer;
+
+  /// The song was paused by the owner: what the synthesizer says is not believed meanwhile (its pause is a stop, which it
+  /// reports as the song being done, and play would then start the song over).
+  bool _paused = false;
   bool _gone = false;
   bool _busy = false;
 
@@ -69,6 +73,7 @@ class KaraokeSession extends ChangeNotifier {
       }
       await engine.play();
       playing = true;
+      _paused = false;
       _poll();
     } on KaraokeException catch (e) {
       error = e.message;
@@ -86,11 +91,11 @@ class KaraokeSession extends ChangeNotifier {
 
   /// Asks the player where it is.
   Future<void> refresh() async {
-    if (_gone || _busy || loading || error != null) return;
+    if (_gone || _busy || _paused || loading || error != null) return;
     _busy = true;
     try {
       final s = await engine.state();
-      if (_gone) return;
+      if (_gone || _paused) return;
       final ended = s.done && !done;
       if (s.tick != tick || s.playing != playing || s.done != done) {
         tick = s.tick;
@@ -109,6 +114,7 @@ class KaraokeSession extends ChangeNotifier {
   Future<void> togglePlay() async {
     if (loading || error != null) return;
     if (playing) {
+      _paused = true;
       await engine.pause();
       playing = false;
     } else {
@@ -117,6 +123,7 @@ class KaraokeSession extends ChangeNotifier {
         done = false;
         tick = 0;
       }
+      _paused = false;
       await engine.play();
       playing = true;
     }

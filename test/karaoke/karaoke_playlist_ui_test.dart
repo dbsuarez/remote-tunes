@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,18 +9,9 @@ import 'package:remote_tunes/features/karaoke/karaoke_player.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlist_ui.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
-import 'package:remote_tunes/features/library/folder_browser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
-
-class _Source implements FolderSource {
-  @override
-  Future<List<StorageRoot>> roots() async => const [];
-
-  @override
-  Future<FolderContents> list(String path) async => FolderContents(const [], ['$path/Alpha_Song.kar', '$path/Bravo_Song.mid', '$path/Charlie_Song.kar']);
-}
 
 void main() {
   late KaraokePlaylists lists;
@@ -125,15 +117,28 @@ void main() {
   });
 
   group('the song list', () {
+    // Three songs in a MyKarMid folder: they are numbered 1 to 3 (by name) when the screen opens.
+    late Directory mine;
+    String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
+
     Future<void> openLibrary(WidgetTester tester) async {
       await shrink(tester);
+      mine = Directory.systemTemp.createTempSync('mykarmid');
+      addTearDown(() => mine.deleteSync(recursive: true));
+      for (final name in ['Alpha Song', 'Bravo Song', 'Charlie Song']) {
+        File('${mine.path}${Platform.pathSeparator}$name.kar').writeAsBytesSync(song().bytes);
+      }
       await tester.pumpWidget(ProviderScope(
-        overrides: [folderSourceProvider.overrideWithValue(_Source())],
         child: MaterialApp(
-          home: KaraokeLibraryScreen(engine: FakeKaraokeEngine(), store: SoundfontStore(folder: () async => throw UnimplementedError())),
+          home: KaraokeLibraryScreen(
+            engine: FakeKaraokeEngine(),
+            store: SoundfontStore(folder: () async => throw UnimplementedError()),
+            dataFolder: '${mine.path}${Platform.pathSeparator}no-data',
+            customFolder: mine.path,
+          ),
         ),
       ));
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 25; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
         await tester.pump(const Duration(milliseconds: 40));
       }
@@ -141,8 +146,8 @@ void main() {
 
     testWidgets('a song goes into a new playlist, then another into it; the Playlists tab shows it and opens its page', (tester) async {
       await openLibrary(tester);
-      expect(find.byKey(const ValueKey('karaoke-song-/songs/Alpha_Song.kar')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('karaoke-menu-/songs/Alpha_Song.kar')));
+      expect(find.byKey(ValueKey('karaoke-song-${songPath(1, 'Alpha Song')}')), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('karaoke-menu-${songPath(1, 'Alpha Song')}')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add to a playlist'));
       await tester.pumpAndSettle();
@@ -152,7 +157,7 @@ void main() {
       await tester.tap(find.byKey(const Key('kpl-name-ok')));
       await tester.pumpAndSettle();
       expect(find.textContaining('Made "Party"'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('karaoke-menu-/songs/Charlie_Song.kar')));
+      await tester.tap(find.byKey(ValueKey('karaoke-menu-${songPath(3, 'Charlie Song')}')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add to a playlist'));
       await tester.pumpAndSettle();

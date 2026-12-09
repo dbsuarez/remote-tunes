@@ -140,6 +140,9 @@ class MidiProEngine implements KaraokeEngine {
   @override
   Future<KaraokeState> state() async {
     final s = await _midi.getMidiPlayerState();
+    // The synthesizer's pause is a stop, and it calls a stopped song "done": a paused song is not done.
+    final paused = _pausedAt;
+    if (paused != null) return KaraokeState(playing: false, done: false, tick: paused, totalTicks: s.totalTicks);
     return KaraokeState(
       playing: s.status == MidiPlayerStatus.playing,
       done: s.status == MidiPlayerStatus.done,
