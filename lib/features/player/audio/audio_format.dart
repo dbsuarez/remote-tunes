@@ -50,7 +50,7 @@ String? _read(String path) {
     int? bitrate;
     int? rate;
     if (tag is Mp3Metadata) {
-      bitrate = tag.bitrate;
+      bitrate = _variableBitrate(File(path), tag.duration) ?? tag.bitrate;
       rate = tag.samplerate;
     } else if (tag is Mp4Metadata) {
       bitrate = tag.bitrate;
@@ -68,5 +68,30 @@ String? _read(String path) {
     return describeAudio(codec: codec, bitrate: bitrate, sampleRate: rate);
   } catch (_) {
     return describeAudio(codec: codec);
+  }
+}
+
+/// The average bits per second of an MP3 whose bitrate varies (null: it does not, or it cannot be told). Such a file
+/// begins with an index in a small frame of its own, often marked 64 kbps, which is not the bitrate of the song.
+int? _variableBitrate(File file, Duration? length) {
+  if (length == null || length.inMilliseconds <= 0) return null;
+  RandomAccessFile? open;
+  try {
+    open = file.openSync();
+    final head = open.readSync(10);
+    // The tag in front (with the cover) is not sound.
+    var start = 0;
+    if (head.length == 10 && String.fromCharCodes(head, 0, 3) == 'ID3') {
+      start = 10 + (head[6] << 21 | head[7] << 14 | head[8] << 7 | head[9]);
+    }
+    open.setPositionSync(start);
+    final first = String.fromCharCodes(open.readSync(200));
+    // "Xing" and "VBRI" mark a varying bitrate; the same index of a constant one says "Info".
+    if (!first.contains('Xing') && !first.contains('VBRI')) return null;
+    return ((open.lengthSync() - start) * 8000 / length.inMilliseconds).round();
+  } catch (_) {
+    return null;
+  } finally {
+    open?.closeSync();
   }
 }
