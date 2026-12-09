@@ -128,6 +128,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.removeListener(_changed);
     _chromeTimer?.cancel();
     _toastTimer?.cancel();
+    _infoTimer?.cancel();
+    _info.dispose();
     _rotateTimer?.cancel();
     unawaited(_voice?.dispose());
     _advance?.cancel();
@@ -161,6 +163,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   (bool, int)? _rotating;
 
   /// Starts or stops the timer that changes the video, as the settings say.
+  /// The timer ran out: the video changes when the next song starts, never in the middle of one.
+  bool _bgvDue = false;
+
   void _syncRotation() {
     final now = (_rules.bgvRotate, _rules.bgvEvery);
     if (now == _rotating) return;
@@ -168,7 +173,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rotateTimer?.cancel();
     _rotateTimer = null;
     if (now.$1 && now.$2 > 0) {
-      _rotateTimer = Timer.periodic(Duration(seconds: now.$2), (_) => _rotateBgv());
+      _rotateTimer = Timer.periodic(Duration(seconds: now.$2), (_) => _bgvDue = true);
     }
   }
 
@@ -329,6 +334,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   // ---- singing ----
 
   Future<void> _teardown() async {
+    _infoTimer?.cancel();
     final s = _session;
     _session = null;
     if (s == null) return;
@@ -395,7 +401,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       });
       _session = session;
       _rules.startSong(title: title, singer: who);
-      if (_rules.bgvRotate && _rules.bgvEvery == 0) _rotateBgv();
+      _startInfo();
+      if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue)) _rotateBgv();
+      _bgvDue = false;
       _now.value = (title: title, singer: who);
       widget.onNow?.call(path);
       setState(() {});
@@ -425,6 +433,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// The song ended: it is scored, then the next one follows.
   void _finish() {
     _finishing = true;
+    _infoTimer?.cancel();
     final result = _rules.finishSong();
     _now.value = null;
     widget.onNow?.call(null);
@@ -669,6 +678,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             ),
           if (_loading)
             const Center(child: CircularProgressIndicator(color: partyPink)),
+          // The name and the artist of the song, in the middle, as it starts.
+          if (s != null && !_loading && _song != null) _intro(_song!),
         ],
         if (_result != null) Center(child: _scoreCard(context, _result!)),
         SafeArea(
@@ -781,7 +792,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               alignment: Alignment.centerLeft,
               child: ValueListenableBuilder<String>(
                 valueListenable: _digits,
-                builder: (_, typed, __) => typed.isEmpty ? _nowPlaying(song) : _selecting(typed),
+                builder: (_, typed, __) => typed.isNotEmpty
+                    ? _selecting(typed)
+                    : ListenableBuilder(
+                        listenable: Listenable.merge([_info, _res]),
+                        builder: (_, __) => _infoLine(song, _info.value) ?? const SizedBox(height: 26),
+                      ),
               ),
             ),
           ),
@@ -794,6 +810,74 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   static const _yellow = Color(0xFFFFC107);
+
+  /// How long the song's name stays in the middle of the screen as it starts.
+  static const _introMs = 8000;
+
+  Widget _intro(PartySong song) => IgnorePointer(
+        child: ValueListenableBuilder<int>(
+          valueListenable: _position,
+          builder: (_, ms, __) => AnimatedOpacity(
+            key: const Key('party-intro'),
+            duration: const Duration(milliseconds: 700),
+            opacity: ms < _introMs ? 1 : 0,
+            child: Align(
+              alignment: const Alignment(0, -0.3),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 48),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PartyStroked(song.title, size: 44, maxLines: 2, key: const Key('party-intro-title')),
+                    if (song.artist.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      PartyStroked(song.artist, size: 28, color: _yellow, maxLines: 2, key: const Key('party-intro-artist')),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  // ---- the line at the top: now playing and what is reserved, taking turns ----
+
+  /// Seconds the song has been going, less the time its name is in the middle (the line starts when that is over).
+  final _info = ValueNotifier<int>(-(_introMs ~/ 1000));
+  Timer? _infoTimer;
+
+  /// Each item shows this long, then the line is empty this long before the next.
+  static const _infoShow = 5;
+  static const _infoGap = 4;
+
+  void _startInfo() {
+    _infoTimer?.cancel();
+    _info.value = -(_introMs ~/ 1000);
+    _infoTimer = Timer.periodic(const Duration(seconds: 1), (_) => _info.value++);
+  }
+
+  /// What the line says now: "Now playing", then the reserved songs one by one (null: nothing for the moment).
+  Widget? _infoLine(PartySong song, int tick) {
+    if (tick < 0 || tick % (_infoShow + _infoGap) >= _infoShow) return null;
+    final reserved = _res.items;
+    final at = (tick ~/ (_infoShow + _infoGap)) % (1 + reserved.length);
+    if (at == 0) return _nowPlaying(song);
+    final next = _byPath[reserved[at - 1]];
+    final by = _res.singerOf(reserved[at - 1]) ?? _rules.hostName;
+    return PartyMarquee(
+      key: const Key('party-reserved-line'),
+      parts: [
+        StrokedPart(at == 1 ? 'Next:  ' : 'Then:  ', size: 15, weight: FontWeight.w600),
+        StrokedPart(next?.title ?? reserved[at - 1], size: 22),
+        if (next != null && next.artist.isNotEmpty) ...[
+          const StrokedPart('  –  ', size: 22),
+          StrokedPart(next.artist, size: 20, color: _yellow),
+        ],
+        StrokedPart('   ($by)', size: 15, weight: FontWeight.w600),
+      ],
+    );
+  }
 
   /// "Now playing: title – artist" (a long one scrolls along; its size does not change).
   Widget _nowPlaying(PartySong song) => PartyMarquee(
@@ -1058,12 +1142,14 @@ class PartyStroked extends StatelessWidget {
     required this.size,
     this.color = Colors.white,
     this.weight = FontWeight.w900,
+    this.maxLines = 1,
   });
 
   final String text;
   final double size;
   final Color color;
   final FontWeight weight;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -1078,14 +1164,14 @@ class PartyStroked extends StatelessWidget {
       children: [
         Text(
           text,
-          maxLines: 1,
+          maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           style: base.copyWith(foreground: stroke),
         ),
         Text(
           text,
-          maxLines: 1,
+          maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           style: base.copyWith(color: color),
@@ -1172,14 +1258,25 @@ class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderSt
           return SizedBox(height: height, child: line());
         }
         final distance = width - room;
-        final run = Duration(milliseconds: (distance / _speed * 1000).round() + 3000);
+        // Along, a rest, back, a rest: and again.
+        final move = (distance / _speed * 1000).round();
+        const rest = 1500;
+        final run = Duration(milliseconds: 2 * move + 2 * rest);
         if (_controller.duration != run || !_controller.isAnimating) {
           _controller.duration = run;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _controller.repeat();
           });
         }
-        final hold = 1500 / run.inMilliseconds;
+        final a = rest / run.inMilliseconds;
+        final m = move / run.inMilliseconds;
+        double along(double c) {
+          if (c < a) return 0;
+          if (c < a + m) return (c - a) / m;
+          if (c < 2 * a + m) return 1;
+          return 1 - (c - 2 * a - m) / m;
+        }
+
         return ClipRect(
           child: SizedBox(
             height: height,
@@ -1190,10 +1287,7 @@ class _PartyMarqueeState extends State<PartyMarquee> with SingleTickerProviderSt
               maxWidth: width,
               child: AnimatedBuilder(
                 animation: _controller,
-                builder: (_, child) {
-                  final t = ((_controller.value - hold) / (1 - 2 * hold)).clamp(0.0, 1.0);
-                  return Transform.translate(offset: Offset(-distance * t, 0), child: child);
-                },
+                builder: (_, child) => Transform.translate(offset: Offset(-distance * along(_controller.value), 0), child: child),
                 child: line(),
               ),
             ),
