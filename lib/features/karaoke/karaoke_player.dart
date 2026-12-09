@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
+import 'karaoke_reservations.dart';
 import 'song_pack.dart' show readSongBytes;
 import 'karaoke_session.dart';
 import 'lyric_stage.dart';
@@ -22,7 +23,7 @@ import 'soundfont_store.dart';
 import '../../core/widgets/playback_widgets.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
-  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong, this.connectTv});
+  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong, this.connectTv, this.reservations});
 
   final String path;
 
@@ -34,6 +35,9 @@ class KaraokePlayerScreen extends StatefulWidget {
 
   /// Told which song is playing now (at the start, and each time another one is chosen on this screen).
   final ValueChanged<String>? onSong;
+
+  /// The songs reserved on the keypad: they play first, one after the other, whatever else was queued.
+  final KaraokeReservations? reservations;
 
   /// Chooses a picture or video file for behind the words.
   final Future<String?> Function(Set<String> extensions, String title)? pickFile;
@@ -71,7 +75,18 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   List<String> get _nav => _queue.length > 1 ? _queue : widget.songs;
   int get _navAt => _nav.indexOf(_path);
   String? get _navPrevious => _navAt > 0 ? _nav[_navAt - 1] : null;
-  String? get _navNext => _navAt >= 0 && _navAt < _nav.length - 1 ? _nav[_navAt + 1] : null;
+  String? get _navNext => widget.reservations?.next ?? (_navAt >= 0 && _navAt < _nav.length - 1 ? _nav[_navAt + 1] : null);
+
+  /// Goes to the next song: the first reserved one, else the next of the list.
+  Future<void> _goNext() async {
+    final reserved = widget.reservations?.takeNext();
+    final target = reserved ?? _navNext;
+    if (target != null) await _switchTo(target);
+  }
+
+  void _reservationsChanged() {
+    if (mounted) setState(() {});
+  }
   String? _error;
   final _position = ValueNotifier<int>(0);
   List<StageLine> _stageLines = const [];
@@ -91,6 +106,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     ]);
     unawaited(ScreenAwake.during(() => _awake.future));
     WidgetsBinding.instance.addObserver(this);
+    widget.reservations?.addListener(_reservationsChanged);
     widget.onSong?.call(_path);
     _open();
   }
@@ -128,10 +144,17 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         }
         _position.value = (file.secondsAt(session.tick) * 1000).round();
         // The song ended: the next one of the playlist follows after a moment.
-        if (session.done && _hasNext && !_advancing) {
+        if (session.done && (_hasNext || widget.reservations?.next != null) && !_advancing) {
           _advancing = true;
           Future<void>.delayed(const Duration(milliseconds: 1500), () async {
-            if (mounted && identical(_session, session) && session.done) await _switchTo(_queue[_at + 1]);
+            if (mounted && identical(_session, session) && session.done) {
+              final reserved = widget.reservations?.takeNext();
+              if (reserved != null) {
+                await _switchTo(reserved);
+              } else if (_hasNext) {
+                await _switchTo(_queue[_at + 1]);
+              }
+            }
             _advancing = false;
           });
         }
@@ -211,7 +234,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     if (s == null || s.loading) return;
     switch (what) {
       case 'next':
-        if (_navNext != null) unawaited(_switchTo(_navNext!));
+        if (_navNext != null) unawaited(_goNext());
       case 'previous':
         if (_navPrevious != null) unawaited(_switchTo(_navPrevious!));
       case 'tempoUp':
@@ -248,6 +271,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
 
   @override
   void dispose() {
+    widget.reservations?.removeListener(_reservationsChanged);
     WidgetsBinding.instance.removeObserver(this);
     if (_full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _position.dispose();
@@ -336,7 +360,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
               onPressed: s.togglePlay,
               icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
             ),
-            IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _navNext == null ? null : () => _switchTo(_navNext!), icon: const Icon(Icons.skip_next_rounded)),
+            IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _navNext == null ? null : () => _goNext(), icon: const Icon(Icons.skip_next_rounded)),
             if (widget.connectTv != null) _tvButton(),
           ],
         ),
@@ -486,7 +510,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         ),
         IconButton(key: const Key('karaoke-stop'), tooltip: 'Stop', icon: const Icon(Icons.stop_rounded), onPressed: s.loading ? null : s.stop),
         IconButton(key: const Key('karaoke-forward'), tooltip: 'Forward 10 seconds', icon: const Icon(Icons.forward_10_rounded), onPressed: s.loading ? null : () => s.skip(10)),
-        IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', icon: const Icon(Icons.skip_next_rounded), onPressed: _navNext == null ? null : () => _switchTo(_navNext!)),
+        IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', icon: const Icon(Icons.skip_next_rounded), onPressed: _navNext == null ? null : () => _goNext()),
       ],
     );
     final tempo = _slider(

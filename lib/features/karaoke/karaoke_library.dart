@@ -15,7 +15,9 @@ import '../../providers/library_providers.dart' show permissionsProvider;
 import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
+import 'karaoke_keypad.dart';
 import 'karaoke_playlist_ui.dart';
+import 'karaoke_reservations.dart';
 import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
@@ -68,6 +70,9 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   final _search = TextEditingController();
   final _playlists = KaraokePlaylists();
 
+  /// The songs reserved on the keypad (kept while this screen is open).
+  final _reservations = KaraokeReservations();
+
   /// The song last opened in the player (kept up to date as songs are changed there): marked in the lists.
   final _playing = ValueNotifier<String?>(null);
 
@@ -89,6 +94,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   @override
   void dispose() {
     _playlists.dispose();
+    _reservations.dispose();
     _playing.dispose();
     _search.dispose();
     unawaited(_engine.release());
@@ -179,6 +185,12 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     await _scan();
   }
 
+  /// The song a number on the keypad stands for: the pack's numbers.
+  KeypadSong? _byNumber(int n) {
+    final s = SongPack.current?.byNumber(n);
+    return s == null ? null : KeypadSong(s.path, s.title, s.artist);
+  }
+
   /// Plays [path]; with a [queue] (a playlist) the songs after it follow, one by one.
   Future<void> _open(String path, {List<String> queue = const []}) async {
     await widget.beforePlaying?.call();
@@ -191,6 +203,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         connectTv: connectToTv,
         songs: _songs,
         queue: queue,
+        reservations: _reservations,
         onSong: (p) => _playing.value = p,
         pickFile: (extensions, title) => showFileBrowser(
           context,
@@ -260,12 +273,15 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     segments: const [
                       ButtonSegment(value: 0, icon: Icon(Icons.music_note_rounded), label: Text('Songs')),
                       ButtonSegment(value: 1, icon: Icon(Icons.queue_music_rounded), label: Text('Playlists')),
+                      ButtonSegment(value: 2, icon: Icon(Icons.dialpad_rounded), label: Text('Keypad')),
                     ],
                     selected: {_tab},
                     onSelectionChanged: (v) => setState(() => _tab = v.first),
                   ),
                 ),
-                if (_tab == 1)
+                if (_tab == 2)
+                  Expanded(child: SongKeypad(reservations: _reservations, onPlay: (path) => _open(path), lookup: _byNumber))
+                else if (_tab == 1)
                   Expanded(child: _playlistsTab(theme))
                 else ...[
                   Padding(
@@ -307,6 +323,11 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                                 _open(path);
                               } else if (v == 'playlist') {
                                 addSongsToKaraokePlaylist(context, _playlists, [path]);
+                              } else if (v == 'reserve') {
+                                final place = _reservations.reserve(path);
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(place == 0 ? 'Reserved already.' : 'Reserved (${place == 1 ? 'next' : 'number $place'}).')));
+                              } else if (v == 'first') {
+                                _reservations.reserveFirst(path);
                               } else if (v == 'tags') {
                                 editKaraokeTags(context, path);
                               } else if (v == 'all') {
@@ -316,6 +337,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                             },
                             itemBuilder: (_) => [
                               const PopupMenuItem(value: 'play', child: Text('Play')),
+                              const PopupMenuItem(value: 'reserve', child: Text('Reserve (play after the others)')),
+                              const PopupMenuItem(value: 'first', child: Text('Play next')),
                               const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
                               const PopupMenuItem(value: 'tags', child: Text('Edit title and artist')),
                               const PopupMenuItem(value: 'all', child: Text('Play this list from here')),
