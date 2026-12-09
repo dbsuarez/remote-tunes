@@ -1,5 +1,6 @@
 import '../computer/computer_screen.dart';
 import '../tv/music_cast.dart';
+import '../tv/tv_display_screen.dart';
 import 'where_sheet.dart';
 import '../music/song_art.dart';
 import '../../core/widgets/default_art.dart';
@@ -365,6 +366,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         onComputer: remote
             ? null
             : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ComputerScreen())),
+        onTvScreen: remote
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
         onKaraoke: remote
             ? null
             : () => Navigator.of(context).push(MaterialPageRoute<void>(

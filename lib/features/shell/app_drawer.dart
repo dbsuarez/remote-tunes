@@ -21,6 +21,7 @@ class AppDrawer extends StatelessWidget {
     this.onYouTube,
     this.onKaraoke,
     this.onComputer,
+    this.onTvScreen,
     this.ambienceName = 'Ambience',
     this.youTubeName = 'Tube-oke',
     this.showEqualizer = true,
@@ -58,6 +59,9 @@ class AppDrawer extends StatelessWidget {
 
   /// Play this phone's songs on a computer (null: not shown).
   final VoidCallback? onComputer;
+
+  /// Make this phone a TV screen for another phone to cast to (null: not shown).
+  final VoidCallback? onTvScreen;
 
   /// What the owner calls them.
   final String ambienceName;
@@ -128,6 +132,7 @@ class AppDrawer extends StatelessWidget {
             if (onInsights != null) item(Icons.insights_rounded, 'Insights', onInsights!),
             item(Icons.cast_connected_rounded, 'Remote playback', onRemotePlayback),
             if (onComputer != null) item(Icons.computer_rounded, 'Play on a computer', onComputer!),
+            if (onTvScreen != null) item(Icons.tv_rounded, 'Use this phone as a TV screen', onTvScreen!),
             if (onSkins != null) item(Icons.palette_outlined, 'Skin settings', onSkins!),
             item(Icons.settings_rounded, 'Settings', onSettings),
             const Divider(),

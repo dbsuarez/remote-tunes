@@ -13,6 +13,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **The full-screen lyrics keep the screen on** while they show.
 - **TV screens fit the TV:** every TV screen is drawn inside a margin and scaled to fit, so a TV that cuts its edges no longer hides the end of a title, the time or the last line. The small "From localhost" line is gone.
 - **New TV screens:** the music on a TV has its own now-playing screen (the cover over a blurred copy of itself, big buttons for the remote, pills for *Lyrics*, *Queue* and *Dark mode*) in the colours of the skin you chose on the phone; the queue card shows what follows and OK plays a song. With nothing playing, the TV shows a home screen with rows of your Tube-oke lists, playlists and recent songs, and a search you can type on the TV or on the phone.
+- **Use this phone as a TV screen** is in the main menu now (it was only on the Karaoke screen).
 - **Tube-oke on the TV:** a Tube-oke list plays on the TV itself (pick it on the TV, or on the phone: Tube-oke > ⋮ > *Play a list on the TV*).
 - **The bitrate under the seek bar** is right for MP3s with a variable bitrate: it showed 64 kbps for songs that average 220.
 - **The phone's web page** now always has a line to the online page in its ⋮, also when you typed the address yourself.

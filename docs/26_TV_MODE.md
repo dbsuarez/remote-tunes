@@ -39,7 +39,7 @@ The phone's `TvKaraokeEngine.state()` just returns the last `state` the TV sent,
 - The back button goes back to the waiting page (the phone is told).
 - Text sizes are for a person 3 metres away: current line at least 56 sp on a 1080p screen (the stage scales by the screen height).
 
-**Turning TV mode on**: a TV is detected (it has the Leanback feature) and starts in TV mode by itself. Anywhere else: Settings > *Use this device as a TV display* (a switch) or the same page from the karaoke screen's menu: *Make this device a TV screen*.
+**Turning TV mode on**: a TV is detected (it has the Leanback feature) and starts in TV mode by itself. Anywhere else: the main menu > *Use this phone as a TV screen*, or the TV button in the top bar of the karaoke screen.
 
 ## Build order (each step: analyze, full tests, commit)
 1. Protocol + `TvKaraokeEngine` + `TvDisplayServer` (loopback test with a real socket, no phone needed). (A, B, C core)

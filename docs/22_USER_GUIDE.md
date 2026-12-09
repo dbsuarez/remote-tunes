@@ -228,7 +228,7 @@ The web page shows each playlist with the cover of its first song. Its Cloud Lib
 
 **A. With two phones, no TV needed**
 1. Both phones on the same Wi-Fi, both with this version.
-2. On the phone that will be the "TV": Karaoke > the **TV screen button** in the top bar (or Settings > *Use this device as a TV display*). It shows the waiting page: its name and four digits. Leave it open.
+2. On the phone that will be the "TV": the menu > *Use this phone as a TV screen* (or Karaoke > the **TV screen button** in the top bar). It shows the waiting page: its name and four digits. Leave it open.
 3. On the other phone: open a karaoke song > the **TV button** > pick the "TV" > type the four digits. The sound and words should move to the other phone. Try play/pause, seek, speed and key, next song, then tap the button again (it must carry on here from the same second).
 4. Music: play a normal song > Now Playing > ⋮ > *Play on a TV* > pick the same screen. Check: cover and title big, words beside it (library songs), phone quiet, pause/seek/next from the phone, then stop casting (sound returns to the phone). Also try an internet or cloud song.
 5. Turn the "TV" phone's Wi-Fi off in the middle: the controlling phone must say so and play here again from where it was.
