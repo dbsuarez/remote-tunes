@@ -117,8 +117,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(ScreenAwake.during(() => _awake.future));
     _rules.addListener(_changed);
     _res.addListener(_changed);
-    unawaited(_rules.load());
+    unawaited(_rules.load().then((_) => _armHide()));
     _syncRotation();
+    _armHide();
   }
 
   @override
@@ -215,8 +216,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   bool get _quiet => _song == null && !_starting && _result == null && _res.isEmpty;
 
   void _press(String d) {
-    if (_digits.value.length >= 6) return;
-    _digits.value += d;
+    // Six digits show; a seventh pushes the first one out (1234567 shows 234567).
+    final typed = _digits.value + d;
+    _digits.value = typed.length > 6 ? typed.substring(typed.length - 6) : typed;
     // The number is said only while there is no song playing or queued (it would talk over the song).
     if (_rules.speakNumbers && _quiet) {
       final say = widget.speakDigit ?? (_voice ??= VoiceNumbers()).speak;
@@ -369,6 +371,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _lines = const [];
       _chrome = true;
     });
+    _armHide();
     _position.value = 0;
     try {
       final bytes = await readSongBytes(path);
@@ -397,7 +400,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       widget.onNow?.call(path);
       setState(() {});
       await session.start(await widget.store.choice());
-      _scheduleChromeHide();
+      _armHide();
     } on MidiFormatException catch (e) {
       _error = e.message;
       await _failed();
@@ -429,6 +432,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _result = result;
       _chrome = true;
     });
+    _armHide();
     _advance?.cancel();
     _advance = Timer(
       result == null ? const Duration(milliseconds: 1500) : widget.afterScore,
@@ -473,18 +477,23 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   // ---- the screen ----
 
-  void _scheduleChromeHide() {
+  /// Starts the wait after which the buttons hide (the time in the settings; 0: they stay). While a panel is open they stay
+  /// up, and the wait starts over.
+  void _armHide() {
     _chromeTimer?.cancel();
-    if (_session == null) return;
-    _chromeTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted &&
-          _session != null &&
-          _result == null &&
-          !_left &&
-          _side == _Side.none) {
-        setState(() => _chrome = false);
-      }
+    final secs = _rules.hideButtons;
+    if (secs <= 0) return;
+    _chromeTimer = Timer(Duration(seconds: secs), () {
+      if (!mounted) return;
+      if (_left || _side != _Side.none) return _armHide();
+      setState(() => _chrome = false);
     });
+  }
+
+  /// The buttons show, and hide again after a while.
+  void _wake() {
+    if (!_chrome) setState(() => _chrome = true);
+    _armHide();
   }
 
   void _poke() {
@@ -494,10 +503,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         _left = false;
         _side = _Side.none;
       });
+      _armHide();
       return;
     }
-    if (!_chrome) setState(() => _chrome = true);
-    _scheduleChromeHide();
+    _wake();
   }
 
   Future<void> _end() async {
@@ -672,7 +681,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           ),
         ),
         // The pink tab at the right edge opens the keypad.
-        if (_side != _Side.keypad)
+        if (_side != _Side.keypad && _chrome)
           Positioned(
             right: 0,
             top: 0,
@@ -733,7 +742,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   );
 
   Widget _topBar(BuildContext context, bool singing) {
-    final showButtons = _chrome || !singing || _result != null;
+    final showButtons = _chrome;
     final song = _song;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

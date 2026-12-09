@@ -624,6 +624,24 @@ class _PartySettings extends StatelessWidget {
             toggle(const Key('ps-first'), 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
             toggle(const Key('ps-remove'), 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
+            stepper(
+              label: 'Hide the buttons',
+              help: 'After this long without a touch. A tap on the screen shows them again.',
+              value: rules.hideButtons == 0 ? 'Never' : '${rules.hideButtons} s',
+              minus: const Key('ps-hide-minus'),
+              plus: const Key('ps-hide-plus'),
+              valueKey: const Key('ps-hide-value'),
+              onMinus: () {
+                final i = PartyRules.hideTimes.indexOf(rules.hideButtons);
+                rules.hideButtons = PartyRules.hideTimes[i <= 0 ? 0 : i - 1];
+                rules.changed();
+              },
+              onPlus: () {
+                final i = PartyRules.hideTimes.indexOf(rules.hideButtons);
+                rules.hideButtons = PartyRules.hideTimes[i < 0 ? 0 : (i >= PartyRules.hideTimes.length - 1 ? i : i + 1)];
+                rules.changed();
+              },
+            ),
             const SizedBox(height: 8),
             const Text('Background videos', style: TextStyle(color: partyPink, fontWeight: FontWeight.w800, letterSpacing: 1)),
             toggle(const Key('ps-bgv'), 'Rotate the BGV', 'The videos in RemoteTunes/BGV take turns behind the words.', rules.bgvRotate, (v) => rules.bgvRotate = v),

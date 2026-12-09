@@ -36,7 +36,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     engine = FakeKaraokeEngine();
     res = KaraokeReservations();
-    rules = PartyRules(reservations: res, random: Random(4));
+    rules = PartyRules(reservations: res, random: Random(4))..hideButtons = 0; // most tests do not want the buttons to hide
     server = _QuietServer(res, rules);
     nowPlaying = [];
     said.clear();
@@ -637,6 +637,85 @@ void main() {
     expect(tester.widget<SwitchListTile>(find.byKey(const Key('ks-start-party'))).value, isFalse);
     expect((await SharedPreferences.getInstance()).getBool('karaoke_start_party'), isFalse);
     expect(find.byKey(const Key('ks-sounds')), findsNothing, reason: 'no sounds page was given here');
+    await finish(tester);
+  });
+
+  testWidgets('the buttons hide after the set seconds and a tap on the screen shows them again', (tester) async {
+    rules.hideButtons = 3;
+    await open(tester);
+    expect(find.byKey(const Key('party-host-button')), findsOneWidget);
+    expect(find.byKey(const Key('party-invite')), findsOneWidget);
+    expect(find.byKey(const Key('party-keypad-tab')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const Key('party-host-button')), findsNothing);
+    expect(find.byKey(const Key('party-invite')), findsNothing);
+    expect(find.byKey(const Key('party-keypad-tab')), findsNothing);
+    expect(find.byKey(const Key('party-select')), findsOneWidget, reason: 'the stage itself stays');
+    await tester.tapAt(const Offset(500, 300));
+    await tester.pump();
+    expect(find.byKey(const Key('party-host-button')), findsOneWidget);
+    expect(find.byKey(const Key('party-keypad-tab')), findsOneWidget);
+    // They go again.
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const Key('party-host-button')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('the buttons stay while a panel is open, and hide after it is closed', (tester) async {
+    rules.hideButtons = 3;
+    await open(tester);
+    await openKeypad(tester);
+    await tester.pump(const Duration(seconds: 8));
+    expect(find.text('SONG KEYPAD'), findsOneWidget);
+    await tester.tapAt(const Offset(300, 300));
+    await tester.pump();
+    expect(find.text('SONG KEYPAD'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const Key('party-host-button')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('with Hide the buttons on Never they stay', (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.byKey(const Key('party-host-button')), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('a seventh digit pushes the first out: 1234567 shows 234567', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '123456');
+    expect(digits(tester), '123456');
+    await type(tester, '7');
+    expect(digits(tester), '234567');
+    await type(tester, '8');
+    expect(digits(tester), '345678');
+    // Delete still takes the last digit back.
+    await tester.tap(find.byKey(const Key('pk-del')));
+    await tester.pump();
+    expect(digits(tester), '034567');
+    await finish(tester);
+  });
+
+  testWidgets('the settings step the hide time: 5 s, up to 10, 15, 30, down to Never', (tester) async {
+    rules.hideButtons = 5;
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-settings')));
+    await ui(tester);
+    await tester.ensureVisible(find.byKey(const Key('ps-hide-plus')));
+    expect(tester.widget<Text>(find.byKey(const Key('ps-hide-value'))).data, '5 s');
+    await tester.tap(find.byKey(const Key('ps-hide-plus')));
+    await tester.pump();
+    expect(rules.hideButtons, 10);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('ps-hide-minus')));
+      await tester.pump();
+    }
+    expect(rules.hideButtons, 0);
+    expect(tester.widget<Text>(find.byKey(const Key('ps-hide-value'))).data, 'Never');
     await finish(tester);
   });
 }

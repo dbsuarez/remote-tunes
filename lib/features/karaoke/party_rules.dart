@@ -93,6 +93,12 @@ class PartyRules extends ChangeNotifier {
   /// Guests can take their own waiting songs out.
   bool guestsRemove = true;
 
+  /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
+  int hideButtons = 5;
+
+  /// The times the settings step through.
+  static const hideTimes = [0, 3, 5, 10, 15, 30];
+
   /// Each number tapped on the keypad is said aloud while nothing is playing or waiting (needs RemoteTunes/Vocal Numbers).
   bool speakNumbers = true;
 
@@ -257,6 +263,7 @@ class PartyRules extends ChangeNotifier {
       autoScore = p.getBool('${_prefix}auto') ?? autoScore;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
+      hideButtons = p.getInt('${_prefix}hide') ?? hideButtons;
       bgvRotate = p.getBool('${_prefix}bgv') ?? bgvRotate;
       bgvEvery = p.getInt('${_prefix}bgv_every') ?? bgvEvery;
       final host = p.getString('${_prefix}host');
@@ -278,6 +285,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}auto', autoScore);
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}speak', speakNumbers);
+      await p.setInt('${_prefix}hide', hideButtons);
       await p.setBool('${_prefix}bgv', bgvRotate);
       await p.setInt('${_prefix}bgv_every', bgvEvery);
       await p.setString('${_prefix}host', hostName);
