@@ -32,6 +32,7 @@ import '../../providers/library_providers.dart';
 import '../../providers/providers.dart';
 import '../../providers/shell_providers.dart';
 import '../ambience/ambience_screen.dart';
+import '../youtube/youtube_screen.dart';
 import '../karaoke/karaoke_library.dart';
 import '../controller/controller_client.dart';
 import '../controller/remote_session.dart';
@@ -349,6 +350,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         onAmbience: () => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => AmbienceScreen(remote: remote)),
         ),
+        onYouTube: remote
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => YouTubeScreen(beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause()),
+                )),
         onComputer: remote
             ? null
             : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ComputerScreen())),

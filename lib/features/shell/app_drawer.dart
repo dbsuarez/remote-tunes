@@ -18,6 +18,7 @@ class AppDrawer extends StatelessWidget {
     this.onSkins,
     this.onInsights,
     this.onAmbience,
+    this.onYouTube,
     this.onKaraoke,
     this.onComputer,
     this.ambienceName = 'Ambience',
@@ -49,6 +50,7 @@ class AppDrawer extends StatelessWidget {
 
   /// Calming sounds layered together (null: not shown).
   final VoidCallback? onAmbience;
+  final VoidCallback? onYouTube;
 
   /// The karaoke player for .mid and .kar songs (null: not shown).
   final VoidCallback? onKaraoke;
@@ -118,6 +120,7 @@ class AppDrawer extends StatelessWidget {
             item(Icons.format_list_numbered_rounded, 'Queue', onQueue),
             const Divider(),
             if (onAmbience != null) item(Icons.spa_rounded, ambienceName, onAmbience!),
+            if (onYouTube != null) item(Icons.smart_display_rounded, 'YouTube (test)', onYouTube!),
             if (onKaraoke != null) item(Icons.mic_external_on_rounded, 'Karaoke', onKaraoke!),
             if (showEqualizer) item(Icons.equalizer_rounded, 'Equalizer', onEqualizer),
             if (onInsights != null) item(Icons.insights_rounded, 'Insights', onInsights!),
