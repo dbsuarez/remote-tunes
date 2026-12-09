@@ -381,6 +381,27 @@ void main() {
         expect((await SharedPreferences.getInstance()).getString('rt.youtube.last'), 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
       });
 
+      testWidgets('with something playing, the search is closed by the cross or by Now playing, and opened by the magnifier', (tester) async {
+        await openSite(tester);
+        expect(find.byKey(const Key('yt-close-search')), findsNothing, reason: 'nothing is playing to go back to');
+        browser.tapped.add('aaaaaaaaaaa');
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-close-search')), findsNothing);
+        await tester.tap(find.byTooltip('Search and lists'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-browser-view')), findsOneWidget);
+        expect(find.text('Now playing'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('yt-close-search')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-browser-view')), findsNothing);
+        await tester.tap(find.byTooltip('Search and lists'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Now playing'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-browser-view')), findsNothing);
+        expect(find.byTooltip('Play'), findsOneWidget);
+      });
+
       testWidgets('back goes back in the browser first, then to the player, then out', (tester) async {
         await openSite(tester);
         browser.tapped.add('aaaaaaaaaaa');

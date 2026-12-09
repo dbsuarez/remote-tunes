@@ -500,14 +500,30 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       },
       child: Scaffold(
         appBar: AppBar(
+          // Searching, with something playing: the cross closes the search and goes back to what is playing.
+          leading: session != null && _browsing
+              ? IconButton(
+                  key: const Key('yt-close-search'),
+                  tooltip: 'Close the search',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => setState(() => _browsing = false),
+                )
+              : null,
           title: const Text('YouTube (test)'),
           actions: [
-            if (session != null)
+            if (session != null && _browsing)
+              TextButton.icon(
+                key: const Key('yt-browse'),
+                onPressed: () => setState(() => _browsing = false),
+                icon: const Icon(Icons.music_video_rounded),
+                label: const Text('Now playing'),
+              )
+            else if (session != null)
               IconButton(
                 key: const Key('yt-browse'),
-                tooltip: _browsing ? 'Now playing' : 'Search and lists',
-                icon: Icon(_browsing ? Icons.music_video_rounded : Icons.search_rounded),
-                onPressed: () => setState(() => _browsing = !_browsing),
+                tooltip: 'Search and lists',
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => setState(() => _browsing = true),
               ),
             IconButton(
               tooltip: 'YouTube key',
