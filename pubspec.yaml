@@ -82,4 +82,6 @@ flutter:
     - assets/backgrounds/
     # The sounds of the karaoke player (GeneralUser GS, with its licence).
     - assets/soundfonts/
+    # Personal data for builds made on the owner's computer (never committed, see the README there).
+    - assets/local/
 

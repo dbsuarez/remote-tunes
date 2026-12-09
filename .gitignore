@@ -69,5 +69,9 @@ docs/ambiance/
 mempalace.yaml
 entities.json
 
+# Personal data bundled into builds made on this computer
+assets/local/*
+!assets/local/README.md
+
 # Made before a build (tool/pack_web_player.dart)
 assets/web_player/*.zip

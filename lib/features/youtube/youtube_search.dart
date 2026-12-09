@@ -44,6 +44,43 @@ class YouTubeSearch {
       'maxResults': '25',
       'key': key,
     });
+    final items = (await _ask(uri))['items'];
+    return [
+      for (final item in items is List ? items : const [])
+        if (item is Map && item['id'] is Map && item['snippet'] is Map)
+          YtResult(
+            title: _plain('${item['snippet']['title'] ?? ''}'),
+            channel: _plain('${item['snippet']['channelTitle'] ?? ''}'),
+            videoId: item['id']['videoId'] as String?,
+            playlistId: item['id']['playlistId'] as String?,
+            thumbnail: (item['snippet']['thumbnails'] as Map?)?['default']?['url'] as String?,
+          ),
+    ];
+  }
+
+  /// The videos of a playlist, in order (the first 200: the most the player takes at once).
+  Future<List<String>> videosOf(String playlistId) async {
+    final ids = <String>[];
+    String? page;
+    do {
+      final body = await _ask(Uri.https('www.googleapis.com', '/youtube/v3/playlistItems', {
+        'part': 'contentDetails',
+        'playlistId': playlistId,
+        'maxResults': '50',
+        'key': key,
+        if (page != null) 'pageToken': page,
+      }));
+      final items = body['items'];
+      for (final item in items is List ? items : const []) {
+        final id = item is Map && item['contentDetails'] is Map ? item['contentDetails']['videoId'] : null;
+        if (id is String) ids.add(id);
+      }
+      page = body['nextPageToken'] as String?;
+    } while (page != null && ids.length < 200);
+    return ids.take(200).toList();
+  }
+
+  Future<Map<dynamic, dynamic>> _ask(Uri uri) async {
     final http.Response response;
     try {
       response = await _http.get(uri).timeout(const Duration(seconds: 15));
@@ -62,17 +99,6 @@ class YouTubeSearch {
               ? 'YouTube did not accept the key. Check it, and that "YouTube Data API v3" is switched on for it.'
               : 'YouTube answered with an error (${response.statusCode}).');
     }
-    final items = body is Map ? body['items'] : null;
-    return [
-      for (final item in items is List ? items : const [])
-        if (item is Map && item['id'] is Map && item['snippet'] is Map)
-          YtResult(
-            title: _plain('${item['snippet']['title'] ?? ''}'),
-            channel: _plain('${item['snippet']['channelTitle'] ?? ''}'),
-            videoId: item['id']['videoId'] as String?,
-            playlistId: item['id']['playlistId'] as String?,
-            thumbnail: (item['snippet']['thumbnails'] as Map?)?['default']?['url'] as String?,
-          ),
-    ];
+    return body is Map ? body : const {};
   }
 }

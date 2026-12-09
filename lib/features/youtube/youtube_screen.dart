@@ -5,22 +5,31 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'youtube_lists.dart';
 import 'youtube_player.dart';
 import 'youtube_search.dart';
 
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = 'rt.youtube.key';
 
+/// What was on last: a saved list's name, or a link.
+const _kLast = 'rt.youtube.last';
+
 class YouTubeScreen extends StatefulWidget {
-  const YouTubeScreen({super.key, this.player, this.beforePlaying});
+  const YouTubeScreen({super.key, this.player, this.beforePlaying, this.bundled = bundledYtLists, this.client});
 
   /// What plays (a test passes a pretend one).
   final YtPlayer Function()? player;
 
   /// Stops the app's own music, so the two do not play over each other.
   final Future<void> Function()? beforePlaying;
+
+  /// The lists this build carries, and what asks YouTube (a test passes its own).
+  final Future<String?> Function() bundled;
+  final http.Client? client;
 
   @override
   State<YouTubeScreen> createState() => _YouTubeScreenState();
@@ -41,15 +50,66 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   String _title = '';
   String _videoId = '';
   List<YtResult> _results = const [];
+  List<YtList> _lists = const [];
+  String? _current;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tell('keepOn', true);
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) _key = p.getString(_kKey) ?? '';
-    });
+    unawaited(_start());
+  }
+
+  /// Opens with what was on last time (the first saved list, the first time).
+  Future<void> _start() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    _key = prefs.getString(_kKey) ?? '';
+    final lists = await loadYtLists(prefs, bundled: widget.bundled);
+    if (!mounted) return;
+    setState(() => _lists = lists);
+    final last = prefs.getString(_kLast) ?? lists.firstOrNull?.name;
+    if (last == null || _player != null) return;
+    final list = lists.where((l) => l.name == last).firstOrNull;
+    if (list != null) return _playList(list);
+    final link = YtRequest.fromLink(last);
+    if (link == null) return;
+    _input.text = last;
+    await _open(link);
+  }
+
+  Future<void> _remember(String what) async => (await SharedPreferences.getInstance()).setString(_kLast, what);
+
+  Future<void> _playList(YtList list) {
+    setState(() => _current = list.name);
+    unawaited(_remember(list.name));
+    return _play(YtRequest(videos: list.videos.take(200).toList()));
+  }
+
+  /// Plays a link. YouTube's player refuses some playlists, so their videos are handed to it one by one where the app
+  /// knows them: read with the key, or from a saved list.
+  Future<void> _open(YtRequest link) async {
+    final id = link.playlist;
+    if (id == null) return _play(link);
+    final saved = _lists.where((l) => l.playlist == id).firstOrNull;
+    var videos = saved?.videos ?? const <String>[];
+    if (_key.isNotEmpty) {
+      try {
+        final fresh = await YouTubeSearch(_key, client: widget.client).videosOf(id);
+        if (fresh.isNotEmpty) {
+          videos = fresh;
+          if (saved != null) {
+            _lists = [for (final l in _lists) l == saved ? YtList(name: l.name, videos: fresh, playlist: id) : l];
+            await saveYtLists(await SharedPreferences.getInstance(), _lists);
+          }
+        }
+      } on YtProblem catch (_) {
+        // The player may still manage by itself, or there is a saved copy.
+      }
+      if (!mounted) return;
+    }
+    await _play(videos.isEmpty ? link : YtRequest(videos: videos.take(200).toList()));
   }
 
   @override
@@ -98,7 +158,11 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     if (text.isEmpty) return;
     FocusScope.of(context).unfocus();
     final link = YtRequest.fromLink(text);
-    if (link != null) return _play(link);
+    if (link != null) {
+      setState(() => _current = null);
+      unawaited(_remember(text));
+      return _open(link);
+    }
     if (_key.isEmpty) {
       setState(() => _askKey = true);
       return;
@@ -109,7 +173,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       _askKey = false;
     });
     try {
-      final found = await YouTubeSearch(_key).find(text, playlists: _playlists);
+      final found = await YouTubeSearch(_key, client: widget.client).find(text, playlists: _playlists);
       if (!mounted) return;
       setState(() {
         _results = found;
@@ -133,7 +197,11 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
 
   /// A tap on a result plays it and carries on down the list.
   Future<void> _pick(YtResult r) {
-    if (r.playlistId != null) return _play(YtRequest(playlist: r.playlistId));
+    setState(() => _current = null);
+    if (r.playlistId != null) {
+      unawaited(_remember('https://www.youtube.com/playlist?list=${r.playlistId}'));
+      return _open(YtRequest(playlist: r.playlistId));
+    }
     final videos = [for (final x in _results) if (x.videoId != null) x.videoId!];
     return _play(YtRequest(videos: videos, start: videos.indexOf(r.videoId!)));
   }
@@ -203,12 +271,22 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
               ),
             ),
           ),
-          Padding(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
               ChoiceChip(label: const Text('Videos'), selected: !_playlists, onSelected: (_) => setState(() => _playlists = false)),
               const SizedBox(width: 8),
               ChoiceChip(label: const Text('Playlists'), selected: _playlists, onSelected: (_) => setState(() => _playlists = true)),
+              // The saved lists, a tap away.
+              for (final list in _lists) ...[
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: Icon(list.name == _current ? Icons.equalizer_rounded : Icons.playlist_play_rounded, size: 18),
+                  label: Text(list.name),
+                  onPressed: () => _playList(list),
+                ),
+              ],
             ]),
           ),
           if (_askKey)

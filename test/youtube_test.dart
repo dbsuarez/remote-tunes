@@ -84,12 +84,16 @@ void main() {
     late _Player player;
     final screen = <String>[];
     var stopped = 0;
+    String? carried;
+    http.Client? client;
 
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       player = _Player();
       screen.clear();
       stopped = 0;
+      carried = null;
+      client = null;
     });
 
     Future<void> open(WidgetTester tester) async {
@@ -97,7 +101,7 @@ void main() {
         screen.add('${c.method} ${c.arguments}');
         return null;
       });
-      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++)));
+      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, bundled: () async => carried, client: client)));
       await tester.pumpAndSettle();
     }
 
@@ -112,6 +116,71 @@ void main() {
       await type(tester, 'https://youtu.be/WRmBChQjZPs');
       expect(player.calls, ['load WRmBChQjZPs  @0']);
       expect(stopped, 1);
+    });
+
+    String lists() => jsonEncode({
+          'lists': [
+            {'name': 'Mine', 'playlist': 'PL1', 'videos': ['aaaaaaaaaaa', 'bbbbbbbbbbb']},
+            {'name': 'World', 'videos': ['ccccccccccc']},
+          ]
+        });
+
+    testWidgets('a saved list plays on opening, and the one chosen last is the one opened next time, even when the build no longer carries it', (tester) async {
+      carried = lists();
+      await open(tester);
+      expect(player.calls, ['load aaaaaaaaaaa,bbbbbbbbbbb  @0']);
+      await tester.tap(find.text('World'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'load ccccccccccc  @0');
+
+      await tester.pumpWidget(const SizedBox());
+      carried = null;
+      player = _Player();
+      await open(tester);
+      expect(player.calls, ['load ccccccccccc  @0']);
+    });
+
+    testWidgets('a pasted link is remembered and opened next time', (tester) async {
+      await open(tester);
+      await type(tester, 'https://youtu.be/WRmBChQjZPs');
+      await tester.pumpWidget(const SizedBox());
+      player = _Player();
+      await open(tester);
+      expect(player.calls, ['load WRmBChQjZPs  @0']);
+    });
+
+    testWidgets('the link of a saved playlist plays its saved videos, not the playlist', (tester) async {
+      carried = lists();
+      await open(tester);
+      player.calls.clear();
+      await type(tester, 'https://www.youtube.com/playlist?list=PL1');
+      expect(player.calls, ['load aaaaaaaaaaa,bbbbbbbbbbb  @0']);
+    });
+
+    testWidgets('with a key, a playlist is read from YouTube, page after page', (tester) async {
+      SharedPreferences.setMockInitialValues({'rt.youtube.key': 'KEY'});
+      client = MockClient((r) async {
+        final second = r.url.queryParameters['pageToken'] == 'two';
+        return http.Response(
+            jsonEncode({
+              'items': [
+                {'contentDetails': {'videoId': second ? 'eeeeeeeeeee' : 'ddddddddddd'}},
+              ],
+              if (!second) 'nextPageToken': 'two',
+            }),
+            200);
+      });
+      await open(tester);
+      await type(tester, 'https://www.youtube.com/playlist?list=PL2');
+      expect(player.calls, ['load ddddddddddd,eeeeeeeeeee  @0']);
+    });
+
+    testWidgets('without a key or a saved copy, YouTube is asked for the playlist itself', (tester) async {
+      await open(tester);
+      await type(tester, 'https://www.youtube.com/playlist?list=PL3');
+      expect(player.calls, ['load  PL3 @0']);
+      expect(ytProblemFor(2, asPlaylist: true), contains('would not load this playlist'));
+      expect(ytProblemFor(150, asPlaylist: false), contains('does not let other apps'));
     });
 
     testWidgets('words need a key first, which is then remembered', (tester) async {

@@ -50,6 +50,15 @@ class YtEvent {
   final String? problem;
 }
 
+/// The player's error number in plain words.
+String ytProblemFor(Object error, {required bool asPlaylist}) {
+  if (asPlaylist && error == 2) {
+    return "YouTube's player would not load this playlist. With a key (the key button), the app reads its songs itself.";
+  }
+  if (error == 101 || error == 150 || error == 153) return 'The owner of this video does not let other apps play it.';
+  return 'YouTube could not play this video (code $error).';
+}
+
 abstract class YtPlayer {
   Widget get view;
   Stream<YtEvent> get events;
@@ -77,7 +86,13 @@ function onYouTubeIframeAPIReady() {
     events: {
       onReady: function () { ready = true; if (wanted) play(wanted); },
       onStateChange: function () { var d = player.getVideoData(); if (d && d.video_id) say({title: d.title, id: d.video_id}); },
-      onError: function (e) { var d = player.getVideoData() || {}; say({error: e.data, id: d.video_id || ''}); }
+      onError: function (e) {
+        var d = player.getVideoData() || {};
+        say({error: e.data, id: d.video_id || ''});
+        // One that cannot be played must not end a list: move on, unless the player already has.
+        var at = player.getPlaylistIndex(), all = player.getPlaylist() || [];
+        if (at >= 0 && at < all.length - 1) setTimeout(function () { if (player.getPlaylistIndex() === at) player.nextVideo(); }, 2500);
+      }
     }
   });
 }
@@ -109,6 +124,9 @@ class WebViewYtPlayer implements YtPlayer {
   late final WebViewController _web;
   final _events = StreamController<YtEvent>.broadcast();
 
+  /// Whether YouTube was asked for one of its playlists (rather than given the videos).
+  bool _asPlaylist = false;
+
   void _heard(String message) {
     final m = jsonDecode(message);
     if (m is! Map || _events.isClosed) return;
@@ -116,9 +134,7 @@ class WebViewYtPlayer implements YtPlayer {
     _events.add(YtEvent(
       title: m['title'] as String?,
       videoId: m['id'] as String?,
-      problem: error == null
-          ? null
-          : (error == 101 || error == 150 || error == 153 ? 'The owner of this video does not let other apps play it.' : 'YouTube could not play this video (code $error).'),
+      problem: error == null ? null : ytProblemFor(error, asPlaylist: _asPlaylist),
     ));
   }
 
@@ -138,6 +154,7 @@ class WebViewYtPlayer implements YtPlayer {
 
   @override
   Future<void> load(YtRequest r) async {
+    _asPlaylist = r.playlist != null;
     final script = 'play(${jsonEncode({'videos': r.videos, 'playlist': r.playlist, 'start': r.start})})';
     for (var i = 0; i < 20; i++) {
       try {
