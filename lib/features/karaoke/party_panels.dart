@@ -510,7 +510,30 @@ class _PartySettings extends StatelessWidget {
             ),
             toggle(const Key('ps-dups'), 'Prevent duplicates', 'A singer cannot reserve the same song twice.', rules.preventDuplicates, (v) => rules.preventDuplicates = v),
             toggle(const Key('ps-first'), 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
+            toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
             toggle(const Key('ps-remove'), 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
+            const SizedBox(height: 8),
+            const Text('Background videos', style: TextStyle(color: partyPink, fontWeight: FontWeight.w800, letterSpacing: 1)),
+            toggle(const Key('ps-bgv'), 'Rotate the BGV', 'The videos in RemoteTunes/BGV take turns behind the words.', rules.bgvRotate, (v) => rules.bgvRotate = v),
+            if (rules.bgvRotate)
+              stepper(
+                label: 'Change',
+                help: 'How long a video stays.',
+                value: rules.bgvEvery == 0 ? 'Each song' : (rules.bgvEvery < 60 ? '${rules.bgvEvery} s' : '${rules.bgvEvery ~/ 60} min'),
+                minus: const Key('ps-bgv-minus'),
+                plus: const Key('ps-bgv-plus'),
+                valueKey: const Key('ps-bgv-value'),
+                onMinus: () {
+                  final i = PartyRules.bgvTimes.indexOf(rules.bgvEvery);
+                  rules.bgvEvery = PartyRules.bgvTimes[i <= 0 ? 0 : i - 1];
+                  rules.changed();
+                },
+                onPlus: () {
+                  final i = PartyRules.bgvTimes.indexOf(rules.bgvEvery);
+                  rules.bgvEvery = PartyRules.bgvTimes[i < 0 ? 0 : (i >= PartyRules.bgvTimes.length - 1 ? i : i + 1)];
+                  rules.changed();
+                },
+              ),
             const SizedBox(height: 8),
             const Text('Scoring', style: TextStyle(color: partyPink, fontWeight: FontWeight.w800, letterSpacing: 1)),
             toggle(const Key('ps-scoring'), 'Score the songs', 'Guests who are not singing give a score from 0 to 100.', rules.scoring, (v) => rules.scoring = v),

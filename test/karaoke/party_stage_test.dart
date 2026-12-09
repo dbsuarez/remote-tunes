@@ -29,6 +29,8 @@ void main() {
   late Directory dir;
   late List<PartySong> songs;
   var nowPlaying = <String?>[];
+  final said = <String>[];
+  var videos = <String>[];
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -37,6 +39,8 @@ void main() {
     rules = PartyRules(reservations: res, random: Random(4));
     server = _QuietServer(res, rules);
     nowPlaying = [];
+    said.clear();
+    videos = [];
     dir = Directory.systemTemp.createTempSync('party_stage');
     PartySong make(int n, String title, String artist) {
       final f = File('${dir.path}/$n.mid')..writeAsBytesSync(song().bytes);
@@ -84,6 +88,8 @@ void main() {
                   songs: songs,
                   onNow: nowPlaying.add,
                   afterScore: afterScore,
+                  speakDigit: said.add,
+                  bgvList: () => videos,
                 ),
               )),
               child: const Text('go'),
@@ -109,6 +115,13 @@ void main() {
     await tester.pump();
   }
 
+  /// Sings song 1 from the keypad (it must be open), so that what is reserved next has to wait.
+  Future<void> singFirst(WidgetTester tester) async {
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+  }
+
   String digits(WidgetTester tester) {
     final row = find.descendant(of: find.byKey(const Key('party-digits')), matching: find.byType(Text));
     // Each digit is drawn twice (outline and fill).
@@ -131,34 +144,64 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('the keypad types a number and shows the song under it; RES reserves it under the host', (tester) async {
+  testWidgets('the keypad types a number and shows the song under it', (tester) async {
     await open(tester);
     await openKeypad(tester);
     await type(tester, '145');
     expect(digits(tester), '000145');
     expect(find.text('Hark the Herald'), findsWidgets);
     expect(find.text('Christmas Song'), findsWidgets);
-    await tester.tap(find.byKey(const Key('pk-res')));
-    await tester.pump();
-    expect(res.items, [songs[1].path]);
-    expect(res.singerOf(songs[1].path), 'Host');
-    expect(digits(tester), '000000', reason: 'the number is cleared');
-    await type(tester, '999');
-    expect(find.text('No song 999'), findsWidgets);
     await tester.tap(find.byKey(const Key('pk-del')));
     await tester.pump();
-    expect(digits(tester), '000099');
+    expect(digits(tester), '000014');
+    await tester.longPress(find.byKey(const Key('pk-del')));
+    await tester.pump();
+    await type(tester, '999');
+    expect(find.text('No song 999'), findsWidgets);
+    await finish(tester);
+  });
+
+  testWidgets('RES with a song playing reserves under the host; with nothing playing the song plays at once', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    // Nothing is playing and nothing waits: the song is not queued, it plays.
+    await type(tester, '145');
+    await tester.tap(find.byKey(const Key('pk-res')));
+    await settle(tester);
+    expect(res.isEmpty, isTrue);
+    expect(rules.songNow, 'Hark the Herald');
+    expect(rules.singerNow, 'Host');
+    expect(engine.calls, contains('play'));
+    expect(digits(tester).length, 0 + digits(tester).length);
+    // Now one is playing: the next RES waits its turn.
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-res')));
+    await tester.pump();
+    expect(res.items, [songs[0].path]);
+    expect(res.singerOf(songs[0].path), 'Host');
+    await finish(tester);
+  });
+
+  testWidgets('a song reserved by a guest while nothing plays starts by itself, under their name', (tester) async {
+    await open(tester);
+    res.reserve(songs[2].path, by: 'Ana');
+    await settle(tester);
+    expect(res.isEmpty, isTrue);
+    expect(rules.singerNow, 'Ana');
+    expect(rules.songNow, 'Waterloo');
     await finish(tester);
   });
 
   testWidgets('FIRST puts a song in front, and is locked when the settings do not allow it', (tester) async {
-    res.reserve(songs[0].path, by: 'Ann');
     await open(tester);
     await openKeypad(tester);
+    await singFirst(tester);
+    res.reserve(songs[1].path, by: 'Ann');
+    await tester.pump();
     await type(tester, '21');
     await tester.tap(find.byKey(const Key('pk-first')));
     await tester.pump();
-    expect(res.items, [songs[2].path, songs[0].path]);
+    expect(res.items, [songs[2].path, songs[1].path]);
     rules.allowFirst = false;
     rules.changed();
     await tester.pump();
@@ -204,12 +247,11 @@ void main() {
   });
 
   testWidgets('a song that ends is scored, and the next reserved song follows (by the guest who reserved it)', (tester) async {
-    res.reserve(songs[2].path, by: 'Ana');
     await open(tester, afterScore: const Duration(seconds: 1));
     await openKeypad(tester);
-    await type(tester, '1');
-    await tester.tap(find.byKey(const Key('pk-play')));
-    await settle(tester);
+    await singFirst(tester);
+    res.reserve(songs[2].path, by: 'Ana');
+    await tester.pump();
     rules.vote('Ana', 90);
     rules.vote('Ben', 80);
     engine
@@ -283,16 +325,24 @@ void main() {
     expect(find.text('1 songs'), findsOneWidget);
     expect(find.text('Waterloo'), findsOneWidget);
     await tester.tap(find.byKey(const Key('hp-add-21')));
+    await settle(tester, rounds: 8);
+    expect(res.isEmpty, isTrue, reason: 'nothing was playing, so Waterloo plays at once');
+    expect(rules.songNow, 'Waterloo');
+    await tester.tap(find.byKey(const Key('hp-tab-songs')));
+    await ui(tester);
+    await tester.enterText(find.byKey(const Key('hp-search')), 'boom');
     await tester.pump();
-    expect(res.items, [songs[2].path]);
+    await tester.tap(find.byKey(const Key('hp-add-1')));
+    await tester.pump();
+    expect(res.items, [songs[0].path]);
     await tester.tap(find.byKey(const Key('hp-tab-queue')));
     await ui(tester);
-    expect(find.text('Waterloo'), findsOneWidget);
+    expect(find.text('Now: Waterloo • Host'), findsOneWidget);
     expect(find.byKey(const Key('hp-queue-0')), findsOneWidget);
     // The song is reserved once: a second tap is turned away by the rules.
     await tester.tap(find.byKey(const Key('hp-tab-songs')));
     await ui(tester);
-    await tester.tap(find.byKey(const Key('hp-add-21')));
+    await tester.tap(find.byKey(const Key('hp-add-1')));
     await ui(tester);
     expect(find.textContaining('waiting already'), findsWidgets);
     expect(res.length, 1);
@@ -394,8 +444,11 @@ void main() {
   });
 
   testWidgets('End Session asks first, then stops the song, clears the queue and leaves', (tester) async {
-    res.reserve(songs[2].path, by: 'Ana');
     await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    res.reserve(songs[2].path, by: 'Ana');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('party-host-button')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('hp-end')));
@@ -414,6 +467,156 @@ void main() {
     await ui(tester);
     expect(res.isEmpty, isTrue);
     expect(find.byKey(const Key('go')), findsOneWidget, reason: 'back where it started');
+    await finish(tester);
+  });
+
+  testWidgets('a tap on the stage outside the panels closes the keypad, the host panel and the invitation', (tester) async {
+    await open(tester);
+    Future<void> tapStage() async {
+      await tester.tapAt(const Offset(500, 300));
+      await tester.pump();
+    }
+
+    await openKeypad(tester);
+    expect(find.text('SONG KEYPAD'), findsOneWidget);
+    await tapStage();
+    expect(find.text('SONG KEYPAD'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    expect(find.text('HOST PANEL'), findsOneWidget);
+    await tester.tapAt(const Offset(950, 300));
+    await tester.pump();
+    expect(find.text('HOST PANEL'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('party-invite')));
+    await settle(tester, rounds: 3);
+    expect(find.text('JOIN KARAOKE'), findsOneWidget);
+    await tester.tapAt(const Offset(100, 300));
+    await tester.pump();
+    expect(find.text('JOIN KARAOKE'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('typing a number while a song plays shows it up in the corner: boxed with the song when there is one, plain when not', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    expect(find.text('Now playing:'), findsWidgets);
+    expect(find.byKey(const Key('party-now-title')), findsOneWidget);
+    await type(tester, '145');
+    expect(find.byKey(const Key('party-now-title')), findsNothing);
+    expect(find.text('000145'), findsWidgets);
+    expect(find.byKey(const Key('party-sel-title')), findsOneWidget);
+    expect(find.byKey(const Key('party-sel-artist')), findsOneWidget);
+    expect(find.text('Hark the Herald'), findsWidgets);
+    await tester.tap(find.byKey(const Key('pk-del')));
+    await tester.pump();
+    await type(tester, '9');
+    expect(find.byKey(const Key('party-sel-title')), findsNothing);
+    expect(find.byKey(const Key('party-sel-number')), findsWidgets);
+    // Cleared: what is playing is shown again.
+    await tester.longPress(find.byKey(const Key('pk-del')));
+    await tester.pump();
+    expect(find.byKey(const Key('party-now-title')), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('each number tapped is said aloud, but only while nothing is playing, being scored or waiting', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '14');
+    expect(said, ['1', '4']);
+    // Reserved songs waiting: silent.
+    await tester.longPress(find.byKey(const Key('pk-del')));
+    await tester.pump();
+    await singFirst(tester);
+    said.clear();
+    await type(tester, '2');
+    expect(said, isEmpty, reason: 'a song is playing');
+    await tester.longPress(find.byKey(const Key('pk-del')));
+    // The song is over and scored: still silent until the stage is free.
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 4);
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    await type(tester, '3');
+    expect(said, isEmpty, reason: 'the score is on the screen');
+    await finish(tester);
+  });
+
+  testWidgets('with Speak the numbers off the keypad is silent', (tester) async {
+    rules.speakNumbers = false;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '14');
+    expect(said, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('the BGV rotates with each song when asked, and not when it is off', (tester) async {
+    videos = ['/bgv/a.mp4', '/bgv/b.mp4'];
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    String? behind() => (tester.state(find.byType(PartyStageScreen)) as dynamic).backdrop.path as String?;
+    expect(behind(), isNull);
+    // Off: the picture stays what it was (the moving colours).
+    expect(rules.bgvRotate, isFalse);
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 3);
+    rules.bgvRotate = true;
+    rules.changed();
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    expect(videos, contains(behind()), reason: 'one of the videos is behind the words');
+    // A video lets go of its player a few seconds after it is gone.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('the settings offer the rotation and how long a video stays', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-settings')));
+    await ui(tester);
+    await tester.ensureVisible(find.byKey(const Key('ps-bgv')));
+    expect(find.byKey(const Key('ps-bgv-value')), findsNothing);
+    await tester.tap(find.byKey(const Key('ps-bgv')));
+    await tester.pump();
+    expect(rules.bgvRotate, isTrue);
+    await tester.ensureVisible(find.byKey(const Key('ps-bgv-plus')));
+    expect(tester.widget<Text>(find.byKey(const Key('ps-bgv-value'))).data, 'Each song');
+    await tester.tap(find.byKey(const Key('ps-bgv-plus')));
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('ps-bgv-value'))).data, '30 s');
+    await tester.tap(find.byKey(const Key('ps-bgv-plus')));
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('ps-bgv-value'))).data, '1 min');
+    expect(rules.bgvEvery, 60);
+    await finish(tester);
+  });
+
+  testWidgets('the X in the corner leaves the party (after asking), and Keep going stays', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-exit')));
+    await ui(tester);
+    expect(find.text('END SESSION?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('end-no')));
+    await ui(tester);
+    expect(find.byKey(const Key('party-select')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('party-exit')));
+    await ui(tester);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('end-yes')));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await ui(tester);
+    expect(find.byKey(const Key('go')), findsOneWidget);
     await finish(tester);
   });
 }

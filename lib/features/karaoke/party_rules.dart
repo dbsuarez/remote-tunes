@@ -93,6 +93,18 @@ class PartyRules extends ChangeNotifier {
   /// Guests can take their own waiting songs out.
   bool guestsRemove = true;
 
+  /// Each number tapped on the keypad is said aloud while nothing is playing or waiting (needs RemoteTunes/Vocal Numbers).
+  bool speakNumbers = true;
+
+  /// The background videos (RemoteTunes/BGV) take turns: a new one with each song, or after [bgvEvery] seconds.
+  bool bgvRotate = false;
+
+  /// Seconds between two backgrounds (0: a new one with each song).
+  int bgvEvery = 0;
+
+  /// The times a background can last, in seconds, as the settings step through them (0: each song).
+  static const bgvTimes = [0, 30, 60, 120, 180, 300, 600];
+
   final Map<String, SingerStats> singers = {};
 
   int _sungBy(String? singer) => singers[singer ?? hostName]?.sung ?? 0;
@@ -244,6 +256,9 @@ class PartyRules extends ChangeNotifier {
       scoring = p.getBool('${_prefix}scoring') ?? scoring;
       autoScore = p.getBool('${_prefix}auto') ?? autoScore;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
+      speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
+      bgvRotate = p.getBool('${_prefix}bgv') ?? bgvRotate;
+      bgvEvery = p.getInt('${_prefix}bgv_every') ?? bgvEvery;
       final host = p.getString('${_prefix}host');
       if (host != null && host.trim().isNotEmpty) hostName = host;
       reservations.setFair(_mode == QueueMode.fair);
@@ -262,6 +277,9 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}scoring', scoring);
       await p.setBool('${_prefix}auto', autoScore);
       await p.setBool('${_prefix}remove', guestsRemove);
+      await p.setBool('${_prefix}speak', speakNumbers);
+      await p.setBool('${_prefix}bgv', bgvRotate);
+      await p.setInt('${_prefix}bgv_every', bgvEvery);
       await p.setString('${_prefix}host', hostName);
     } catch (_) {}
   }

@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'song_pack.dart' show readSongBytes;
+import 'voice_numbers.dart';
 import 'soundfont_store.dart';
 import 'stage_backdrop.dart';
 
@@ -36,6 +38,8 @@ class PartyStageScreen extends StatefulWidget {
     this.pickFile,
     this.onNow,
     this.port = 8080,
+    this.bgvList = StageBackdrop.bgvVideos,
+    this.speakDigit,
     this.afterScore = const Duration(seconds: 9),
   });
 
@@ -47,11 +51,18 @@ class PartyStageScreen extends StatefulWidget {
 
   /// Every song the party can sing.
   final List<PartySong> songs;
-  final Future<String?> Function(Set<String> extensions, String title)? pickFile;
+  final Future<String?> Function(Set<String> extensions, String title)?
+  pickFile;
 
   /// Told which song is being sung (null: none), for the guests' page.
   final ValueChanged<String?>? onNow;
   final int port;
+
+  /// The background videos that take turns when the BGV is set to rotate (a test gives its own).
+  final List<String> Function() bgvList;
+
+  /// Says a digit aloud (null: the recordings in RemoteTunes/Vocal Numbers are played).
+  final void Function(String digit)? speakDigit;
 
   /// How long the score stays up before the next song starts.
   final Duration afterScore;
@@ -60,9 +71,14 @@ class PartyStageScreen extends StatefulWidget {
   State<PartyStageScreen> createState() => _PartyStageScreenState();
 }
 
-class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropHolder<PartyStageScreen> {
-  late final Map<int, PartySong> _byNumber = {for (final s in widget.songs) s.number: s};
-  late final Map<String, PartySong> _byPath = {for (final s in widget.songs) s.path: s};
+class _PartyStageScreenState extends State<PartyStageScreen>
+    with StageBackdropHolder<PartyStageScreen> {
+  late final Map<int, PartySong> _byNumber = {
+    for (final s in widget.songs) s.number: s,
+  };
+  late final Map<String, PartySong> _byPath = {
+    for (final s in widget.songs) s.path: s,
+  };
 
   final _digits = ValueNotifier<String>('');
   final _now = ValueNotifier<({String title, String singer})?>(null);
@@ -89,12 +105,16 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(ScreenAwake.during(() => _awake.future));
     _rules.addListener(_changed);
     _res.addListener(_changed);
     unawaited(_rules.load());
+    _syncRotation();
   }
 
   @override
@@ -102,6 +122,8 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
     _chromeTimer?.cancel();
+    _rotateTimer?.cancel();
+    unawaited(_voice?.dispose());
     _advance?.cancel();
     final s = _session;
     if (s != null) {
@@ -120,26 +142,88 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _syncRotation();
+    _autoStart();
+  }
+
+  // ---- rotating the background videos ----
+
+  final _random = Random();
+  Timer? _rotateTimer;
+  (bool, int)? _rotating;
+
+  /// Starts or stops the timer that changes the video, as the settings say.
+  void _syncRotation() {
+    final now = (_rules.bgvRotate, _rules.bgvEvery);
+    if (now == _rotating) return;
+    _rotating = now;
+    _rotateTimer?.cancel();
+    _rotateTimer = null;
+    if (now.$1 && now.$2 > 0) {
+      _rotateTimer = Timer.periodic(Duration(seconds: now.$2), (_) => _rotateBgv());
+    }
+  }
+
+  /// Puts another video of the BGV folder behind the words (not the same as now; the choice kept for the stage is not changed).
+  void _rotateBgv() {
+    if (!mounted) return;
+    final all = widget.bgvList();
+    if (all.isEmpty) return;
+    final others = all.where((p) => p != backdrop.path).toList();
+    if (others.isEmpty) return;
+    final next = others[_random.nextInt(others.length)];
+    setState(() => backdrop = backdrop.copyWith(kind: BackdropKind.video, path: next));
+  }
+
+  bool _starting = false;
+
+  /// Nothing is being sung and a song is waiting (it was just reserved): it plays at once.
+  void _autoStart() {
+    if (_song != null || _starting || _result != null) return;
+    final next = _res.next;
+    if (next != null) unawaited(_startSong(next));
   }
 
   void _say(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), behavior: SnackBarBehavior.floating, width: 420, duration: const Duration(seconds: 3)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(text),
+          behavior: SnackBarBehavior.floating,
+          width: 420,
+          duration: const Duration(seconds: 3),
+        ),
+      );
   }
 
   // ---- the keypad ----
 
-  PartySong? get _typed => _digits.value.isEmpty ? null : _byNumber[int.parse(_digits.value)];
+  PartySong? get _typed =>
+      _digits.value.isEmpty ? null : _byNumber[int.parse(_digits.value)];
+
+  VoiceNumbers? _voice;
+
+  /// Nothing is playing, being scored or waiting.
+  bool get _quiet => _song == null && !_starting && _result == null && _res.isEmpty;
 
   void _press(String d) {
-    if (_digits.value.length < 6) _digits.value += d;
+    if (_digits.value.length >= 6) return;
+    _digits.value += d;
+    // The number is said only while there is no song playing or queued (it would talk over the song).
+    if (_rules.speakNumbers && _quiet) {
+      final say = widget.speakDigit ?? (_voice ??= VoiceNumbers()).speak;
+      say(d);
+    }
   }
 
   void _delete() {
-    if (_digits.value.isNotEmpty) _digits.value = _digits.value.substring(0, _digits.value.length - 1);
+    if (_digits.value.isNotEmpty) {
+      _digits.value = _digits.value.substring(0, _digits.value.length - 1);
+    }
   }
 
   void _reserveTyped({required bool first}) {
@@ -157,12 +241,21 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
       _say(problem);
       return false;
     }
+    // With nothing playing and nothing waiting, the song does not wait: it plays.
+    if (_song == null && !_starting && _result == null && _res.isEmpty) {
+      _res.reserve(song.path, by: host);
+      _rules.addSinger(host);
+      _say('Playing ${song.title}.');
+      return true;
+    }
     if (first && _rules.allowFirst) {
       _res.reserveFirst(song.path, by: host);
       _say('${song.title} plays next.');
     } else {
       final place = _res.reserve(song.path, by: host);
-      _say('${song.title} reserved (${place == 1 ? 'next' : 'number $place'}).');
+      _say(
+        '${song.title} reserved (${place == 1 ? 'next' : 'number $place'}).',
+      );
     }
     _rules.addSinger(host);
     return true;
@@ -170,15 +263,21 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
 
   Future<void> _playButton() async {
     final s = _session;
-    if (s != null && !s.loading && !s.done && _result == null) return s.togglePlay();
+    if (s != null && !s.loading && !s.done && _result == null) {
+      return s.togglePlay();
+    }
     final song = _typed;
     if (song != null) {
       _digits.value = '';
       return _startSong(song.path);
     }
-    if (_digits.value.isNotEmpty) return _say('There is no song ${_digits.value}.');
+    if (_digits.value.isNotEmpty) {
+      return _say('There is no song ${_digits.value}.');
+    }
     final next = _res.next;
-    if (next == null) return _say('Type a song number, or reserve songs first.');
+    if (next == null) {
+      return _say('Type a song number, or reserve songs first.');
+    }
     await _startSong(next);
   }
 
@@ -199,19 +298,20 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
   }
 
   Future<void> _list() => showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (_) => ReservationsSheet(
-          reservations: _res,
-          onPlay: _startSong,
-        ),
-      );
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _startSong),
+  );
 
   Future<void> _background() async {
     final chosen = await showModalBottomSheet<StageBackdrop>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => BackdropSheet(current: backdrop, pickFile: widget.pickFile, portrait: false),
+      builder: (_) => BackdropSheet(
+        current: backdrop,
+        pickFile: widget.pickFile,
+        portrait: false,
+      ),
     );
     if (chosen != null) {
       changeBackdrop(chosen);
@@ -233,9 +333,22 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
   }
 
   Future<void> _startSong(String path) async {
+    _starting = true;
+    try {
+      await _begin(path);
+    } finally {
+      _starting = false;
+    }
+    // A song that could not be opened leaves the stage empty: the next one waiting is tried.
+    if (mounted && _song == null) _autoStart();
+  }
+
+  Future<void> _begin(String path) async {
     _advance?.cancel();
     final reserved = _res.items.contains(path);
-    final who = reserved ? (_res.singerOf(path) ?? _rules.hostName) : _rules.hostName;
+    final who = reserved
+        ? (_res.singerOf(path) ?? _rules.hostName)
+        : _rules.hostName;
     _res.forget(path);
     if (_session != null) _rules.cancelSong();
     await _teardown();
@@ -243,7 +356,8 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     final title = song?.title ?? path.split(RegExp(r'[\\/]')).last;
     if (!mounted) return;
     setState(() {
-      _song = song ?? PartySong(number: 0, title: title, artist: '', path: path);
+      _song =
+          song ?? PartySong(number: 0, title: title, artist: '', path: path);
       _result = null;
       _error = null;
       _loading = true;
@@ -254,11 +368,18 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     _position.value = 0;
     try {
       final bytes = await readSongBytes(path);
-      final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: title);
+      final file = MidiFile.parse(
+        Uint8List.fromList(bytes),
+        fallbackTitle: title,
+      );
       if (!mounted) return;
       final session = KaraokeSession(engine: widget.engine, file: file);
       _lines = [
-        for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
+        for (final l in file.lines)
+          StageLine([
+            for (final w in l.words)
+              StageWord((file.secondsAt(w.tick) * 1000).round(), w.text),
+          ]),
       ];
       session.addListener(() {
         if (!identical(_session, session)) return;
@@ -267,6 +388,7 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
       });
       _session = session;
       _rules.startSong(title: title, singer: who);
+      if (_rules.bgvRotate && _rules.bgvEvery == 0) _rotateBgv();
       _now.value = (title: title, singer: who);
       widget.onNow?.call(path);
       setState(() {});
@@ -304,7 +426,10 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
       _chrome = true;
     });
     _advance?.cancel();
-    _advance = Timer(result == null ? const Duration(milliseconds: 1500) : widget.afterScore, _afterScore);
+    _advance = Timer(
+      result == null ? const Duration(milliseconds: 1500) : widget.afterScore,
+      _afterScore,
+    );
   }
 
   Future<void> _afterScore() async {
@@ -334,7 +459,12 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     final s = _session;
     if (s == null || s.loading) return;
     final steps = ((s.tempo - 1) / 0.05).round() + delta;
-    await s.setTempo((1 + steps * 0.05).clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh));
+    await s.setTempo(
+      (1 + steps * 0.05).clamp(
+        KaraokeSession.tempoLow,
+        KaraokeSession.tempoHigh,
+      ),
+    );
   }
 
   // ---- the screen ----
@@ -343,11 +473,25 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     _chromeTimer?.cancel();
     if (_session == null) return;
     _chromeTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted && _session != null && _result == null && !_left && _side == _Side.none) setState(() => _chrome = false);
+      if (mounted &&
+          _session != null &&
+          _result == null &&
+          !_left &&
+          _side == _Side.none) {
+        setState(() => _chrome = false);
+      }
     });
   }
 
   void _poke() {
+    // A tap on the stage, outside the panels, closes them.
+    if (_left || _side != _Side.none) {
+      setState(() {
+        _left = false;
+        _side = _Side.none;
+      });
+      return;
+    }
     if (!_chrome) setState(() => _chrome = true);
     _scheduleChromeHide();
   }
@@ -359,10 +503,23 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
         data: partyTheme(ctx),
         child: AlertDialog(
           title: const Text('END SESSION?'),
-          content: const Text('The song stops, the queue is cleared and the guests are disconnected.'),
+          content: const Text(
+            'The song stops, the queue is cleared and the guests are disconnected.',
+          ),
           actions: [
-            TextButton(key: const Key('end-no'), onPressed: () => Navigator.pop(ctx, false), child: const Text('KEEP GOING')),
-            TextButton(key: const Key('end-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('END', style: TextStyle(color: Color(0xFFE53935)))),
+            TextButton(
+              key: const Key('end-no'),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('KEEP GOING'),
+            ),
+            TextButton(
+              key: const Key('end-yes'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text(
+                'END',
+                style: TextStyle(color: Color(0xFFE53935)),
+              ),
+            ),
           ],
         ),
       ),
@@ -416,14 +573,23 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
               SizedBox(
                 width: rightWidth,
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([_res, _rules, if (_session != null) _session!]),
+                  listenable: Listenable.merge([
+                    _res,
+                    _rules,
+                    if (_session != null) _session!,
+                  ]),
                   builder: (_, __) => _keypad(),
                 ),
               ),
             if (_side == _Side.join)
               SizedBox(
                 width: rightWidth,
-                child: PartyJoinPanel(key: const Key('party-join-panel'), server: widget.server, hostName: _rules.hostName, port: widget.port),
+                child: PartyJoinPanel(
+                  key: const Key('party-join-panel'),
+                  server: widget.server,
+                  hostName: _rules.hostName,
+                  port: widget.port,
+                ),
               ),
           ],
         ),
@@ -464,19 +630,40 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
       children: [
         StageBackdropView(backdrop: backdrop),
         // A tap brings the buttons back while a song is on.
-        Positioned.fill(child: GestureDetector(key: const Key('party-stage-tap'), behavior: HitTestBehavior.translucent, onTap: _poke)),
+        Positioned.fill(
+          child: GestureDetector(
+            key: const Key('party-stage-tap'),
+            behavior: HitTestBehavior.translucent,
+            onTap: _poke,
+          ),
+        ),
         if (!singing) Center(child: _selectScreen(context, size)),
         if (singing && _result == null) ...[
           if (s != null && _lines.isNotEmpty)
-            Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: _lines, position: _position, dim: backdrop.dim, fontScale: 1.0)),
-          if (s != null && !_loading && _lines.isEmpty) const Center(child: PartyStroked('This song has no words in it.', size: 26)),
-          if (_loading) const Center(child: CircularProgressIndicator(color: partyPink)),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: StageTwoLines(
+                lines: _lines,
+                position: _position,
+                dim: backdrop.dim,
+                fontScale: 1.0,
+              ),
+            ),
+          if (s != null && !_loading && _lines.isEmpty)
+            const Center(
+              child: PartyStroked('This song has no words in it.', size: 26),
+            ),
+          if (_loading)
+            const Center(child: CircularProgressIndicator(color: partyPink)),
         ],
         if (_result != null) Center(child: _scoreCard(context, _result!)),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Align(alignment: Alignment.topCenter, child: _topBar(context, singing)),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: _topBar(context, singing),
+            ),
           ),
         ),
         // The pink tab at the right edge opens the keypad.
@@ -488,12 +675,27 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
             child: Center(
               child: Material(
                 color: partyPink,
-                borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(16),
+                ),
                 child: InkWell(
                   key: const Key('party-keypad-tab'),
-                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
-                  onTap: () => setState(() => _side = _Side.keypad),
-                  child: const SizedBox(width: 44, height: 78, child: Icon(Icons.dialpad_rounded, color: Colors.white, size: 28)),
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(16),
+                  ),
+                  onTap: () => setState(() {
+                    _side = _Side.keypad;
+                    _left = false;
+                  }),
+                  child: const SizedBox(
+                    width: 44,
+                    height: 78,
+                    child: Icon(
+                      Icons.dialpad_rounded,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -502,11 +704,28 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     );
   }
 
-  Widget _round({required Key k, required IconData icon, required VoidCallback onTap, String? tooltip}) => Material(
-        color: const Color(0xE6202228),
-        shape: const CircleBorder(),
-        child: InkWell(key: k, customBorder: const CircleBorder(), onTap: onTap, child: Tooltip(message: tooltip ?? '', child: SizedBox(width: 40, height: 40, child: Icon(icon, color: Colors.white, size: 22)))),
-      );
+  Widget _round({
+    required Key k,
+    required IconData icon,
+    required VoidCallback onTap,
+    String? tooltip,
+  }) => Material(
+    color: const Color(0xE6202228),
+    shape: const CircleBorder(),
+    child: InkWell(
+      key: k,
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: Tooltip(
+        message: tooltip ?? '',
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(icon, color: Colors.white, size: 22),
+        ),
+      ),
+    ),
+  );
 
   Widget _topBar(BuildContext context, bool singing) {
     final showButtons = _chrome || !singing || _result != null;
@@ -514,74 +733,206 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showButtons) _round(k: const Key('party-host-button'), icon: Icons.tune_rounded, tooltip: 'Host panel', onTap: () => setState(() => _left = !_left)),
+        if (showButtons)
+          _round(
+            k: const Key('party-host-button'),
+            icon: Icons.tune_rounded,
+            tooltip: 'Host panel',
+            onTap: () => setState(() {
+          _left = !_left;
+          if (_left) _side = _Side.none;
+        }),
+          ),
+        if (showButtons) ...[
+          const SizedBox(width: 8),
+          _round(k: const Key('party-exit'), icon: Icons.close_rounded, tooltip: 'Leave the party', onTap: _end),
+        ],
         if (singing && song != null) ...[
           const SizedBox(width: 8),
           _reservedBadge(),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (song.number > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(border: Border.all(color: partyPink, width: 2), borderRadius: BorderRadius.circular(8)),
-                    child: PartyStroked(padNumber(song.number), size: 22, color: partyPink, key: const Key('party-now-number')),
-                  ),
-                const SizedBox(width: 8),
-                Flexible(child: PartyStroked(song.title, size: 22, key: const Key('party-now-title'))),
-                if (song.artist.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Flexible(child: PartyStroked(song.artist, size: 20, color: const Color(0xFFFFC107), key: const Key('party-now-artist'))),
-                ],
-              ],
+          const SizedBox(width: 12),
+          Expanded(
+            // Typing a number while a song plays shows that number and the song it stands for here; otherwise what is playing.
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ValueListenableBuilder<String>(
+                valueListenable: _digits,
+                builder: (_, typed, __) =>
+                    typed.isEmpty ? _nowPlaying(song) : _selecting(typed),
+              ),
             ),
           ),
-        ],
-        const Spacer(),
+        ] else
+          const Spacer(),
+        const SizedBox(width: 8),
         if (showButtons) _invitePill(),
       ],
     );
   }
 
+  /// "Now playing: title – artist".
+  Widget _nowPlaying(PartySong song) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const PartyStroked('Now playing:', size: 15, weight: FontWeight.w600),
+        const SizedBox(width: 8),
+        (PartyStroked(song.title, size: 22, key: const Key('party-now-title'))),
+        if (song.artist.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          const PartyStroked('–', size: 22),
+          const SizedBox(width: 8),
+          (PartyStroked(
+            song.artist,
+            size: 20,
+            color: const Color(0xFFFFC107),
+            key: const Key('party-now-artist'),
+          )),
+        ],
+      ],
+    ),
+  );
+
+  /// The number being typed while a song plays: boxed in pink with the song's name and artist when there is such a song,
+  /// plain yellow digits when there is not.
+  Widget _selecting(String typed) {
+    final found = _byNumber[int.parse(typed)];
+    final digits = typed.padLeft(6, '0');
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          found == null
+              ? PartyStroked(
+                  digits,
+                  size: 26,
+                  color: const Color(0xFFFFC107),
+                  key: const Key('party-sel-number'),
+                )
+              : Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: partyPink, width: 3),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: PartyStroked(
+                    digits,
+                    size: 24,
+                    color: partyPink,
+                    key: const Key('party-sel-number'),
+                  ),
+                ),
+          if (found != null) ...[
+            const SizedBox(width: 10),
+            (PartyStroked(
+              found.title,
+              size: 22,
+              key: const Key('party-sel-title'),
+            )),
+            if (found.artist.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              (PartyStroked(
+                found.artist,
+                size: 20,
+                color: const Color(0xFFFFC107),
+                key: const Key('party-sel-artist'),
+              )),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
   /// "R 2": the songs reserved.
   Widget _reservedBadge() => Container(
-        key: const Key('party-reserved-badge'),
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: const Color(0xFF1E6FD9), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white70, width: 1.5)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6)),
-            child: const Text('R', style: TextStyle(color: Color(0xFF1E6FD9), fontWeight: FontWeight.w900, fontSize: 16)),
+    key: const Key('party-reserved-badge'),
+    padding: const EdgeInsets.all(3),
+    decoration: BoxDecoration(
+      color: const Color(0xFF1E6FD9),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: Colors.white70, width: 1.5),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(6),
           ),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('${_res.length}', key: const Key('party-reserved-count'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18))),
-        ]),
-      );
-
-  Widget _invitePill() => ValueListenableBuilder<int>(
-        valueListenable: widget.server.guestCount,
-        builder: (_, n, __) => Material(
-          color: const Color(0xE6202228),
-          borderRadius: BorderRadius.circular(24),
-          child: InkWell(
-            key: const Key('party-invite'),
-            borderRadius: BorderRadius.circular(24),
-            onTap: () => setState(() => _side = _side == _Side.join ? _Side.none : _Side.join),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.qr_code_2_rounded, color: Colors.white, size: 22),
-                const SizedBox(width: 8),
-                Text('Invite • $n', key: const Key('party-invite-count'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
-              ]),
+          child: const Text(
+            'R',
+            style: TextStyle(
+              color: Color(0xFF1E6FD9),
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
             ),
           ),
         ),
-      );
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Text(
+            '${_res.length}',
+            key: const Key('party-reserved-count'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _invitePill() => ValueListenableBuilder<int>(
+    valueListenable: widget.server.guestCount,
+    builder: (_, n, __) => Material(
+      color: const Color(0xE6202228),
+      borderRadius: BorderRadius.circular(24),
+      child: InkWell(
+        key: const Key('party-invite'),
+        borderRadius: BorderRadius.circular(24),
+        onTap: () => setState(
+          () => _side = _side == _Side.join ? _Side.none : _Side.join,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.qr_code_2_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Invite • $n',
+                key: const Key('party-invite-count'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// "Select a Song" and the number typed (with the song's name and artist under it once it is a real song).
   Widget _selectScreen(BuildContext context, Size size) {
@@ -593,7 +944,11 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PartyStroked('Select a Song', size: big * 0.5, key: const Key('party-select')),
+            PartyStroked(
+              'Select a Song',
+              size: big * 0.5,
+              key: const Key('party-select'),
+            ),
             const SizedBox(height: 6),
             // Never wider than the stage (it is narrower while a panel is open).
             FittedBox(
@@ -601,7 +956,13 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
               child: Row(
                 key: const Key('party-digits'),
                 mainAxisSize: MainAxisSize.min,
-                children: [for (final c in digits.padLeft(6, '0').split('')) Padding(padding: EdgeInsets.symmetric(horizontal: big * 0.04), child: PartyStroked(c, size: big, color: partyPink))],
+                children: [
+                  for (final c in digits.padLeft(6, '0').split(''))
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: big * 0.04),
+                      child: PartyStroked(c, size: big, color: partyPink),
+                    ),
+                ],
               ),
             ),
             SizedBox(
@@ -609,14 +970,32 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
               child: digits.isEmpty
                   ? null
                   : song == null
-                      ? Padding(padding: const EdgeInsets.only(top: 8), child: PartyStroked('No song $digits', size: big * 0.3, color: const Color(0xFFFF8A80), key: const Key('party-none')))
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PartyStroked(song.title, size: big * 0.34, key: const Key('party-typed-title')),
-                            if (song.artist.isNotEmpty) PartyStroked(song.artist, size: big * 0.3, color: const Color(0xFFFFC107), key: const Key('party-typed-artist')),
-                          ],
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: PartyStroked(
+                        'No song $digits',
+                        size: big * 0.3,
+                        color: const Color(0xFFFF8A80),
+                        key: const Key('party-none'),
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PartyStroked(
+                          song.title,
+                          size: big * 0.34,
+                          key: const Key('party-typed-title'),
                         ),
+                        if (song.artist.isNotEmpty)
+                          PartyStroked(
+                            song.artist,
+                            size: big * 0.3,
+                            color: const Color(0xFFFFC107),
+                            key: const Key('party-typed-artist'),
+                          ),
+                      ],
+                    ),
             ),
           ],
         );
@@ -631,17 +1010,49 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
       onTap: _afterScore,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-        decoration: BoxDecoration(color: const Color(0xDD14141A), borderRadius: BorderRadius.circular(28), border: Border.all(color: partyPink, width: 3)),
+        decoration: BoxDecoration(
+          color: const Color(0xDD14141A),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: partyPink, width: 3),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(tier.title, key: const Key('party-tier'), style: const TextStyle(color: partyPink, fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 3)),
-            Text('${r.score}', key: const Key('party-score'), style: const TextStyle(color: Colors.white, fontSize: 84, fontWeight: FontWeight.w900, height: 1.05)),
-            Text(tier.line, style: const TextStyle(color: Colors.white70, fontSize: 18)),
+            Text(
+              tier.title,
+              key: const Key('party-tier'),
+              style: const TextStyle(
+                color: partyPink,
+                fontSize: 34,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 3,
+              ),
+            ),
+            Text(
+              '${r.score}',
+              key: const Key('party-score'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 84,
+                fontWeight: FontWeight.w900,
+                height: 1.05,
+              ),
+            ),
+            Text(
+              tier.line,
+              style: const TextStyle(color: Colors.white70, fontSize: 18),
+            ),
             const SizedBox(height: 6),
-            Text('${r.singer} • ${r.auto ? 'auto score' : '${r.votes} guest vote${r.votes == 1 ? '' : 's'}'}', key: const Key('party-score-by'), style: const TextStyle(color: Colors.white54, fontSize: 14)),
+            Text(
+              '${r.singer} • ${r.auto ? 'auto score' : '${r.votes} guest vote${r.votes == 1 ? '' : 's'}'}',
+              key: const Key('party-score-by'),
+              style: const TextStyle(color: Colors.white54, fontSize: 14),
+            ),
             const SizedBox(height: 4),
-            const Text('Tap to go on', style: TextStyle(color: Colors.white38, fontSize: 12)),
+            const Text(
+              'Tap to go on',
+              style: TextStyle(color: Colors.white38, fontSize: 12),
+            ),
           ],
         ),
       ),
@@ -651,7 +1062,13 @@ class _PartyStageScreenState extends State<PartyStageScreen> with StageBackdropH
 
 /// Words with a black outline, readable on any picture.
 class PartyStroked extends StatelessWidget {
-  const PartyStroked(this.text, {super.key, required this.size, this.color = Colors.white, this.weight = FontWeight.w900});
+  const PartyStroked(
+    this.text, {
+    super.key,
+    required this.size,
+    this.color = Colors.white,
+    this.weight = FontWeight.w900,
+  });
 
   final String text;
   final double size;
@@ -669,8 +1086,20 @@ class PartyStroked extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       children: [
-        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: base.copyWith(foreground: stroke)),
-        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: base.copyWith(color: color)),
+        Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: base.copyWith(foreground: stroke),
+        ),
+        Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: base.copyWith(color: color),
+        ),
       ],
     );
   }
