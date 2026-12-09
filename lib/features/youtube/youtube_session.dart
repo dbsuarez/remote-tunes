@@ -15,9 +15,8 @@ import '../../core/protocol/library_models.dart';
 import '../../core/protocol/protocol.dart';
 import '../../core/session/playback_session.dart';
 import '../music/music_source.dart';
+import 'youtube_lists.dart';
 import 'youtube_player.dart';
-
-const _kTitles = 'rt.youtube.titles';
 
 class YtSession implements PlaybackSession {
   YtSession(this.player, {required this.onChanged, http.Client? client}) : _http = client ?? http.Client() {
@@ -104,7 +103,7 @@ class YtSession implements PlaybackSession {
 
   Future<void> _readTitles() async {
     try {
-      final saved = jsonDecode((await SharedPreferences.getInstance()).getString(_kTitles) ?? '{}') as Map;
+      final saved = jsonDecode((await SharedPreferences.getInstance()).getString(ytTitlesKey) ?? '{}') as Map;
       for (final e in saved.entries) {
         _titles['${e.key}'] ??= (title: '${(e.value as List)[0]}', by: '${(e.value as List)[1]}');
       }
@@ -132,7 +131,7 @@ class YtSession implements PlaybackSession {
     onChanged();
     final keep = _titles.entries.toList();
     await (await SharedPreferences.getInstance()).setString(
-        _kTitles, jsonEncode({for (final e in keep.skip(keep.length > 1000 ? keep.length - 1000 : 0)) e.key: [e.value.title, e.value.by]}));
+        ytTitlesKey, jsonEncode({for (final e in keep.skip(keep.length > 1000 ? keep.length - 1000 : 0)) e.key: [e.value.title, e.value.by]}));
   }
 
   Future<void> _nameOne(String id) async {

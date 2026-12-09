@@ -21,6 +21,11 @@ class YtList {
 
 const _kLists = 'rt.youtube.lists';
 
+/// Where the names and channels of videos already looked up are kept: `{id: [title, channel]}`.
+const ytTitlesKey = 'rt.youtube.titles';
+
+const ytListsFileName = 'remotetunes-youtube-lists.json';
+
 Future<String?> bundledYtLists() async {
   try {
     return await rootBundle.loadString('assets/local/youtube_lists.json');
@@ -54,3 +59,44 @@ Future<List<YtList>> loadYtLists(SharedPreferences prefs, {Future<String?> Funct
 
 Future<void> saveYtLists(SharedPreferences prefs, List<YtList> lists) =>
     prefs.setString(_kLists, jsonEncode({'lists': [for (final l in lists) l.toJson()]}));
+
+Map<String, Object?> _titles(String? json) {
+  try {
+    return (jsonDecode(json ?? '{}') as Map).cast<String, Object?>();
+  } catch (_) {
+    return {};
+  }
+}
+
+/// The lists, with the names this phone knows for their videos, as one file for another phone.
+Uint8List exportYtLists(SharedPreferences prefs, List<YtList> lists) {
+  final known = _titles(prefs.getString(ytTitlesKey));
+  final wanted = {for (final l in lists) ...l.videos};
+  return utf8.encode(jsonEncode({
+    'lists': [for (final l in lists) l.toJson()],
+    'titles': {for (final id in wanted) if (known[id] != null) id: known[id]},
+  }));
+}
+
+/// Takes in such a file: its lists join this phone's (one of the same name is replaced). Null: it is not one.
+Future<({List<YtList> lists, int taken})?> importYtLists(SharedPreferences prefs, List<YtList> have, Uint8List bytes) async {
+  final String json;
+  try {
+    json = utf8.decode(bytes);
+  } catch (_) {
+    return null;
+  }
+  final found = _read(json);
+  if (found.isEmpty) return null;
+  final byName = {for (final l in have) l.name: l, for (final l in found) l.name: l};
+  final all = byName.values.toList();
+  await saveYtLists(prefs, all);
+  Object? names;
+  try {
+    names = (jsonDecode(json) as Map)['titles'];
+  } catch (_) {}
+  if (names is Map) {
+    await prefs.setString(ytTitlesKey, jsonEncode({..._titles(prefs.getString(ytTitlesKey)), ...names.cast<String, Object?>()}));
+  }
+  return (lists: all, taken: found.length);
+}

@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +17,13 @@ import 'youtube_player.dart';
 import 'youtube_search.dart';
 import 'youtube_session.dart';
 
+/// Saves with Android's own screen (false: given up).
+Future<bool> _saveWithAndroid(String name, Uint8List bytes) async =>
+    await FilePicker.platform.saveFile(dialogTitle: 'Save the lists', fileName: name, bytes: bytes) != null;
+
+Future<Uint8List?> _openWithAndroid() async =>
+    (await FilePicker.platform.pickFiles(type: FileType.any, withData: true))?.files.singleOrNull?.bytes;
+
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = 'rt.youtube.key';
 
@@ -23,7 +31,7 @@ const _kKey = 'rt.youtube.key';
 const _kLast = 'rt.youtube.last';
 
 class YouTubeScreen extends StatefulWidget {
-  const YouTubeScreen({super.key, this.player, this.beforePlaying, this.bundled = bundledYtLists, this.client});
+  const YouTubeScreen({super.key, this.player, this.beforePlaying, this.bundled = bundledYtLists, this.client, this.saveFile = _saveWithAndroid, this.openFile = _openWithAndroid});
 
   /// What plays (a test passes a pretend one).
   final YtPlayer Function()? player;
@@ -34,6 +42,10 @@ class YouTubeScreen extends StatefulWidget {
   /// The lists this build carries, and what asks YouTube (a test passes its own).
   final Future<String?> Function() bundled;
   final http.Client? client;
+
+  /// How a file of lists is written and chosen.
+  final Future<bool> Function(String name, Uint8List bytes) saveFile;
+  final Future<Uint8List?> Function() openFile;
 
   @override
   State<YouTubeScreen> createState() => _YouTubeScreenState();
@@ -205,6 +217,57 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     await _go();
   }
 
+  /// The saved lists, from the player: a tap plays one.
+  Future<void> _chooseList() async {
+    final chosen = await showModalBottomSheet<YtList>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final list in _lists)
+              ListTile(
+                leading: Icon(list.name == _current ? Icons.equalizer_rounded : Icons.playlist_play_rounded),
+                title: Text(list.name),
+                subtitle: Text('${list.videos.length} songs'),
+                selected: list.name == _current,
+                onTap: () => Navigator.of(context).pop(list),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) await _playList(chosen);
+  }
+
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _export() async {
+    if (_lists.isEmpty) return _say('There are no saved lists yet.');
+    try {
+      final saved = await widget.saveFile(ytListsFileName, exportYtLists(await SharedPreferences.getInstance(), _lists));
+      if (saved && mounted) _say('Saved. Send the file to your other phone, then Import lists there.');
+    } catch (_) {
+      if (mounted) _say('The file could not be saved.');
+    }
+  }
+
+  Future<void> _import() async {
+    try {
+      final bytes = await widget.openFile();
+      if (bytes == null || !mounted) return;
+      final result = await importYtLists(await SharedPreferences.getInstance(), _lists, bytes);
+      if (!mounted) return;
+      if (result == null) return _say('That is not a file of YouTube lists.');
+      setState(() => _lists = result.lists);
+      _say(result.taken == 1 ? '1 list imported.' : '${result.taken} lists imported.');
+    } catch (_) {
+      if (mounted) _say('The file could not be read.');
+    }
+  }
+
   /// A tap on a result plays it and carries on down the list.
   Future<void> _pick(YtResult r) {
     setState(() => _current = null);
@@ -302,11 +365,29 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
               if (_askKey) _browsing = true;
             }),
           ),
+          PopupMenuButton<String>(
+            key: const Key('yt-menu'),
+            onSelected: (v) => v == 'export' ? _export() : _import(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'export', child: Text('Export lists')),
+              PopupMenuItem(value: 'import', child: Text('Import lists')),
+            ],
+          ),
         ],
       ),
       body: session != null && !_browsing
           ? NowPlayingView(
               session: session,
+              header: _lists.isEmpty
+                  ? null
+                  : Center(
+                      child: OutlinedButton.icon(
+                        key: const Key('yt-lists'),
+                        onPressed: _chooseList,
+                        icon: const Icon(Icons.queue_music_rounded),
+                        label: Text(_current ?? 'Lists', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
               // The app's own player design, with the video where the cover goes (never smaller than YouTube asks).
               picture: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 200),

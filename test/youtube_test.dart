@@ -100,6 +100,8 @@ void main() {
     var stopped = 0;
     String? carried;
     http.Client? client;
+    Uint8List? saved;
+    Uint8List? chosen;
 
     late StreamController<(double, double, double)> tilt;
 
@@ -112,6 +114,8 @@ void main() {
       stopped = 0;
       carried = null;
       client = null;
+      saved = null;
+      chosen = null;
     });
 
     Future<void> open(WidgetTester tester) async {
@@ -119,7 +123,10 @@ void main() {
         screen.add('${c.method} ${c.arguments}');
         return null;
       });
-      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, bundled: () async => carried, client: client)));
+      await tester.pumpWidget(MaterialApp(home: YouTubeScreen(player: () => player, beforePlaying: () async => stopped++, bundled: () async => carried, client: client, saveFile: (name, bytes) async {
+        saved = bytes;
+        return true;
+      }, openFile: () async => chosen)));
       await tester.pumpAndSettle();
     }
 
@@ -158,6 +165,55 @@ void main() {
       player = _Player();
       await open(tester);
       expect(player.calls, ['load ccccccccccc  @0']);
+    });
+
+    testWidgets('the button on the player opens the saved lists', (tester) async {
+      carried = lists();
+      await open(tester);
+      await tester.tap(find.byKey(const Key('yt-lists')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 songs'), findsOneWidget);
+      await tester.tap(find.text('World'));
+      await tester.pumpAndSettle();
+      expect(player.calls.last, 'load ccccccccccc  @0');
+      expect(find.descendant(of: find.byKey(const Key('yt-lists')), matching: find.text('World')), findsOneWidget);
+    });
+
+    Future<void> menu(WidgetTester tester, String item) async {
+      await tester.tap(find.byKey(const Key('yt-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('lists are exported with the names known, and imported on another phone', (tester) async {
+      SharedPreferences.setMockInitialValues({'rt.youtube.titles': jsonEncode({'aaaaaaaaaaa': ['A name', 'A band'], 'zzzzzzzzzzz': ['Not in a list', '']})});
+      carried = lists();
+      await open(tester);
+      await menu(tester, 'Export lists');
+      final file = jsonDecode(utf8.decode(saved!)) as Map;
+      expect([for (final l in file['lists'] as List) l['name']], ['Mine', 'World']);
+      expect((file['titles'] as Map).keys, ['aaaaaaaaaaa']);
+
+      // The other phone: nothing of its own.
+      await tester.pumpWidget(const SizedBox());
+      SharedPreferences.setMockInitialValues({});
+      carried = null;
+      player = _Player();
+      chosen = saved;
+      await open(tester);
+      await menu(tester, 'Import lists');
+      expect(find.text('2 lists imported.'), findsOneWidget);
+      expect(find.text('Mine'), findsOneWidget);
+      expect(find.text('World'), findsOneWidget);
+      expect((await SharedPreferences.getInstance()).getString('rt.youtube.titles'), contains('A name'));
+    });
+
+    testWidgets('another kind of file is turned down', (tester) async {
+      chosen = utf8.encode('hello');
+      await open(tester);
+      await menu(tester, 'Import lists');
+      expect(find.text('That is not a file of YouTube lists.'), findsOneWidget);
     });
 
     testWidgets('a pasted link is remembered and opened next time', (tester) async {
