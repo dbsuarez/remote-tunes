@@ -5,10 +5,11 @@ import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 
 void main() {
   effects();
+  hold();
   testWidgets('two fixed rows: odd lines on top, even lines below, each replaced once sung', (tester) async {
     final ms = ValueNotifier<int>(0);
     final lines = [for (var i = 1; i <= 5; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: Duration.zero))));
 
     String? shown(String text) => find.textContaining(text, findRichText: true).evaluate().isEmpty ? null : text;
     Future<void> at(int t) async {
@@ -50,11 +51,32 @@ void effects() {
 
     final ms = ValueNotifier<int>(0);
     final lines = [for (var i = 1; i <= 4; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, effect: LyricEffect.none))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: Duration.zero, effect: LyricEffect.none))));
     ms.value = 20500;
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('line 01', findRichText: true), findsNothing, reason: 'with no effect the old line is gone at once');
     expect(find.textContaining('line 03', findRichText: true), findsWidgets);
+  });
+}
+
+void hold() {
+  testWidgets('a sung line stays a moment after the next one starts, so it can be read to its end', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    final lines = [for (var i = 1; i <= 4; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none))));
+    bool shown(String t) => find.textContaining(t, findRichText: true).evaluate().isNotEmpty;
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await at(20500); // line 2 has just started: line 1 is still there
+    expect(shown('line 01'), isTrue);
+    expect(shown('line 03'), isFalse);
+    await at(21600); // a moment later it gives way to line 3
+    expect(shown('line 01'), isFalse);
+    expect(shown('line 03'), isTrue);
   });
 }

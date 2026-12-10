@@ -5,6 +5,8 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.92 — Waiting list on the TV, clearer guest page
 
+- **Lines wait to be read:** with the two lines, a sung line now stays 1.5 seconds after the next one starts (Background sheet: *At once*, 1, 1.5, 2 or 3 s) before the next line takes its place.
+- **Videos start somewhere new:** with the rotation on, the stage opens on a different background video each time, not always the first one.
 - **Songbook for guests:** the guest page has a *Songbook* tab next to *Search*: by title or by artist, a letter at a time (A–Z and #), 40 songs a page, each with its Reserve button.
 - **Auto score:** with no guest votes, the score now follows how much of the song was sung through: 80 to 99 for a whole song, lower when the host skipped ahead through it. (It still cannot hear the singing; guest votes are the real score.)
 - **Songs while idle:** when the select screen is left alone for 30 seconds (Party settings > *Show songs when idle*: 15 s to 2 min, or never) a list shows, number – title – artist, in the stage's own colours. It is the songs sung lately, or random ones before any was sung (switch *Idle list: recently played* off for random always). Typing a number puts it away.

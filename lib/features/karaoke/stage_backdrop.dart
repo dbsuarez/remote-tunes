@@ -33,6 +33,7 @@ class StageBackdrop {
     this.dim = 0.45,
     this.layout = StageLayout.scroll,
     this.effect = LyricEffect.fadeRise,
+    this.holdMs = defaultHoldMs,
     this.fit = BackdropFit.fill,
     this.zoom = 1,
     this.dx = 0,
@@ -51,6 +52,11 @@ class StageBackdrop {
 
   /// How the lines come in (with the two-lines layout).
   final LyricEffect effect;
+
+  /// How long a sung line stays after the next one starts, so it can be read to its end (two-lines layout), in ms.
+  final int holdMs;
+  static const defaultHoldMs = 1500;
+  static const holdChoices = [0, 1000, 1500, 2000, 3000];
 
   /// How a picture or video sits, how much it is zoomed (0.1 to 5), and how far it is moved (as a part of the width and of the
   /// height of the screen, -2 to 2).
@@ -72,12 +78,13 @@ class StageBackdrop {
 
   static const defaultDim = 0.45;
 
-  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout, LyricEffect? effect, BackdropFit? fit, double? zoom, double? dx, double? dy}) => StageBackdrop(
+  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout, LyricEffect? effect, int? holdMs, BackdropFit? fit, double? zoom, double? dx, double? dy}) => StageBackdrop(
         kind: kind ?? this.kind,
         path: path ?? this.path,
         dim: (dim ?? this.dim).clamp(0.0, 0.9),
         layout: layout ?? this.layout,
         effect: effect ?? this.effect,
+        holdMs: holdMs ?? this.holdMs,
         fit: fit ?? this.fit,
         zoom: (zoom ?? this.zoom).clamp(zoomRange.min, zoomRange.max),
         dx: (dx ?? this.dx).clamp(-moveMost, moveMost),
@@ -90,6 +97,7 @@ class StageBackdrop {
         'd': dim,
         if (layout != StageLayout.scroll) 'l': layout.name,
         if (effect != LyricEffect.fadeRise) 'e': effect.name,
+        if (holdMs != defaultHoldMs) 'h': holdMs,
         if (fit != BackdropFit.fill) 'f': fit.name,
         if (zoom != 1) 'z': zoom,
         if (dx != 0) 'x': dx,
@@ -103,6 +111,7 @@ class StageBackdrop {
     final dim = j['d'] is num ? (j['d'] as num).toDouble().clamp(0.0, 0.9) : defaultDim;
     final layout = StageLayout.values.where((l) => l.name == j['l']).firstOrNull ?? StageLayout.scroll;
     final effect = LyricEffect.values.where((e) => e.name == j['e']).firstOrNull ?? LyricEffect.fadeRise;
+    final holdMs = j['h'] is num ? (j['h'] as num).toInt().clamp(0, 10000) : defaultHoldMs;
     final fit = BackdropFit.values.where((f) => f.name == j['f']).firstOrNull ?? BackdropFit.fill;
     double number(Object? v, double def, double min, double max) => v is num && v.isFinite ? v.toDouble().clamp(min, max) : def;
     final zoom = number(j['z'], 1, zoomRange.min, zoomRange.max);
@@ -110,9 +119,9 @@ class StageBackdrop {
     final dy = number(j['y'], 0, -moveMost, moveMost);
     // A picture or video needs its file.
     if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
-      return StageBackdrop(dim: dim, layout: layout, effect: effect);
+      return StageBackdrop(dim: dim, layout: layout, effect: effect, holdMs: holdMs);
     }
-    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout, effect: effect, fit: fit, zoom: zoom, dx: dx, dy: dy);
+    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout, effect: effect, holdMs: holdMs, fit: fit, zoom: zoom, dx: dx, dy: dy);
   }
 
   /// The pictures that come with the app.
@@ -208,13 +217,16 @@ mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
   /// Whether the phone is held upright now.
   bool get isUpright => _upright ?? false;
 
+  /// Done when the background kept for this way up has been read and shown.
+  Future<void> backdropLoaded = Future.value();
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final up = MediaQuery.orientationOf(context) == Orientation.portrait;
     if (up != _upright) {
       _upright = up;
-      StageBackdrop.load(portrait: up, player: backdropForPlayer).then((b) {
+      backdropLoaded = StageBackdrop.load(portrait: up, player: backdropForPlayer).then((b) {
         if (mounted && _upright == up) setState(() => backdrop = b);
       });
     }

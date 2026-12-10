@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
@@ -139,6 +140,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rules.addListener(_changed);
     _res.addListener(_changed);
     unawaited(_rules.load().then((_) => _armHide()));
+    unawaited(_startBgv());
     _syncRotation();
     _armHide();
     _digits.addListener(_touched);
@@ -240,14 +242,29 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
   }
 
+  static const _lastBgvKey = 'party_bgv_last';
+
+  /// The stage opens on a video other than the one it showed last time (with the rotation on), not always on the same first one.
+  Future<void> _startBgv() async {
+    await backdropLoaded;
+    await _rules.load();
+    if (!mounted || !_rules.bgvRotate) return;
+    String? last;
+    try {
+      last = (await SharedPreferences.getInstance()).getString(_lastBgvKey);
+    } catch (_) {}
+    _rotateBgv(also: last);
+  }
+
   /// Puts another video of the BGV folder behind the words (not the same as now; the choice kept for the stage is not changed).
-  void _rotateBgv() {
+  void _rotateBgv({String? also}) {
     if (!mounted) return;
     final all = widget.bgvList();
     if (all.isEmpty) return;
-    final others = all.where((p) => p != backdrop.path).toList();
+    final others = all.where((p) => p != backdrop.path && p != also).toList();
     if (others.isEmpty) return;
     final next = others[_random.nextInt(others.length)];
+    unawaited(SharedPreferences.getInstance().then((p) => p.setString(_lastBgvKey, next)).catchError((_) => false));
     setState(
       () => backdrop = backdrop.copyWith(kind: BackdropKind.video, path: next),
     );
@@ -775,6 +792,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 position: _position,
                 dim: backdrop.dim,
                 effect: backdrop.effect,
+                hold: Duration(milliseconds: backdrop.holdMs),
                 fontScale: 1.0,
               ),
             ),

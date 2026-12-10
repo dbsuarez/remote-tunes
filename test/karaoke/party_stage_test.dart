@@ -652,6 +652,19 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('with the rotation on, the stage opens on another video than last time, not always the first', (tester) async {
+    SharedPreferences.setMockInitialValues({'party_bgv_last': '/bgv/a.mp4'});
+    videos = ['/bgv/a.mp4', '/bgv/b.mp4', '/bgv/c.mp4'];
+    rules.bgvRotate = true;
+    await open(tester);
+    await settle(tester, rounds: 6);
+    String? behind() => (tester.state(find.byType(PartyStageScreen)) as dynamic).backdrop.path as String?;
+    expect(behind(), anyOf('/bgv/b.mp4', '/bgv/c.mp4'), reason: 'not the one shown last time');
+    expect((await SharedPreferences.getInstance()).getString('party_bgv_last'), behind(), reason: 'and this one is remembered');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('the BGV rotates with each song when asked, and not when it is off', (tester) async {
     videos = ['/bgv/a.mp4', '/bgv/b.mp4'];
     await open(tester);

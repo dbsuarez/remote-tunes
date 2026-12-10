@@ -159,7 +159,7 @@ void main() {
   });
 
   testWidgets('the words as two lines at the bottom: no dark over the whole screen, only a band, and the pairs of lines follow the song', (tester) async {
-    backdrop = const StageBackdrop(kind: BackdropKind.plain, layout: StageLayout.twoLines, dim: 0.6);
+    backdrop = const StageBackdrop(kind: BackdropKind.plain, layout: StageLayout.twoLines, dim: 0.6, holdMs: 0);
     await open(tester);
     expect(find.byKey(const Key('stage-two-lines')), findsOneWidget);
     expect(find.byKey(const Key('stage-dim')), findsNothing, reason: 'the picture or video is not dimmed');
