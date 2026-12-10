@@ -720,6 +720,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 lines: _lines,
                 position: _position,
                 dim: backdrop.dim,
+                effect: backdrop.effect,
                 fontScale: 1.0,
               ),
             ),

@@ -18,6 +18,10 @@ enum BackdropKind { aurora, plain, asset, picture, video }
 /// screen: two lines at the bottom, with only a band behind them dimmed, so a picture or video can be watched.
 enum StageLayout { scroll, twoLines }
 
+/// How the two lines come in when a line is replaced: rising while fading in (the first one, as it always was), not at all,
+/// fading only, sliding in from the side, growing from small, or dropping from above.
+enum LyricEffect { fadeRise, none, fade, slide, zoom, drop }
+
 /// How a picture or video sits in the screen: filling it (the edges that do not fit are cut) or whole (with bars where it does
 /// not fill).
 enum BackdropFit { fill, whole }
@@ -28,6 +32,7 @@ class StageBackdrop {
     this.path,
     this.dim = 0.45,
     this.layout = StageLayout.scroll,
+    this.effect = LyricEffect.fadeRise,
     this.fit = BackdropFit.fill,
     this.zoom = 1,
     this.dx = 0,
@@ -43,6 +48,9 @@ class StageBackdrop {
   final double dim;
 
   final StageLayout layout;
+
+  /// How the lines come in (with the two-lines layout).
+  final LyricEffect effect;
 
   /// How a picture or video sits, how much it is zoomed (0.1 to 5), and how far it is moved (as a part of the width and of the
   /// height of the screen, -2 to 2).
@@ -64,11 +72,12 @@ class StageBackdrop {
 
   static const defaultDim = 0.45;
 
-  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout, BackdropFit? fit, double? zoom, double? dx, double? dy}) => StageBackdrop(
+  StageBackdrop copyWith({BackdropKind? kind, String? path, double? dim, StageLayout? layout, LyricEffect? effect, BackdropFit? fit, double? zoom, double? dx, double? dy}) => StageBackdrop(
         kind: kind ?? this.kind,
         path: path ?? this.path,
         dim: (dim ?? this.dim).clamp(0.0, 0.9),
         layout: layout ?? this.layout,
+        effect: effect ?? this.effect,
         fit: fit ?? this.fit,
         zoom: (zoom ?? this.zoom).clamp(zoomRange.min, zoomRange.max),
         dx: (dx ?? this.dx).clamp(-moveMost, moveMost),
@@ -80,6 +89,7 @@ class StageBackdrop {
         if (path != null) 'p': path,
         'd': dim,
         if (layout != StageLayout.scroll) 'l': layout.name,
+        if (effect != LyricEffect.fadeRise) 'e': effect.name,
         if (fit != BackdropFit.fill) 'f': fit.name,
         if (zoom != 1) 'z': zoom,
         if (dx != 0) 'x': dx,
@@ -92,6 +102,7 @@ class StageBackdrop {
     final path = j['p'] is String && (j['p'] as String).length < 1000 ? j['p'] as String : null;
     final dim = j['d'] is num ? (j['d'] as num).toDouble().clamp(0.0, 0.9) : defaultDim;
     final layout = StageLayout.values.where((l) => l.name == j['l']).firstOrNull ?? StageLayout.scroll;
+    final effect = LyricEffect.values.where((e) => e.name == j['e']).firstOrNull ?? LyricEffect.fadeRise;
     final fit = BackdropFit.values.where((f) => f.name == j['f']).firstOrNull ?? BackdropFit.fill;
     double number(Object? v, double def, double min, double max) => v is num && v.isFinite ? v.toDouble().clamp(min, max) : def;
     final zoom = number(j['z'], 1, zoomRange.min, zoomRange.max);
@@ -99,9 +110,9 @@ class StageBackdrop {
     final dy = number(j['y'], 0, -moveMost, moveMost);
     // A picture or video needs its file.
     if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
-      return StageBackdrop(dim: dim, layout: layout);
+      return StageBackdrop(dim: dim, layout: layout, effect: effect);
     }
-    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout, fit: fit, zoom: zoom, dx: dx, dy: dy);
+    return StageBackdrop(kind: kind, path: path, dim: dim, layout: layout, effect: effect, fit: fit, zoom: zoom, dx: dx, dy: dy);
   }
 
   /// The pictures that come with the app.

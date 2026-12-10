@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.92 — Waiting list on the TV, clearer guest page
 
+- **How the lines come in:** with the two-lines layout, the Background button now also picks the effect: *Rise and fade* (as before, still the default), *No effect*, *Fade*, *Slide in*, *Grow* or *Drop*.
 - **Livelier score:** the number counts up from 00 to the score, then the verdict shows, and a good score (70 and up) gets confetti.
 - **Score sooner:** the song ends and the score shows a few seconds after the last words, instead of waiting for the music file to run out (many files play on in silence). Party settings > *Score right after the last words* turns it off.
 - **Two lines like a karaoke screen:** with the two-lines layout the odd lines stay on the top row and the even lines on the bottom row; only the line just sung is replaced (while line 2 is sung, line 1 gives way to line 3), so nothing scrolls. The search box in Songs has a clear (✕) button.

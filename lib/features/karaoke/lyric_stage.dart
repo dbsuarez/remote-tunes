@@ -304,7 +304,7 @@ class _LyricStageState extends State<LyricStage> {
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
                     ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
-                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, lead: widget.lineLead, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double)))
+                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, effect: widget.backdrop.effect, lead: widget.lineLead, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double)))
                 : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double),
             ),
           ),
@@ -663,7 +663,10 @@ class _StageWordsState extends State<StageWords> {
 /// after it on the other row; odd lines stay on the top row, even ones on the bottom row, each replaced once it is sung. Only a band behind the lines is dark ([dim]), so the picture
 /// or video above can be watched.
 class StageTwoLines extends StatelessWidget {
-  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false});
+  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false});
+
+  /// How a line comes in when it replaces the one sung.
+  final LyricEffect effect;
 
   final List<StageLine> lines;
   final ValueListenable<int> position;
@@ -718,12 +721,10 @@ class StageTwoLines extends StatelessWidget {
 
         // A row's line changes with a short fade and a rise; the other row stays where it is.
         Widget row(int i) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 350),
-              switchInCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation), child: child),
-              ),
+              duration: Duration(milliseconds: switch (effect) { LyricEffect.none => 0, LyricEffect.drop => 450, _ => 350 }),
+              switchInCurve: effect == LyricEffect.drop ? Curves.bounceOut : Curves.easeOutCubic,
+              // The old line goes at once (the new one is what the effect is about).
+              transitionBuilder: (child, animation) => _comeIn(effect, child, animation),
               child: KeyedSubtree(key: ValueKey(i), child: line(i)),
             );
 
@@ -740,6 +741,24 @@ class StageTwoLines extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// A line coming in (and the old one going) the way [effect] says.
+Widget _comeIn(LyricEffect effect, Widget child, Animation<double> animation) {
+  switch (effect) {
+    case LyricEffect.none:
+      return child;
+    case LyricEffect.fade:
+      return FadeTransition(opacity: animation, child: child);
+    case LyricEffect.slide:
+      return FadeTransition(opacity: animation, child: SlideTransition(position: Tween<Offset>(begin: const Offset(0.6, 0), end: Offset.zero).animate(animation), child: child));
+    case LyricEffect.zoom:
+      return FadeTransition(opacity: animation, child: ScaleTransition(scale: Tween<double>(begin: 0.6, end: 1).animate(animation), child: child));
+    case LyricEffect.drop:
+      return FadeTransition(opacity: animation.drive(CurveTween(curve: const Interval(0, 0.3))), child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, -1.2), end: Offset.zero).animate(animation), child: child));
+    case LyricEffect.fadeRise:
+      return FadeTransition(opacity: animation, child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation), child: child));
   }
 }
 
@@ -956,6 +975,22 @@ class _BackdropSheetState extends State<BackdropSheet> {
                 tile('bd-layout-two', 'Two lines at the bottom', Icons.subtitles_rounded, _b.layout == StageLayout.twoLines, () => _use(_b.copyWith(layout: StageLayout.twoLines))),
               ],
             ),
+            if (_b.layout == StageLayout.twoLines) ...[
+              const SizedBox(height: 12),
+              Text('How the lines come in', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                children: [
+                  tile('bd-effect-fadeRise', 'Rise and fade', Icons.vertical_align_top_rounded, _b.effect == LyricEffect.fadeRise, () => _use(_b.copyWith(effect: LyricEffect.fadeRise))),
+                  tile('bd-effect-none', 'No effect', Icons.block_rounded, _b.effect == LyricEffect.none, () => _use(_b.copyWith(effect: LyricEffect.none))),
+                  tile('bd-effect-fade', 'Fade', Icons.blur_on_rounded, _b.effect == LyricEffect.fade, () => _use(_b.copyWith(effect: LyricEffect.fade))),
+                  tile('bd-effect-slide', 'Slide in', Icons.arrow_back_rounded, _b.effect == LyricEffect.slide, () => _use(_b.copyWith(effect: LyricEffect.slide))),
+                  tile('bd-effect-zoom', 'Grow', Icons.zoom_out_map_rounded, _b.effect == LyricEffect.zoom, () => _use(_b.copyWith(effect: LyricEffect.zoom))),
+                  tile('bd-effect-drop', 'Drop', Icons.arrow_downward_rounded, _b.effect == LyricEffect.drop, () => _use(_b.copyWith(effect: LyricEffect.drop))),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             Text(_b.layout == StageLayout.twoLines ? 'How dark behind the words' : 'How dark', style: theme.textTheme.labelLarge),
             Slider(
