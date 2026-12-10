@@ -15,6 +15,7 @@ import '../../core/network_addresses.dart';
 import '../../core/screen_awake.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/lyric_stage.dart';
+import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
@@ -34,7 +35,7 @@ const tvSkipSeconds = 10.0;
 const _tvSafe = 0.95;
 
 class TvDisplayScreen extends StatefulWidget {
-  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update});
+  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update, this.phones});
 
   /// On the waiting page of a real television: the button that updates the app.
   final Widget? update;
@@ -47,6 +48,9 @@ class TvDisplayScreen extends StatefulWidget {
 
   /// Back from the waiting page leaves (on a phone that tries the screen). On a TV it is the end of the app anyway.
   final bool exitable;
+
+  /// Finds phones that told the network they are there (null: none looked for), for "Connect to my phone".
+  final PlayerDiscovery? phones;
 
   @override
   State<TvDisplayScreen> createState() => _TvDisplayScreenState();
@@ -284,7 +288,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     if (d.cast != null) return _castView(d);
     if (file != null) return _song(d);
     if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, onSing: _server.singFromTv, registerBack: (f) => _closePanel = f);
-    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update);
+    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone);
   }
 
   /// Music from the phone: the now-playing screen (see `tv_now_playing.dart`). The remote's buttons ask the phone.
@@ -356,8 +360,82 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
 }
 
 /// The page before a phone is connected: what to do, and the four digits.
+/// "Connect to my phone": the phones of the network that are awake, each a button. The phone must have paired with this TV once.
+class _Phones extends StatefulWidget {
+  const _Phones({required this.discovery, required this.call});
+
+  final PlayerDiscovery discovery;
+  final Future<String> Function(String host, int port) call;
+
+  @override
+  State<_Phones> createState() => _PhonesState();
+}
+
+class _PhonesState extends State<_Phones> {
+  StreamSubscription<List<DiscoveredPlayer>>? _sub;
+  List<DiscoveredPlayer> _found = const [];
+  String? _said;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = widget.discovery.discover().listen((l) {
+      if (mounted) setState(() => _found = l);
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sub?.cancel());
+    super.dispose();
+  }
+
+  Future<void> _call(DiscoveredPlayer p) async {
+    setState(() => _said = 'Asking ${p.name}…');
+    final said = await widget.call(p.host, p.port);
+    if (mounted) setState(() => _said = said);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
+      key: const Key('tv-phones'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(_found.isEmpty ? 'Or open RemoteTunes on your phone and it shows up here.' : 'Or connect to a phone that is awake:', style: theme.titleLarge?.copyWith(color: Colors.white70), textAlign: TextAlign.center),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          alignment: WrapAlignment.center,
+          children: [
+            for (var i = 0; i < _found.length; i++)
+              FilledButton.tonalIcon(
+                key: Key('tv-phone-$i'),
+                onPressed: () => _call(_found[i]),
+                icon: const Icon(Icons.phone_android_rounded, size: 36),
+                label: Text(_found[i].name, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+                style: ButtonStyle(
+                  padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 28, vertical: 18)),
+                  side: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 5) : null),
+                  backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.focused) ? const Color(0xFF6C4DFF) : Colors.white24),
+                  foregroundColor: const WidgetStatePropertyAll(Colors.white),
+                ),
+              ),
+          ],
+        ),
+        if (_said != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_said!, key: const Key('tv-phone-said'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent), textAlign: TextAlign.center)),
+      ],
+    );
+  }
+}
+
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update});
+  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call});
+
+  final PlayerDiscovery? phones;
+  final Future<String> Function(String host, int port)? call;
 
   final Widget? update;
 
@@ -395,6 +473,7 @@ class _Waiting extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(pin, key: const Key('tv-pin'), style: const TextStyle(color: Colors.white, fontSize: 96, fontWeight: FontWeight.w900, letterSpacing: 24)),
                   if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(error!, key: const Key('tv-error'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
+                  if (phones != null && call != null) ...[const SizedBox(height: 32), _Phones(discovery: phones!, call: call!)],
                   if (update != null) ...[const SizedBox(height: 32), update!],
                   if (onLeave != null) ...[
                     const SizedBox(height: 32),

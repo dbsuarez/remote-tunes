@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,8 @@ final musicCastProvider = Provider.family<MusicCast, PlayerCore>((ref, core) {
     library: core.library,
     skin: () => skinToTv((ref.read(settingsProvider).valueOrNull ?? const AppSettings()).skin),
   );
+  // A TV the phone knows can ask to be connected ("Connect to my phone" on the TV). Only on a real phone.
+  if (Platform.isAndroid || Platform.isIOS) unawaited(cast.openDoor().catchError((Object _) {}));
   ref.onDispose(cast.dispose);
   return cast;
 });

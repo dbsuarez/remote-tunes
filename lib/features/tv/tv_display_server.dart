@@ -677,6 +677,28 @@ class TvDisplayServer {
     }
   }
 
+  /// "Connect to my phone": asks a phone that told the network it is there to connect to this TV. Returns what to tell the person.
+  Future<String> callPhone(String host, int port) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final request = await client.postUrl(Uri.parse('http://${host.contains(':') ? '[$host]' : host}:$port/tv/connect'));
+      request.headers.contentType = ContentType.json;
+      request.write(jsonEncode({'name': name, 'port': this.port}));
+      final reply = await request.close().timeout(const Duration(seconds: 15));
+      await reply.drain<void>();
+      return switch (reply.statusCode) {
+        200 => 'The phone is connecting.',
+        403 => 'That phone does not know this TV yet. On the phone, tap the TV button once and type the code.',
+        409 => 'That phone is busy with another TV.',
+        _ => 'The phone could not reach this TV.',
+      };
+    } catch (_) {
+      return 'The phone did not answer. Open RemoteTunes on it and try again.';
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> _unload() async {
     if (display.file == null) return;
     try {

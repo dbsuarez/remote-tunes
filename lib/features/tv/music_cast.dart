@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 
@@ -18,6 +19,7 @@ import 'tv_karaoke_host.dart';
 import 'tv_cast_controller.dart';
 import 'tv_catalogue.dart';
 import 'tv_link.dart';
+import 'phone_door.dart';
 import 'tv_picker.dart';
 
 class MusicCast extends ChangeNotifier implements CastControl {
@@ -61,6 +63,11 @@ class MusicCast extends ChangeNotifier implements CastControl {
     _screen = context;
     final link = await connect(context);
     if (link == null || _gone) return;
+    await _begin(link, messenger);
+  }
+
+  /// Starts the music cast on a connected [link].
+  Future<void> _begin(TvLink link, ScaffoldMessengerState? messenger) async {
     final server = CastFileServer(library);
     late final TvCastController cast;
     cast = TvCastController(
@@ -84,6 +91,34 @@ class MusicCast extends ChangeNotifier implements CastControl {
     }));
   }
 
+  PhoneDoor? _door;
+
+  /// Lets a TV that this phone knows ask to be connected (its "Connect to my phone"): it works while the app is awake.
+  Future<void> openDoor() async {
+    if (_door != null || _gone) return;
+    final door = PhoneDoor(onAsk: _tvAsked);
+    _door = door;
+    await door.start();
+  }
+
+  /// A TV asked to be connected. Returns why not, or null when it was done.
+  Future<String?> _tvAsked(String host, int port, String name) async {
+    if (_cast != null) return 'busy';
+    final token = (await knownTvTokens())[name];
+    if (token == null) return 'unknown';
+    try {
+      final link = await TvLink.connect(host, port, phoneName: Platform.localHostname, token: token);
+      if (_gone || _cast != null) {
+        await link.release();
+        return 'busy';
+      }
+      await _begin(link, null);
+      return null;
+    } catch (_) {
+      return 'unreachable';
+    }
+  }
+
   /// The TV is searching and asks for this phone's keyboard: a box whose words go to the TV's search box as they are typed.
   void _type(TvCastController cast) {
     final screen = _screen;
@@ -101,6 +136,8 @@ class MusicCast extends ChangeNotifier implements CastControl {
   @override
   void dispose() {
     _gone = true;
+    unawaited(_door?.stop());
+    _door = null;
     final running = _cast;
     _cast = null;
     if (running != null) unawaited(running.stop());

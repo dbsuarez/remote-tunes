@@ -27,6 +27,9 @@ Future<Map<String, String>> _known() async {
   }
 }
 
+/// The tokens of the TVs this phone has been let in by, by the name of the TV.
+Future<Map<String, String>> knownTvTokens() => _known();
+
 Future<void> _remember(String tv, String token) async {
   final all = await _known();
   all[tv] = token;

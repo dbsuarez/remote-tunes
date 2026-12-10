@@ -52,6 +52,9 @@ class TvFrom {
 /// The service name the TV is found by on the network.
 const tvServiceType = '_remotetunes-tv._tcp';
 
+/// The name a phone is found by on the network, by a TV that wants to be connected to it (see `PhoneDoor`).
+const phoneServiceType = '_remotetunes-phone._tcp';
+
 /// The port a TV tries first (another is taken when it is busy).
 const tvPort = 8766;
 
