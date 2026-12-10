@@ -3,7 +3,7 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.92 — Waiting list on the TV, clearer guest page
+## 1.0.93 — Livelier score, songbook for guests, lyric effects
 
 - **Lines wait to be read:** with the two lines, a sung line now stays 1.5 seconds after the next one starts (Background sheet: *At once*, 1, 1.5, 2 or 3 s) before the next line takes its place.
 - **Videos start somewhere new:** with the rotation on, the stage opens on a different background video each time, not always the first one.
@@ -13,6 +13,9 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **How the lines come in:** with the two-lines layout, the Background button now also picks the effect: *Rise and fade* (as before, still the default), *No effect*, *Fade*, *Slide in*, *Grow* or *Drop*.
 - **Livelier score:** the number counts up from 00 to the score, then the verdict shows, and a good score (70 and up) gets confetti.
 - **Score sooner:** the song ends and the score shows a few seconds after the last words, instead of waiting for the music file to run out (many files play on in silence). Party settings > *Score right after the last words* turns it off.
+
+## 1.0.92 — Waiting list on the TV, clearer guest page
+
 - **Two lines like a karaoke screen:** with the two-lines layout the odd lines stay on the top row and the even lines on the bottom row; only the line just sung is replaced (while line 2 is sung, line 1 gives way to line 3), so nothing scrolls. The search box in Songs has a clear (✕) button.
 - **Score sound:** a sound plays while the score shows after a song. Put sounds (`.mp3`, `.wav`, `.ogg`, `.m4a`) in `RemoteTunes/Score`; the first one is used unless you pick another (or none) in Karaoke settings → Score sound, where each can be listened to first.
 - **Small song packs:** put packs of your own (`name.rtidx` + `name.rtpack`) in `RemoteTunes/MyPacks` and Karaoke reads them by itself, joined to the main pack. A song whose number is taken is left out, and the Karaoke screen says how many. The main pack is now 59,869 songs.
