@@ -55,6 +55,8 @@ const partyPage = r'''<!DOCTYPE html>
   </section>
   <section id="app" hidden>
     <div class="now" id="now"></div>
+    <div id="reportbox" hidden><button class="ghost" id="report">Something wrong with this song?</button></div>
+    <div class="now" id="reasons" hidden><small>What is wrong?</small><div id="reasonlist"></div></div>
     <div class="now" id="vote" hidden>
       <small>Give the singer a score</small>
       <input id="score" type="range" min="0" max="100" value="80">
@@ -62,7 +64,7 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="msg ok" id="votemsg"></div>
     </div>
     <div class="now" id="last" hidden></div>
-    <div class="tabs"><button id="tab-search" class="on">Search</button><button id="tab-book">Songbook</button></div>
+    <div class="tabs"><button id="tab-search" class="on">Search</button><button id="tab-book">Songbook</button><button id="tab-fav">★ Favourites</button></div>
     <div id="searchbox"><input id="q" placeholder="Search a title, an artist or a number" type="search"></div>
     <div id="bookbox" hidden>
       <div class="tabs"><button id="by-title" class="on">By title</button><button id="by-artist">By artist</button></div>
@@ -72,6 +74,7 @@ const partyPage = r'''<!DOCTYPE html>
     <div class="msg" id="msg"></div>
     <div id="results"></div>
     <div id="bookrows" hidden></div>
+    <div id="favrows" hidden></div>
     <div class="pager" id="pager" hidden><button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button></div>
     <h2>Coming up</h2>
     <div id="queue"></div>
@@ -140,8 +143,11 @@ const partyPage = r'''<!DOCTYPE html>
   function songRows(box, songs) {
     songs.forEach(function (s) {
       var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
+      var star = el('button', 'ghost', favs()[s.number] ? '★' : '☆');
+      star.title = 'Favourite';
+      star.onclick = function () { toggleFav(s); star.textContent = favs()[s.number] ? '★' : '☆'; };
       t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
-      row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
+      row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(star); row.appendChild(b);
       b.onclick = function () { reserve(s.number, b); };
       box.appendChild(row);
     });
@@ -161,15 +167,31 @@ const partyPage = r'''<!DOCTYPE html>
 
   // The songbook: by title or by artist, a letter at a time, a page at a time.
   var book = { by: 'title', letter: 'A', page: 0, pages: 1, open: false };
-  function mode(songbook) {
-    book.open = songbook;
-    $('tab-search').className = songbook ? '' : 'on'; $('tab-book').className = songbook ? 'on' : '';
-    $('searchbox').hidden = songbook; $('results').hidden = songbook;
-    $('bookbox').hidden = !songbook; $('bookrows').hidden = !songbook; $('pager').hidden = !songbook;
-    if (songbook) leaf();
+  function mode(which) {
+    book.open = which === 'book';
+    $('tab-search').className = which === 'search' ? 'on' : ''; $('tab-book').className = which === 'book' ? 'on' : ''; $('tab-fav').className = which === 'fav' ? 'on' : '';
+    $('searchbox').hidden = which !== 'search'; $('results').hidden = which !== 'search';
+    $('bookbox').hidden = which !== 'book'; $('bookrows').hidden = which !== 'book'; $('pager').hidden = which !== 'book';
+    $('favrows').hidden = which !== 'fav';
+    if (which === 'book') leaf();
+    if (which === 'fav') showFavs();
   }
-  $('tab-search').onclick = function () { mode(false); };
-  $('tab-book').onclick = function () { mode(true); };
+  // Favourites stay on this phone (in the browser), by song number.
+  function favs() { try { return JSON.parse(localStorage.getItem('party-favs') || '{}'); } catch (e) { return {}; } }
+  function toggleFav(s) {
+    var f = favs();
+    if (f[s.number]) delete f[s.number]; else f[s.number] = { number: s.number, title: s.title, artist: s.artist };
+    localStorage.setItem('party-favs', JSON.stringify(f));
+  }
+  function showFavs() {
+    var box = $('favrows'); box.textContent = '';
+    var list = Object.keys(favs()).map(function (k) { return favs()[k]; });
+    songRows(box, list);
+    if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here.'));
+  }
+  $('tab-fav').onclick = function () { mode('fav'); };
+  $('tab-search').onclick = function () { mode('search'); };
+  $('tab-book').onclick = function () { mode('book'); };
   function by(which) { book.by = which; book.letter = ''; book.page = 0; $('by-title').className = which === 'title' ? 'on' : ''; $('by-artist').className = which === 'artist' ? 'on' : ''; leaf(); }
   $('by-title').onclick = function () { by('title'); };
   $('by-artist').onclick = function () { by('artist'); };
@@ -203,6 +225,22 @@ const partyPage = r'''<!DOCTYPE html>
     });
   }
 
+  var reasonsOpen = false;
+  $('report').onclick = function () {
+    reasonsOpen = !reasonsOpen; $('reasons').hidden = !reasonsOpen;
+    var box = $('reasonlist'); box.textContent = '';
+    ['Wrong words', 'Out of time', 'Bad sound', 'Wrong song', 'Other'].forEach(function (r) {
+      var b = el('button', 'ghost', r); b.style.margin = '4px 6px 4px 0';
+      b.onclick = function () {
+        api('report', { token: token, reason: r }).then(function (j) {
+          reasonsOpen = false; $('reasons').hidden = true;
+          say(j.ok ? 'Thanks, the host will fix it.' : (j.error || 'Could not send.'), !!j.ok);
+        });
+      };
+      box.appendChild(b);
+    });
+  };
+
   function refresh() {
     if (!token) return;
     api('state?token=' + encodeURIComponent(token)).then(function (j) {
@@ -210,6 +248,7 @@ const partyPage = r'''<!DOCTYPE html>
       var now = $('now'); now.textContent = '';
       if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
+      $('reportbox').hidden = !j.now; if (!j.now) { reasonsOpen = false; $('reasons').hidden = true; }
       var vote = $('vote');
       var canVote = !!(j.now && j.now.canVote);
       if (canVote && vote.hidden) { $('votemsg').textContent = ''; if (j.now.myVote !== null && j.now.myVote !== undefined) { $('score').value = j.now.myVote; $('scoreval').textContent = j.now.myVote; } }

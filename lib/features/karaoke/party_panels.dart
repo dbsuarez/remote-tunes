@@ -14,6 +14,7 @@ import 'karaoke_session.dart' show karaokeWhenLockedKey;
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'score_sound.dart';
+import 'song_reports.dart';
 
 const partyPink = Color(0xFFE5195E);
 const partyPanel = Color(0xFF1B1B20);
@@ -49,7 +50,11 @@ class PartyHostPanel extends StatefulWidget {
     required this.onReserve,
     required this.onEnd,
     this.onSounds,
+    this.onReport,
   });
+
+  /// The host says the song being sung is wrong (the reason); null: not offered.
+  final void Function(String reason)? onReport;
 
   /// Opens the choice of sounds (null: not offered).
   final VoidCallback? onSounds;
@@ -184,6 +189,20 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
     );
   }
 
+  Future<void> _reportDialog(BuildContext context) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: SimpleDialog(
+          title: const Text('WHAT IS WRONG?'),
+          children: [for (final r in reportReasons) SimpleDialogOption(key: Key('report-$r'), onPressed: () => Navigator.pop(ctx, r), child: Text(r, style: const TextStyle(fontSize: 18)))],
+        ),
+      ),
+    );
+    if (reason != null) widget.onReport?.call(reason);
+  }
+
   Widget _queue(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.reservations, widget.rules]),
@@ -198,12 +217,20 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                 alignment: Alignment.centerLeft,
                 child: ValueListenableBuilder<({String title, String singer})?>(
                   valueListenable: widget.now,
-                  builder: (_, now, __) => Text(
-                    now == null ? 'Host: ${widget.rules.hostName} • Nothing playing' : 'Now: ${now.title} • ${now.singer}',
-                    key: const Key('hp-now'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  builder: (_, now, __) => Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          now == null ? 'Host: ${widget.rules.hostName} • Nothing playing' : 'Now: ${now.title} • ${now.singer}',
+                          key: const Key('hp-now'),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (now != null && widget.onReport != null)
+                        IconButton(key: const Key('hp-report'), tooltip: 'Report this song', icon: const Icon(Icons.flag_outlined), onPressed: () => _reportDialog(context)),
+                    ],
                   ),
                 ),
               ),
@@ -422,6 +449,50 @@ Future<void> showLeaderboard(BuildContext context, PartyRules rules, {String tit
         ),
       ),
     );
+
+/// The songs reported as wrong (kept in RemoteTunes/song_reports.txt).
+Future<void> showReportedSongs(BuildContext context) async {
+  final reports = await SongReports.instance.read();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => Theme(
+      data: partyTheme(ctx),
+      child: AlertDialog(
+        title: const Text('REPORTED SONGS'),
+        content: SizedBox(
+          width: 420,
+          child: reports.isEmpty
+              ? const Text('Nothing reported.', key: Key('reports-empty'))
+              : ListView(
+                  key: const Key('reports-list'),
+                  shrinkWrap: true,
+                  children: [
+                    for (final r in reports.reversed)
+                      ListTile(
+                        dense: true,
+                        title: Text('${padNumber(r.number)} – ${r.title}${r.artist.isEmpty ? '' : ' – ${r.artist}'}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('${r.reason} • ${r.by} • ${r.when}'),
+                      ),
+                  ],
+                ),
+        ),
+        actions: [
+          if (reports.isNotEmpty)
+            TextButton(
+              key: const Key('reports-clear'),
+              onPressed: () async {
+                await SongReports.instance.clear();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('CLEAR'),
+            ),
+          TextButton(key: const Key('reports-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE')),
+        ],
+      ),
+    ),
+  );
+}
 
 Future<void> showSingers(BuildContext context, PartyRules rules) => showDialog<void>(
       context: context,
@@ -644,6 +715,15 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
               _set(karaokeTvBgvSendKey, v);
             },
           ),
+        ListTile(
+          key: const Key('ks-reports'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.flag_outlined),
+          title: const Text('Reported songs'),
+          subtitle: const Text('Songs that guests or you said were wrong, to fix later.', style: TextStyle(color: Colors.white60)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => showReportedSongs(context),
+        ),
         ListTile(
           key: const Key('ks-score-sound'),
           contentPadding: EdgeInsets.zero,

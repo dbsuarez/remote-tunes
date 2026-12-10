@@ -23,6 +23,7 @@ import 'party_invite.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_songbook.dart';
+import 'song_reports.dart';
 import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
@@ -131,6 +132,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     search: _partySearch,
     byNumber: _partySong,
     songbook: PartySongbook(KaraokeShelf.songs),
+    onReport: (by, song, reason) => unawaited(SongReports.instance.add(by: by, number: song.number, title: song.title, artist: song.artist, reason: reason)),
     nowPlaying: () => _singingNow,
   );
 

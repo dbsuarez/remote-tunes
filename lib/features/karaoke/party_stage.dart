@@ -24,6 +24,7 @@ import 'party_suggest.dart';
 import 'song_pack.dart' show readSongBytes;
 import 'score_card.dart';
 import 'score_sound.dart';
+import 'song_reports.dart';
 import 'voice_numbers.dart';
 import 'soundfont_store.dart';
 import 'stage_backdrop.dart';
@@ -644,6 +645,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _wake();
   }
 
+  /// The host says the song being sung is wrong: it goes to the list of reported songs.
+  void _report(String reason) {
+    final song = _song;
+    if (song == null) return;
+    unawaited(SongReports.instance.add(by: _rules.hostName, number: song.number, title: song.title, artist: song.artist, reason: reason));
+    _say('Thanks, "${song.title}" is on the list to fix.');
+  }
+
   Future<void> _end() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -717,6 +726,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onReserve: (s) => _reserve(s),
                   onEnd: _end,
                   onSounds: widget.onSounds,
+                  onReport: _report,
                 ),
               ),
             Expanded(child: _stage(context)),

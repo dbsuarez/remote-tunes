@@ -154,6 +154,27 @@ void main() {
     expect((await call('state?token=nope')).$1, 401);
   });
 
+  test('a guest can report the song being sung, only when one is', () async {
+    final reported = <String>[];
+    server.dispose();
+    server = PartyServer(
+      reservations: res,
+      search: (w, l) => const [],
+      byNumber: (n) => _songs.where((s) => s.number == n).firstOrNull,
+      nowPlaying: () => now,
+      onReport: (by, song, reason) => reported.add('$by|${song.number}|$reason'),
+      addressesOf: () async => ['192.168.1.20'],
+      random: Random(1),
+    );
+    await server.start(wanted: 0);
+    final ana = await join('Ana');
+    expect((await call('report', body: {'token': ana, 'reason': 'Out of time'})).$1, 409, reason: 'nothing is being sung');
+    now = 'pack:000021';
+    expect((await call('report', body: {'token': ana, 'reason': 'Out of time'})).$1, 200);
+    expect((await call('report', body: {'token': 'nope', 'reason': 'x'})).$1, 401);
+    expect(reported, ['Ana|21|Out of time']);
+  });
+
   test('a guest puts their own songs in order, never moving other people\'s', () async {
     final ana = await join('Ana');
     final ben = await join('Ben');

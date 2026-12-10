@@ -35,6 +35,7 @@ class PartyServer {
     required this.search,
     required this.byNumber,
     this.songbook,
+    this.onReport,
     required this.nowPlaying,
     this.perGuest = 3,
     this.rules,
@@ -47,6 +48,9 @@ class PartyServer {
   /// The songs matching the words typed (at most [limit]).
   final List<PartySong> Function(String words, int limit) search;
   final PartySong? Function(int number) byNumber;
+
+  /// A guest says the song being sung is wrong (by, song, reason).
+  final void Function(String by, PartySong song, String reason)? onReport;
 
   /// The songs to leaf through (null: the guest page has no songbook).
   final PartySongbook? songbook;
@@ -151,6 +155,8 @@ class PartyServer {
         return _remove(body);
       case 'move':
         return _move(body);
+      case 'report':
+        return _report(body);
       case 'vote':
         return _vote(body);
     }
@@ -272,6 +278,17 @@ class PartyServer {
     final song = number is int ? byNumber(number) : null;
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     if (!reservations.moveOwn(song.path, dir is num && dir < 0 ? -1 : 1, me)) return _json({'error': 'It cannot go further that way.'}, 409);
+    return _json({'ok': true});
+  }
+
+  Response _report(Map<String, dynamic> body) {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final now = nowPlaying();
+    final song = now == null ? null : _songOf(now);
+    if (song == null) return _json({'error': 'No song is being sung.'}, 409);
+    final reason = '${body['reason'] ?? ''}'.trim();
+    onReport?.call(me, song, reason.isEmpty ? 'Other' : (reason.length > 60 ? reason.substring(0, 60) : reason));
     return _json({'ok': true});
   }
 
