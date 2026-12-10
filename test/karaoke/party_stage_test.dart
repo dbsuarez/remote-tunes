@@ -37,7 +37,8 @@ void main() {
     engine = FakeKaraokeEngine();
     res = KaraokeReservations();
     rules = PartyRules(reservations: res, random: Random(4))..hideButtons = 0
-      ..countdown = false; // most tests do not want the buttons to hide
+      ..countdown = false
+      ..endAtWords = false; // most tests do not want the buttons to hide
     server = _QuietServer(res, rules);
     nowPlaying = [];
     said.clear();
@@ -70,6 +71,7 @@ void main() {
   }
 
   var scoreSounds = 0;
+  var endGrace = const Duration(seconds: 4);
 
   Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9)}) async {
     tester.view.physicalSize = const Size(1000, 500);
@@ -93,6 +95,7 @@ void main() {
                   afterScore: afterScore,
                   speakDigit: said.add,
                   playScore: () async => scoreSounds++,
+                  endGrace: endGrace,
                   bgvList: () => videos,
                 ),
               )),
@@ -266,8 +269,7 @@ void main() {
     expect(find.byKey(const Key('party-result')), findsOneWidget);
     expect(scoreSounds, 1, reason: 'the score sound plays once when the score shows');
     expect(find.byKey(const Key('party-score')), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('party-score'))).data, '85');
-    expect(tester.widget<Text>(find.byKey(const Key('party-tier'))).data, 'GREAT JOB');
+    expect(int.parse(tester.widget<Text>(find.byKey(const Key('party-score'))).data!), lessThan(85), reason: 'it counts up from 00');
     expect(find.textContaining('2 guest votes'), findsOneWidget);
     expect(nowPlaying.last, isNull, reason: 'between songs nothing is being sung');
     // After a moment Ana's song starts.
@@ -280,6 +282,43 @@ void main() {
     expect(find.byKey(const Key('party-result')), findsNothing);
     expect(res.isEmpty, isTrue);
     expect(rules.singers['Host']!.sung, 1);
+    await finish(tester);
+  });
+
+  testWidgets('a few seconds after the last words the score comes, though the file plays on (and not when the setting is off)', (tester) async {
+    rules.endAtWords = true;
+    endGrace = Duration.zero;
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    expect(find.byKey(const Key('party-result')), findsNothing);
+    engine.tick = 480 * 9 + 1; // just past the last word, the file itself is not done
+    await settle(tester, rounds: 4);
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    expect(engine.calls, contains('stop'));
+    await finish(tester);
+  });
+
+  testWidgets('the score counts up from 00 to the score, then the verdict shows and confetti falls for a good one', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 90);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    String score() => tester.widget<Text>(find.byKey(const Key('party-score'))).data!;
+    expect(score().length, 2);
+    expect(tester.widget<Opacity>(find.ancestor(of: find.byKey(const Key('party-tier')), matching: find.byType(Opacity)).first).opacity, 0, reason: 'the verdict waits for the count');
+    await tester.pump(const Duration(milliseconds: 2600));
+    expect(score(), '90');
+    expect(tester.widget<Opacity>(find.ancestor(of: find.byKey(const Key('party-tier')), matching: find.byType(Opacity)).first).opacity, 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('party-confetti')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.byKey(const Key('party-confetti')), findsNothing, reason: 'the confetti is over');
     await finish(tester);
   });
 

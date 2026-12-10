@@ -712,6 +712,7 @@ class _PartySettings extends StatelessWidget {
             toggle(const Key('ps-first'), 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
             toggle(const Key('ps-countdown'), 'Countdown 3-2-1', 'Three seconds of 3, 2, 1 on the stage before a song starts.', rules.countdown, (v) => rules.countdown = v),
+            toggle(const Key('ps-end-at-words'), 'Score right after the last words', 'A few seconds after the last words the song ends and the score shows. Off: it waits for the music file to end (some files play on a long time).', rules.endAtWords, (v) => rules.endAtWords = v),
             toggle(const Key('ps-remove'), 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
             stepper(
               label: 'Hide the buttons',

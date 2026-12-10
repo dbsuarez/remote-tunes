@@ -20,6 +20,7 @@ import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'song_pack.dart' show readSongBytes;
+import 'score_card.dart';
 import 'score_sound.dart';
 import 'voice_numbers.dart';
 import 'soundfont_store.dart';
@@ -42,6 +43,7 @@ class PartyStageScreen extends StatefulWidget {
     this.bgvList = StageBackdrop.bgvVideos,
     this.speakDigit,
     this.playScore,
+    this.endGrace = const Duration(seconds: 4),
     this.onSounds,
     this.afterScore = const Duration(seconds: 9),
   });
@@ -72,6 +74,9 @@ class PartyStageScreen extends StatefulWidget {
 
   /// Plays the sound of the score (a test passes its own; the app plays the one chosen in settings).
   final Future<void> Function()? playScore;
+
+  /// How long after the last words the song is ended (when the setting is on).
+  final Duration endGrace;
 
   /// How long the score stays up before the next song starts.
   final Duration afterScore;
@@ -422,7 +427,16 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       session.addListener(() {
         if (!identical(_session, session)) return;
         _position.value = (file.secondsAt(session.tick) * 1000).round();
-        if (session.done && !_finishing) _finish();
+        if (session.done && !_finishing) {
+          _finish();
+        } else if (_rules.endAtWords && !_finishing && session.playing && _lines.isNotEmpty && _lines.last.words.isNotEmpty) {
+          // The last words were sung a while ago: the rest of the file is only silence or a tail.
+          final lastWord = _lines.last.words.last.ms;
+          if (_position.value > lastWord + widget.endGrace.inMilliseconds) {
+            _finish();
+            unawaited(session.stop());
+          }
+        }
       });
       _session = session;
       _rules.startSong(title: title, singer: who);
@@ -719,7 +733,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           if (s != null && !_loading && _song != null) _intro(_song!),
           _countdown(),
         ],
-        if (_result != null) Center(child: _scoreCard(context, _result!)),
+        if (_result != null) Positioned.fill(child: PartyScoreCard(result: _result!, onTap: _afterScore)),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -1171,62 +1185,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           ],
         );
       },
-    );
-  }
-
-  Widget _scoreCard(BuildContext context, SongResult r) {
-    final tier = r.tier;
-    return GestureDetector(
-      key: const Key('party-result'),
-      onTap: _afterScore,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
-        decoration: BoxDecoration(
-          color: const Color(0xDD14141A),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: partyPink, width: 3),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              tier.title,
-              key: const Key('party-tier'),
-              style: const TextStyle(
-                color: partyPink,
-                fontSize: 34,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 3,
-              ),
-            ),
-            Text(
-              '${r.score}',
-              key: const Key('party-score'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 84,
-                fontWeight: FontWeight.w900,
-                height: 1.05,
-              ),
-            ),
-            Text(
-              tier.line,
-              style: const TextStyle(color: Colors.white70, fontSize: 18),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${r.singer} • ${r.auto ? 'auto score' : '${r.votes} guest vote${r.votes == 1 ? '' : 's'}'}',
-              key: const Key('party-score-by'),
-              style: const TextStyle(color: Colors.white54, fontSize: 14),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Tap to go on',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -109,6 +109,9 @@ class PartyRules extends ChangeNotifier {
   /// A 3-2-1 on the stage before each song starts.
   bool countdown = true;
 
+  /// The score comes a few seconds after the last words, not when the music file ends (many files play on in silence).
+  bool endAtWords = true;
+
   /// The background videos (RemoteTunes/BGV) take turns: a new one with each song, or after [bgvEvery] seconds.
   bool bgvRotate = false;
 
@@ -271,6 +274,7 @@ class PartyRules extends ChangeNotifier {
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
+      endAtWords = p.getBool('${_prefix}endAtWords') ?? endAtWords;
       port = p.getInt('${_prefix}port') ?? port;
       hideButtons = p.getInt('${_prefix}hide') ?? hideButtons;
       bgvRotate = p.getBool('${_prefix}bgv') ?? bgvRotate;
@@ -295,6 +299,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
+      await p.setBool('${_prefix}endAtWords', endAtWords);
       await p.setInt('${_prefix}port', port);
       await p.setInt('${_prefix}hide', hideButtons);
       await p.setBool('${_prefix}bgv', bgvRotate);
