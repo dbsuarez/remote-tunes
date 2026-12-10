@@ -42,7 +42,7 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
 - **Party mode (`karaoke/party_*`)**: `party_stage.dart` (the stage: countdown, BGV rotation, top line, score card, score sound),
   `party_rules.dart` (queue limits, scoring, settings kept in prefs `party_*`), `party_server.dart` + `party_page.dart` (the guest web
   page), `party_panels.dart` (host panel and Karaoke settings), `karaoke_keypad.dart`, `karaoke_reservations.dart` (the waiting list),
-  `voice_numbers.dart` (spoken digits from `RemoteTunes/Vocal Numbers`), `score_sound.dart` (the sound of the score, from `RemoteTunes/Score`).
+  `voice_numbers.dart` (spoken digits from `RemoteTunes/Vocal Numbers`), `score_sound.dart` (the sounds after a song: `RemoteTunes/Score`, and the cheer from `RemoteTunes/Applause`), `party_host_page.dart` (the host's page for a second phone, behind the host key of `PartyServer`), `party_songbook.dart` (the guest Songbook), `party_suggest.dart` + `score_card.dart` (the idle table and the score card, also drawn on the TV), `key_memory.dart`, `song_reports.dart`, `announce_speech.dart`.
 - **`tv/`**: TV mode (docs/26): `tv_app.dart`/`tv_home.dart` (the TV's own app: Library, Karaoke, YouTube tabs), `tv_display_server.dart` (the TV
   side of the link: commands, waiting for a phone that went away, the background video), `tv_link.dart` (the phone side), `tv_cast_controller.dart`
   + `music_cast.dart` (casting music from a phone), `tv_karaoke_host.dart` (the phone answering the TV's Karaoke tab), `phone_door.dart` ("Connect

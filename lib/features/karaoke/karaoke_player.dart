@@ -670,6 +670,7 @@ class _SongsPanel extends StatefulWidget {
 
 class _SongsPanelState extends State<_SongsPanel> {
   String _words = '';
+  final _searchBox = TextEditingController();
   static const _rowHeight = 48.0;
 
   // Opens with the song that is playing in view (it is marked as the selected one).
@@ -683,6 +684,7 @@ class _SongsPanelState extends State<_SongsPanel> {
   @override
   void dispose() {
     _scroll.dispose();
+    _searchBox.dispose();
     super.dispose();
   }
 
@@ -696,9 +698,21 @@ class _SongsPanelState extends State<_SongsPanel> {
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: TextField(
             key: const Key('stage-search'),
+            controller: _searchBox,
             decoration: InputDecoration(
               hintText: 'Search ${widget.songs.length} songs',
               prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _words.isEmpty
+                  ? null
+                  : IconButton(
+                      key: const Key('stage-search-clear'),
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _searchBox.clear();
+                        setState(() => _words = '');
+                      },
+                    ),
               isDense: true,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
             ),

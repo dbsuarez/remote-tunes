@@ -504,6 +504,49 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the host panel shows the link for the host page on a second phone, and the stage lets that page pause and skip', (tester) async {
+    await open(tester);
+    expect(server.hostControl, isNotNull, reason: 'the stage is open: the host page can act');
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-remote')));
+    await ui(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(find.byKey(const Key('host-link-qr')), findsOneWidget);
+    expect(find.textContaining('/host?r=${server.room}&k=${server.hostKey}'), findsOneWidget);
+    // The page's Skip ends the song being sung and goes on to the next reserved one.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(milliseconds: 400));
+    await openKeypad(tester);
+    await singFirst(tester);
+    res.reserve(songs[2].path, by: 'Ana');
+    await tester.pump();
+    await tester.runAsync(() => server.hostControl!.stop());
+    await settle(tester, rounds: 8);
+    expect(rules.singerNow, 'Ana');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(server.hostControl, isNull, reason: 'closed with the stage');
+  });
+
+  testWidgets('the song search of the host panel has a clear button once something is typed', (tester) async {
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-tab-songs')));
+    await ui(tester);
+    expect(find.byKey(const Key('hp-search-clear')), findsNothing);
+    await tester.enterText(find.byKey(const Key('hp-search')), 'waterloo');
+    await tester.pump();
+    expect(find.byKey(const Key('hp-search-clear')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('hp-search-clear')));
+    await tester.pump();
+    expect(find.byKey(const Key('hp-search-clear')), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const Key('hp-search'))).controller!.text, isEmpty);
+    await finish(tester);
+  });
+
   testWidgets('with scoring off the song just ends and the stage asks for another', (tester) async {
     rules.scoring = false;
     await open(tester);

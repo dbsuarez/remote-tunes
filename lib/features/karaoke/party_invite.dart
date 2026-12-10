@@ -76,3 +76,59 @@ class _PartyInviteSheetState extends State<PartyInviteSheet> {
     );
   }
 }
+
+
+/// The link to the host's page: the QR code to scan with a second phone, which then runs the party (pause, skip, queue, songs).
+class PartyHostLinkSheet extends StatefulWidget {
+  const PartyHostLinkSheet({super.key, required this.server, this.port = 8080});
+
+  final PartyServer server;
+  final int port;
+
+  @override
+  State<PartyHostLinkSheet> createState() => _PartyHostLinkSheetState();
+}
+
+class _PartyHostLinkSheetState extends State<PartyHostLinkSheet> {
+  late final Future<List<String>> _urls = () async {
+    await widget.server.start(wanted: widget.port);
+    return widget.server.hostUrls();
+  }();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: FutureBuilder<List<String>>(
+          future: _urls,
+          builder: (context, snap) {
+            if (snap.hasError) return const Text('The party could not start.', key: Key('host-link-error'));
+            if (!snap.hasData) return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()));
+            final urls = snap.data!;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Host remote', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                const Text('Scan with your own second phone to run the party from it: pause, skip, the queue and adding songs. Keep this code to yourself: anyone who has it controls the party.', textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                if (urls.isEmpty)
+                  const Text('This phone is not on a Wi-Fi network.', key: Key('host-link-no-network'))
+                else
+                  Container(
+                    color: Colors.white,
+                    padding: const EdgeInsets.all(12),
+                    child: QrImageView(key: const Key('host-link-qr'), data: urls.first, size: 220),
+                  ),
+                const SizedBox(height: 8),
+                for (final u in urls) SelectableText(u, key: const Key('host-link-url'), style: theme.textTheme.bodySmall),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

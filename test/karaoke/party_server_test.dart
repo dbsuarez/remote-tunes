@@ -154,6 +154,47 @@ void main() {
     expect((await call('state?token=nope')).$1, 401);
   });
 
+  test('the host page and its buttons need the host key, which guests do not have', () async {
+    Future<(int, String)> get(String path) async {
+      final req = await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}$path'));
+      final res = await req.close();
+      return (res.statusCode, await res.transform(utf8.decoder).join());
+    }
+
+    expect((await get('/host?r=${server.room}')).$1, 403, reason: 'no key');
+    expect((await get('/host?r=${server.room}&k=wrong')).$1, 403);
+    final page = await get('/host?r=${server.room}&k=${server.hostKey}');
+    expect(page.$1, 200);
+    expect(page.$2, contains('Karaoke host'));
+    expect((await call('hstate?k=nope')).$1, 403);
+    expect((await call('hstate')).$1, 403, reason: 'the room code alone is not enough');
+    final k = server.hostKey;
+
+    var toggled = 0, stopped = 0;
+    server.hostControl = PartyHostControl(togglePlay: () async => toggled++, stop: () async => stopped++, playing: () => true);
+    await call('hplay?k=$k', body: const {});
+    await call('hstop?k=$k', body: const {});
+    expect([toggled, stopped], [1, 1]);
+
+    res.reserve('pack:000021', by: 'Ana');
+    res.reserve('pack:000022', by: 'Ben');
+    res.reserve('pack:000023', by: 'Ana');
+    var state = (await call('hstate?k=$k')).$2;
+    expect((state['queue'] as List).map((q) => q['number']), [21, 22, 23]);
+    await call('hnext?k=$k', body: {'index': 2});
+    expect(res.items.first, 'pack:000023');
+    await call('hup?k=$k', body: {'index': 2});
+    expect(res.items, ['pack:000023', 'pack:000022', 'pack:000021']);
+    await call('hremove?k=$k', body: {'index': 2});
+    expect(res.items, ['pack:000023', 'pack:000022']);
+    expect((await call('hremove?k=$k', body: {'index': 9})).$1, 404);
+    expect((await call('hadd?k=$k', body: {'number': 21})).$1, 200);
+    expect(res.items.last, 'pack:000021');
+    expect((await call('hadd?k=$k', body: {'number': 21})).$1, 409, reason: 'waiting already');
+    await call('hclear?k=$k', body: const {});
+    expect(res.isEmpty, isTrue);
+  });
+
   test('a guest can report the song being sung, only when one is', () async {
     final reported = <String>[];
     server.dispose();

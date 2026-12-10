@@ -13,6 +13,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 
 import '../../core/network_addresses.dart';
 import 'karaoke_reservations.dart';
+import 'party_host_page.dart';
 import 'party_page.dart';
 import 'party_songbook.dart';
 import 'party_rules.dart';
@@ -27,6 +28,18 @@ class PartySong {
 
   /// What the player is given to play it.
   final String path;
+}
+
+/// What the host's page can do to the stage (the stage fills it in while it is open).
+class PartyHostControl {
+  const PartyHostControl({required this.togglePlay, required this.stop, required this.playing});
+
+  /// Pause or play the song being sung.
+  final Future<void> Function() togglePlay;
+
+  /// End the song being sung (no score) and go on to the next one.
+  final Future<void> Function() stop;
+  final bool Function() playing;
 }
 
 class PartyServer {
@@ -67,6 +80,15 @@ class PartyServer {
   final Random _random;
 
   HttpServer? _http;
+
+  /// Set by the party stage while it is open: lets the host's page pause and skip.
+  PartyHostControl? hostControl;
+
+  /// The secret of the host's page (not the room code: guests know that). Only the host's link has it.
+  late final String hostKey = List.generate(12, (_) => 'abcdefghijkmnpqrstuvwxyz23456789'[_random.nextInt(32)]).join();
+
+  /// The addresses of the host's page (the link the host opens on a second phone).
+  Future<List<String>> hostUrls() async => [for (final a in await addressesOf()) 'http://$a:$port/host?r=$room&k=$hostKey'];
   final Map<String, String> _guests = {};
 
   /// How many guests joined.
@@ -127,6 +149,11 @@ class PartyServer {
 
   Future<Response> _handle(Request request) async {
     final path = request.url.path;
+    if (path == 'host') {
+      final q = request.url.queryParameters;
+      if (q['r'] != room || q['k'] != hostKey) return Response.forbidden('Open the host link again from the host panel.');
+      return Response.ok(partyHostPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
+    }
     if (path.isEmpty) return Response.ok(partyPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
     if (!path.startsWith('api/')) return Response.notFound('Not found');
     if (request.url.queryParameters['r'] != room) return _json({'error': 'Wrong room. Scan the code again.'}, 403);
@@ -139,6 +166,10 @@ class PartyServer {
       } catch (_) {
         return _json({'error': 'That did not make sense.'}, 400);
       }
+    }
+    if (api.startsWith('h') && api != 'join' && _hostApis.contains(api)) {
+      if (request.url.queryParameters['k'] != hostKey) return _json({'error': 'That is not the host.'}, 403);
+      return _hostApi(api, body);
     }
     switch (api) {
       case 'join':
@@ -161,6 +192,58 @@ class PartyServer {
         return _vote(body);
     }
     return Response.notFound('Not found');
+  }
+
+  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hclear', 'hadd'};
+
+  /// The host's page: what is going on, and the buttons that run the party.
+  Future<Response> _hostApi(String api, Map<String, dynamic> body) async {
+    final items = reservations.items;
+    int? index() {
+      final i = body['index'];
+      return i is int && i >= 0 && i < items.length ? i : null;
+    }
+
+    switch (api) {
+      case 'hplay':
+        await hostControl?.togglePlay();
+      case 'hstop':
+        await hostControl?.stop();
+      case 'hnext':
+        final i = index();
+        if (i == null) return _json({'error': 'That song is gone.'}, 404);
+        reservations.reserveFirst(items[i], by: reservations.singerOf(items[i]));
+      case 'hup':
+        final i = index();
+        if (i == null) return _json({'error': 'That song is gone.'}, 404);
+        if (reservations.fair) return _json({'error': 'The fair queue decides the order. Use Play next.'}, 409);
+        reservations.moveUp(i);
+      case 'hremove':
+        final i = index();
+        if (i == null) return _json({'error': 'That song is gone.'}, 404);
+        reservations.removeAt(i);
+      case 'hclear':
+        reservations.clear();
+      case 'hadd':
+        final number = body['number'];
+        final song = number is int ? byNumber(number) : null;
+        if (song == null) return _json({'error': 'That song is not in the list.'}, 404);
+        final host = rules?.hostName;
+        if (reservations.reserve(song.path, by: host) == 0) return _json({'error': 'That song is waiting already.'}, 409);
+        if (host != null) rules?.addSinger(host);
+    }
+    final now = nowPlaying();
+    final r = rules;
+    return _json({
+      'now': now == null ? null : {'title': _songOf(now)?.title ?? now, 'singer': r?.singerNow ?? reservations.nowBy, 'playing': hostControl?.playing() ?? true},
+      'queue': [
+        for (final path in reservations.items)
+          {'number': _songOf(path)?.number ?? 0, 'title': _songOf(path)?.title ?? path, 'singer': reservations.singerOf(path) ?? r?.hostName ?? 'Host'},
+      ],
+      'fair': reservations.fair,
+      'guests': _guests.length,
+      'board': [for (final b in r?.leaderboard() ?? const []) {'name': b.name, 'average': b.average, 'best': b.best, 'sung': b.sung}],
+    });
   }
 
   Response _join(Map<String, dynamic> body) {

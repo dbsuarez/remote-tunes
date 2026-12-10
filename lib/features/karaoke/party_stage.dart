@@ -21,6 +21,7 @@ import 'karaoke_reservations.dart';
 import 'karaoke_session.dart';
 import 'lyric_stage.dart';
 import 'midi_file.dart';
+import 'party_invite.dart';
 import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
@@ -231,6 +232,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _syncRotation();
     _armHide();
     _digits.addListener(_touched);
+    widget.server.hostControl = PartyHostControl(
+      togglePlay: () async {
+        final s = _session;
+        if (s != null && !s.loading && _result == null) await s.togglePlay();
+      },
+      stop: _stopButton,
+      playing: () => _session?.playing ?? false,
+    );
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _idleTick();
       _mirror();
@@ -266,6 +275,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   void dispose() {
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
+    widget.server.hostControl = null;
     _idleTimer?.cancel();
     _cheerTimer?.cancel();
     unawaited(_cheerSound?.dispose());
@@ -777,6 +787,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _wake();
   }
 
+  /// The link of the host's page, for a second phone.
+  Future<void> _remote() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => PartyHostLinkSheet(server: widget.server, port: widget.port),
+      );
+
   /// The saved playlists: one is dropped into the queue as a set list, or the waiting songs are saved as one.
   Future<void> _lists() => showPartyPlaylists(
         context,
@@ -877,6 +894,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onReport: _report,
                   onTv: widget.connectTv == null ? null : _toTv,
                   onLists: widget.playlists == null ? null : _lists,
+                  onRemote: _remote,
                   tvName: _tvEngine?.tv,
                 ),
               ),

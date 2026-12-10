@@ -55,7 +55,11 @@ class PartyHostPanel extends StatefulWidget {
     this.onTv,
     this.tvName,
     this.onLists,
+    this.onRemote,
   });
+
+  /// Shows the link for the host's page on a second phone (null: not offered).
+  final VoidCallback? onRemote;
 
   /// Opens the playlists to drop one into the queue (null: not offered).
   final VoidCallback? onLists;
@@ -183,6 +187,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                 child: Row(
                   children: [
                     const Expanded(child: Text('HOST PANEL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
+                    if (widget.onRemote != null) IconButton(key: const Key('hp-remote'), tooltip: 'Host remote (second phone)', icon: const Icon(Icons.settings_remote_rounded), onPressed: widget.onRemote),
                     if (widget.onLists != null) IconButton(key: const Key('hp-lists'), tooltip: 'Playlists', icon: const Icon(Icons.queue_music_rounded), onPressed: widget.onLists),
                     if (widget.onTv != null)
                       IconButton(key: const Key('hp-tv'), tooltip: widget.tvName == null ? 'Sing on a TV' : 'On ${widget.tvName}: tap to sing on this phone again', icon: Icon(widget.tvName == null ? Icons.cast_rounded : Icons.cast_connected_rounded, color: widget.tvName == null ? null : partyPink), onPressed: widget.onTv),
@@ -330,6 +335,18 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
             decoration: InputDecoration(
               hintText: 'Search title, artist or number',
               prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _words.isEmpty
+                  ? null
+                  : IconButton(
+                      key: const Key('hp-search-clear'),
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => setState(() {
+                        _search.clear();
+                        _words = '';
+                        _refilter();
+                      }),
+                    ),
               isDense: true,
               filled: true,
               fillColor: const Color(0xFF141418),

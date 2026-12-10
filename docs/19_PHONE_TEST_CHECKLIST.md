@@ -408,6 +408,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Next up:** each song starts with *Next up: singer, song* for three seconds, then the 3-2-1. Party settings > *Say it aloud*: the phone's voice says it (check the phone's text-to-speech is set up).
 - [ ] **Cheer:** put a sound in `RemoteTunes/Applause`; a score of 80+ is cheered after the count-up; Karaoke settings > *Cheer sound* picks, listens, or turns it off.
 - [ ] **Key and speed:** change a song's key, stop, sing it again: it starts in that key (*Per song*). Switch to *Per singer* and check another song by the same singer.
+- [ ] **Host remote:** host panel > the remote button: a QR code. Scan it with a second phone (same Wi-Fi): it shows what is singing and the queue; Pause/Play, Skip to next, Next, ↑, ✕, Clear, add a song by search, the leaderboard. A guest's page (the invite QR) cannot do any of that.
 - [ ] **Set lists:** make a playlist in the song list; host panel > playlist button: tap it, its songs join the queue; *Save the queue* makes a new one.
 
 ---

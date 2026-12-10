@@ -3,12 +3,14 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.95 — Announcements, cheers, remembered keys, set lists
+## 1.0.95 — Announcements, cheers, remembered keys, set lists, host remote
 
 - **Next up:** before each song the stage shows who sings what ("Next up: Ana, Boom Boom") for three seconds. Party settings > *Say it aloud* also has the phone's voice read it.
 - **Cheer sound:** after a score of 80 or more a cheer plays once the number has counted up. Put sounds in `RemoteTunes/Applause`; pick one (or none) in Karaoke settings > *Cheer sound*.
 - **Key and speed remembered:** Party settings > *Remember key and speed*: *Per song* (the song starts where it was left, whoever sings it), *Per singer* (that singer's last key and speed), or *Off*.
 - **Set lists:** the playlist button in the host panel drops a saved playlist into the queue, and *Save the queue* keeps the waiting songs as a new playlist.
+- **Clear (✕) in the other song searches:** the host panel's song search and the song list inside the karaoke player now have the clear button too.
+- **Host remote on a second phone:** the host panel's remote button shows a QR code only you have. Scan it with your own second phone to run the party from it while the main phone stays on the TV: pause, skip to the next song, play next, move and remove songs, clear the queue, add songs by search, and see the leaderboard.
 
 ## 1.0.94 — Party night: leaderboard, reports, TV party screens, Open with
 
