@@ -14,13 +14,16 @@ import 'tv_models.dart';
 import 'tv_widgets.dart';
 
 class TvHome extends StatefulWidget {
-  const TvHome({super.key, this.onSing, required this.display, required this.onAsk, this.registerBack, this.searchDelay = const Duration(milliseconds: 450)});
+  const TvHome({super.key, this.onSing, this.onLog, required this.display, required this.onAsk, this.registerBack, this.searchDelay = const Duration(milliseconds: 450)});
 
   final TvDisplay display;
 
   /// Asks the phone (see `TvFrom.ask`).
   final void Function(String what, [Map<String, Object?> more]) onAsk;
   final void Function(bool Function()? closeFirst)? registerBack;
+
+  /// Send log was pressed (null: no such button).
+  final VoidCallback? onLog;
 
   /// Sing (`kplay`) or reserve (`kreserve`) a karaoke song of the phone.
   final void Function(String what, String id)? onSing;
@@ -139,9 +142,14 @@ class _TvHomeState extends State<TvHome> {
                       _library = false;
                       _karaoke = false;
                     }), builder: (_, focused, c) => _tab(Icons.search_rounded, 'Search', _searching, focused, skin, c)),
+                if (widget.onLog != null) ...[
+                  const SizedBox(width: 14),
+                  TvFocus(key: const Key('tv-send-log'), skin: skin, radius: 40, onPressed: widget.onLog!, builder: (_, focused, c) => _tab(Icons.bug_report_rounded, 'Send log', false, focused, skin, c)),
+                ],
                 const SizedBox(width: 24),
               ],
             ),
+            if (d.logSaid != null) Align(alignment: Alignment.centerRight, child: Text(d.logSaid!, key: const Key('tv-log-said'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 24))),
             const SizedBox(height: 24),
             Expanded(child: _karaoke ? TvKaraoke(display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id) => widget.onAsk(what, {'id': id})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
           ],

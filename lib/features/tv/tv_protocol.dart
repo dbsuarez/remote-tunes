@@ -7,7 +7,7 @@ import 'dart:convert';
 class TvTo {
   TvTo._();
   static const hello = 'hello'; // name, pin or token
-  static const load = 'load'; // bytes (base64)
+  static const load = 'load'; // bytes (base64), title, artist, look (l, e, h, d: how the words are shown, see `tvLook`)
   static const play = 'play';
   static const pause = 'pause';
   static const stop = 'stop';
@@ -17,6 +17,7 @@ class TvTo {
   static const bye = 'bye';
   static const cast = 'cast'; // path, port, key, title, artist, art, durationMs, positionMs, playing: play this song of the phone's music
   static const castState = 'castState'; // positionMs, playing
+  static const castInfo = 'castInfo'; // title, artist: the song that is playing was edited
   static const castStop = 'castStop';
   static const castNext = 'castNext'; // path, port, key | url: the song that follows, to be got ready
   static const castLyrics = 'castLyrics'; // lines: [[ms, text], ...] of the song that is playing
@@ -31,7 +32,9 @@ class TvTo {
   static const ytStop = 'ytStop';
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
-  static const party = 'party'; // kind: idle (heading, rows [{n, t, a}]) | score (singer, title, score, votes) | none: what the party stage shows between songs, shown over the TV's screen
+  static const party = 'party'; // kind: idle (heading, rows [{n, t, a}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, t, a (the number being typed and its song): what the party stage shows between songs, shown over the TV's screen
+  static const logAsk = 'logAsk'; // the phone wants the TV's log (answered with `log`)
+  static const logSaved = 'logSaved'; // ok, message: what became of the log the TV sent
   static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again
 }
 
@@ -44,6 +47,7 @@ class TvFrom {
   static const loaded = 'loaded';
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
+  static const log = 'log'; // name, version, system, lines, playback: the TV's log; asked: the phone asked for it (else the person pressed Send log on the TV)
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
   // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.
   // Karaoke asks: klist {q, offset} (answered with a `list` of kind `karaoke`, id = q), kplay {id} (sing now), kreserve {id}, kstop.

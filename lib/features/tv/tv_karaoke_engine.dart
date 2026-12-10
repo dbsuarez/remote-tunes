@@ -4,26 +4,47 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:typed_data';
 
 import '../karaoke/karaoke_engine.dart';
+import '../karaoke/karaoke_prefs.dart';
 import '../karaoke/soundfont_store.dart';
+import 'cast_file_server.dart';
 import 'tv_link.dart';
 import 'tv_protocol.dart';
 
 class TvKaraokeEngine implements KaraokeEngine {
-  TvKaraokeEngine(this.link) {
+  TvKaraokeEngine(this.link, {this.onRelease, this.look = tvLook}) {
     _sub = link.messages.listen(_hear);
     _again = link.back.listen(_cameBack);
     unawaited(link.lost.then((_) => _gone()));
   }
 
   final TvLink link;
+
+  /// The link is lent by the music (see `MusicCast.karaokeEngine`): told when karaoke is done with it. Null: the link is this engine's own.
+  final void Function()? onRelease;
+
+  /// How the TV shows the words.
+  final Future<Map<String, Object?>> Function() look;
+  bool _released = false;
+
+  void _tell(String kind, [Map<String, Object?> data = const {}]) {
+    if (!_released) link.send(kind, data);
+  }
   late final StreamSubscription<Map<String, Object?>> _sub;
   late final StreamSubscription<bool> _again;
 
   // What the TV was asked, to ask it again after a break.
   Uint8List? _midi;
+  Map<String, Object?> _about = const {};
+  Map<String, Object?>? _party;
+  Map<String, Object?>? _queue;
+  Map<String, Object?> _bgv = const {};
+
+  /// The song that is loaded next, as the phone knows it.
+  ({String title, String artist}) song = (title: '', artist: '');
   bool _wantPlaying = false;
   double _tempo = 1;
   int _key = 0;
@@ -31,10 +52,14 @@ class TvKaraokeEngine implements KaraokeEngine {
 
   /// The line to the TV broke and is there again.
   void _cameBack(bool sendSong) {
+    final party = _party, queue = _queue;
+    if (party != null) _tell(TvTo.party, party);
+    if (queue != null) _tell(TvTo.kqueue, queue);
+    if (sendSong) _tell(TvTo.bgv, _bgv);
     final midi = _midi;
     if (midi == null) return;
     if (sendSong) {
-      link.send(TvTo.load, {'bytes': base64.encode(midi)});
+      link.send(TvTo.load, {'bytes': base64.encode(midi), ..._about});
       link.send(TvTo.seek, {'tick': _state.tick});
     }
     link.send(TvTo.tempo, {'v': _tempo});
@@ -57,10 +82,41 @@ class TvKaraokeEngine implements KaraokeEngine {
   Stream<String> get asks => _asks.stream;
 
   /// Tells the TV what the party stage shows between songs (see `TvTo.party`).
-  void tellParty(Map<String, Object?> what) => link.send(TvTo.party, what);
+  void tellParty(Map<String, Object?> what) => _tell(TvTo.party, _party = what);
+
+  /// Tells the TV what is sung and what waits.
+  void tellQueue(String? now, List<String> next) => _tell(TvTo.kqueue, _queue = {'now': now, 'next': next});
+
+  CastFileServer? _files;
+  String? _video;
+
+  /// The video behind the words on the phone plays behind them on the TV too, when the owner wants that (null, or the setting is off:
+  /// the TV's own background).
+  Future<void> tellVideo(String? path) async {
+    if (_released || path == _video) return;
+    _video = path;
+    Map<String, Object?> said = const {};
+    final set = await tvBgvSettings();
+    if (path != null && set.use) {
+      try {
+        final files = _files ??= CastFileServer(null);
+        await files.start();
+        said = {...files.bgvAt(path), 'name': path.split(RegExp(r'[\\/]')).last, 'size': await File(path).length(), 'send': set.send};
+      } catch (_) {
+        // The song goes on without the video.
+      }
+    }
+    // Another was asked for meanwhile, or the TV was let go.
+    if (_released) {
+      await _files?.stop();
+      return;
+    }
+    if (_video != path) return;
+    _tell(TvTo.bgv, _bgv = said);
+  }
 
   Future<void> get lost => link.lost;
-  bool get isLost => link.isLost;
+  bool get isLost => _released || link.isLost;
 
   /// Connects to the TV (see [TvLink.connect]).
   static Future<TvKaraokeEngine> connect(String host, int port, {required String phoneName, String? pin, String? token}) async =>
@@ -103,51 +159,64 @@ class TvKaraokeEngine implements KaraokeEngine {
     _state = const KaraokeState();
     _midi = midi;
     _wantPlaying = false;
-    link.send(TvTo.load, {'bytes': base64.encode(midi)});
+    // A failure may come before it is waited for.
+    unawaited(wait.future.then((_) {}, onError: (Object _) {}));
+    final about = song;
+    final shown = await look().catchError((Object _) => const <String, Object?>{});
+    _about = {if (about.title.isNotEmpty) 'title': about.title, if (about.artist.isNotEmpty) 'artist': about.artist, 'look': shown};
+    _tell(TvTo.load, {'bytes': base64.encode(midi), ..._about});
     await wait.future.timeout(const Duration(seconds: 30), onTimeout: () => throw const KaraokeException('The TV did not answer.'));
   }
 
   @override
   Future<void> play() async {
     _wantPlaying = true;
-    link.send(TvTo.play);
+    _tell(TvTo.play);
   }
 
   @override
   Future<void> pause() async {
     _wantPlaying = false;
-    link.send(TvTo.pause);
+    _tell(TvTo.pause);
   }
 
   @override
   Future<void> stop() async {
     _wantPlaying = false;
-    link.send(TvTo.stop);
+    _tell(TvTo.stop);
   }
 
   @override
   Future<void> seek(int tick) async {
     _state = KaraokeState(playing: _state.playing, done: false, tick: tick, totalTicks: _state.totalTicks);
-    link.send(TvTo.seek, {'tick': tick});
+    _tell(TvTo.seek, {'tick': tick});
   }
 
   @override
-  Future<void> setTempo(double factor) async => link.send(TvTo.tempo, {'v': _tempo = factor});
+  Future<void> setTempo(double factor) async => _tell(TvTo.tempo, {'v': _tempo = factor});
 
   /// Tells the TV the key the song is in (it is shown there).
-  void tellKey(int semitones) => link.send(TvTo.info, {'key': _key = semitones});
+  void tellKey(int semitones) => _tell(TvTo.info, {'key': _key = semitones});
 
   @override
-  Future<void> setGain(double gain) async => link.send(TvTo.gain, {'v': _gain = gain});
+  Future<void> setGain(double gain) async => _tell(TvTo.gain, {'v': _gain = gain});
 
   @override
   Future<KaraokeState> state() async => _state;
 
   @override
   Future<void> release() async {
+    if (_released) return;
+    _released = true;
+    _gone();
     await _sub.cancel();
     await _again.cancel();
-    await link.release();
+    if (onRelease case final back?) {
+      back();
+    } else {
+      await link.release();
+    }
+    await _files?.stop();
     await _asks.close();
   }
 }

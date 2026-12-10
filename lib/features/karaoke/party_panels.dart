@@ -17,6 +17,7 @@ import 'party_rules.dart';
 import 'party_server.dart';
 import 'score_sound.dart';
 import 'song_reports.dart';
+import 'stage_backdrop.dart' show StageLayout;
 
 const partyPink = Color(0xFFE5195E);
 const partyPanel = Color(0xFF1B1B20);
@@ -695,6 +696,7 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
   bool _locked = false;
   bool _tvBgv = true;
   bool _tvSend = false;
+  bool _tvScroll = false;
   String _score = '';
   String _cheer = '';
 
@@ -707,6 +709,7 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
         locked = (await SharedPreferences.getInstance()).getBool(karaokeWhenLockedKey) ?? false;
       } catch (_) {}
       final tv = await tvBgvSettings();
+      final scroll = (await tvLook())['l'] == StageLayout.scroll.name;
       final score = await chosenScoreSound();
       final cheer = await cheerSounds.chosen();
       if (mounted) {
@@ -717,6 +720,7 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
           _locked = locked;
           _tvBgv = tv.use;
           _tvSend = tv.send;
+          _tvScroll = scroll;
         });
       }
     });
@@ -843,6 +847,18 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
               _set(karaokeTvBgvSendKey, v);
             },
           ),
+        SwitchListTile(
+          key: const Key('ks-tv-scroll'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Whole song on the TV'),
+          subtitle: const Text('Off: two rows of words at the bottom of the TV. On: all the words, scrolling. It shows from the next song.', style: TextStyle(color: Colors.white60)),
+          value: _tvScroll,
+          activeThumbColor: partyPink,
+          onChanged: (v) {
+            setState(() => _tvScroll = v);
+            _set(karaokeTvScrollKey, v);
+          },
+        ),
         ListTile(
           key: const Key('ks-lyric-font'),
           contentPadding: EdgeInsets.zero,

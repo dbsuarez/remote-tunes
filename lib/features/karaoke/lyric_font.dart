@@ -28,14 +28,15 @@ class LyricFont {
 
   /// The font files in the folder, by name.
   static List<String> files() {
-    final dir = Directory(lyricFontFolder);
-    if (!dir.existsSync()) return const [];
     try {
+      final dir = Directory(lyricFontFolder);
+      if (!dir.existsSync()) return const [];
       return [
         for (final e in dir.listSync(followLinks: false))
           if (e is File && const ['ttf', 'otf'].contains(e.path.split('.').last.toLowerCase())) e.uri.pathSegments.last,
       ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    } on FileSystemException {
+    } catch (_) {
+      // Not to be read, or a browser (which has no folders).
       return const [];
     }
   }

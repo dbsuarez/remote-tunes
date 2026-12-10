@@ -52,6 +52,7 @@ class PartyServer {
     required this.nowPlaying,
     this.perGuest = 3,
     this.rules,
+    this.maxGuests = 100,
     this.addressesOf = localIpv4Addresses,
     Random? random,
   }) : _random = random ?? Random.secure();
@@ -78,6 +79,10 @@ class PartyServer {
   final PartyRules? rules;
   final Future<List<String>> Function() addressesOf;
   final Random _random;
+
+  /// How many can join, and how much a request may carry: more than a party needs.
+  final int maxGuests;
+  static const _maxBody = 8 * 1024;
 
   HttpServer? _http;
 
@@ -161,7 +166,12 @@ class PartyServer {
     Map<String, dynamic> body = const {};
     if (request.method == 'POST') {
       try {
-        final decoded = jsonDecode(await request.readAsString());
+        final bytes = <int>[];
+        await for (final part in request.read()) {
+          bytes.addAll(part);
+          if (bytes.length > _maxBody) return _json({'error': 'That is too much.'}, 413);
+        }
+        final decoded = jsonDecode(utf8.decode(bytes));
         if (decoded is Map<String, dynamic>) body = decoded;
       } catch (_) {
         return _json({'error': 'That did not make sense.'}, 400);
@@ -189,7 +199,8 @@ class PartyServer {
       case 'report':
         return _report(body);
       case 'vote':
-        return _vote(body);
+        final from = request.context['shelf.io.connection_info'];
+        return _vote(body, from is HttpConnectionInfo ? from.remoteAddress.address : null);
     }
     return Response.notFound('Not found');
   }
@@ -247,6 +258,7 @@ class PartyServer {
   }
 
   Response _join(Map<String, dynamic> body) {
+    if (_guests.length >= maxGuests) return _json({'error': 'The party is full.'}, 409);
     var name = (body['name'] as String? ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (name.isEmpty) return _json({'error': 'Type your name first.'}, 400);
     if (name.length > 20) name = name.substring(0, 20);
@@ -375,14 +387,14 @@ class PartyServer {
     return _json({'ok': true});
   }
 
-  Response _vote(Map<String, dynamic> body) {
+  Response _vote(Map<String, dynamic> body, String? phone) {
     final me = _guests[body['token']];
     if (me == null) return _json({'error': 'Join first.'}, 401);
     final r = rules;
     if (r == null) return _json({'error': 'Scoring is off.'}, 409);
     final score = body['score'];
     if (score is! num) return _json({'error': 'Give a score from 0 to 100.'}, 400);
-    final problem = r.vote(me, score.round());
+    final problem = r.vote(me, score.round(), phone: phone);
     return problem == null ? _json({'ok': true}) : _json({'error': problem}, 409);
   }
 }

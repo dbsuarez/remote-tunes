@@ -1,5 +1,6 @@
 import '../../core/network_addresses.dart';
 import '../player/playback_log.dart';
+import '../tv/tv_log_file.dart';
 import '../update/update_controller.dart';
 import 'dart:io';
 
@@ -275,10 +276,48 @@ class DiagnosticsScreen extends ConsumerWidget {
                   }
                 },
               ),
+              const SizedBox(height: 24),
+              Text(
+                'For a problem with the TV: saves what this phone and the TV said to each other in a file. Unlike the text above it '
+                'has song and video titles (no passwords, codes or keys). Nothing is sent anywhere.',
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              const _SaveLog(),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// Saves the log of this phone (and of the TV it is linked to) in RemoteTunes/Logs.
+class _SaveLog extends StatefulWidget {
+  const _SaveLog();
+
+  @override
+  State<_SaveLog> createState() => _SaveLogState();
+}
+
+class _SaveLogState extends State<_SaveLog> {
+  bool _busy = false;
+
+  Future<void> _save() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    final said = await saveLogs();
+    if (mounted) setState(() => _busy = false);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(said.message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton.tonalIcon(
+        key: const Key('save-log'),
+        icon: const Icon(Icons.bug_report_rounded),
+        label: Text(_busy ? 'Saving…' : 'Save the TV log'),
+        onPressed: _busy ? null : _save,
+      );
 }

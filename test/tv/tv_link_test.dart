@@ -39,6 +39,7 @@ void main() {
       store: SoundfontStore(folder: () async => throw UnimplementedError()),
       name: 'Living room',
       newPin: () => ['1234', '5555', '6666'][n++ % 3],
+      wrongWait: Duration.zero,
       pollEvery: const Duration(milliseconds: 20),
     );
     port = await server.start(port: 0);
@@ -68,6 +69,16 @@ void main() {
     }
     expect(server.pin, '5555');
     await expectLater(TvKaraokeEngine.connect('127.0.0.1', port, phoneName: 'x', pin: '1234'), throwsA(isA<KaraokeException>()));
+  });
+
+  test('after three wrong codes not even the right one is taken for a moment', () async {
+    server.wrongWait = const Duration(seconds: 1);
+    for (var i = 0; i < 3; i++) {
+      await expectLater(TvKaraokeEngine.connect('127.0.0.1', port, phoneName: 'x', pin: '0000'), throwsA(isA<KaraokeException>()));
+    }
+    await expectLater(phone(pin: '1234'), throwsA(isA<KaraokeException>().having((e) => e.message, 'why', contains('Wait'))));
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect((await phone(pin: '1234')).tv, 'Living room');
   });
 
   test('the song is sent, played and moved on the TV; the phone reads where the TV is', () async {

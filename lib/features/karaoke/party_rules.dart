@@ -14,10 +14,10 @@ import 'karaoke_reservations.dart';
 
 enum QueueMode { fair, normal }
 
-/// What a singer has done in this party.
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
 enum KeyMemoryMode { off, song, singer }
 
+/// What a singer has done in this party.
 class SingerStats {
   SingerStats(this.name);
 
@@ -222,6 +222,9 @@ class PartyRules extends ChangeNotifier {
   String? _singer;
   final Map<String, int> _votes = {};
 
+  /// The phone each vote came from: one phone, one vote.
+  final Map<String, String> _votePhones = {};
+
   /// The score of the song sung last (guests see it on their page).
   SongResult? lastResult;
 
@@ -233,7 +236,7 @@ class PartyRules extends ChangeNotifier {
   void startSong({required String title, required String singer}) {
     _songTitle = title;
     _singer = singer;
-    _votes.clear();
+    _clearVotes();
     lastResult = null;
     addSinger(singer);
   }
@@ -242,18 +245,28 @@ class PartyRules extends ChangeNotifier {
   void cancelSong() {
     _songTitle = null;
     _singer = null;
-    _votes.clear();
+    _clearVotes();
     notifyListeners();
   }
 
   /// Guest [who] scores the song being sung. Returns why not, or null when it was taken. The singer cannot score themselves.
-  String? vote(String who, int score) {
+  /// [phone] is where the vote came from: a phone that joined again under another name does not vote twice.
+  String? vote(String who, int score, {String? phone}) {
     if (!scoring) return 'Scoring is off.';
     if (_singer == null) return 'Nobody is singing now.';
     if (who == _singer) return 'You cannot score your own song.';
+    if (phone != null) {
+      if (_votes.keys.any((name) => name != who && _votePhones[name] == phone)) return 'This phone has given its score already.';
+      _votePhones[who] = phone;
+    }
     _votes[who] = score.clamp(0, 100);
     notifyListeners();
     return null;
+  }
+
+  void _clearVotes() {
+    _votes.clear();
+    _votePhones.clear();
   }
 
   int? voteOf(String who) => _votes[who];
@@ -281,7 +294,7 @@ class PartyRules extends ChangeNotifier {
     lastResult = result;
     _songTitle = null;
     _singer = null;
-    _votes.clear();
+    _clearVotes();
     notifyListeners();
     return result;
   }
@@ -292,7 +305,7 @@ class PartyRules extends ChangeNotifier {
     lastResult = null;
     _songTitle = null;
     _singer = null;
-    _votes.clear();
+    _clearVotes();
     notifyListeners();
   }
 

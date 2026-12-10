@@ -4,9 +4,11 @@ import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/tv/tv_display_screen.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
+import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
+import 'package:remote_tunes/features/tv/tv_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../karaoke/karaoke_session_test.dart' show FakeKaraokeEngine;
+import '../karaoke/karaoke_session_test.dart' show FakeKaraokeEngine, song;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -49,7 +51,76 @@ void main() {
     await until(() => tv.display.party == null);
     phone.tellParty({'kind': 'nonsense'});
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(tv.display.party, isNull, reason: 'only the two known kinds are kept');
+    expect(tv.display.party, isNull, reason: 'only the known kinds are kept');
+  });
+
+  test('a karaoke song puts away the music or the video the TV was showing, and says what the song is', () async {
+    tv.display
+      ..cast = const TvCast(title: 'Old', artist: 'Song')
+      ..yt = const TvYt(name: 'List', ids: ['abc'], start: 0);
+    phone.song = (title: 'Waterloo', artist: 'ABBA');
+    await phone.load(song().bytes);
+    expect(tv.display.cast, isNull);
+    expect(tv.display.yt, isNull);
+    expect(tv.display.file, isNotNull);
+    expect((tv.display.songTitle, tv.display.songArtist), ('Waterloo', 'ABBA'));
+    expect(tv.display.look.layout, StageLayout.twoLines);
+    phone.tellQueue('Waterloo', ['000007  -  Boom (Ana)']);
+    await until(() => tv.display.kNext.isNotEmpty);
+  });
+
+  test('the owner can have the whole song on the TV instead of two rows', () async {
+    SharedPreferences.setMockInitialValues({'karaoke_tv_scroll': true});
+    await phone.load(song().bytes);
+    expect(tv.display.look.layout, StageLayout.scroll);
+  });
+
+  test('an engine that let the TV go says no more to it', () async {
+    await phone.release();
+    expect(phone.isLost, isTrue);
+    await expectLater(phone.load(song().bytes), throwsA(anything));
+  });
+
+  testWidgets('the TV shows the words in two rows, only the background between songs, and who is next', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final server = TvDisplayServer(engine: FakeKaraokeEngine(), store: SoundfontStore(folder: () async => throw UnimplementedError()), name: 'TV', newPin: () => '1234');
+    await tester.pumpWidget(MaterialApp(home: TvDisplayScreen(name: 'TV', server: server)));
+    Future<void> show(Map<String, Object?>? party) async {
+      server.display.party = party;
+      server.display.changed();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+    }
+
+    server.display
+      ..phone = 'Phone'
+      ..songTitle = 'Waterloo'
+      ..songArtist = 'ABBA'
+      ..file = song();
+    await show(null);
+    expect(find.byKey(const Key('tv-two-rows')), findsOneWidget);
+    expect(find.byKey(const Key('tv-song-intro')), findsOneWidget);
+    final words = tester.widgetList<Text>(find.descendant(of: find.byKey(const Key('tv-two-rows')), matching: find.byType(Text)));
+    expect(words.map((w) => w.textSpan?.style?.fontSize ?? 0).reduce((a, b) => a > b ? a : b), greaterThan(75), reason: 'large on a TV however it counts its pixels');
+    await show({'kind': 'next', 'singer': 'Ana', 'title': 'Boom', 'artist': 'Venga Boys'});
+    expect(find.byKey(const Key('tv-party-next')), findsOneWidget);
+    expect(find.byKey(const Key('tv-two-rows')), findsNothing);
+    await show({'kind': 'count', 'n': 3});
+    expect(find.byKey(const Key('tv-party-count')), findsOneWidget);
+    await show({'kind': 'wait', 'title': 'Boom', 'artist': ''});
+    expect(find.byKey(const Key('tv-party-wait')), findsOneWidget);
+    await show({'kind': 'idle', 'typed': '145', 't': 'Hark', 'a': 'Choir'});
+    expect(find.byKey(const Key('tv-party-typed')), findsOneWidget);
+    server.display
+      ..file = null
+      ..rows = const [];
+    await show({'kind': 'idle'});
+    expect(find.byKey(const Key('tv-party-select')), findsOneWidget);
+    expect(find.byKey(const Key('tv-home')), findsNothing, reason: 'the party has the TV');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('the TV draws the song table, then the score, over its screen', (tester) async {

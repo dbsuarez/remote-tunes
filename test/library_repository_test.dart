@@ -2,6 +2,10 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
 import 'package:remote_tunes/data/repositories/library_repository.dart';
+import 'package:remote_tunes/features/player/queue/playable_song.dart';
+import 'package:remote_tunes/features/player/queue_playback_engine.dart';
+
+import 'helpers/fake_audio_backend.dart';
 
 void main() {
   late AppDatabase db;
@@ -34,6 +38,26 @@ void main() {
         albumArtPath: art,
         fileSizeBytes: size,
       );
+
+  test('an edited title or artist is told, for one song and for many', () async {
+    final a = await add('One');
+    final b = await add('Two');
+    final told = <Set<int>>[];
+    final sub = repo.infoChanged.listen(told.add);
+    await repo.updateSongInfo(a, title: 'Uno', artist: 'X', album: 'Y');
+    await repo.updateGroupInfo([a, b], {'artist': 'Z'});
+    await Future<void>.delayed(Duration.zero);
+    expect(told, [{a}, {a, b}]);
+    final engine = QueuePlaybackEngine(backend: FakeAudioBackend(), fileExists: (_) => true);
+    final follow = engine.followEdits(repo);
+    await engine.playSongs([PlayableSong(id: a, title: 'Uno', artist: 'Z', album: 'Y', filePath: '/music/One.mp3')]);
+    await repo.updateGroupInfo([a, b], {'artist': 'New'});
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(engine.currentSong?.artist, 'New', reason: 'the queue shows it at once');
+    await follow.cancel();
+    await engine.dispose();
+    await sub.cancel();
+  });
 
   test('songs persist and can be looked up by id and path', () async {
     final id = await add('One');

@@ -160,6 +160,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         }
       });
       setState(() => _session = session);
+      _tv?.song = (title: file.title.isEmpty ? songNameOf(_path) : file.title, artist: file.artist);
       await session.start(await widget.store.choice(), fromTick: _resumeAt);
       _resumeAt = 0;
       if (_carryTempo != 1) await session.setTempo(_carryTempo);

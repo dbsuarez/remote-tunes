@@ -86,6 +86,31 @@ void main() {
 
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;
 
+  test('a request that carries far too much is turned away', () async {
+    // It is told so, or the line is simply closed on it while it still sends.
+    try {
+      expect((await call('join', body: {'name': 'x' * 20000})).$1, 413);
+    } on HttpException catch (_) {
+    } on SocketException catch (_) {}
+    expect(server.guestCount.value, 0);
+  });
+
+  test('the party can be full', () async {
+    final small = PartyServer(reservations: res, search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => null, maxGuests: 1);
+    await small.start(wanted: 0);
+    addTearDown(small.dispose);
+    Future<int> ask(String name) async {
+      final req = await client.postUrl(Uri.parse('http://127.0.0.1:${small.port}/api/join?r=${small.room}'));
+      req.write(jsonEncode({'name': name}));
+      final reply = await req.close();
+      await reply.drain<void>();
+      return reply.statusCode;
+    }
+
+    expect(await ask('Ana'), 200);
+    expect(await ask('Ben'), 409);
+  });
+
   test('the page is served, and the address carries the room code', () async {
     final req = await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}/'));
     final res = await req.close();
@@ -313,6 +338,9 @@ void main() {
       expect((await callRuled('vote', body: {'token': ana, 'score': 100})).$1, 409);
       expect((await callRuled('vote', body: {'token': ben, 'score': 88})).$1, 200);
       expect((await callRuled('state?token=$ben')).$2['now']['myVote'], 88);
+      final again = await joinRuled('Ben again');
+      expect((await callRuled('vote', body: {'token': again, 'score': 1})).$1, 409, reason: 'one phone, one vote');
+      expect((await callRuled('vote', body: {'token': ben, 'score': 88})).$1, 200, reason: 'its own may be changed');
       expect((await callRuled('vote', body: {'token': ben, 'score': 'lots'})).$1, 400);
       rules.finishSong();
       now = null;

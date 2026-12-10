@@ -8,12 +8,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme/skin.dart';
+import '../../core/widgets/playback_widgets.dart' show formatDuration;
 import '../youtube/youtube_player.dart';
 import 'tv_models.dart';
 import 'tv_widgets.dart';
 
 class TvYoutube extends StatefulWidget {
-  const TvYoutube({super.key, required this.yt, required this.skin, required this.onStop, this.makePlayer, this.registerBack});
+  const TvYoutube({super.key, required this.yt, required this.skin, required this.onStop, this.makePlayer, this.registerBack, this.onNote});
+
+  /// Told what happens, for the log.
+  final void Function(String what)? onNote;
 
   final TvYt yt;
   final Skin skin;
@@ -67,6 +71,8 @@ class _TvYoutubeState extends State<TvYoutube> {
 
   void _heard(YtEvent e) {
     if (!mounted) return;
+    if (e.problem != null) widget.onNote?.call('youtube: ${e.problem}');
+    if (e.title != null && e.title!.isNotEmpty && e.title != _title) widget.onNote?.call('youtube: video ${(e.index ?? _index) + 1}, "${e.title}"');
     setState(() {
       _title = e.title ?? _title;
       _author = e.author ?? _author;
@@ -128,8 +134,6 @@ class _TvYoutubeState extends State<TvYoutube> {
     setState(() => _playing = !_playing);
   }
 
-  String _clock(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
-
   @override
   Widget build(BuildContext context) {
     final skin = widget.skin;
@@ -145,7 +149,7 @@ class _TvYoutubeState extends State<TvYoutube> {
           // The picture is YouTube's: the remote works on the bar, never on the web page.
           ExcludeFocus(child: IgnorePointer(child: _player.view)),
           if (_problem != null)
-            Align(alignment: Alignment.topCenter, child: Padding(padding: const EdgeInsets.all(24), child: Chip(label: Text(_problem!, key: const Key('tv-yt-problem'), style: const TextStyle(fontSize: 22))))),
+            Align(alignment: Alignment.topCenter, child: Padding(padding: const EdgeInsets.all(24), child: Chip(label: Text(_problem!, maxLines: 4, key: const Key('tv-yt-problem'), style: const TextStyle(fontSize: 22))))),
           Positioned(
             left: 0,
             right: 0,
@@ -175,11 +179,11 @@ class _TvYoutubeState extends State<TvYoutube> {
           Text(_author.isEmpty ? '${widget.yt.name} · ${_index + 1} of ${widget.yt.ids.length}' : '$_author · ${widget.yt.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink.withValues(alpha: 0.75), fontSize: 28)),
           const SizedBox(height: 14),
           Row(children: [
-            Text(_clock(_position), style: TextStyle(color: ink, fontSize: 24)),
+            Text(formatDuration(_position), style: TextStyle(color: ink, fontSize: 24)),
             const SizedBox(width: 16),
             Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(value: _duration <= 0 ? null : (_position / _duration).clamp(0.0, 1.0), minHeight: 8, color: skin.primary, backgroundColor: Colors.white24))),
             const SizedBox(width: 16),
-            Text(_duration <= 0 ? '' : _clock(_duration), style: TextStyle(color: ink, fontSize: 24)),
+            Text(_duration <= 0 ? '' : formatDuration(_duration), style: TextStyle(color: ink, fontSize: 24)),
           ]),
           const SizedBox(height: 18),
           Row(

@@ -26,6 +26,7 @@ import 'party_songbook.dart';
 import 'song_reports.dart';
 import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
+import '../tv/tv_karaoke_engine.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
@@ -59,7 +60,10 @@ String songSubtitleOf(String path) {
 String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.openPath});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.openPath, this.linkedTv});
+
+  /// The TV the music is linked to, to sing on (null: none).
+  final TvKaraokeEngine? Function()? linkedTv;
 
   /// A song another app opened with RemoteTunes (a `.kar` or `.mid` file): it plays as soon as the screen is ready.
   final String? openPath;
@@ -176,6 +180,9 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     return KaraokeShelf.songs();
   }
 
+  /// The TV to sing on: the one the music is linked to, or one chosen from the list.
+  Future<TvKaraokeEngine?> _connectTv(BuildContext context) async => widget.linkedTv?.call() ?? await connectToTv(context);
+
   Future<void> _startParty() async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
@@ -190,7 +197,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         songs: _partySongs(),
         onNow: (p) => _singingNow = p,
         onSounds: _sounds,
-        connectTv: connectToTv,
+        connectTv: _connectTv,
+        linkedTv: widget.linkedTv,
         playlists: _playlists,
         pickFile: (extensions, title) => showFileBrowser(
           context,
@@ -292,7 +300,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         path: path,
         engine: _engine,
         store: _store,
-        connectTv: connectToTv,
+        connectTv: _connectTv,
         songs: _songs,
         queue: queue,
         reservations: _reservations,

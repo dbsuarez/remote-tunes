@@ -75,3 +75,7 @@ assets/local/*
 
 # Made before a build (tool/pack_web_player.dart)
 assets/web_player/*.zip
+
+# Made by a build of our copy of flutter_soloud
+third_party/flutter_soloud/android/.gradle/
+third_party/flutter_soloud/android/build/

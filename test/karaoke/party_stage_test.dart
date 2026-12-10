@@ -39,6 +39,7 @@ void main() {
   final spoken = <String>[];
   KaraokePlaylists? lists;
   Future<TvKaraokeEngine?> Function(BuildContext)? connectTv;
+  TvKaraokeEngine? Function()? linkedTv;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -55,6 +56,7 @@ void main() {
     said.clear();
     videos = [];
     connectTv = null;
+    linkedTv = null;
     cheers = 0;
     spoken.clear();
     lists = null;
@@ -117,6 +119,7 @@ void main() {
                   playlists: lists,
                   endGrace: endGrace,
                   connectTv: connectTv,
+                  linkedTv: linkedTv,
                   bgvList: () => videos,
                 ),
               )),
@@ -435,6 +438,155 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     expect(tv.display.party?['kind'], 'idle');
     expect((tv.display.party!['rows'] as List), isNotEmpty);
+    await finish(tester);
+  });
+
+  /// A TV over a real line, connected to the stage from the host panel.
+  Future<(TvDisplayServer, FakeKaraokeEngine, TvKaraokeEngine)> withTv(WidgetTester tester) async {
+    final sound = FakeKaraokeEngine();
+    final tv = TvDisplayServer(
+      engine: sound,
+      store: SoundfontStore(folder: () async => throw UnimplementedError()),
+      name: 'TV',
+      newPin: () => '1234',
+      pollEvery: const Duration(milliseconds: 20),
+    );
+    late int port;
+    await tester.runAsync(() async => port = await tv.start(port: 0));
+    addTearDown(() => tester.runAsync(tv.stop));
+    HttpOverrides.global = null;
+    late TvKaraokeEngine link;
+    await tester.runAsync(() async => link = await TvKaraokeEngine.connect('127.0.0.1', port, phoneName: 'Phone', pin: '1234'));
+    connectTv = (_) async => link;
+    return (tv, sound, link);
+  }
+
+  Future<void> tapTv(WidgetTester tester) async {
+    if (find.byKey(const Key('hp-tv')).evaluate().isEmpty) {
+      await tester.tap(find.byKey(const Key('party-host-button')));
+      await tester.pump();
+    }
+    await tester.tap(find.byKey(const Key('hp-tv')));
+    await settle(tester);
+  }
+
+  testWidgets('a TV connected while a song is sung: Stop stops the song where it plays, on the phone', (tester) async {
+    final (_, sound, _) = await withTv(tester);
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    await tapTv(tester);
+    engine.calls.clear();
+    await tester.runAsync(() => server.hostControl!.stop());
+    await settle(tester);
+    expect(engine.calls, contains('stop'));
+    expect(engine.playing, isFalse);
+    expect(sound.calls, isNot(contains('play')));
+    await finish(tester);
+  });
+
+  testWidgets('the TV let go (or lost) while a song is sung: the song goes on from the phone, where it was', (tester) async {
+    final (_, sound, _) = await withTv(tester);
+    await open(tester);
+    await tapTv(tester);
+    res.reserve(songs[0].path, by: 'Ana');
+    await settle(tester, rounds: 14);
+    expect(sound.calls, contains('play'), reason: 'it is sung on the TV');
+    expect(engine.calls, isNot(contains('play')));
+    sound.tick = 100;
+    await settle(tester);
+    await tapTv(tester); // Play on this phone again.
+    await settle(tester);
+    expect(engine.calls, containsAllInOrder(['load', 'seek 100', 'play']));
+    expect(rules.singerNow, 'Ana');
+    engine
+      ..done = true
+      ..playing = false;
+    await settle(tester, rounds: 4);
+    expect(find.byKey(const Key('party-result')), findsOneWidget, reason: 'and its end is noticed');
+    await finish(tester);
+  });
+
+  testWidgets('the TV goes away by itself while a song is sung: the song goes on from the phone', (tester) async {
+    final (tv, sound, _) = await withTv(tester);
+    await open(tester);
+    await tapTv(tester);
+    res.reserve(songs[0].path, by: 'Ana');
+    await settle(tester, rounds: 14);
+    expect(sound.calls, contains('play'));
+    await tester.runAsync(tv.disconnect);
+    await settle(tester, rounds: 14);
+    expect(engine.calls, containsAllInOrder(['load', 'play']));
+    expect(rules.singerNow, 'Ana');
+    await finish(tester);
+  });
+
+  testWidgets('a TV that is linked already is used by itself: the song is sung there, with its name, who sings it and what waits', (tester) async {
+    rules.announce = true;
+    final (tv, sound, link) = await withTv(tester);
+    linkedTv = () => link;
+    await open(tester);
+    await settle(tester);
+    expect(tv.display.party?['kind'], 'idle');
+    res.reserve(songs[0].path, by: 'Ana');
+    await settle(tester, rounds: 6);
+    expect(tv.display.party?['kind'], 'next');
+    expect(tv.display.party?['singer'], 'Ana');
+    res.reserve(songs[2].path, by: 'Ben');
+    await settle(tester, rounds: 40);
+    expect(sound.calls, contains('play'));
+    expect(engine.calls, isNot(contains('play')));
+    expect(tv.display.party, isNull, reason: 'the words are shown');
+    expect(tv.display.songTitle, 'Boom Boom');
+    expect(tv.display.kNext.single, contains('Waterloo'));
+    // Next on the TV's remote.
+    tv.ask('next');
+    await settle(tester, rounds: 40);
+    expect(rules.singerNow, 'Ben');
+    expect(tv.display.songTitle, 'Waterloo');
+    await finish(tester);
+  });
+
+  testWidgets('leaving the party lets the TV go, with nothing being sung too', (tester) async {
+    final (tv, _, link) = await withTv(tester);
+    await open(tester);
+    await tapTv(tester);
+    expect(tv.display.phone, 'Phone');
+    await finish(tester);
+    await settle(tester);
+    expect(link.isLost, isTrue);
+    expect(tv.display.phone, isNull);
+  });
+
+  testWidgets('two quick taps on Play start one song, not two', (tester) async {
+    rules.countdown = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    res.reserve(songs[2].path, by: 'Ana');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester, rounds: 3);
+    expect(rules.singerNow, 'Host');
+    expect(res.items, [songs[2].path], reason: 'the next one still waits');
+    await finish(tester);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('a song stopped while it is being got ready never starts, and the next one does', (tester) async {
+    rules.countdown = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester, rounds: 3);
+    res.reserve(songs[2].path, by: 'Ana');
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 60);
+    expect(rules.singerNow, 'Ana');
+    expect(engine.calls.where((c) => c == 'play'), hasLength(1));
     await finish(tester);
   });
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/song_sort.dart';
 import 'package:drift/drift.dart';
 
@@ -20,6 +22,12 @@ class LibraryRepository {
   LibraryRepository(this._db);
 
   final AppDatabase _db;
+
+  final _infoChanged = StreamController<Set<int>>.broadcast();
+
+  /// The songs whose title, artist or album was just changed (one song edited, many at once, or tag cleanup): the queue and the
+  /// TV show the new ones.
+  Stream<Set<int>> get infoChanged => _infoChanged.stream;
 
   // ----------------------------------------------------------------- writing
 
@@ -245,6 +253,7 @@ class LibraryRepository {
         infoEdited: const Value(true),
       ),
     );
+    if (rows > 0) _infoChanged.add({songId});
     return rows > 0;
   }
 
@@ -293,14 +302,15 @@ class LibraryRepository {
     }
     if (sets.isEmpty) return 0;
     // The ids are integers we read from the database, so they are safe to write in.
-    return _db.customUpdate(
+    final rows = await _db.customUpdate(
       'UPDATE songs SET ${sets.join(', ')}, info_edited = 1 WHERE id IN (${ids.join(',')})',
       variables: vars,
       updates: {_db.songs},
     );
+    if (rows > 0) _infoChanged.add(ids.toSet());
+    return rows;
   }
 
-  /// Remembers that [songId] just started playing.
   /// Remembers that [songId] was skipped.
   Future<void> markSkipped(int songId) => _db.customUpdate(
         'UPDATE songs SET skip_count = skip_count + 1 WHERE id = ?',

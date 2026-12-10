@@ -10,11 +10,12 @@ import 'package:flutter/material.dart';
 import '../music/cast_control.dart';
 import '../player/queue_aware_engine.dart';
 import '../player/server/player_library.dart';
-import '../karaoke/karaoke_prefs.dart' show tvBgvSettings;
+import '../karaoke/karaoke_prefs.dart' show tvBgvSettings, tvLook;
 import '../karaoke/karaoke_shelf.dart';
 import '../karaoke/stage_backdrop.dart' show StageBackdrop;
 import '../karaoke/song_pack.dart' show readSongBytes;
 import 'cast_file_server.dart';
+import 'tv_karaoke_engine.dart';
 import 'tv_karaoke_host.dart';
 import 'tv_cast_controller.dart';
 import 'tv_catalogue.dart';
@@ -49,6 +50,16 @@ class MusicCast extends ChangeNotifier implements CastControl {
     return true;
   }
 
+  /// The TV the music is linked to, for the karaoke screens to sing on (null: there is none, or it is lent already). When they let it
+  /// go, the TV shows its home screen again and stays linked.
+  TvKaraokeEngine? karaokeEngine() {
+    final cast = _cast;
+    final link = cast?.link;
+    if (cast == null || link is! TvLink || link.isLost || cast.isLent) return null;
+    cast.lend();
+    return TvKaraokeEngine(link, onRelease: cast.takeBack);
+  }
+
   @override
   Future<void> toggle(BuildContext context) async {
     final running = _cast;
@@ -78,7 +89,7 @@ class MusicCast extends ChangeNotifier implements CastControl {
       skin: skin,
       catalogue: TvCatalogue(library: library, engine: engine, server: server, link: link),
       onTyping: () => _type(cast),
-      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause, videos: StageBackdrop.bgvVideos, bgvAt: server.bgvAt, bgvSettings: tvBgvSettings),
+      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause, videos: StageBackdrop.bgvVideos, bgvAt: server.bgvAt, bgvSettings: tvBgvSettings, look: tvLook),
     );
     _cast = cast;
     notifyListeners();

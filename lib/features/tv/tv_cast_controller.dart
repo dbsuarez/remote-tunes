@@ -49,6 +49,7 @@ class TvCastController {
   bool _on = false;
   String? _songKey;
   String? _readyKey;
+  (String, String)? _told;
   bool _playing = false;
   double _volume = 1;
   double _speed = 1;
@@ -61,6 +62,34 @@ class TvCastController {
   int _seenMs = 0;
   int? _seenClock;
   bool _saidStuck = false;
+  bool _greeted = false;
+
+  /// The TV is lent to karaoke: the music says nothing to it meanwhile.
+  bool _lent = false;
+  bool get isLent => _lent;
+
+  /// Karaoke takes the TV: the music waits and what the TV shows of it is put away.
+  void lend() {
+    _lent = true;
+    _songKey = null;
+    _readyKey = null;
+    unawaited(engine.pause().catchError((_) {}));
+    karaoke?.drop();
+    link.send(TvTo.castStop);
+    link.send(TvTo.ytStop);
+    link.send(TvTo.unload);
+  }
+
+  /// Karaoke is done with the TV: its home screen shows again.
+  void takeBack() {
+    if (!_on || !_lent) return;
+    _lent = false;
+    _greeted = false;
+    _queueRev = -1;
+    link.send(TvTo.unload);
+    _changed(engine.state);
+    unawaited(_browse());
+  }
 
   bool get isOn => _on;
 
@@ -121,7 +150,7 @@ class TvCastController {
       };
 
   void _changed(PlaybackState s) {
-    if (!_on) return;
+    if (!_on || _lent) return;
     final song = engine.currentSong;
     if (song == null || (!song.isUrl && song.id <= 0)) {
       // Nothing the TV could fetch (a file opened from another app).
@@ -134,7 +163,12 @@ class TvCastController {
     _seenMs = ms;
     final key = _keyOf(song);
     if (key != _songKey) {
+      // Connecting greets a TV with its home screen: a song the phone merely has loaded (paused) does not take it over. (A computer
+      // has no home screen, so it is told.)
+      if (!_greeted && catalogue != null && !s.isPlaying) return;
+      _greeted = true;
       _songKey = key;
+      _told = (s.title, s.artist);
       _playing = s.isPlaying;
       _volume = s.volume;
       _speed = s.speed;
@@ -157,6 +191,10 @@ class TvCastController {
       _sendQueue(force: true);
       _sendNext();
       return;
+    }
+    if (_told != (s.title, s.artist)) {
+      _told = (s.title, s.artist);
+      link.send(TvTo.castInfo, {'title': s.title, 'artist': s.artist});
     }
     // A jump is a new position: the same one, however late, is a player that stands still.
     final jumped = moved && (ms - _expectedMs()).abs() > 2500;
@@ -199,7 +237,7 @@ class TvCastController {
 
   /// Every few seconds the TV is told where the song is, so it does not drift away.
   void _resend() {
-    if (!_on || _songKey == null) return;
+    if (!_on || _lent || _songKey == null) return;
     final s = engine.state;
     final clock = engine.clockMs;
     if (clock == null) return;
@@ -223,6 +261,7 @@ class TvCastController {
     if (!_on) return;
     _seenClock = null;
     _sendSkin();
+    if (_lent) return;
     if (!sendSong) {
       _resend();
       return;
@@ -235,6 +274,8 @@ class TvCastController {
 
   /// What was pressed on the TV's remote.
   void _asked(Map<String, Object?> m) {
+    // The TV's buttons are the karaoke screen's now.
+    if (_lent && !const {'browse', 'list', 'search', 'typing'}.contains(m['what'])) return;
     if (karaoke?.hear(m) == true) return;
     if (m['t'] != TvFrom.ask) return;
     final s = engine.state;
@@ -318,7 +359,7 @@ class TvCastController {
 
   /// A Tube-oke list for the TV to play itself (the phone's own music waits).
   Future<void> playYt(String name, List<String> ids) async {
-    if (!_on || ids.isEmpty) return;
+    if (!_on || _lent || ids.isEmpty) return;
     try {
       await engine.pause();
     } catch (_) {}

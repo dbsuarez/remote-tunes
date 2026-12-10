@@ -11,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../core/models/enums.dart';
+import '../player/playback_log.dart';
 
 /// What to play: videos in order (from [start]), or one of YouTube's playlists.
 class YtRequest {
@@ -96,7 +97,7 @@ const _page = '''
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body,#p{margin:0;padding:0;background:#000;width:100%;height:100%;overflow:hidden}</style></head>
-<body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
+<body><div id="p"></div><script src="https://www.youtube.com/iframe_api" onerror="console.log('YouTube script not reachable')"></script><script>
 var player, ready = false, wanted = null, loop = false, once = false, sent = '';
 function say(m) { RemoteTunes.postMessage(JSON.stringify(m)); }
 // Where the player is, for the app's own Now Playing screen.
@@ -121,7 +122,7 @@ function onYouTubeIframeAPIReady() {
     width: '100%', height: '100%',
     playerVars: {playsinline: 1, rel: 0, origin: '$_origin'},
     events: {
-      onReady: function () { ready = true; setInterval(tell, 500); setInterval(again, 250); if (wanted) play(wanted); },
+      onReady: function () { ready = true; say({ready: true}); setInterval(tell, 500); setInterval(again, 250); if (wanted) play(wanted); },
       onStateChange: function (e) {
         // A list forgets that it repeats when it is loaded.
         if (e.data === 1) player.setLoop(loop);
@@ -147,6 +148,32 @@ function play(r) {
 </script></body></html>
 ''';
 
+/// What the page is asked before it is ready is kept and said once it is (the last of each kind). Android runs a script on a page
+/// that is still loading without a word of complaint, and the order is lost: on a slow TV box the list then never played.
+class YtOrders {
+  YtOrders(this._run);
+
+  final Future<void> Function(String script) _run;
+  final _kept = <String, String>{};
+  bool ready = false;
+
+  Future<void> say(String kind, String script) async {
+    if (ready) return _run(script);
+    _kept
+      ..remove(kind)
+      ..[kind] = script;
+  }
+
+  Future<void> opened() async {
+    if (ready) return;
+    ready = true;
+    for (final script in _kept.values.toList()) {
+      await _run(script);
+    }
+    _kept.clear();
+  }
+}
+
 class WebViewYtPlayer implements YtPlayer {
   WebViewYtPlayer() {
     _web = WebViewController()
@@ -160,8 +187,43 @@ class WebViewYtPlayer implements YtPlayer {
         return NavigationDecision.prevent;
       }));
     final android = _web.platform;
-    if (android is AndroidWebViewController) android.setMediaPlaybackRequiresUserGesture(false);
+    if (android is AndroidWebViewController) {
+      android.setMediaPlaybackRequiresUserGesture(false);
+      android.setOnConsoleMessage((m) {
+        _lastLog = m.message;
+        // YouTube's page talks a lot: only its first errors are kept.
+        if (m.level == JavaScriptLogLevel.error && _errors++ < 8) _note(m.message);
+      });
+    }
     _web.loadHtmlString(_page, baseUrl: _origin);
+  }
+
+  late final _orders = YtOrders(_run);
+
+  /// A page that says nothing for 15 seconds did not start (an old web view on a TV box, no internet, YouTube refusing): say so
+  /// on screen with what the page last said and the web view's version, instead of a black screen that never explains itself.
+  Timer? _watchdog;
+  String _lastLog = '';
+  int _errors = 0;
+
+  /// For Send log (addresses are left out: they are long).
+  static void _note(String what) {
+    final clean = what.replaceAll(RegExp(r'https?://\S+'), '(address)');
+    PlaybackLog.add('youtube: ${clean.length > 140 ? clean.substring(0, 140) : clean}');
+  }
+
+  bool _spoke = false;
+
+  Future<void> _silent() async {
+    if (_spoke || _events.isClosed) return;
+    var agent = '';
+    try {
+      agent = '${await _web.runJavaScriptReturningResult('navigator.userAgent')}';
+    } catch (_) {}
+    if (_spoke || _events.isClosed) return;
+    final chrome = RegExp(r'Chrome/(\d+)').firstMatch(agent)?.group(1);
+    final bits = [_orders.ready ? 'the player opened but no video began' : 'the player did not open', if (chrome != null) 'web view $chrome', if (_lastLog.isNotEmpty) _lastLog];
+    _events.add(YtEvent(problem: 'YouTube did not start on this screen (${bits.join(', ')}).'));
   }
 
   late final WebViewController _web;
@@ -173,6 +235,13 @@ class WebViewYtPlayer implements YtPlayer {
   void _heard(String message) {
     final m = jsonDecode(message);
     if (m is! Map || _events.isClosed) return;
+    if (m['ready'] == true) {
+      _note('the player is ready');
+      unawaited(_orders.opened());
+      return;
+    }
+    _spoke = true;
+    _watchdog?.cancel();
     final error = m['error'];
     _events.add(YtEvent(
       title: m['title'] as String?,
@@ -205,14 +274,12 @@ class WebViewYtPlayer implements YtPlayer {
   Future<void> load(YtRequest r) async {
     _asPlaylist = r.playlist != null;
     final script = 'play(${jsonEncode({'videos': r.videos, 'playlist': r.playlist, 'start': r.start, 'at': r.at, 'paused': r.paused})})';
-    for (var i = 0; i < 20; i++) {
-      try {
-        await _web.runJavaScript(script);
-        return;
-      } catch (_) {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      }
+    if (!_spoke) {
+      _watchdog?.cancel();
+      _watchdog = Timer(const Duration(seconds: 15), _silent);
     }
+    _note('asked for ${r.playlist != null ? 'a playlist' : '${r.videos.length} videos'} (the player is ${_orders.ready ? 'ready' : 'not ready yet'})');
+    await _orders.say('load', script);
   }
 
   @override
@@ -235,7 +302,7 @@ class WebViewYtPlayer implements YtPlayer {
 
   @override
   Future<void> setRepeat(RepeatMode mode) =>
-      _run('loop = ${mode == RepeatMode.queue}; once = ${mode == RepeatMode.one}; player && player.setLoop && player.setLoop(loop)');
+      _orders.say('repeat', 'loop = ${mode == RepeatMode.queue}; once = ${mode == RepeatMode.one}; player && player.setLoop && player.setLoop(loop)');
 
   @override
   Future<void> next() => _run('player && player.nextVideo && player.nextVideo()');
@@ -245,6 +312,7 @@ class WebViewYtPlayer implements YtPlayer {
 
   @override
   void dispose() {
+    _watchdog?.cancel();
     unawaited(_run('player && player.stopVideo && player.stopVideo()'));
     unawaited(_web.loadRequest(Uri.parse('about:blank')));
     _events.close();

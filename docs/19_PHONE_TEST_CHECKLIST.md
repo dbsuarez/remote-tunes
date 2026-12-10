@@ -420,5 +420,22 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 
 ---
 
+## 28. Version 1.0.97: TV and party fixes (not tried on a phone yet)
+
+- [ ] **Mi Box, Tube-oke:** update the Mi Box **and** the phone. On the TV's Home open a Tube-oke list: it plays. If not, wait 20 seconds and note the message at the top.
+- [ ] **Home first:** pause the music on the phone, connect the TV: Home shows. Press play on the phone: Now Playing shows.
+- [ ] **Covers:** a song with no cover shows our own cover on the TV (big and in the queue).
+- [ ] **Queue titles:** play *Air Supply* on the TV and open the queue: do the rows still say "Air Supply / Artist"?
+- [ ] **Party on the TV:** play music on the TV, then open Karaoke on the phone (party): the TV shows *Select a Song* by itself. Reserve two songs: *Next up*, the countdown, then the words in **two large rows**, with the phone's background video. At the end the score, then the next song. End the party: the TV shows Home.
+- [ ] **Party, TV's remote:** Next, Slower / Faster and Key work during a song.
+- [ ] **Karaoke tab on the TV:** a song from there also shows two rows. *Whole song on the TV* (Karaoke settings) brings the scrolling words back.
+- [ ] **Edited title:** edit the title of the song playing on the TV (or run Tag cleanup): the new one shows on the TV.
+- [ ] **Party, TV mid-song:** sing on the phone, connect the TV during the song, press Stop: it goes quiet. Sing on the TV and press the TV button again: the song goes on from the phone.
+- [ ] **Party, leaving:** connect the TV, sing nothing, end the party: the TV is free again.
+- [ ] **Send log:** right after something goes wrong, press *Send log* on the TV's Home: it says *Saved on the phone*. The file is in `RemoteTunes/Logs` on the phone.
+- [ ] **Open with:** a PDF or photo no longer offers RemoteTunes; an `.mp3`, a `.mid` and a `.kar` still do.
+
+---
+
 ## How to report
 For each failure send: the **step number**, **which phone**, what you expected, what happened, and a screenshot if you can. For anything that looks like a crash, tell me roughly when it happened so I can read the phone's log.

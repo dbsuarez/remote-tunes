@@ -63,15 +63,22 @@ class KaraokeSession extends ChangeNotifier {
       try {
         volume = ((await SharedPreferences.getInstance()).getDouble(volumeKey) ?? defaultVolume).clamp(0.0, 1.0);
       } catch (_) {}
+      // Closed while it was being got ready: it must not start playing behind what came after it.
+      if (_gone) return;
       await engine.prepare(choice);
+      if (_gone) return;
       await engine.setGain(gainOf(volume));
+      if (_gone) return;
       await engine.load(key == 0 ? file.bytes : file.transposed(key));
+      if (_gone) return;
       if (tempo != 1) await engine.setTempo(tempo);
       if (fromTick > 0) {
         await engine.seek(fromTick);
         tick = fromTick;
       }
+      if (_gone) return;
       await engine.play();
+      if (_gone) return;
       playing = true;
       _paused = false;
       _poll();

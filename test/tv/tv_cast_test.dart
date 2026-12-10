@@ -18,6 +18,7 @@ import 'package:remote_tunes/features/player/server/player_library.dart';
 import 'package:remote_tunes/features/tv/cast_file_server.dart';
 import 'package:remote_tunes/features/tv/cast_player.dart';
 import 'package:remote_tunes/features/tv/tv_cast_controller.dart';
+import 'package:remote_tunes/features/tv/tv_catalogue.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_link.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,6 +76,8 @@ class _Engine implements QueueAwareEngine {
 
   @override
   Future<void> setSilent(bool silent) async => calls.add('silent $silent');
+  @override
+  Future<void> pause() async => calls.add('pause');
   @override
   Future<void> toggle() async => calls.add('toggle');
   @override
@@ -248,6 +251,62 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     final later = link.all.lastWhere((m) => m.$1 == TvTo.castState).$2;
     expect(later.containsKey('fadeAtMs'), isFalse);
+    await cast.stop();
+  });
+
+  test('connecting with a paused song: a TV stays on its home screen until it plays; a computer is told at once', () async {
+    SharedPreferences.setMockInitialValues({});
+    for (final tv in [true, false]) {
+      final engine = _Engine();
+      engine.state = engine.state.copyWith(isPlaying: false);
+      final link = _Link();
+      final library = _Library(song);
+      final cast = TvCastController(
+        engine: engine,
+        server: const ComputerSongs(),
+        link: link,
+        library: library,
+        resendEvery: const Duration(hours: 1),
+        catalogue: tv ? TvCatalogue(library: library, engine: engine, server: const ComputerSongs(), link: link, bundled: () async => null) : null,
+      );
+      await cast.start();
+      expect(link.songs, tv ? isEmpty : [5000]);
+      engine.emit(engine.state.copyWith(isPlaying: true));
+      await Future<void>.delayed(Duration.zero);
+      expect(link.songs, [5000], reason: 'playing, it is told (once)');
+      await cast.stop();
+    }
+  });
+
+  test('a song edited while it plays: the TV is told the new title, without starting the song again', () async {
+    final engine = _Engine();
+    final link = _Link();
+    final cast = TvCastController(engine: engine, server: const ComputerSongs(), link: link, library: _Library(song), resendEvery: const Duration(hours: 1));
+    await cast.start();
+    link.all.clear();
+    engine.emit(engine.state.copyWith(title: 'New name'));
+    await Future<void>.delayed(Duration.zero);
+    expect(link.all.where((m) => m.$1 == TvTo.castInfo).single.$2['title'], 'New name');
+    expect(link.all.map((m) => m.$1), isNot(contains(TvTo.cast)));
+    await cast.stop();
+  });
+
+  test('lent to karaoke, the music says nothing to the TV until it is given back; the link stays', () async {
+    final engine = _Engine();
+    final link = _Link();
+    final cast = TvCastController(engine: engine, server: const ComputerSongs(), link: link, library: _Library(song), resendEvery: const Duration(hours: 1));
+    await cast.start();
+    link.all.clear();
+    cast.lend();
+    expect(link.all.map((m) => m.$1), [TvTo.castStop, TvTo.ytStop, TvTo.unload]);
+    link.all.clear();
+    engine.emit(engine.state.copyWith(isPlaying: false));
+    engine.emit(engine.state.copyWith(isPlaying: true));
+    await Future<void>.delayed(Duration.zero);
+    expect(link.all, isEmpty);
+    cast.takeBack();
+    expect(link.all.map((m) => m.$1), containsAllInOrder([TvTo.unload, TvTo.cast]));
+    expect(cast.isOn, isTrue);
     await cast.stop();
   });
 

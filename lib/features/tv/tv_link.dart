@@ -10,6 +10,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../core/keep_alive.dart';
 import '../karaoke/karaoke_engine.dart' show KaraokeException;
 import 'cast_ports.dart';
+import 'tv_log.dart';
 import 'tv_protocol.dart';
 
 class TvLink implements CastLink {
@@ -17,6 +18,46 @@ class TvLink implements CastLink {
     // With the screen locked the phone would stop the app and the TV would lose it: keep it running for as long as the link
     // lives.
     unawaited(keepAlive.hold(_holder, 'Connected to $tv'));
+    open.add(this);
+    TvLog.instance.add('connected to the TV "$tv"');
+  }
+
+  /// The TVs this phone is linked to now.
+  static final open = <TvLink>{};
+
+  /// Keeps the log a TV sent and says what to tell the person there (replaced by the app and in tests).
+  static Future<({bool ok, String message})> Function(Map<String, Object?> log)? onLog;
+
+  Completer<Map<String, Object?>>? _wantLog;
+
+  /// The log of the TV, or null when it does not answer (an older version does not).
+  Future<Map<String, Object?>?> askLog({Duration wait = const Duration(seconds: 6)}) async {
+    if (isLost || _down) return null;
+    final c = _wantLog ??= Completer<Map<String, Object?>>();
+    send(TvTo.logAsk);
+    try {
+      return await c.future.timeout(wait);
+    } on TimeoutException {
+      return null;
+    } finally {
+      if (identical(_wantLog, c)) _wantLog = null;
+    }
+  }
+
+  /// The TV sent its log: for whoever asked, or (the button on the TV) to be kept.
+  Future<void> _logCame(Map<String, Object?> m) async {
+    final c = _wantLog;
+    if (m['asked'] == true) {
+      if (c != null && !c.isCompleted) c.complete(m);
+      return;
+    }
+    ({bool ok, String message}) said;
+    try {
+      said = await onLog?.call(m) ?? (ok: false, message: 'This phone cannot keep the log.');
+    } catch (_) {
+      said = (ok: false, message: 'The phone could not keep the log.');
+    }
+    send(TvTo.logSaved, {'ok': said.ok, 'message': said.message});
   }
 
   /// What keeps the app running while it is linked to a TV (replaced in tests).
@@ -91,6 +132,11 @@ class TvLink implements CastLink {
     line.listen(
       (m) {
         if (_released || !identical(line, _channel)) return;
+        if (m['t'] == TvFrom.log) {
+          unawaited(_logCame(m));
+          return;
+        }
+        TvLog.instance.message(m, out: false);
         if (m['t'] == TvFrom.bye) {
           _gone();
           return;
@@ -105,6 +151,7 @@ class TvLink implements CastLink {
           return;
         }
         _down = true;
+        TvLog.instance.add('the line to the TV broke; trying again');
         unawaited(_again());
       },
     );
@@ -132,6 +179,7 @@ class TvLink implements CastLink {
       final again = line.welcome['kept'] != true || _missed;
       _missed = false;
       _listen(line);
+      TvLog.instance.add('the line to the TV is back');
       _back.add(again);
       return;
     }
@@ -140,6 +188,8 @@ class TvLink implements CastLink {
 
   void _gone() {
     if (_lost.isCompleted) return;
+    open.remove(this);
+    TvLog.instance.add('the link to the TV ended');
     _lost.complete();
     unawaited(keepAlive.release(_holder));
   }
@@ -151,6 +201,7 @@ class TvLink implements CastLink {
       if (const {TvTo.cast, TvTo.castStop, TvTo.load, TvTo.stop}.contains(kind)) _missed = true;
       return;
     }
+    TvLog.instance.message({'t': kind, ...data}, out: true);
     _channel.send(tvEncode(kind, data));
   }
 

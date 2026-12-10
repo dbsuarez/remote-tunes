@@ -40,6 +40,7 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:banner="@mipmap/ic_launcher"
+        android:allowBackup="false"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
@@ -90,6 +91,8 @@
                 <data android:scheme="content"/>
                 <data android:scheme="file"/>
                 <data android:mimeType="*/*"/>
+                <!-- Without a host Android ignores the path patterns below and offers the app for every file there is. -->
+                <data android:host="*"/>
                 <data android:pathPattern=".*\\.kar"/>
                 <data android:pathPattern=".*\\..*\\.kar"/>
                 <data android:pathPattern=".*\\.KAR"/>

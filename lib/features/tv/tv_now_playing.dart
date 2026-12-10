@@ -8,6 +8,8 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/skin.dart';
+import '../../core/widgets/default_art.dart';
+import '../../core/widgets/playback_widgets.dart' show formatDuration;
 import 'tv_display_server.dart';
 import 'tv_widgets.dart';
 
@@ -59,11 +61,6 @@ class _TvNowPlayingState extends State<TvNowPlaying> {
       return true;
     }
     return false;
-  }
-
-  static String _clock(int ms) {
-    final s = ms ~/ 1000;
-    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
   @override
@@ -146,8 +143,8 @@ class _Main extends StatelessWidget {
                   width: art,
                   height: art,
                   child: cast.artUrl == null
-                      ? ColoredBox(color: skin.surfaceHigh, child: Icon(Icons.music_note_rounded, size: art / 2, color: ink.withValues(alpha: 0.6)))
-                      : Image.network(cast.artUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => ColoredBox(color: skin.surfaceHigh, child: Icon(Icons.music_note_rounded, size: art / 2, color: ink.withValues(alpha: 0.6)))),
+                      ? DefaultArt.album(size: art)
+                      : Image.network(cast.artUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DefaultArt.album(size: art)),
                 ),
               ),
               const SizedBox(width: 36),
@@ -170,14 +167,14 @@ class _Main extends StatelessWidget {
               final total = cast.durationMs;
               return Row(
                 children: [
-                  SizedBox(width: 90, child: Text(_TvNowPlayingState._clock(ms), style: TextStyle(color: ink.withValues(alpha: 0.8), fontSize: 24))),
+                  SizedBox(width: 90, child: Text(formatDuration(ms ~/ 1000), style: TextStyle(color: ink.withValues(alpha: 0.8), fontSize: 24))),
                   Expanded(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(value: total <= 0 ? null : (ms / total).clamp(0.0, 1.0), minHeight: 8, color: skin.primary, backgroundColor: ink.withValues(alpha: 0.25)),
                     ),
                   ),
-                  SizedBox(width: 90, child: Text(total <= 0 ? '' : '-${_TvNowPlayingState._clock((total - ms).clamp(0, total))}', textAlign: TextAlign.end, style: TextStyle(color: ink.withValues(alpha: 0.8), fontSize: 24))),
+                  SizedBox(width: 90, child: Text(total <= 0 ? '' : '-${formatDuration((total - ms).clamp(0, total) ~/ 1000)}', textAlign: TextAlign.end, style: TextStyle(color: ink.withValues(alpha: 0.8), fontSize: 24))),
                 ],
               );
             },
@@ -302,8 +299,8 @@ class _QueueCard extends StatelessWidget {
                                     width: 88,
                                     height: 88,
                                     child: item.artUrl == null
-                                        ? ColoredBox(color: skin.surface, child: Icon(Icons.music_note_rounded, color: ink.withValues(alpha: 0.6), size: 40))
-                                        : Image.network(item.artUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => ColoredBox(color: skin.surface, child: Icon(Icons.music_note_rounded, color: ink.withValues(alpha: 0.6), size: 40))),
+                                        ? DefaultArt.album(size: 88)
+                                        : Image.network(item.artUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DefaultArt.album(size: 88)),
                                   ),
                                 ),
                                 const SizedBox(width: 20),

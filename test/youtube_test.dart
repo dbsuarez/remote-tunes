@@ -72,6 +72,21 @@ class _Browser implements YtBrowser {
 const _withKey = {'rt.youtube.browser': false};
 
 void main() {
+  test('what the page is asked before it is ready is kept, and said once it is (the last of each kind)', () async {
+    final ran = <String>[];
+    final orders = YtOrders((s) async => ran.add(s));
+    await orders.say('load', 'play A');
+    await orders.say('repeat', 'loop');
+    await orders.say('load', 'play B');
+    expect(ran, isEmpty);
+    await orders.opened();
+    expect(ran, ['loop', 'play B']);
+    await orders.opened();
+    expect(ran, hasLength(2), reason: 'said once');
+    await orders.say('load', 'play C');
+    expect(ran.last, 'play C');
+  });
+
   group('what was typed', () {
     test('a video, a short link, a playlist link and a video inside a playlist', () {
       expect(YtRequest.fromLink('https://www.youtube.com/watch?v=WRmBChQjZPs')!.videos, ['WRmBChQjZPs']);

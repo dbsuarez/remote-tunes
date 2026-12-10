@@ -1,4 +1,3 @@
-// ignore_for_file: unused_local_variable
 import '../cloud/cloud_settings_screen.dart';
 import '../../core/visualizer_position.dart';
 import '../library/music_folders_screen.dart';
@@ -96,11 +95,8 @@ final List<_Group> _groups = [
         title: 'Default volume',
         keywords: 'volume loudness level start',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -117,8 +113,6 @@ final List<_Group> _groups = [
         title: 'Repeat and shuffle',
         keywords: 'repeat shuffle remembered random',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
           final theme = c.theme;
@@ -161,11 +155,8 @@ final List<_Group> _groups = [
         title: 'Crossfade',
         keywords: 'crossfade fade next song gapless seconds',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -293,7 +284,6 @@ final List<_Group> _groups = [
           final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -346,10 +336,6 @@ final List<_Group> _groups = [
         keywords: 'equalizer eq bass treble bands presets sound',
         build: (c) {
           final context = c.context;
-          final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -373,7 +359,6 @@ final List<_Group> _groups = [
         keywords: 'visualizer bars equalizer animation microphone style',
         build: (c) {
           final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
           final theme = c.theme;
@@ -475,11 +460,8 @@ final List<_Group> _groups = [
         title: 'Queue opens at the song playing',
         keywords: 'queue scroll current playing',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -620,11 +602,6 @@ final List<_Group> _groups = [
         title: 'Find missing album art',
         keywords: 'album art cover finder musicbrainz pictures',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [const AlbumArtTile()],
@@ -639,9 +616,6 @@ final List<_Group> _groups = [
         build: (c) {
           final context = c.context;
           final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -686,10 +660,6 @@ final List<_Group> _groups = [
         keywords: 'excluded exclude left out ignore folders songs hide',
         build: (c) {
           final context = c.context;
-          final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -776,9 +746,6 @@ final List<_Group> _groups = [
         build: (c) {
           final context = c.context;
           final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -835,11 +802,6 @@ final List<_Group> _groups = [
         title: 'All files access',
         keywords: 'files access permission write tags storage android 11',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [const FileAccessTile()],
@@ -860,10 +822,7 @@ final List<_Group> _groups = [
         keywords: 'skin theme colors look appearance dark',
         build: (c) {
           final context = c.context;
-          final ref = c.ref;
           final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -884,8 +843,6 @@ final List<_Group> _groups = [
         title: 'Song list text size',
         keywords: 'text size font small large song list',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
           final theme = c.theme;
@@ -915,11 +872,8 @@ final List<_Group> _groups = [
         title: 'Haptic feedback',
         keywords: 'haptic vibration vibrate feedback touch',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -941,11 +895,8 @@ final List<_Group> _groups = [
         title: 'Colors from album art',
         keywords: 'colors accent album art cover tint',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -976,11 +927,8 @@ final List<_Group> _groups = [
         title: 'Lyrics from the internet',
         keywords: 'lyrics internet lrclib words online lookup',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1061,11 +1009,8 @@ final List<_Group> _groups = [
         title: 'Suggestions in the Online Library',
         keywords: 'online library jamendo suggestions popular newest',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1097,11 +1042,8 @@ final List<_Group> _groups = [
         title: 'Device name',
         keywords: 'device name phone called',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1122,11 +1064,8 @@ final List<_Group> _groups = [
         title: 'When the app opens',
         keywords: 'start open launch reconnect last player remote playback',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1166,11 +1105,8 @@ final List<_Group> _groups = [
         title: 'Connection mode',
         keywords: 'connection mode local online auto wifi',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1187,8 +1123,6 @@ final List<_Group> _groups = [
         title: 'Online relay (optional)',
         keywords: 'online relay supabase url key internet room',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
           final theme = c.theme;
@@ -1264,10 +1198,8 @@ final List<_Group> _groups = [
         keywords: 'external spotify youtube music control notification access',
         build: (c) {
           final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1296,11 +1228,8 @@ final List<_Group> _groups = [
         title: 'Player port',
         keywords: 'port player network',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
           final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1334,11 +1263,7 @@ final List<_Group> _groups = [
         title: 'App updates',
         keywords: 'updates version install download github check new',
         build: (c) {
-          final context = c.context;
-          final ref = c.ref;
           final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [UpdateSettingsTiles(settings: s)],
@@ -1351,10 +1276,6 @@ final List<_Group> _groups = [
         keywords: 'diagnostics version network status log copy playback log',
         build: (c) {
           final context = c.context;
-          final ref = c.ref;
-          final s = c.s;
-          final repo = c.repo;
-          final theme = c.theme;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

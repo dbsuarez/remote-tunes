@@ -13,7 +13,7 @@ import 'cast_ports.dart';
 import 'tv_protocol.dart';
 
 class TvKaraokeHost {
-  TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40, this.videos, this.bgvAt, this.bgvSettings, Random? random}) : _random = random ?? Random();
+  TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40, this.videos, this.bgvAt, this.bgvSettings, this.look, Random? random}) : _random = random ?? Random();
 
   final CastLink link;
 
@@ -30,6 +30,9 @@ class TvKaraokeHost {
   final List<String> Function()? videos;
   final Map<String, Object?> Function(String path)? bgvAt;
   final Future<({bool use, bool send})> Function()? bgvSettings;
+
+  /// How the TV shows the words (see `tvLook`).
+  final Future<Map<String, Object?>> Function()? look;
   final Random _random;
   String? _lastVideo;
 
@@ -110,14 +113,19 @@ class TvKaraokeHost {
           }
         }
       case 'kstop':
-        _waiting.clear();
-        _now = null;
-        _started = false;
-        _tellQueue();
+        drop();
       default:
         return false;
     }
     return true;
+  }
+
+  /// Nothing sings and nothing waits any more (the phone's own karaoke screen takes the TV).
+  void drop() {
+    _waiting.clear();
+    _now = null;
+    _started = false;
+    _tellQueue();
   }
 
   Future<void> _next() async {
@@ -138,13 +146,14 @@ class TvKaraokeHost {
     } catch (_) {}
     await _tellBackground();
     final bytes = await readBytes(song.path);
+    final shown = await look?.call();
     if (_closed || link.isLost) return;
     final wait = Completer<void>();
     _loaded = wait;
     _now = song;
     _started = false;
     _tellQueue();
-    link.send(TvTo.load, {'bytes': base64.encode(bytes), 'title': song.title});
+    link.send(TvTo.load, {'bytes': base64.encode(bytes), 'title': song.title, 'artist': song.artist, if (shown != null) 'look': shown});
     try {
       await wait.future.timeout(const Duration(seconds: 30));
     } catch (_) {

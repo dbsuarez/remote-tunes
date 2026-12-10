@@ -10,6 +10,7 @@ import '../../core/protocol/library_models.dart';
 import '../../core/protocol/protocol.dart';
 import '../../core/song_sort.dart';
 import '../../core/url_validation.dart';
+import '../../data/repositories/library_repository.dart';
 import 'audio/audio_backend.dart';
 import 'playback_engine.dart';
 import 'queue/playable_song.dart';
@@ -429,6 +430,17 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
     if (next == null || _isBook(next.song) || next.id == cur.id || next.song.isUrl || path == null || !_fileExists(path)) return null;
     return next;
   }
+
+  /// Keeps the queue's titles as the library has them, for as long as the subscription lives.
+  StreamSubscription<void> followEdits(LibraryRepository library) => library.infoChanged.asyncMap((ids) async {
+        final queued = {for (final e in _queue.entries) e.song.id};
+        for (final id in ids.where(queued.contains)) {
+          final row = await library.songById(id);
+          if (row == null) continue;
+          final song = row.toRemote(available: true);
+          await songInfoChanged(id, title: song.title, artist: song.artist, album: song.album);
+        }
+      }).listen((_) {}, onError: (Object _) {});
 
   @override
   Future<void> songInfoChanged(int libraryId, {required String title, required String artist, required String album}) async {

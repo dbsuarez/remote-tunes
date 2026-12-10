@@ -6,7 +6,7 @@ library;
 import 'dart:async';
 import 'dart:math' show max;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1040,7 +1040,8 @@ class _BackdropSheetState extends State<BackdropSheet> {
             ),
             Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'Only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
             const SizedBox(height: 4),
-            ListTile(
+            // The fonts are in a folder of the phone; a browser has none.
+            if (!kIsWeb) ListTile(
               key: const Key('bd-font'),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.text_fields_rounded),

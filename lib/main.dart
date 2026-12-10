@@ -1,6 +1,7 @@
 import 'features/cloud/cloud_pickers.dart';
 import 'features/cloud/cloud_pickers_phone.dart';
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,9 @@ import 'features/karaoke/lyric_stage.dart' show StageParts, backdropFilePickerPr
 import 'features/library/folder_browser.dart' show showFileBrowser;
 import 'features/tv/tv_app.dart';
 import 'features/tv/tv_device.dart';
+import 'features/tv/tv_link.dart';
+import 'features/tv/tv_log.dart';
+import 'features/tv/tv_log_file.dart';
 import 'providers/connection_providers.dart';
 import 'providers/library_providers.dart';
 import 'providers/providers.dart' show settingsProvider;
@@ -25,6 +29,18 @@ import 'providers/recent_links.dart';
 /// when the user opens Player or Controller mode.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // What goes wrong is remembered for Send log (and goes where it always went).
+  final shown = FlutterError.onError;
+  FlutterError.onError = (details) {
+    TvLog.instance.add('error: ${details.exceptionAsString()}');
+    shown?.call(details);
+  };
+  final uncaught = PlatformDispatcher.instance.onError;
+  PlatformDispatcher.instance.onError = (error, stack) {
+    TvLog.instance.add('error: $error');
+    return uncaught?.call(error, stack) ?? false;
+  };
+  TvLink.onLog = keepTvLog;
   // A television shows the karaoke words that a phone sends it, and nothing else.
   final device = await tvDeviceInfo();
   if (device.tv) {

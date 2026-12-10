@@ -1,6 +1,7 @@
 import '../computer/computer_screen.dart';
 import '../tv/music_cast.dart';
 import '../tv/tv_display_screen.dart';
+import '../tv/tv_karaoke_engine.dart';
 import 'where_sheet.dart';
 import '../music/song_art.dart';
 import '../../core/widgets/default_art.dart';
@@ -117,6 +118,12 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
+  /// The TV the music is linked to, for karaoke.
+  TvKaraokeEngine? _linkedTv() {
+    final core = ref.read(playerCoreProvider).valueOrNull;
+    return core == null ? null : ref.read(musicCastProvider(core)).karaokeEngine();
+  }
+
   /// Another app opened an audio file with RemoteTunes: it plays on this phone, once, not added to the
   /// library.
   Future<void> _playOpened(String path) async {
@@ -131,6 +138,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       await navigator.push(MaterialPageRoute<void>(
         builder: (_) => KaraokeLibraryScreen(
           openPath: path,
+          linkedTv: _linkedTv,
           beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
         ),
       ));
@@ -384,6 +392,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             : () => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => KaraokeLibraryScreen(
                     startInParty: true,
+                    linkedTv: _linkedTv,
                     // The music stops when a song is opened: the two do not play over each other.
                     beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
                   ),

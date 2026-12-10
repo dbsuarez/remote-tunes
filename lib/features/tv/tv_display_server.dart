@@ -18,10 +18,11 @@ import '../karaoke/karaoke_engine.dart';
 import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
+import '../karaoke/stage_backdrop.dart';
+import 'tv_log.dart';
 import 'tv_models.dart';
 import 'tv_protocol.dart';
 
-/// What the TV screen shows: nothing yet (the waiting page), or the song that the phone sent.
 /// A song of the phone's music playing on the TV.
 class TvCast {
   const TvCast({required this.title, required this.artist, this.artUrl, this.durationMs = 0});
@@ -32,6 +33,7 @@ class TvCast {
   final int durationMs;
 }
 
+/// What the TV screen shows: nothing yet (the waiting page), or what the phone sent.
 class TvDisplay extends ChangeNotifier {
   /// The phone that is connected, or null.
   String? phone;
@@ -39,6 +41,13 @@ class TvDisplay extends ChangeNotifier {
   /// Its line broke and it is waited for.
   bool away = false;
   MidiFile? file;
+
+  /// The name of the song as the phone knows it (empty: as its file says).
+  String songTitle = '';
+  String songArtist = '';
+
+  /// How the words are shown (the layout, how they come in, how dark it is behind them), as the phone asked.
+  StageBackdrop look = const StageBackdrop(layout: StageLayout.twoLines);
 
   /// The song was chosen with the TV's own remote (Back then goes to the song list, not out of the phone's link).
   bool karaokeFromTv = false;
@@ -85,6 +94,9 @@ class TvDisplay extends ChangeNotifier {
   /// A Tube-oke list the TV is playing itself, or null.
   TvYt? yt;
 
+  /// What became of the log the person sent to the phone (null: nothing to say).
+  String? logSaid;
+
   /// What the phone has set (the speed, and the key in semitones), to show on the TV.
   double tempo = 1;
   int key = 0;
@@ -112,14 +124,33 @@ class TvDisplayServer {
     this.onTokens,
     this.castPlayer,
     this.onSkin,
+    this.logOf,
+    TvLog? log,
+    this.logWait = const Duration(seconds: 10),
+    this.wrongWait = const Duration(seconds: 5),
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
     this.holdFor = const Duration(seconds: 90),
-  })  : _newPin = newPin ?? _randomPin,
+  })  : log = log ?? TvLog.instance,
+        _newPin = newPin ?? _randomPin,
         pin = (newPin ?? _randomPin)();
 
   final KaraokeEngine engine;
   final SoundfontStore store;
+
+  /// What was said between the phone and this TV, and what went wrong here.
+  final TvLog log;
+
+  /// What the TV sends when its log is wanted (null: only the lines).
+  final Future<Map<String, Object?>> Function()? logOf;
+
+  /// How long the phone is given to say it kept the log.
+  final Duration logWait;
+  Timer? _logTimer;
+
+  /// How long no code is taken after the third wrong one, and each one after it.
+  Duration wrongWait;
+  DateTime? _noCodeUntil;
 
   /// What the phone shows for this TV.
   final String name;
@@ -197,13 +228,18 @@ class TvDisplayServer {
           String? give;
           if (token is String && _tokens.contains(token)) {
             give = token;
+          } else if (_noCodeUntil?.isAfter(DateTime.now()) ?? false) {
+            channel.sink.add(tvEncode(TvFrom.denied, {'why': 'Too many wrong codes. Wait a few seconds and try again.'}));
+            await channel.sink.close();
+            return;
           } else if (entered is String && entered == pin) {
             give = base64Url.encode(List<int>.generate(18, (_) => math.Random.secure().nextInt(256)));
             _tokens.add(give);
             onTokens?.call(_tokens);
           } else {
             // Too many wrong codes: another code is made, so it cannot be guessed by trying.
-            if (++_wrong >= 5) {
+            if (++_wrong >= 3) _noCodeUntil = DateTime.now().add(wrongWait);
+            if (_wrong >= 5) {
               pin = _newPin();
               _wrong = 0;
               display.changed();
@@ -224,6 +260,7 @@ class TvDisplayServer {
           return;
         }
         if (!identical(_phone, channel)) return;
+        log.message(m, out: false);
         await _command(m, remote);
       },
       onDone: () {
@@ -245,6 +282,7 @@ class TvDisplayServer {
         unawaited(old.sink.close());
       } catch (_) {}
     }
+    log.add('a phone connected: "$phoneName"');
     display
       ..away = false
       ..phone = phoneName
@@ -257,6 +295,7 @@ class TvDisplayServer {
   /// phone is waited for.
   void _wait() {
     _phone = null;
+    log.add('the line to the phone broke; waiting for it');
     display.away = true;
     display.changed();
     _hold?.cancel();
@@ -266,6 +305,7 @@ class TvDisplayServer {
   /// The phone has gone: the sound stops and the waiting page comes back.
   Future<void> _leave() async {
     _phone = null;
+    log.add('the phone has gone');
     _hold?.cancel();
     _hold = null;
     _token = null;
@@ -322,12 +362,19 @@ class TvDisplayServer {
     try {
       switch (m['t']) {
         case TvTo.load:
+          // What was on the TV is put away: it would hide the words (and its music would play on).
+          await _castStop();
+          _ytStop();
           final bytes = Uint8List.fromList(base64.decode(m['bytes'] as String));
           final file = MidiFile.parse(bytes, fallbackTitle: (m['title'] as String?) ?? '');
           await engine.prepare(await store.choice());
           await engine.load(bytes);
+          final look = m['look'];
           display
             ..file = file
+            ..songTitle = (m['title'] as String?) ?? ''
+            ..songArtist = (m['artist'] as String?) ?? ''
+            ..look = StageBackdrop.fromJson({'l': StageLayout.twoLines.name, if (look is Map) ...look})
             ..playing = false
             ..done = false
             ..tick = 0
@@ -356,6 +403,12 @@ class TvDisplayServer {
           await _cast(m, remote);
         case TvTo.castState:
           await _castState(m);
+        case TvTo.castInfo:
+          final c = display.cast;
+          if (c != null) {
+            display.cast = TvCast(title: (m['title'] as String?) ?? c.title, artist: (m['artist'] as String?) ?? c.artist, artUrl: c.artUrl, durationMs: c.durationMs);
+            display.changed();
+          }
         case TvTo.castStop:
           await _castStop();
         case TvTo.castNext:
@@ -399,10 +452,15 @@ class TvDisplayServer {
             ..kNext = [for (final x in (m['next'] as List? ?? const [])) '$x'];
           display.changed();
         case TvTo.party:
-          display.party = m['kind'] == 'idle' || m['kind'] == 'score' ? Map<String, Object?>.from(m) : null;
+          display.party = const {'idle', 'score', 'wait', 'next', 'count'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
+          display.karaokeFromTv = false;
           display.changed();
         case TvTo.bgv:
           unawaited(_background(m, remote));
+        case TvTo.logAsk:
+          await _giveLog(asked: true);
+        case TvTo.logSaved:
+          _logResult((m['message'] as String?) ?? (m['ok'] == true ? 'The log is on the phone.' : 'The phone could not keep the log.'));
         case TvTo.unload:
           await _unload();
         case TvTo.bye:
@@ -417,16 +475,19 @@ class TvDisplayServer {
     }
   }
 
+  /// Where the phone's files are.
+  static String _base(String remote, Object? port) => 'http://${remote.contains(':') ? '[$remote]' : remote}:$port';
+
   Future<void> _cast(Map<String, Object?> m, String remote) async {
     final player = castPlayer;
     if (player == null) {
       _report('This TV cannot play music from the phone.');
       return;
     }
-    final host = remote.contains(':') ? '[$remote]' : remote;
-    String? url(Object? path) => path is String && path.isNotEmpty ? 'http://$host:${m['port']}$path?k=${m['key']}' : null;
+    final base = _base(remote, m['port']);
+    String? url(Object? path) => path is String && path.isNotEmpty ? '$base$path?k=${m['key']}' : null;
     if (m['port'] != null) {
-      _mediaBase = 'http://$host:${m['port']}';
+      _mediaBase = base;
       _mediaKey = m['key'] as String?;
     }
     // A song of the phone is fetched from the phone; an internet or cloud song from where it is.
@@ -462,9 +523,8 @@ class TvDisplayServer {
   Future<void> _castNext(Map<String, Object?> m, String remote) async {
     final player = castPlayer;
     if (player == null) return;
-    final host = remote.contains(':') ? '[$remote]' : remote;
     final path = m['path'];
-    final url = m['url'] is String ? m['url'] as String : (path is String ? 'http://$host:${m['port']}$path?k=${m['key']}' : null);
+    final url = m['url'] is String ? m['url'] as String : (path is String ? '${_base(remote, m['port'])}$path?k=${m['key']}' : null);
     if (url != null) await player.preload(url);
   }
 
@@ -577,7 +637,38 @@ class TvDisplayServer {
     display.changed();
   }
 
+  /// Send log: what this TV remembers goes to the phone, which keeps it in a file.
+  Future<void> sendLog() async {
+    if (_phone == null) return _logResult('No phone is connected.');
+    display.logSaid = 'Sending the log…';
+    display.changed();
+    _logTimer?.cancel();
+    _logTimer = Timer(logWait, () => _logResult('The phone did not answer. Update RemoteTunes on it and try again.'));
+    await _giveLog(asked: false);
+  }
+
+  Future<void> _giveLog({required bool asked}) async {
+    var what = <String, Object?>{'name': name, 'lines': log.lines};
+    try {
+      what = await logOf?.call() ?? what;
+    } catch (_) {
+      // The lines alone will do.
+    }
+    _send(tvEncode(TvFrom.log, {...what, 'asked': asked}));
+  }
+
+  void _logResult(String said) {
+    _logTimer?.cancel();
+    display.logSaid = said;
+    display.changed();
+    _logTimer = Timer(const Duration(seconds: 8), () {
+      display.logSaid = null;
+      display.changed();
+    });
+  }
+
   void _report(String message) {
+    log.add('problem: $message');
     display.error = message;
     display.changed();
     _send(tvEncode(TvFrom.error, {'message': message}));
@@ -636,7 +727,6 @@ class TvDisplayServer {
     } catch (_) {}
   }
 
-  /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.
   /// How many videos the TV keeps when the phone sends them.
   static const _keepVideos = 4;
   int _bgvAsked = 0;
@@ -650,8 +740,7 @@ class TvDisplayServer {
       display.changed();
       return;
     }
-    final host = remote.contains(':') ? '[$remote]' : remote;
-    final url = 'http://$host:${m['port']}$path?k=${m['key']}';
+    final url = '${_base(remote, m['port'])}$path?k=${m['key']}';
     if (m['send'] != true) {
       display.bgv = url;
       display.changed();
@@ -718,10 +807,11 @@ class TvDisplayServer {
   }
 
   Future<void> _unload() async {
-    if (display.file == null) return;
-    try {
-      await engine.stop();
-    } catch (_) {}
+    if (display.file != null) {
+      try {
+        await engine.stop();
+      } catch (_) {}
+    }
     display
       ..file = null
       ..playing = false
@@ -749,11 +839,16 @@ class TvDisplayServer {
     ask(what, {'id': id});
   }
 
-  void ask(String what, [Map<String, Object?> more = const {}]) => _send(tvEncode(TvFrom.ask, {'what': what, ...more}));
+  /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.
+  void ask(String what, [Map<String, Object?> more = const {}]) {
+    log.message({'t': TvFrom.ask, 'what': what, ...more}, out: true);
+    _send(tvEncode(TvFrom.ask, {'what': what, ...more}));
+  }
 
   Future<void> stop() async {
     _timer?.cancel();
     _timer = null;
+    _logTimer?.cancel();
     await disconnect();
     await castPlayer?.dispose();
     await _http?.close(force: true);

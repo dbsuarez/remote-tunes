@@ -16,7 +16,8 @@ import 'cast_ports.dart';
 class CastFileServer implements CastSource {
   CastFileServer(this.library);
 
-  final PlayerLibrary library;
+  /// Where the songs and covers are (null: only background videos are handed out).
+  final PlayerLibrary? library;
   HttpServer? _http;
 
   /// The background videos handed out, by the number in their address (only these can be asked for).
@@ -65,12 +66,12 @@ class CastFileServer implements CastSource {
       return audioFileResponse(request, File(_videos[id]), type: videoTypeOf(_videos[id]));
     }
     if (segs[1] == 'art') {
-      final bytes = await library.artThumbnail(id, size: 600);
+      final bytes = await library?.artThumbnail(id, size: 600);
       if (bytes == null) return Response.notFound('No cover.');
       return Response.ok(bytes, headers: {'content-type': imageTypeOf(bytes), 'content-length': '${bytes.length}'});
     }
     if (segs[1] != 'audio') return Response.notFound('No such thing.');
-    final file = await library.audioFileFor(id);
+    final file = await library?.audioFileFor(id);
     if (file == null) return Response.notFound('No such song.');
     return audioFileResponse(request, file);
   }

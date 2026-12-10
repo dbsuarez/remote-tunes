@@ -37,7 +37,7 @@ android {
         applicationId = "com.remotetunes.remote_tunes"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion // Android 6+: phones are Android 10+, but old TV boxes (Mi Box) run 6 to 9
+        minSdk = flutter.minSdkVersion // Android 7+ (what this Flutter needs): phones are Android 10+, but old TV boxes (Mi Box) run 6 to 9, and one still on 6 cannot install
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

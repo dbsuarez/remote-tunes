@@ -101,6 +101,7 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
     formatReader: AudioFormatReader().describe,
     soundEnd: SilenceFinder().find,
   );
+  ref.onDispose(localEngine.followEdits(ref.watch(libraryRepositoryProvider)).cancel);
   unawaited(localEngine.setReplayGainMode(settings.replayGainMode));
   unawaited(localEngine.setCrossfade(settings.crossfadeSeconds));
   unawaited(localEngine.setSkipSilence(settings.skipSilence));

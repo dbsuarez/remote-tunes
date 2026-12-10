@@ -3,6 +3,22 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.97 — TV and party fixes
+
+- **Tube-oke on a TV box:** a list could be asked for before YouTube's player was ready, and was then lost, leaving only the YouTube logo. It is now kept until the player is ready. If YouTube still does not start, the TV says so after 15 seconds, with the reason it knows.
+- **The TV opens on Home:** after connecting, the TV shows its home screen. A song that is only paused on the phone no longer takes its place; one that is playing still does.
+- **Covers on the TV:** a song with no cover shows the app's own cover.
+- **Party and TV:** if the TV is lost or let go in the middle of a song, the song goes on from the phone where it was. Stop works on a song that began before the TV was connected. Leaving the party always lets the TV go.
+- **Party on the TV:** a TV that is already connected for music is used by the party by itself, and goes back to its Home screen after. A song that was on the TV no longer hides the karaoke words.
+- **The TV's new karaoke look:** two large rows of words at the bottom, as on the phone, with the song's name at the start. In a party it also shows *Select a Song* and the number being typed, *Next up*, the countdown, who is waiting, and the phone's background video. Karaoke settings > *Whole song on the TV* brings back the scrolling words.
+- **The TV's remote in a party:** Next, speed and key work.
+- **Edited song details** reach the queue and the TV at once, also from Tag cleanup and editing many songs.
+- **Party guests:** one phone gives one score, even under a new name.
+- **Safety:** after three wrong codes a TV waits a few seconds before it takes another. Android's own cloud backup no longer copies the app's data (use the app's Backup).
+- **Party, quick taps:** two taps on Play no longer start two songs, and Stop works while a song is being got ready.
+- **Send log:** when something goes wrong on the TV, press *Send log* at the top of the TV's Home screen. What the TV and the phone said to each other goes in a file on the phone, in `RemoteTunes/Logs`. The phone has the same button under Settings > *Diagnostics* > *Save the TV log*. The file has song and video titles, but no codes or keys, and is not sent anywhere else.
+- **Open with:** RemoteTunes is no longer offered for every kind of file, only music and karaoke songs.
+
 ## 1.0.96 — Score delay and lyrics font
 
 - **Score shows after:** Party settings > *Score shows after* (0, 1, 2, 3, 5 or 8 seconds, default 2) holds the score back after the last words, so the singer can breathe. *Stop* shows it at once.

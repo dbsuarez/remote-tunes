@@ -19,6 +19,8 @@ import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/party_rules.dart' show SongResult;
 import '../karaoke/party_server.dart' show PartySong;
+import '../karaoke/party_panels.dart' show partyPink;
+import '../karaoke/party_stage.dart' show PartyStroked;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/soundfont_store.dart';
@@ -27,6 +29,7 @@ import '../player/server/player_advertiser.dart';
 import 'cast_player.dart';
 import 'tv_display_server.dart';
 import 'tv_home.dart';
+import 'tv_log_file.dart';
 import 'tv_models.dart';
 import 'tv_now_playing.dart';
 import 'tv_protocol.dart';
@@ -100,6 +103,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         // For music cast from a phone.
         castPlayer: JustAudioCastPlayer(),
         name: widget.name,
+        logOf: () => tvLogPayload(widget.name),
         tokens: _tokens,
         onSkin: (skin) async => (await SharedPreferences.getInstance()).setString(_skinKey, jsonEncode(skinToTv(skin))),
         onTokens: (t) async => (await SharedPreferences.getInstance()).setStringList(_tokensKey, t.toList()),
@@ -170,7 +174,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
     final casting = _display.cast != null;
-    final playing = _display.file != null;
+    final playing = _display.file != null && !_between(_display);
     if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay || k == LogicalKeyboardKey.mediaPause) {
       casting ? _server.ask('toggle') : unawaited(_server.togglePlay());
       return KeyEventResult.handled;
@@ -264,7 +268,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       fit: StackFit.expand,
                       children: [
                         _body(d, file),
-                        if (d.party != null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['title']}-${d.party!['score']}'), party: d.party!),
+                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['title']}-${d.party!['score']}'), party: d.party!),
                         // The song goes on while a phone whose line broke is waited for.
                         if (d.away)
                           const Align(
@@ -289,10 +293,10 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   /// What the TV shows: a Tube-oke video, music of the phone, a karaoke song, the home screen (the phone is there and has something to
   /// choose from) or the page that waits for a phone.
   Widget _body(TvDisplay d, MidiFile? file) {
-    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, registerBack: (f) => _closePanel = f);
+    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, registerBack: (f) => _closePanel = f);
     if (d.cast != null) return _castView(d);
-    if (file != null) return _song(d);
-    if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, onSing: _server.singFromTv, registerBack: (f) => _closePanel = f);
+    if (file != null || d.party != null) return _song(d);
+    if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, registerBack: (f) => _closePanel = f);
     return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone);
   }
 
@@ -323,30 +327,62 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     );
   }
 
+  /// Between two songs of a party: only the background is behind what the party shows.
+  static bool _between(TvDisplay d) => const {'idle', 'wait', 'next'}.contains(d.party?['kind']);
+
+  /// How much larger than on a phone the two rows are.
+  static const _rowScale = 1.7;
+
   Widget _song(TvDisplay d) {
-    final file = d.file!;
+    final file = d.file;
+    final title = d.songTitle.isNotEmpty ? d.songTitle : file?.title ?? '';
+    final artist = d.songTitle.isNotEmpty ? d.songArtist : file?.artist ?? '';
+    final behind = (d.bgv == null ? backdrop : backdrop.copyWith(kind: BackdropKind.video, path: d.bgv)).copyWith(layout: d.look.layout, effect: d.look.effect, holdMs: d.look.holdMs, dim: d.look.dim);
+    final singing = file != null && !_between(d);
+    final rows = behind.layout == StageLayout.twoLines;
     return Stack(
       fit: StackFit.expand,
       children: [
         // The stage shows only the words and the song's name at the start: the TV has no touch and its own bar.
-        ProviderScope(
+        if (rows || !singing) StageBackdropView(backdrop: behind.copyWith(layout: StageLayout.twoLines)),
+        if (singing && rows)
+          if (_lines.isEmpty)
+            const Center(child: PartyStroked('This song has no words in it.', size: 48))
+          else
+            Align(
+              alignment: Alignment.bottomCenter,
+              // The size of the letters is the picture's, not the panel's (see the 1920 x 1080 above).
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(size: const Size(1920, 1080)),
+                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale),
+              ),
+            ),
+        if (singing && rows && d.party == null && title.isNotEmpty)
+          IgnorePointer(
+            child: ValueListenableBuilder<int>(
+              valueListenable: d.position,
+              builder: (_, ms, child) => AnimatedOpacity(duration: const Duration(milliseconds: 700), opacity: ms < 8000 ? 1 : 0, child: child),
+              child: Align(alignment: const Alignment(0, -0.3), child: _SongName(key: const Key('tv-song-intro'), title: title, artist: artist)),
+            ),
+          ),
+        if (singing && !rows) ProviderScope(
           overrides: [
             stagePartsProvider.overrideWithValue((upright: _onlyIntro, sideways: _onlyIntro)),
           ],
           child: LyricStage(
             lines: _lines,
             position: d.position,
-            backdrop: d.bgv == null ? backdrop : backdrop.copyWith(kind: BackdropKind.video, path: d.bgv),
+            backdrop: behind,
             onBackdrop: changeBackdrop,
             onBackdropSettings: reloadBackdrop,
             onClose: () {},
-            title: file.title,
-            introTitle: file.title,
-            introArtist: file.artist,
+            title: title,
+            introTitle: title,
+            introArtist: artist,
             emptyText: 'This song has no words in it.',
           ),
         ),
-        if (d.kNext.isNotEmpty)
+        if (singing && d.kNext.isNotEmpty)
           Positioned(
             left: 48,
             right: 48,
@@ -379,7 +415,6 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   static const _noParts = StageParts({});
 }
 
-/// The page before a phone is connected: what to do, and the four digits.
 /// "Connect to my phone": the phones of the network that are awake, each a button. The phone must have paired with this TV once.
 class _Phones extends StatefulWidget {
   const _Phones({required this.discovery, required this.call});
@@ -451,7 +486,28 @@ class _PhonesState extends State<_Phones> {
   }
 }
 
-/// What the party stage on the phone shows between songs, drawn over the TV: the list of songs while nobody types, and the score.
+/// The name of a song and its artist, large, in the middle.
+class _SongName extends StatelessWidget {
+  const _SongName({super.key, required this.title, required this.artist});
+
+  final String title;
+  final String artist;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 96),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PartyStroked(title, size: 96, maxLines: 2),
+            if (artist.isNotEmpty) ...[const SizedBox(height: 12), PartyStroked(artist, size: 60, color: const Color(0xFFFFC107), maxLines: 2)],
+          ],
+        ),
+      );
+}
+
+/// What the party stage on the phone shows around a song, drawn over the TV: the list of songs while nobody types (or the number being
+/// typed), who sings next, the countdown and the score.
 class _PartyOverlay extends StatelessWidget {
   const _PartyOverlay({super.key, required this.party});
 
@@ -460,9 +516,28 @@ class _PartyOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final score = party['kind'] == 'score';
+    String text(String k) => '${party[k] ?? ''}';
+    final Widget? over = switch (party['kind']) {
+      'wait' => _SongName(key: const Key('tv-party-wait'), title: text('title'), artist: text('artist')),
+      'next' => Column(
+          key: const Key('tv-party-next'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const PartyStroked('NEXT UP', size: 60, color: Color(0xFFFFC107)),
+            const SizedBox(height: 12),
+            PartyStroked(text('singer'), size: 150, color: partyPink),
+            _SongName(title: text('title'), artist: text('artist')),
+          ],
+        ),
+      'count' => PartyStroked(text('n'), key: const Key('tv-party-count'), size: 320, color: const Color(0xFFFFC107)),
+      _ => null,
+    };
+    if (over != null) return IgnorePointer(child: Center(child: over));
+    final rows = party['rows'] as List? ?? const [];
+    final typed = text('typed');
     return ColoredBox(
       key: const Key('tv-party'),
-      color: Colors.black.withValues(alpha: 0.82),
+      color: Colors.black.withValues(alpha: score ? 0.82 : 0.35),
       child: Center(
         child: score
             ? Transform.scale(
@@ -481,7 +556,11 @@ class _PartyOverlay extends StatelessWidget {
                 children: [
                   const Text('Select a Song', key: Key('tv-party-select'), style: TextStyle(color: Color(0xFFFF2D95), fontSize: 96, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 8)])),
                   const SizedBox(height: 12),
-                  SizedBox(
+                  if (typed.isNotEmpty) ...[
+                    PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),
+                    if (text('t').isNotEmpty) _SongName(title: text('t'), artist: text('a')),
+                  ],
+                  if (rows.isNotEmpty) SizedBox(
                     width: 1500,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -491,7 +570,7 @@ class _PartyOverlay extends StatelessWidget {
                           heading: '${party['heading'] ?? ''}',
                           size: 34,
                           songs: [
-                            for (final r in (party['rows'] as List? ?? const []))
+                            for (final r in rows)
                               PartySong(number: ((r as Map)['n'] as num).toInt(), title: '${r['t']}', artist: '${r['a']}', path: ''),
                           ],
                         ),
@@ -505,6 +584,7 @@ class _PartyOverlay extends StatelessWidget {
   }
 }
 
+/// The page before a phone is connected: what to do, and the four digits.
 class _Waiting extends StatelessWidget {
   const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call});
 

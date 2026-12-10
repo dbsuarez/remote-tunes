@@ -2,9 +2,11 @@
 
 A short map of how the code is put together and where things are, for starting a session without searching the whole project. It is
 not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [04](04_NETWORK_PROTOCOL.md); what is built is in
-[20](20_NEXT_TASKS.md); what the owner has tried on a phone is in [19](19_PHONE_TEST_CHECKLIST.md).) Written 2026-12-05, at v1.0.70.
+[20](20_NEXT_TASKS.md); what the owner has tried on a phone is in [19](19_PHONE_TEST_CHECKLIST.md).) Written 2026-12-05 at v1.0.70; kept up to date to v1.0.97.
 
 **Before writing a helper, dialog or screen part, look here first (merged on 2026-12-05, see [25](25_REDUNDANCY_AUDIT.md)):** sizes, dates and clocks: `core/format.dart` and `formatDuration` in `core/widgets/playback_widgets.dart`; asking for a name: `core/widgets/name_dialog.dart`; the room-code box: `core/widgets/room_code_field.dart`; the dark clock screens: `core/widgets/night_shell.dart`; the words and clock of the lyrics stage: `features/karaoke/stage_lyrics.dart`; background pictures/videos: `features/karaoke/stage_backdrop.dart`; Now Playing settings: `NowPlayingOptions`; upload helpers: `features/cloud/cloud_upload_ui.dart`.
+
+**Something wrong on the TV?** Ask for the file that *Send log* makes: `features/tv/tv_log.dart` (what is remembered), `tv_log_file.dart` (the file).
 
 ## One app, three ways to run it
 - **Player** (the phone that has the music): the app, `lib/main.dart`. It plays, keeps the library (Drift database), and serves

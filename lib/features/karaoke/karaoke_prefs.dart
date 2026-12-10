@@ -3,6 +3,8 @@ library;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'stage_backdrop.dart';
+
 /// Opening Karaoke goes straight to the party screen (off: the list of songs). On unless the owner turned it off.
 const karaokeStartPartyKey = 'karaoke_start_party';
 
@@ -19,6 +21,20 @@ const karaokeTvBgvKey = 'karaoke_tv_bgv';
 
 /// How a video reaches the TV: streamed from the phone as it plays (off, the default) or sent to the TV first and played from there.
 const karaokeTvBgvSendKey = 'karaoke_tv_bgv_send';
+
+/// The words on the TV: the whole song, scrolling (off, the default: two rows at the bottom, as on the party stage).
+const karaokeTvScrollKey = 'karaoke_tv_scroll';
+
+/// How the TV shows the words, as the phone does: the layout, how the lines come in, how long a sung one stays, how dark it is
+/// behind them (see `StageBackdrop.toJson`).
+Future<Map<String, Object?>> tvLook() async {
+  var scroll = false;
+  try {
+    scroll = (await SharedPreferences.getInstance()).getBool(karaokeTvScrollKey) ?? false;
+  } catch (_) {}
+  final b = await StageBackdrop.load();
+  return {'l': (scroll ? StageLayout.scroll : StageLayout.twoLines).name, 'e': b.effect.name, 'h': b.holdMs, 'd': b.dim};
+}
 
 Future<({bool use, bool send})> tvBgvSettings() async {
   try {
