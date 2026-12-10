@@ -392,6 +392,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         current: backdrop,
         pickFile: widget.pickFile,
         portrait: false,
+        twoLinesOnly: true,
       ),
     );
     if (chosen != null) {

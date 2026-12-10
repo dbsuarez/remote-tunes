@@ -363,6 +363,17 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the background sheet of the stage offers how the lines come in, without a choice of layout', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await tester.tap(find.byKey(const Key('pk-bgv')));
+    await ui(tester);
+    expect(find.byKey(const Key('bd-effect-fadeRise')), findsOneWidget);
+    expect(find.byKey(const Key('bd-effect-none')), findsOneWidget);
+    expect(find.byKey(const Key('bd-layout-scroll')), findsNothing);
+    await finish(tester);
+  });
+
   testWidgets('with scoring off the song just ends and the stage asks for another', (tester) async {
     rules.scoring = false;
     await open(tester);

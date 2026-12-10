@@ -794,7 +794,10 @@ class _Outlined extends StatelessWidget {
 
 /// The choice of what is behind the words, and how dark it is.
 class BackdropSheet extends StatefulWidget {
-  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false, this.bgvFolder = StageBackdrop.defaultBgvFolder, this.bgpFolder = StageBackdrop.defaultBgpFolder});
+  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false, this.twoLinesOnly = false, this.bgvFolder = StageBackdrop.defaultBgvFolder, this.bgpFolder = StageBackdrop.defaultBgpFolder});
+
+  /// The screen only has two lines (the party stage): no choice of layout, the two-lines choices always show.
+  final bool twoLinesOnly;
 
   /// The folder whose videos are listed by themselves (a test points it elsewhere).
   final String bgvFolder;
@@ -966,6 +969,7 @@ class _BackdropSheetState extends State<BackdropSheet> {
                   ),
                 ),
               ),
+            if (!widget.twoLinesOnly) ...[
             Text('The words', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Wrap(
@@ -975,7 +979,8 @@ class _BackdropSheetState extends State<BackdropSheet> {
                 tile('bd-layout-two', 'Two lines at the bottom', Icons.subtitles_rounded, _b.layout == StageLayout.twoLines, () => _use(_b.copyWith(layout: StageLayout.twoLines))),
               ],
             ),
-            if (_b.layout == StageLayout.twoLines) ...[
+            ],
+            if (widget.twoLinesOnly || _b.layout == StageLayout.twoLines) ...[
               const SizedBox(height: 12),
               Text('How the lines come in', style: theme.textTheme.labelLarge),
               const SizedBox(height: 4),
@@ -992,14 +997,14 @@ class _BackdropSheetState extends State<BackdropSheet> {
               ),
             ],
             const SizedBox(height: 12),
-            Text(_b.layout == StageLayout.twoLines ? 'How dark behind the words' : 'How dark', style: theme.textTheme.labelLarge),
+            Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'How dark behind the words' : 'How dark', style: theme.textTheme.labelLarge),
             Slider(
               key: const Key('bd-dim'),
               value: _b.dim,
               max: 0.9,
               onChanged: (v) => _use(_b.copyWith(dim: v)),
             ),
-            Text(_b.layout == StageLayout.twoLines ? 'Only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
+            Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'Only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerRight,
