@@ -145,6 +145,19 @@ void main() {
       }
     }
 
+    testWidgets('the search box has a clear button once something is typed', (tester) async {
+      await openLibrary(tester);
+      expect(find.byKey(const Key('karaoke-search-clear')), findsNothing);
+      await tester.enterText(find.byKey(const Key('karaoke-search')), 'bravo');
+      await tester.pump();
+      expect(find.byKey(ValueKey('karaoke-song-${songPath(1, 'Alpha Song')}')), findsNothing);
+      await tester.tap(find.byKey(const Key('karaoke-search-clear')));
+      await tester.pump();
+      expect(find.byKey(const Key('karaoke-search-clear')), findsNothing);
+      expect(find.byKey(ValueKey('karaoke-song-${songPath(1, 'Alpha Song')}')), findsOneWidget);
+      await done(tester);
+    });
+
     testWidgets('a song goes into a new playlist, then another into it; the Playlists tab shows it and opens its page', (tester) async {
       await openLibrary(tester);
       expect(find.byKey(ValueKey('karaoke-song-${songPath(1, 'Alpha Song')}')), findsOneWidget);

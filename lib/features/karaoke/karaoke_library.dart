@@ -402,6 +402,17 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                       decoration: InputDecoration(
                         hintText: 'Search ${_songs.length} songs',
                         prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _words.isEmpty
+                            ? null
+                            : IconButton(
+                                key: const Key('karaoke-search-clear'),
+                                tooltip: 'Clear',
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() => _words = '');
+                                },
+                              ),
                         isDense: true,
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(28)),
                       ),
