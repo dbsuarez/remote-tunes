@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import '../tv/tv_log.dart';
 
 class YtResult {
   const YtResult({required this.title, required this.channel, this.videoId, this.playlistId, this.thumbnail});
@@ -84,7 +85,8 @@ class YouTubeSearch {
     final http.Response response;
     try {
       response = await _http.get(uri).timeout(const Duration(seconds: 15));
-    } catch (_) {
+    } catch (e) {
+      logProblem('YouTube: asking', e);
       throw const YtProblem('YouTube could not be reached. Check the internet connection.');
     }
     Object? body;

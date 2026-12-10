@@ -13,6 +13,7 @@ import '../karaoke/soundfont_store.dart';
 import 'cast_file_server.dart';
 import 'tv_link.dart';
 import 'tv_protocol.dart';
+import 'tv_log.dart';
 
 class TvKaraokeEngine implements KaraokeEngine {
   TvKaraokeEngine(this.link, {this.onRelease, this.look = tvLook}) {
@@ -102,7 +103,8 @@ class TvKaraokeEngine implements KaraokeEngine {
         final files = _files ??= CastFileServer(null);
         await files.start();
         said = {...files.bgvAt(path), 'name': path.split(RegExp(r'[\\/]')).last, 'size': await File(path).length(), 'send': set.send};
-      } catch (_) {
+      } catch (e) {
+        logProblem('sending the background video', e);
         // The song goes on without the video.
       }
     }

@@ -437,5 +437,15 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 
 ---
 
+## 29. Version 1.0.98 (not tried on a phone yet)
+
+- [ ] **Cover for many:** select three songs of an album, *Edit details* > *Look up a cover for all*: choose one, all three have it; their titles do not change.
+- [ ] **YouTube, save songs:** on the YouTube site page press *Save songs*, choose a list and tap two videos: they are in the list and nothing plays. Press it again: a tap plays as before.
+- [ ] **YouTube, small player:** the add button puts the playing video in a list.
+- [ ] **YouTube, Karaoke button:** search a song with it on: karaoke versions come up.
+- [ ] **Party, all of it again:** its inside was rearranged. Sing three songs with the TV, use Stop, key, speed, the score and *End session*.
+
+---
+
 ## How to report
 For each failure send: the **step number**, **which phone**, what you expected, what happened, and a screenshot if you can. For anything that looks like a crash, tell me roughly when it happened so I can read the phone's log.

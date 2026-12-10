@@ -22,6 +22,7 @@ import 'tv_catalogue.dart';
 import 'tv_link.dart';
 import 'phone_door.dart';
 import 'tv_picker.dart';
+import 'tv_log.dart';
 
 class MusicCast extends ChangeNotifier implements CastControl {
   MusicCast({required this.engine, required this.library, this.connect = connectToTvLink, this.skin});
@@ -125,7 +126,8 @@ class MusicCast extends ChangeNotifier implements CastControl {
       }
       await _begin(link, null);
       return null;
-    } catch (_) {
+    } catch (e) {
+      logProblem('connecting to the TV that asked', e);
       return 'unreachable';
     }
   }

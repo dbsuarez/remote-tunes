@@ -23,6 +23,13 @@ class _Access extends FileAccess {
 }
 
 void main() {
+  test('a problem the app goes on without is in the log, without the key of an address', () {
+    TvLog.instance = TvLog();
+    logProblem('sending a song', 'no answer from http://192.168.1.5:99/cast/audio/1?k=SECRET');
+    expect(TvLog.instance.lines.single, contains('problem, sending a song'));
+    expect(TvLog.instance.lines.single, isNot(contains('SECRET')));
+  });
+
   group('what is remembered', () {
     late TvLog log;
     setUp(() => log = TvLog(now: () => DateTime(2026, 12, 10, 9, 5, 3, 7)));

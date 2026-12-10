@@ -405,6 +405,22 @@ void main() {
       expect(find.byTooltip('Next'), findsOneWidget);
     });
 
+    testWidgets('the Karaoke button looks for karaoke versions', (tester) async {
+      final asked = <String?>[];
+      client = MockClient((r) async {
+        asked.add(r.url.queryParameters['q']);
+        return http.Response(jsonEncode({'items': <Object>[]}), 200);
+      });
+      SharedPreferences.setMockInitialValues({..._withKey, 'rt.youtube.key': 'K'});
+      carried = null;
+      await open(tester);
+      await tester.tap(find.byKey(const Key('yt-karaoke')));
+      await tester.pumpAndSettle();
+      await type(tester, 'Waterloo');
+      await type(tester, 'Waterloo karaoke version');
+      expect(asked, ['Waterloo karaoke', 'Waterloo karaoke version']);
+    });
+
     group('on the YouTube site', () {
       const onSite = <String, Object>{'rt.youtube.browser': true};
 
@@ -425,6 +441,32 @@ void main() {
         expect(find.byKey(const Key('yt-browser-view')), findsNothing);
         expect(find.byTooltip('Play'), findsOneWidget, reason: 'the app\'s own Now Playing');
         expect((await SharedPreferences.getInstance()).getString('rt.youtube.last'), 'https://www.youtube.com/watch?v=aaaaaaaaaaa');
+      });
+
+      testWidgets('saving songs: the ones tapped go in the chosen list and none plays, until it is switched off', (tester) async {
+        await openSite(tester);
+        await tester.tap(find.byKey(const Key('yt-save-mode')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('yt-new-list')));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'Party');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(find.text('Saving to "Party"'), findsOneWidget);
+        browser.tapped
+          ..add('aaaaaaaaaaa')
+          ..add('bbbbbbbbbbb');
+        await tester.pumpAndSettle();
+        expect(player.calls, isEmpty);
+        expect(((await kept())['lists'] as List).last, containsPair('videos', ['aaaaaaaaaaa', 'bbbbbbbbbbb']));
+        await tester.tap(find.byKey(const Key('yt-save-mode')));
+        await tester.pumpAndSettle();
+        browser.tapped.add('ccccccccccc');
+        await tester.pumpAndSettle();
+        expect(player.calls, ['load ccccccccccc  @0']);
+        await tester.tap(find.byKey(const Key('yt-browse')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('yt-mini-add')), findsOneWidget);
       });
 
       testWidgets('with something playing, the search is closed by the cross or by Now playing, and opened by the magnifier', (tester) async {

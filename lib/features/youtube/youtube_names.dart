@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'youtube_lists.dart';
+import '../tv/tv_log.dart';
 
 class YtName {
   const YtName(this.title, this.by);
@@ -73,7 +74,8 @@ class YtNames {
       if (r.statusCode != 200) return;
       final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map;
       _known[id] = YtName('${j['title'] ?? ''}', '${j['author_name'] ?? ''}');
-    } catch (_) {
+    } catch (e) {
+      logProblem('YouTube: reading a name', e);
       // It keeps its number until another time.
     }
   }

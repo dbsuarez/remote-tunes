@@ -96,3 +96,6 @@ class TvLog {
     return '$v';
   }
 }
+
+/// Something went wrong that the app goes on without: it is kept for Send log ([where]: what was being done).
+void logProblem(String where, Object error) => TvLog.instance.add('problem, $where: $error');

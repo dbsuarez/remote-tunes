@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart' show Song;
 import '../library/cover_picker.dart';
-import '../library/lookup_models.dart' show LookupCover;
+import '../../data/repositories/library_repository.dart' show SongMapping;
+import '../library/lookup_models.dart' show LookupCover, SongLookupService;
 import 'song_art.dart';
+import 'song_lookup_sheet.dart';
 import '../../providers/library_providers.dart';
 import '../library/tag_writer.dart';
 
@@ -43,15 +45,18 @@ String groupValueOf(Song song, String key) => switch (key) {
 
 /// Asks what to change on [songs]. Null if cancelled.
 Future<GroupInfoEdit?> showGroupInfoDialog(BuildContext context, List<Song> songs,
-    {bool canWriteFile = true, Future<LookupCover?> Function(BuildContext context)? pickCover}) {
+    {bool canWriteFile = true, Future<LookupCover?> Function(BuildContext context)? pickCover, SongLookupService? lookup}) {
   return showDialog<GroupInfoEdit>(
     context: context,
-    builder: (_) => GroupInfoDialog(songs: songs, canWriteFile: canWriteFile, pickCover: pickCover),
+    builder: (_) => GroupInfoDialog(songs: songs, canWriteFile: canWriteFile, pickCover: pickCover, lookup: lookup),
   );
 }
 
 class GroupInfoDialog extends StatefulWidget {
-  const GroupInfoDialog({super.key, required this.songs, this.canWriteFile = true, this.pickCover});
+  const GroupInfoDialog({super.key, required this.songs, this.canWriteFile = true, this.pickCover, this.lookup});
+
+  /// Looks the first song up on the internet, for a cover (and details) for all of them (null: no button).
+  final SongLookupService? lookup;
 
   /// Chooses a picture on this phone as their cover (null: no button).
   final Future<LookupCover?> Function(BuildContext context)? pickCover;
@@ -74,6 +79,29 @@ class _GroupInfoDialogState extends State<GroupInfoDialog> {
     final cover = await widget.pickCover!(context);
     if (cover == null || !mounted) return;
     setState(() => _cover = cover);
+  }
+
+  String? _note;
+
+  /// Looks up the first song: its cover, and what they can share when asked, go on all of them (nothing is saved until Save).
+  Future<void> _lookUp() async {
+    final choice = await showSongLookup(context, lookup: widget.lookup!, song: widget.songs.first.toRemote(available: true), songs: widget.songs.length);
+    if (choice == null || !mounted) return;
+    setState(() {
+      final m = choice.match;
+      if (m != null) {
+        void fill(String key, String? text) {
+          if (text != null && text.isNotEmpty) _controllers[key]!.text = text;
+        }
+
+        fill('artist', m.artist);
+        fill('album', m.album);
+        fill('year', m.year?.toString());
+        fill('genre', m.genre);
+      }
+      if (choice.cover != null) _cover = choice.cover;
+      _note = m == null && choice.cover == null ? 'Nothing was taken from the look-up.' : 'Ready. Save puts it on all of them.';
+    });
   }
 
   @override
@@ -155,6 +183,16 @@ class _GroupInfoDialogState extends State<GroupInfoDialog> {
                       : null,
                 ),
               ),
+            if (widget.lookup != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('group-lookup'),
+                onPressed: _lookUp,
+                icon: const Icon(Icons.travel_explore_rounded),
+                label: Text(n == 1 ? 'Look up a cover' : 'Look up a cover for all'),
+              ),
+              Text(_note ?? 'Looks up "${widget.songs.first.title}".', style: theme.textTheme.bodySmall),
+            ],
             if (widget.pickCover != null) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -225,7 +263,7 @@ Future<bool> editSelectedSongs(BuildContext context, WidgetRef ref, List<int> id
   final repo = ref.read(libraryRepositoryProvider);
   final songs = await repo.songsByIds(ids);
   if (songs.isEmpty || !context.mounted) return false;
-  final edit = await showGroupInfoDialog(context, songs, pickCover: ref.read(coverPickerProvider));
+  final edit = await showGroupInfoDialog(context, songs, pickCover: ref.read(coverPickerProvider), lookup: ref.read(songLookupProvider));
   final cover = edit?.cover;
   if (edit == null || (edit.changes.isEmpty && cover == null)) return false;
 

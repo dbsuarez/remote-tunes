@@ -1,0 +1,483 @@
+/// One song after the other, in a party: the next one waiting is opened, announced, counted in, sung, scored, and the one after
+/// it follows. It knows nothing of the screen: the stage draws what it says here, and is told of each change.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../tv/tv_karaoke_engine.dart';
+import '../tv/tv_log.dart';
+import 'announce_speech.dart';
+import 'karaoke_engine.dart';
+import 'karaoke_reservations.dart';
+import 'karaoke_session.dart';
+import 'key_memory.dart';
+import 'lyric_stage.dart';
+import 'midi_file.dart';
+import 'party_rules.dart';
+import 'party_server.dart';
+import 'score_sound.dart';
+import 'song_pack.dart' show readSongBytes;
+import 'soundfont_store.dart';
+
+/// What the stage is doing: nothing ([select]), getting a song ready ([next], [count], [opening]), [singing] it, waiting a moment
+/// after its end ([ending]), showing its [score].
+enum PartyStep { select, next, count, opening, singing, ending, score }
+
+/// A moment the screen has something of its own to do at.
+enum PartyMoment {
+  /// A song was picked and is being opened.
+  opening,
+
+  /// It could be opened: its words are known.
+  opened,
+
+  /// It plays.
+  singing,
+
+  /// It is over (or was stopped).
+  ended,
+
+  /// Its score shows.
+  score,
+}
+
+class PartyFlow extends ChangeNotifier {
+  PartyFlow({
+    required this.phone,
+    required this.tv,
+    required this.store,
+    required this.reservations,
+    required this.rules,
+    required this.byPath,
+    required this.say,
+    required this.onMoment,
+    required this.announceFor,
+    required this.cheerAfter,
+    required this.afterScore,
+    required this.endGrace,
+    this.onNow,
+    this.speak,
+    this.playScore,
+    this.playCheer,
+  });
+
+  /// What makes the sound: the TV when there is one, else this phone.
+  final KaraokeEngine phone;
+  final TvKaraokeEngine? Function() tv;
+  final SoundfontStore store;
+  final KaraokeReservations reservations;
+  final PartyRules rules;
+  final Map<String, PartySong> byPath;
+
+  /// Shows a short message.
+  final void Function(String text) say;
+  final void Function(PartyMoment moment) onMoment;
+
+  // See [PartyStageScreen] for these.
+  final Duration announceFor, cheerAfter, afterScore, endGrace;
+  final ValueChanged<String?>? onNow;
+  final Future<void> Function(String text)? speak;
+  final Future<void> Function()? playScore, playCheer;
+
+  /// Who sings what (null: nobody), where the song is (ms), the number of the countdown (0: none) and the "Next up" showing.
+  final now = ValueNotifier<({String title, String singer})?>(null);
+  final position = ValueNotifier<int>(0);
+  final count = ValueNotifier<int>(0);
+  final announcing = ValueNotifier<({String singer, String title, String artist})?>(null);
+
+  KaraokeSession? _session;
+  KaraokeSession? get session => _session;
+  PartySong? _song;
+  PartySong? get song => _song;
+  List<StageLine> _lines = const [];
+  List<StageLine> get lines => _lines;
+  bool _loading = false;
+  bool get loading => _loading;
+  SongResult? _result;
+  SongResult? get result => _result;
+
+  /// The songs sung lately, the last one first.
+  List<String> get recent => _recent;
+  final List<String> _recent = [];
+
+  String? _error;
+  bool _finishing = false;
+  bool _starting = false;
+  bool get starting => _starting;
+  bool _gone = false;
+
+  /// The result that waits a moment before its card shows.
+  SongResult? _pending;
+  Timer? _revealTimer;
+  Timer? _advance;
+  Timer? _cheerTimer;
+  ScoreSound? _scoreSound;
+  ScoreSound? _cheerSound;
+
+  // How much of the song was skipped over (ms): the position jumped ahead while it played.
+  int _skippedMs = 0;
+  int _lastMs = 0;
+
+  /// Nothing is being sung, opened or scored.
+  bool get idle => _song == null && !_starting && _result == null;
+
+  PartyStep get step {
+    if (_result != null) return PartyStep.score;
+    if (_song == null) return PartyStep.select;
+    if (announcing.value != null) return PartyStep.next;
+    if (count.value > 0) return PartyStep.count;
+    if (_loading) return PartyStep.opening;
+    return _pending != null ? PartyStep.ending : PartyStep.singing;
+  }
+
+  void _tell() {
+    if (!_gone) notifyListeners();
+  }
+
+  /// The party is over: whatever plays stops.
+  Future<void> end() async {
+    _run++;
+    _advance?.cancel();
+    rules.cancelSong();
+    await _teardown();
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    _revealTimer?.cancel();
+    _cheerTimer?.cancel();
+    _advance?.cancel();
+    unawaited(_cheerSound?.dispose());
+    unawaited(_scoreSound?.dispose());
+    final s = _session;
+    if (s != null) {
+      rules.cancelSong();
+      unawaited(s.engine.stop().catchError((_) {}));
+      s.dispose();
+    }
+    onNow?.call(null);
+    for (final n in <ChangeNotifier>[now, position, count, announcing]) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  /// The song being sung on [tv] (which is gone, or let go) goes on from this phone, from where it was.
+  Future<void> carryOnFrom(KaraokeEngine tv) async {
+    final old = _session;
+    // One still being got ready finds out by itself (see [_begin]); one that has ended needs nothing.
+    if (old == null || !identical(old.engine, tv) || old.loading || _finishing) return;
+    await _carryOn(old);
+  }
+
+  Future<void> _carryOn(KaraokeSession old) async {
+    final run = _run;
+    final paused = !old.playing && old.error == null;
+    final session = KaraokeSession(engine: phone, file: old.file)
+      ..key = old.key
+      ..tempo = old.tempo;
+    _follow(session);
+    _session = session;
+    final at = old.tick;
+    old.dispose();
+    try {
+      await session.start(await store.choice(), fromTick: at);
+      if (paused && !_gone && run == _run && identical(_session, session)) await session.togglePlay();
+    } catch (e) {
+      logProblem('party: going on from the phone', e);
+      // It could not go on here either: Stop moves on to the next song.
+    }
+    _tell();
+  }
+
+  /// Counts the songs started and stopped: one that is still being got ready when this moves on gives up.
+  int _run = 0;
+
+  /// Nothing is being sung and a song is waiting (it was just reserved): it plays at once.
+  void autoStart() {
+    if (_song != null || _starting || _result != null) return;
+    final waiting = reservations.next;
+    if (waiting != null) unawaited(start(waiting));
+  }
+
+  /// Stop ends the song being sung (no score) and the next reserved one starts; with none waiting the select screen comes back.
+  Future<void> stop() async {
+    _advance?.cancel();
+    if (_session == null && _result == null && !_starting) return;
+    // Waiting for the score: it shows now. On the score card it just goes on.
+    if (_pending != null) return _reveal(_pending);
+    if (_result != null) return next();
+    final run = ++_run;
+    _starting = false;
+    rules.cancelSong();
+    await _teardown();
+    // Another song was started meanwhile, or the party was left: what waits stays waiting.
+    if (_gone || run != _run) return;
+    _result = null;
+    _song = null;
+    _loading = false;
+    _lines = const [];
+    _tell();
+    now.value = null;
+    onNow?.call(null);
+    autoStart();
+  }
+
+  Future<void> _teardown() async {
+    _revealTimer?.cancel();
+    _pending = null;
+    onMoment(PartyMoment.ended);
+    if (!_gone) {
+      count.value = 0;
+      announcing.value = null;
+    }
+    final s = _session;
+    _session = null;
+    if (s == null) return;
+    // Gone first, so a song still being got ready does not start after it was stopped. It is stopped where it plays: a TV may
+    // have been connected since.
+    s.dispose();
+    try {
+      await s.engine.stop();
+    } catch (e) {
+      logProblem('party: stopping a song', e);
+    }
+  }
+
+  /// Sings the song at [path] now (the one being sung stops).
+  Future<void> start(String path) async {
+    final run = ++_run;
+    _starting = true;
+    try {
+      await _begin(path, run);
+    } finally {
+      if (run == _run) _starting = false;
+    }
+    // A song that could not be opened leaves the stage empty: the next one waiting is tried.
+    if (!_gone && run == _run && _song == null) autoStart();
+  }
+
+  Future<void> _begin(String path, int run) async {
+    _advance?.cancel();
+    _revealTimer?.cancel();
+    _pending = null;
+    final reserved = reservations.items.contains(path);
+    final who = reserved
+        ? (reservations.singerOf(path) ?? rules.hostName)
+        : rules.hostName;
+    reservations.forget(path);
+    if (_session != null) rules.cancelSong();
+    await _teardown();
+    if (_gone || run != _run) return;
+    _skippedMs = 0;
+    _lastMs = 0;
+    _recent
+      ..remove(path)
+      ..insert(0, path);
+    if (_recent.length > 20) _recent.removeLast();
+    final song = byPath[path];
+    final title = song?.title ?? path.split(RegExp(r'[\\/]')).last;
+    _song = song ?? PartySong(number: 0, title: title, artist: '', path: path);
+    _result = null;
+    _error = null;
+    _loading = true;
+    _finishing = false;
+    _lines = const [];
+    onMoment(PartyMoment.opening);
+    _tell();
+    position.value = 0;
+    try {
+      final bytes = await readSongBytes(path);
+      final file = MidiFile.parse(
+        Uint8List.fromList(bytes),
+        fallbackTitle: title,
+      );
+      if (_gone || run != _run) return;
+      final session = KaraokeSession(engine: tv() ?? phone, file: file);
+      // Where this song (or this singer) was left, in key and speed.
+      final mem = await KeyMemory.recall(rules.keyMemory, song: path, singer: who);
+      if (_gone || run != _run) return;
+      if (mem != null) {
+        session.key = mem.key;
+        session.tempo = mem.tempo.clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh);
+      }
+      _lines = [
+        for (final l in file.lines)
+          StageLine([
+            for (final w in l.words)
+              StageWord((file.secondsAt(w.tick) * 1000).round(), w.text),
+          ]),
+      ];
+      _follow(session);
+      _session = session;
+      rules.startSong(title: title, singer: who);
+      onMoment(PartyMoment.opened);
+      now.value = (title: title, singer: who);
+      onNow?.call(path);
+      _tell();
+      final choice = await store.choice();
+      if (rules.announce) {
+        announcing.value = (singer: who, title: title, artist: song?.artist ?? '');
+        if (rules.announceSpeak) unawaited((speak ?? sayAloud)('Next up: $who, $title'));
+        await Future<void>.delayed(announceFor);
+        if (_gone || !identical(_session, session)) return;
+        announcing.value = null;
+      }
+      if (rules.countdown) {
+        for (var n = 3; n >= 1; n--) {
+          if (_gone || !identical(_session, session)) return;
+          count.value = n;
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+        count.value = 0;
+        if (_gone || !identical(_session, session)) return;
+      }
+      final sound = session.engine;
+      if (sound is TvKaraokeEngine) sound.song = (title: title, artist: song?.artist ?? '');
+      await session.start(choice);
+      if (_gone || !identical(_session, session)) return;
+      // The TV went away while the song was being got ready.
+      if (sound is TvKaraokeEngine && sound.isLost && session.error != null) await _carryOn(session);
+      if (_gone || run != _run) return;
+      onMoment(PartyMoment.singing);
+    } on MidiFormatException catch (e) {
+      if (run != _run) return;
+      _error = e.message;
+      await _failed();
+    } catch (e) {
+      logProblem('party: opening a song', e);
+      if (run != _run) return;
+      _error = 'That song could not be opened.';
+      await _failed();
+    }
+    if (!_gone && run == _run) {
+      _loading = false;
+      _tell();
+      if (_session case final s?) tv()?.tellKey(s.key);
+    }
+  }
+
+  /// The stage follows [session]: where the song is, and when it has ended.
+  void _follow(KaraokeSession session) {
+    session.addListener(() {
+      if (_gone || !identical(_session, session)) return;
+      final at = (session.file.secondsAt(session.tick) * 1000).round();
+      if (at - _lastMs > 2500 && _lastMs > 0) _skippedMs += at - _lastMs;
+      _lastMs = at;
+      position.value = at;
+      if (session.done && !_finishing) {
+        _finish();
+      } else if (rules.endAtWords && !_finishing && session.playing && _lines.isNotEmpty && _lines.last.words.isNotEmpty) {
+        // The last words were sung a while ago: the rest of the file is only silence or a tail.
+        final lastWord = _lines.last.words.last.ms;
+        if (position.value > lastWord + endGrace.inMilliseconds) {
+          _finish();
+          unawaited(session.stop());
+        }
+      }
+    });
+  }
+
+  Future<void> _failed() async {
+    rules.cancelSong();
+    await _teardown();
+    if (!_gone) now.value = null;
+    onNow?.call(null);
+    if (!_gone) {
+      _song = null;
+      _tell();
+      say(_error ?? 'That song could not be played.');
+    }
+  }
+
+  /// The song ended: it is scored, then the next one follows.
+  void _finish() {
+    _finishing = true;
+    onMoment(PartyMoment.ended);
+    final sung = _lines.isEmpty || _lines.last.words.isEmpty ? 0 : _lines.last.words.last.ms;
+    final stay = sung <= 0 ? 1.0 : (1 - _skippedMs / sung).clamp(0.0, 1.0);
+    final result = rules.finishSong(stay: stay);
+    if (!_gone) now.value = null;
+    onNow?.call(null);
+    // The score card comes a moment after the song ends (the setting), so the last words can be taken in.
+    if (result == null || rules.scoreDelay == 0) {
+      _reveal(result);
+    } else {
+      _pending = result;
+      _revealTimer?.cancel();
+      _revealTimer = Timer(Duration(seconds: rules.scoreDelay), () => _reveal(result));
+    }
+  }
+
+  /// The score card shows (with its sound), and the wait for the next song starts.
+  void _reveal(SongResult? result) {
+    _revealTimer?.cancel();
+    _pending = null;
+    if (_gone) return;
+    _result = result;
+    onMoment(PartyMoment.score);
+    _tell();
+    if (result != null) unawaited((playScore ?? (_scoreSound ??= ScoreSound()).play)());
+    _cheerTimer?.cancel();
+    // A good score is cheered once the number has counted up.
+    if (result != null && result.score >= 80) {
+      _cheerTimer = Timer(cheerAfter, () => unawaited((playCheer ?? (_cheerSound ??= ScoreSound(source: cheerSounds)).play)()));
+    }
+    _advance?.cancel();
+    _advance = Timer(
+      result == null ? const Duration(milliseconds: 1500) : afterScore,
+      next,
+    );
+  }
+
+  /// The score has been seen: the next song starts, or the stage is empty.
+  Future<void> next() async {
+    if (_gone) return;
+    _advance?.cancel();
+    _cheerTimer?.cancel();
+    unawaited(_scoreSound?.stop());
+    unawaited(_cheerSound?.stop());
+    final waiting = reservations.next;
+    if (waiting != null) {
+      await start(waiting);
+      return;
+    }
+    await _teardown();
+    _result = null;
+    _song = null;
+    _lines = const [];
+    _tell();
+  }
+
+  Future<void> key(int delta) async {
+    final s = _session;
+    if (s != null && !s.loading) {
+      await s.setKey(s.key + delta);
+      tv()?.tellKey(s.key);
+      _rememberKey(s);
+    }
+  }
+
+  /// The key and speed of the song being sung are kept for next time (as the setting says).
+  void _rememberKey(KaraokeSession s) {
+    final song = _song;
+    if (song == null) return;
+    unawaited(KeyMemory.save(rules.keyMemory, song: song.path, singer: rules.singerNow ?? rules.hostName, key: s.key, tempo: s.tempo));
+  }
+
+  Future<void> tempo(int delta) async {
+    final s = _session;
+    if (s == null || s.loading) return;
+    final steps = ((s.tempo - 1) / 0.05).round() + delta;
+    await s.setTempo(
+      (1 + steps * 0.05).clamp(
+        KaraokeSession.tempoLow,
+        KaraokeSession.tempoHigh,
+      ),
+    );
+    _rememberKey(s);
+  }
+}

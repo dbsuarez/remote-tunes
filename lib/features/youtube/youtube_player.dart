@@ -12,6 +12,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../../core/models/enums.dart';
 import '../player/playback_log.dart';
+import '../tv/tv_log.dart';
 
 /// What to play: videos in order (from [start]), or one of YouTube's playlists.
 class YtRequest {
@@ -259,7 +260,8 @@ class WebViewYtPlayer implements YtPlayer {
   Future<void> _run(String script) async {
     try {
       await _web.runJavaScript(script);
-    } catch (_) {
+    } catch (e) {
+      logProblem('YouTube: an order to the player', e);
       // The page is still loading.
     }
   }

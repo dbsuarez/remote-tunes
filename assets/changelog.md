@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.98 — Covers for many songs, saving from YouTube
+
+- **A cover for many songs:** select several songs, *Edit details*, then *Look up a cover for all*. It searches with the first song; you tick what goes to all of them.
+- **YouTube, saving songs:** on the YouTube site page, *Save songs* makes a tapped video go into the list you choose instead of playing. The small player has an add button too.
+- **YouTube search:** a *Karaoke* button finds the karaoke version.
+- **Send log** now also shows most TV, YouTube and party problems that were silent before.
+
 ## 1.0.97 — TV and party fixes
 
 - **Tube-oke on a TV box:** a list could be asked for before YouTube's player was ready, and was then lost, leaving only the YouTube logo. It is now kept until the player is ready. If YouTube still does not start, the TV says so after 15 seconds, with the reason it knows.

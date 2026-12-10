@@ -41,7 +41,7 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
   `soundfont_store.dart`; and the **full-screen words**: `lyric_stage.dart` (`LyricStage`, `StageWords`, `StageTwoLines`),
   `stage_backdrop.dart` (moving colours, picture, video, placement), `backdrop_fit.dart`. The stage is also used by the sideways player,
   the web studio and the full-screen lyrics of Now Playing.
-- **Party mode (`karaoke/party_*`)**: `party_stage.dart` (the stage: countdown, BGV rotation, top line, score card, score sound),
+- **Party mode (`karaoke/party_*`)**: `party_flow.dart` (one song after the other: opening, announcing, singing, scoring), `party_tv.dart` (the party's TV), `party_stage.dart` (the stage: countdown, BGV rotation, top line, score card, score sound),
   `party_rules.dart` (queue limits, scoring, settings kept in prefs `party_*`), `party_server.dart` + `party_page.dart` (the guest web
   page), `party_panels.dart` (host panel and Karaoke settings), `karaoke_keypad.dart`, `karaoke_reservations.dart` (the waiting list),
   `voice_numbers.dart` (spoken digits from `RemoteTunes/Vocal Numbers`), `score_sound.dart` (the sounds after a song: `RemoteTunes/Score`, and the cheer from `RemoteTunes/Applause`), `party_host_page.dart` (the host's page for a second phone, behind the host key of `PartyServer`), `party_songbook.dart` (the guest Songbook), `party_suggest.dart` + `score_card.dart` (the idle table and the score card, also drawn on the TV), `key_memory.dart`, `song_reports.dart`, `announce_speech.dart`.

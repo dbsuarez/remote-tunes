@@ -12,6 +12,7 @@ import '../youtube/youtube_lists.dart';
 import '../../core/protocol/library_models.dart';
 import 'cast_ports.dart';
 import 'tv_protocol.dart';
+import 'tv_log.dart';
 
 /// The most videos of a Tube-oke list the TV is sent (the player takes 200).
 const tvMostVideos = 200;
@@ -40,7 +41,9 @@ class TvCatalogue {
     try {
       final lists = await _lists();
       if (lists.isNotEmpty) rows.add({'title': 'Tube-oke lists', 'cards': [for (final l in lists) _yt(l)]});
-    } catch (_) {}
+    } catch (e) {
+      logProblem('Home: the Tube-oke lists', e);
+    }
     try {
       final page = await library.playlists(query: '', offset: 0, limit: 30);
       final cards = <Map<String, Object?>>[];
@@ -55,12 +58,16 @@ class TvCatalogue {
         });
       }
       if (cards.isNotEmpty) rows.add({'title': 'Your playlists', 'cards': cards});
-    } catch (_) {}
+    } catch (e) {
+      logProblem('Home: the playlists', e);
+    }
     for (final (view, title) in [(LibraryView.recent, 'Recently played'), (LibraryView.newest, 'New in your music')]) {
       try {
         final page = await library.songs(view: view, offset: 0, limit: 24, query: '');
         if (page.items.isNotEmpty) rows.add({'title': title, 'cards': [for (final s in page.items) _song(s)]});
-      } catch (_) {}
+      } catch (e) {
+        logProblem('Home: the songs', e);
+      }
     }
     return rows;
   }
@@ -74,11 +81,15 @@ class TvCatalogue {
       for (final l in await _lists()) {
         if (l.name.toLowerCase().contains(text.toLowerCase())) cards.add(_yt(l));
       }
-    } catch (_) {}
+    } catch (e) {
+      logProblem('searching the lists', e);
+    }
     try {
       final page = await library.songs(query: text, offset: 0, limit: 40);
       cards.addAll([for (final s in page.items) _song(s)]);
-    } catch (_) {}
+    } catch (e) {
+      logProblem('searching the songs', e);
+    }
     return cards;
   }
 
@@ -94,7 +105,8 @@ class TvCatalogue {
     try {
       final page = await first;
       return page.items.isEmpty ? null : server.artAt(page.items.first.id);
-    } catch (_) {
+    } catch (e) {
+      logProblem('finding a cover', e);
       return null;
     }
   }
@@ -214,7 +226,9 @@ class TvCatalogue {
         // The phone's own music waits while the TV plays the video.
         try {
           await engine.pause();
-        } catch (_) {}
+        } catch (e) {
+          logProblem('pausing the music', e);
+        }
         link.send(TvTo.ytPlay, {'name': list.name, 'ids': list.videos.take(tvMostVideos).toList()});
     }
   }

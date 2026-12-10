@@ -16,6 +16,7 @@ import 'cast_ports.dart';
 import 'tv_karaoke_host.dart';
 import 'tv_catalogue.dart';
 import 'tv_protocol.dart';
+import 'tv_log.dart';
 
 class TvCastController {
   TvCastController({required this.engine, required this.server, required this.link, required this.library, this.pauseAtEnd = false, this.resendEvery = const Duration(seconds: 4), this.skin, this.catalogue, this.onTyping, this.karaoke});
@@ -131,7 +132,8 @@ class TvCastController {
           for (final i in after) {'id': i.queueItemId, 't': i.song.title, 'a': i.song.artist, if (i.song.id > 0) 'art': server.artAt(i.song.id)},
         ],
       });
-    } catch (_) {
+    } catch (e) {
+      logProblem('sending the queue', e);
       // No queue to show: the card stays empty.
     }
   }
@@ -220,7 +222,8 @@ class TvCastController {
         'timed': found.timed,
         'lines': [for (final l in found.lines) [l.startMs, l.text]],
       });
-    } catch (_) {
+    } catch (e) {
+      logProblem('sending the words', e);
       // No words: the TV shows the cover.
     }
   }
@@ -307,11 +310,11 @@ class TvCastController {
         unawaited(_list('${m['kind']}', '${m['id']}', (m['offset'] as num?)?.toInt() ?? 0));
       case 'playAll':
         final c = catalogue;
-        if (c != null) unawaited(c.playAll('${m['kind']}', '${m['id']}', startId: (m['startId'] as num?)?.toInt(), shuffle: m['shuffle'] == true).catchError((_) {}));
+        if (c != null) unawaited(c.playAll('${m['kind']}', '${m['id']}', startId: (m['startId'] as num?)?.toInt(), shuffle: m['shuffle'] == true).catchError((Object e) => logProblem('playing a list', e)));
       case 'queue':
         final c = catalogue;
         final id = (m['id'] as num?)?.toInt();
-        if (c != null && id != null) unawaited(c.enqueue(id, next: m['next'] == true).catchError((_) {}));
+        if (c != null && id != null) unawaited(c.enqueue(id, next: m['next'] == true).catchError((Object e) => logProblem('adding to the queue', e)));
       case 'search':
         unawaited(_search((m['q'] as String?) ?? ''));
       case 'open':
@@ -334,7 +337,8 @@ class TvCastController {
     try {
       final page = await c.list(kind, id, offset);
       if (_on) link.send(TvTo.list, {'kind': kind, 'id': id, 'offset': offset, 'total': page.total, 'cards': page.cards});
-    } catch (_) {
+    } catch (e) {
+      logProblem('reading a list', e);
       // A list that cannot be read is shown empty.
       if (_on) link.send(TvTo.list, {'kind': kind, 'id': id, 'offset': offset, 'total': 0, 'cards': const <Object>[]});
     }
@@ -352,7 +356,8 @@ class TvCastController {
     if (c == null || !_on || kind == null) return;
     try {
       await c.open(kind, id);
-    } catch (_) {
+    } catch (e) {
+      logProblem('opening a card', e);
       // A card that is gone (a list deleted meanwhile): nothing happens.
     }
   }
@@ -362,7 +367,9 @@ class TvCastController {
     if (!_on || _lent || ids.isEmpty) return;
     try {
       await engine.pause();
-    } catch (_) {}
+    } catch (e) {
+      logProblem('pausing the music', e);
+    }
     link.send(TvTo.ytPlay, {'name': name, 'ids': ids.take(tvMostVideos).toList()});
   }
 
@@ -385,11 +392,15 @@ class TvCastController {
       // Before the sound is given back, so none of it comes out here.
       try {
         await engine.pause();
-      } catch (_) {}
+      } catch (e) {
+        logProblem('pausing the music', e);
+      }
     }
     try {
       await engine.setSilent(false);
-    } catch (_) {}
+    } catch (e) {
+      logProblem('giving the sound back', e);
+    }
     await server.stop();
     await link.release();
   }

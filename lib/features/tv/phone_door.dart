@@ -14,6 +14,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import '../player/server/player_advertiser.dart';
 import '../../core/network_addresses.dart';
 import 'tv_protocol.dart';
+import 'tv_log.dart';
 
 /// Connects to the TV (host, port, name); returns null when it was done, or a short reason (`unknown`, `busy`, `unreachable`).
 typedef TvAsked = Future<String?> Function(String host, int port, String name);
@@ -34,7 +35,8 @@ class PhoneDoor {
     _http = server;
     try {
       await _advertiser.start(name: phoneName ?? Platform.localHostname, port: server.port, addresses: await localIpv4Addresses());
-    } catch (_) {
+    } catch (e) {
+      logProblem('telling the network this phone is here', e);
       // Not found by name on this network; a TV can still be asked by address.
     }
     return server.port;

@@ -54,7 +54,8 @@ class TvLink implements CastLink {
     ({bool ok, String message}) said;
     try {
       said = await onLog?.call(m) ?? (ok: false, message: 'This phone cannot keep the log.');
-    } catch (_) {
+    } catch (e) {
+      logProblem('keeping the TV log', e);
       said = (ok: false, message: 'The phone could not keep the log.');
     }
     send(TvTo.logSaved, {'ok': said.ok, 'message': said.message});

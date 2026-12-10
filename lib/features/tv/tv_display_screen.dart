@@ -34,6 +34,7 @@ import 'tv_models.dart';
 import 'tv_now_playing.dart';
 import 'tv_protocol.dart';
 import 'tv_youtube.dart';
+import 'tv_log.dart';
 
 /// How far the arrows and the fast keys move the song.
 const tvSkipSeconds = 10.0;
@@ -125,7 +126,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         if (skin != null && mounted) setState(() => _display.skin = skin);
       } catch (_) {}
       await _server.start();
-    } catch (_) {
+    } catch (e) {
+      logProblem('opening the door on the network', e);
       if (mounted) setState(() => _display.error = 'The TV could not open its door on the network.');
     }
   }

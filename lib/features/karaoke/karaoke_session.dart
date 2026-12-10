@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'karaoke_engine.dart';
 import 'midi_file.dart';
 import 'soundfont_store.dart';
+import '../tv/tv_log.dart';
 
 /// Settings > Karaoke keeps playing when the phone is locked (off: the song waits).
 const karaokeWhenLockedKey = 'karaoke_play_locked';
@@ -84,8 +85,10 @@ class KaraokeSession extends ChangeNotifier {
       _poll();
     } on KaraokeException catch (e) {
       error = e.message;
+      logProblem('karaoke: starting a song', e.message);
     } catch (e) {
       error = 'The song could not be played ($e).';
+      logProblem('karaoke: starting a song', e);
     }
     loading = false;
     if (!_gone) notifyListeners();
@@ -111,7 +114,8 @@ class KaraokeSession extends ChangeNotifier {
         if (ended) tick = file.totalTicks;
         notifyListeners();
       }
-    } catch (_) {
+    } catch (e) {
+      logProblem('karaoke: reading where the song is', e);
       // The player went away (the screen is closing).
     } finally {
       _busy = false;
@@ -190,6 +194,7 @@ class KaraokeSession extends ChangeNotifier {
       if (wasPlaying) await engine.play();
     } catch (e) {
       error = 'The key could not be changed ($e).';
+      logProblem('karaoke: changing the key', e);
       notifyListeners();
     }
   }

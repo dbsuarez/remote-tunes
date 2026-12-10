@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../karaoke/party_server.dart' show PartySong;
 import 'cast_ports.dart';
 import 'tv_protocol.dart';
+import 'tv_log.dart';
 
 class TvKaraokeHost {
   TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40, this.videos, this.bgvAt, this.bgvSettings, this.look, Random? random}) : _random = random ?? Random();
@@ -143,7 +144,9 @@ class TvKaraokeHost {
   Future<void> sing(PartySong song) async {
     try {
       await pauseMusic?.call();
-    } catch (_) {}
+    } catch (e) {
+      logProblem('pausing the music', e);
+    }
     await _tellBackground();
     final bytes = await readBytes(song.path);
     final shown = await look?.call();
@@ -156,7 +159,8 @@ class TvKaraokeHost {
     link.send(TvTo.load, {'bytes': base64.encode(bytes), 'title': song.title, 'artist': song.artist, if (shown != null) 'look': shown});
     try {
       await wait.future.timeout(const Duration(seconds: 30));
-    } catch (_) {
+    } catch (e) {
+      logProblem('the TV loading the song', e);
       _now = null;
       _tellQueue();
       return;
@@ -193,7 +197,8 @@ class TvKaraokeHost {
         size = await File(pick).length();
       } catch (_) {}
       link.send(TvTo.bgv, {...at(pick), 'name': pick.split(RegExp(r'[\/]')).last, 'size': size, 'send': set.send});
-    } catch (_) {
+    } catch (e) {
+      logProblem('sending the background video', e);
       // The song goes on without a video.
     }
   }

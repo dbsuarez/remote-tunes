@@ -12,24 +12,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/screen_awake.dart';
 import '../tv/tv_karaoke_engine.dart';
-import 'announce_speech.dart';
-import 'key_memory.dart';
 import 'lyric_font.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
 import 'karaoke_reservations.dart';
-import 'karaoke_session.dart';
 import 'lyric_stage.dart';
-import 'midi_file.dart';
+import 'party_flow.dart';
 import 'party_invite.dart';
 import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_suggest.dart';
-import 'song_pack.dart' show readSongBytes;
+import 'party_tv.dart';
 import 'score_card.dart';
-import 'score_sound.dart';
 import 'song_reports.dart';
 import 'voice_numbers.dart';
 import 'soundfont_store.dart';
@@ -128,177 +124,118 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   };
 
   final _digits = ValueNotifier<String>('');
-  final _now = ValueNotifier<({String title, String singer})?>(null);
-  final _position = ValueNotifier<int>(0);
   final _awake = Completer<void>();
+
+  /// The songs, one after the other; the TV they are sung on.
+  late final PartyFlow _flow = PartyFlow(
+    phone: widget.engine,
+    tv: () => _tv.engine,
+    store: widget.store,
+    reservations: _res,
+    rules: _rules,
+    byPath: _byPath,
+    say: _say,
+    onMoment: _moment,
+    announceFor: widget.announceFor,
+    cheerAfter: widget.cheerAfter,
+    afterScore: widget.afterScore,
+    endGrace: widget.endGrace,
+    onNow: widget.onNow,
+    speak: widget.speak,
+    playScore: widget.playScore,
+    playCheer: widget.playCheer,
+  );
+  late final PartyTv _tv = PartyTv(
+    onChanged: _redraw,
+    onAsked: _tvAsked,
+    onLeft: (tv) => unawaited(_flow.carryOnFrom(tv)),
+    say: _say,
+  );
 
   bool _left = false;
   _Side _side = _Side.none;
   bool _chrome = true;
   Timer? _chromeTimer;
-  Timer? _advance;
 
-  KaraokeSession? _session;
-  PartySong? _song;
-  List<StageLine> _lines = const [];
-  bool _loading = false;
-  String? _error;
-  bool _finishing = false;
-  SongResult? _result;
-
-  // The idle list: seconds the select screen has been left alone, the songs shown (null: none) and the songs played lately.
+  // The idle list: seconds the select screen has been left alone and the songs shown (null: none).
   int _idle = 0;
   Timer? _idleTimer;
   final ValueNotifier<({List<PartySong> songs, bool recent})?> _suggest = ValueNotifier(null);
-  final List<String> _recent = [];
 
-  // How much of the song was skipped over (ms): the position jumped ahead while it played.
-  int _skippedMs = 0;
-  int _lastMs = 0;
+  /// Something the stage shows has changed.
+  void _redraw() {
+    if (!mounted) return;
+    setState(() {});
+    _mirror();
+  }
 
-  /// What makes the sound: this phone, or a TV when one was connected.
-  late KaraokeEngine _engine = widget.engine;
-  TvKaraokeEngine? get _tvEngine => _engine is TvKaraokeEngine ? _engine as TvKaraokeEngine : null;
-  String? _mirrored;
-  String? _mirroredQueue;
-  StreamSubscription<String>? _tvAsks;
-  final ValueNotifier<({String singer, String title, String artist})?> _announcing = ValueNotifier(null);
-  Timer? _cheerTimer;
-  ScoreSound? _cheerSound;
-
-  /// The TV is told what the stage shows between songs (the list, the score), once each time it changes.
-  void _mirror() {
-    final tv = _tvEngine;
-    if (tv == null) return;
-    final Map<String, Object?> now;
-    final r = _result;
-    final list = _suggest.value;
-    final song = _song;
-    final next = _announcing.value;
-    final typed = _digits.value;
-    if (r != null) {
-      now = {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes};
-    } else if (song == null) {
-      final found = _typed;
-      now = {
-        'kind': 'idle',
-        if (typed.isNotEmpty) 'typed': typed,
-        if (found != null) ...{'t': found.title, 'a': found.artist},
-        if (list != null) ...{
-          'heading': list.recent ? 'RECENTLY PLAYED' : 'TRY ONE OF THESE',
-          'rows': [for (final s in list.songs) {'n': s.number, 't': s.title, 'a': s.artist}],
-        },
-      };
-    } else if (next != null) {
-      now = {'kind': 'next', 'singer': next.singer, 'title': next.title, 'artist': next.artist};
-    } else if (_count.value > 0) {
-      now = {'kind': 'count', 'n': _count.value};
-    } else if (_loading) {
-      now = {'kind': 'wait', 'title': song.title, 'artist': song.artist};
-    } else {
-      now = {'kind': 'none'};
+  /// What the screen does at each step of a song.
+  void _moment(PartyMoment moment) {
+    if (moment == PartyMoment.ended) return _infoTimer?.cancel();
+    if (!mounted) return;
+    switch (moment) {
+      case PartyMoment.opening:
+        _touched();
+        _chrome = true;
+        _armHide();
+      case PartyMoment.opened:
+        _startInfo();
+        if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue)) _rotateBgv();
+        _bgvDue = false;
+      case PartyMoment.singing:
+        _armHide();
+      case PartyMoment.score:
+        _chrome = true;
+        _armHide();
+      case PartyMoment.ended:
     }
-    // The video behind the words here plays behind them there too (a picture of this phone's does not go: the TV has its own).
-    unawaited(tv.tellVideo(backdrop.kind == BackdropKind.video ? backdrop.path : null));
+  }
+
+  /// The TV is told what the stage shows.
+  void _mirror() {
+    if (!mounted || _tv.engine == null) return;
     String line(String path) {
       final s = _byPath[path];
       final by = _res.singerOf(path);
       return '${s == null ? path.split(RegExp(r'[\\/]')).last : '${padNumber(s.number)}  –  ${s.title}'}${by == null ? '' : '  ($by)'}';
     }
 
-    final queue = (song?.title, [for (final p in _res.items) line(p)]);
-    final waiting = queue.toString();
-    if (waiting != _mirroredQueue) {
-      _mirroredQueue = waiting;
-      tv.tellQueue(queue.$1, queue.$2);
-    }
-    final key = now.toString();
-    if (key == _mirrored) return;
-    _mirrored = key;
-    tv.tellParty(now);
+    _tv.show(
+      partyOnTv(_flow, typed: _digits.value, found: _typed, list: _suggest.value),
+      // The video behind the words here plays behind them there too (a picture of this phone's does not go: the TV has its own).
+      video: backdrop.kind == BackdropKind.video ? backdrop.path : null,
+      title: _flow.song?.title,
+      waiting: [for (final p in _res.items) line(p)],
+    );
   }
 
-  /// The sound goes to a TV (or comes back to this phone). The song being sung finishes where it is; the next ones use the new sound.
+  /// The sound goes to a TV, or comes back to this phone. The song being sung goes on here; the next ones use the new sound.
   Future<void> _toTv() async {
     final connect = widget.connectTv;
     if (connect == null) return;
-    final old = _tvEngine;
-    if (old != null) {
-      old.tellParty({'kind': 'none'});
-      _engine = widget.engine;
-      unawaited(_tvAsks?.cancel());
-      unawaited(_carryOnFrom(old));
-      unawaited(old.release());
-      if (mounted) setState(() {});
-      _say('Songs play on this phone again.');
-      return;
-    }
+    if (_tv.engine != null) return _tv.letGo();
     final tv = await connect(context);
     if (tv == null || !mounted) {
       await tv?.release();
       return;
     }
-    _useTv(tv);
-  }
-
-  /// Songs are sung on [tv] from now on.
-  void _useTv(TvKaraokeEngine tv) {
-    setState(() => _engine = tv);
-    _mirrored = null;
-    _mirroredQueue = null;
-    unawaited(_tvAsks?.cancel());
-    _tvAsks = tv.asks.listen(_tvAsked);
-    _say('Songs will play on ${tv.tv}.');
-    unawaited(tv.lost.then((_) {
-      if (!mounted || !identical(_engine, tv)) return;
-      setState(() => _engine = widget.engine);
-      _say('The TV went away. Songs play on this phone again.');
-      unawaited(_carryOnFrom(tv));
-    }));
-    _mirror();
+    _tv.use(tv);
   }
 
   /// What was pressed on the TV's remote that only the party can do.
   void _tvAsked(String what) {
     switch (what) {
       case 'next':
-        unawaited(_stopButton());
+        unawaited(_flow.stop());
       case 'tempoUp':
-        unawaited(_tempo(1));
+        unawaited(_flow.tempo(1));
       case 'tempoDown':
-        unawaited(_tempo(-1));
+        unawaited(_flow.tempo(-1));
       case 'keyUp':
-        unawaited(_key(1));
+        unawaited(_flow.key(1));
       case 'keyDown':
-        unawaited(_key(-1));
+        unawaited(_flow.key(-1));
     }
-  }
-
-  /// The song being sung on [tv] (which is gone, or let go) goes on from this phone, from where it was.
-  Future<void> _carryOnFrom(KaraokeEngine tv) async {
-    final old = _session;
-    // One still being got ready finds out by itself (see [_begin]); one that has ended needs nothing.
-    if (old == null || !identical(old.engine, tv) || old.loading || _finishing) return;
-    await _carryOn(old);
-  }
-
-  Future<void> _carryOn(KaraokeSession old) async {
-    final run = _run;
-    final paused = !old.playing && old.error == null;
-    final session = KaraokeSession(engine: widget.engine, file: old.file)
-      ..key = old.key
-      ..tempo = old.tempo;
-    _follow(session);
-    _session = session;
-    final at = old.tick;
-    old.dispose();
-    try {
-      await session.start(await widget.store.choice(), fromTick: at);
-      if (paused && mounted && run == _run && identical(_session, session)) await session.togglePlay();
-    } catch (_) {
-      // It could not go on here either: Stop moves on to the next song.
-    }
-    if (mounted) setState(() {});
   }
 
   KaraokeReservations get _res => widget.reservations;
@@ -320,21 +257,22 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _syncRotation();
     _armHide();
     _digits.addListener(_touched);
-    for (final shown in [_digits, _announcing, _count, _suggest]) {
+    _flow.addListener(_redraw);
+    for (final shown in [_digits, _flow.announcing, _flow.count, _suggest]) {
       shown.addListener(_mirror);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final tv = mounted ? widget.linkedTv?.call() : null;
-      if (tv != null) _useTv(tv);
+      if (tv != null) _tv.use(tv);
     });
     unawaited(LyricFont.ensureLoaded());
     widget.server.hostControl = PartyHostControl(
       togglePlay: () async {
-        final s = _session;
-        if (s != null && !s.loading && _result == null) await s.togglePlay();
+        final s = _flow.session;
+        if (s != null && !s.loading && _flow.result == null) await s.togglePlay();
       },
-      stop: _stopButton,
-      playing: () => _session?.playing ?? false,
+      stop: _flow.stop,
+      playing: () => _flow.session?.playing ?? false,
     );
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _idleTick();
@@ -349,14 +287,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   void _idleTick() {
-    final waiting = _song == null && !_starting && _result == null && _digits.value.isEmpty;
+    final waiting = _flow.idle && _digits.value.isEmpty;
     if (!waiting || _rules.suggestAfter == 0) {
       _touched();
       return;
     }
     if (_suggest.value != null) return;
     if (++_idle < _rules.suggestAfter) return;
-    final recent = _rules.suggestRecent ? [for (final p in _recent) if (_byPath[p] != null) _byPath[p]!] : <PartySong>[];
+    final recent = _rules.suggestRecent ? [for (final p in _flow.recent) if (_byPath[p] != null) _byPath[p]!] : <PartySong>[];
     final rows = ((MediaQuery.sizeOf(context).height - 330) / 42).floor().clamp(3, 8);
     if (recent.isNotEmpty) {
       _suggest.value = (songs: recent.take(rows).toList(), recent: true);
@@ -373,40 +311,19 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.removeListener(_changed);
     widget.server.hostControl = null;
     _idleTimer?.cancel();
-    _revealTimer?.cancel();
-    _cheerTimer?.cancel();
-    unawaited(_cheerSound?.dispose());
-    unawaited(_tvAsks?.cancel());
-    _announcing.dispose();
     _suggest.dispose();
     _digits.removeListener(_touched);
     _chromeTimer?.cancel();
     _toastTimer?.cancel();
     _infoTimer?.cancel();
     _info.dispose();
-    _count.dispose();
     _rotateTimer?.cancel();
     unawaited(_voice?.dispose());
-    unawaited(_scoreSound?.dispose());
-    _advance?.cancel();
-    final s = _session;
-    if (s != null) {
-      _rules.cancelSong();
-      unawaited(s.engine.stop().catchError((_) {}));
-      s.dispose();
-    }
-    // The TV is let go even with nothing being sung.
-    final tv = _tvEngine;
-    if (tv != null) {
-      tv.tellParty({'kind': 'none'});
-      unawaited(tv.release());
-    }
-    widget.onNow?.call(null);
+    _flow.dispose();
+    _tv.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     _digits.dispose();
-    _now.dispose();
-    _position.dispose();
     if (!_awake.isCompleted) _awake.complete();
     super.dispose();
   }
@@ -415,7 +332,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (!mounted) return;
     setState(() {});
     _syncRotation();
-    _autoStart();
+    _flow.autoStart();
     _mirror();
   }
 
@@ -440,7 +357,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         Duration(seconds: now.$2),
         (_) {
           // With nothing playing the picture changes at once; during a song it waits.
-          if (_song == null) {
+          if (_flow.song == null) {
             _rotateBgv();
           } else {
             _bgvDue = true;
@@ -478,18 +395,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     );
   }
 
-  bool _starting = false;
-
-  /// Counts the songs started and stopped: one that is still being got ready when this moves on gives up.
-  int _run = 0;
-
-  /// Nothing is being sung and a song is waiting (it was just reserved): it plays at once.
-  void _autoStart() {
-    if (_song != null || _starting || _result != null) return;
-    final next = _res.next;
-    if (next != null) unawaited(_startSong(next));
-  }
-
   String? _toast;
   Timer? _toastTimer;
 
@@ -509,11 +414,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _digits.value.isEmpty ? null : _byNumber[int.parse(_digits.value)];
 
   VoiceNumbers? _voice;
-  ScoreSound? _scoreSound;
 
   /// Nothing is playing, being scored or waiting.
   bool get _quiet =>
-      _song == null && !_starting && _result == null && _res.isEmpty;
+      _flow.idle && _res.isEmpty;
 
   void _press(String d) {
     // Six digits show; a seventh pushes the first one out (1234567 shows 234567).
@@ -550,7 +454,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       return false;
     }
     // With nothing playing and nothing waiting, the song does not wait: it plays.
-    if (_song == null && !_starting && _result == null && _res.isEmpty) {
+    if (_flow.idle && _res.isEmpty) {
       _res.reserve(song.path, by: host);
       _rules.addSinger(host);
       _say('Playing ${song.title}.');
@@ -570,57 +474,31 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   Future<void> _playButton() async {
-    final s = _session;
-    if (s != null && !s.loading && !s.done && _result == null) {
+    final s = _flow.session;
+    if (s != null && !s.loading && !s.done && _flow.result == null) {
       return s.togglePlay();
     }
     final song = _typed;
     if (song != null) {
       _digits.value = '';
-      return _startSong(song.path);
+      return _flow.start(song.path);
     }
     if (_digits.value.isNotEmpty) {
       return _say('There is no song ${_digits.value}.');
     }
     // A second tap while a song is being got ready does not take the next one too.
-    if (_starting) return;
+    if (_flow.starting) return;
     final next = _res.next;
     if (next == null) {
       return _say('Type a song number, or reserve songs first.');
     }
-    await _startSong(next);
-  }
-
-  /// Stop ends the song being sung (no score) and the next reserved one starts; with none waiting the select screen comes back.
-  Future<void> _stopButton() async {
-    _advance?.cancel();
-    if (_session == null && _result == null && !_starting) return;
-    // Waiting for the score: it shows now. On the score card it just goes on.
-    if (_pending != null) return _reveal(_pending);
-    if (_result != null) return _afterScore();
-    final run = ++_run;
-    _starting = false;
-    _rules.cancelSong();
-    await _teardown();
-    // Another song was started meanwhile.
-    if (run != _run) return;
-    if (mounted) {
-      setState(() {
-        _result = null;
-        _song = null;
-        _loading = false;
-        _lines = const [];
-      });
-    }
-    _now.value = null;
-    widget.onNow?.call(null);
-    _autoStart();
+    await _flow.start(next);
   }
 
   Future<void> _list() => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _startSong),
+    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _flow.start),
   );
 
   Future<void> _background() async {
@@ -639,273 +517,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     } else {
       unawaited(reloadBackdrop());
     }
-  }
-
-  // ---- singing ----
-
-  Future<void> _teardown() async {
-    _revealTimer?.cancel();
-    _pending = null;
-    _infoTimer?.cancel();
-    if (mounted) {
-      _count.value = 0;
-      _announcing.value = null;
-    }
-    final s = _session;
-    _session = null;
-    if (s == null) return;
-    // Gone first, so a song still being got ready does not start after it was stopped. It is stopped where it plays: a TV may
-    // have been connected since.
-    s.dispose();
-    try {
-      await s.engine.stop();
-    } catch (_) {}
-  }
-
-  Future<void> _startSong(String path) async {
-    final run = ++_run;
-    _starting = true;
-    try {
-      await _begin(path, run);
-    } finally {
-      if (run == _run) _starting = false;
-    }
-    // A song that could not be opened leaves the stage empty: the next one waiting is tried.
-    if (mounted && run == _run && _song == null) _autoStart();
-  }
-
-  Future<void> _begin(String path, int run) async {
-    _advance?.cancel();
-    _revealTimer?.cancel();
-    _pending = null;
-    final reserved = _res.items.contains(path);
-    final who = reserved
-        ? (_res.singerOf(path) ?? _rules.hostName)
-        : _rules.hostName;
-    _res.forget(path);
-    if (_session != null) _rules.cancelSong();
-    await _teardown();
-    if (!mounted || run != _run) return;
-    _skippedMs = 0;
-    _lastMs = 0;
-    _recent
-      ..remove(path)
-      ..insert(0, path);
-    if (_recent.length > 20) _recent.removeLast();
-    _touched();
-    final song = _byPath[path];
-    final title = song?.title ?? path.split(RegExp(r'[\\/]')).last;
-    setState(() {
-      _song =
-          song ?? PartySong(number: 0, title: title, artist: '', path: path);
-      _result = null;
-      _error = null;
-      _loading = true;
-      _finishing = false;
-      _lines = const [];
-      _chrome = true;
-    });
-    _mirror();
-    _armHide();
-    _position.value = 0;
-    try {
-      final bytes = await readSongBytes(path);
-      final file = MidiFile.parse(
-        Uint8List.fromList(bytes),
-        fallbackTitle: title,
-      );
-      if (!mounted || run != _run) return;
-      final session = KaraokeSession(engine: _engine, file: file);
-      // Where this song (or this singer) was left, in key and speed.
-      final mem = await KeyMemory.recall(_rules.keyMemory, song: path, singer: who);
-      if (!mounted || run != _run) return;
-      if (mem != null) {
-        session.key = mem.key;
-        session.tempo = mem.tempo.clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh);
-      }
-      _lines = [
-        for (final l in file.lines)
-          StageLine([
-            for (final w in l.words)
-              StageWord((file.secondsAt(w.tick) * 1000).round(), w.text),
-          ]),
-      ];
-      _follow(session);
-      _session = session;
-      _rules.startSong(title: title, singer: who);
-      _startInfo();
-      if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue)) _rotateBgv();
-      _bgvDue = false;
-      _now.value = (title: title, singer: who);
-      widget.onNow?.call(path);
-      setState(() {});
-      final choice = await widget.store.choice();
-      if (_rules.announce) {
-        _announcing.value = (singer: who, title: title, artist: song?.artist ?? '');
-        if (_rules.announceSpeak) unawaited((widget.speak ?? sayAloud)('Next up: $who, $title'));
-        await Future<void>.delayed(widget.announceFor);
-        if (!mounted || !identical(_session, session)) return;
-        _announcing.value = null;
-      }
-      if (_rules.countdown) {
-        for (var n = 3; n >= 1; n--) {
-          if (!mounted || !identical(_session, session)) return;
-          _count.value = n;
-          await Future<void>.delayed(const Duration(seconds: 1));
-        }
-        _count.value = 0;
-        if (!mounted || !identical(_session, session)) return;
-      }
-      final sound = session.engine;
-      if (sound is TvKaraokeEngine) sound.song = (title: title, artist: song?.artist ?? '');
-      await session.start(choice);
-      if (!mounted || !identical(_session, session)) return;
-      // The TV went away while the song was being got ready.
-      if (sound is TvKaraokeEngine && sound.isLost && session.error != null) await _carryOn(session);
-      if (!mounted || run != _run) return;
-      _armHide();
-    } on MidiFormatException catch (e) {
-      if (run != _run) return;
-      _error = e.message;
-      await _failed();
-    } catch (_) {
-      if (run != _run) return;
-      _error = 'That song could not be opened.';
-      await _failed();
-    }
-    if (mounted && run == _run) {
-      setState(() => _loading = false);
-      _mirror();
-      if (_session case final s?) _tvEngine?.tellKey(s.key);
-    }
-  }
-
-  /// The stage follows [session]: where the song is, and when it has ended.
-  void _follow(KaraokeSession session) {
-    session.addListener(() {
-      if (!identical(_session, session)) return;
-      final at = (session.file.secondsAt(session.tick) * 1000).round();
-      if (at - _lastMs > 2500 && _lastMs > 0) _skippedMs += at - _lastMs;
-      _lastMs = at;
-      _position.value = at;
-      if (session.done && !_finishing) {
-        _finish();
-      } else if (_rules.endAtWords && !_finishing && session.playing && _lines.isNotEmpty && _lines.last.words.isNotEmpty) {
-        // The last words were sung a while ago: the rest of the file is only silence or a tail.
-        final lastWord = _lines.last.words.last.ms;
-        if (_position.value > lastWord + widget.endGrace.inMilliseconds) {
-          _finish();
-          unawaited(session.stop());
-        }
-      }
-    });
-  }
-
-  Future<void> _failed() async {
-    _rules.cancelSong();
-    await _teardown();
-    _now.value = null;
-    widget.onNow?.call(null);
-    if (mounted) {
-      setState(() => _song = null);
-      _say(_error ?? 'That song could not be played.');
-    }
-  }
-
-  /// The song ended: it is scored, then the next one follows.
-  void _finish() {
-    _finishing = true;
-    _infoTimer?.cancel();
-    final sung = _lines.isEmpty || _lines.last.words.isEmpty ? 0 : _lines.last.words.last.ms;
-    final stay = sung <= 0 ? 1.0 : (1 - _skippedMs / sung).clamp(0.0, 1.0);
-    final result = _rules.finishSong(stay: stay);
-    _now.value = null;
-    widget.onNow?.call(null);
-    // The score card comes a moment after the song ends (the setting), so the last words can be taken in.
-    if (result == null || _rules.scoreDelay == 0) {
-      _reveal(result);
-    } else {
-      _pending = result;
-      _revealTimer?.cancel();
-      _revealTimer = Timer(Duration(seconds: _rules.scoreDelay), () => _reveal(result));
-    }
-  }
-
-  SongResult? _pending;
-  Timer? _revealTimer;
-
-  /// The score card shows (with its sound), and the wait for the next song starts.
-  void _reveal(SongResult? result) {
-    _revealTimer?.cancel();
-    _pending = null;
-    if (!mounted) return;
-    setState(() {
-      _result = result;
-      _chrome = true;
-    });
-    _armHide();
-    _mirror();
-    if (result != null) unawaited((widget.playScore ?? (_scoreSound ??= ScoreSound()).play)());
-    _cheerTimer?.cancel();
-    // A good score is cheered once the number has counted up.
-    if (result != null && result.score >= 80) {
-      _cheerTimer = Timer(widget.cheerAfter, () => unawaited((widget.playCheer ?? (_cheerSound ??= ScoreSound(source: cheerSounds)).play)()));
-    }
-    _advance?.cancel();
-    _advance = Timer(
-      result == null ? const Duration(milliseconds: 1500) : widget.afterScore,
-      _afterScore,
-    );
-  }
-
-  Future<void> _afterScore() async {
-    if (!mounted) return;
-    _advance?.cancel();
-    _cheerTimer?.cancel();
-    unawaited(_scoreSound?.stop());
-    unawaited(_cheerSound?.stop());
-    final next = _res.next;
-    if (next != null) {
-      await _startSong(next);
-      return;
-    }
-    await _teardown();
-    if (mounted) {
-      setState(() {
-        _result = null;
-        _song = null;
-        _lines = const [];
-      });
-    }
-  }
-
-  Future<void> _key(int delta) async {
-    final s = _session;
-    if (s != null && !s.loading) {
-      await s.setKey(s.key + delta);
-      _tvEngine?.tellKey(s.key);
-      _rememberKey(s);
-    }
-  }
-
-  /// The key and speed of the song being sung are kept for next time (as the setting says).
-  void _rememberKey(KaraokeSession s) {
-    final song = _song;
-    if (song == null) return;
-    unawaited(KeyMemory.save(_rules.keyMemory, song: song.path, singer: _rules.singerNow ?? _rules.hostName, key: s.key, tempo: s.tempo));
-  }
-
-  Future<void> _tempo(int delta) async {
-    final s = _session;
-    if (s == null || s.loading) return;
-    final steps = ((s.tempo - 1) / 0.05).round() + delta;
-    await s.setTempo(
-      (1 + steps * 0.05).clamp(
-        KaraokeSession.tempoLow,
-        KaraokeSession.tempoHigh,
-      ),
-    );
-    _rememberKey(s);
   }
 
   // ---- the screen ----
@@ -967,7 +578,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// The host says the song being sung is wrong: it goes to the list of reported songs.
   void _report(String reason) {
-    final song = _song;
+    final song = _flow.song;
     if (song == null) return;
     unawaited(SongReports.instance.add(by: _rules.hostName, number: song.number, title: song.title, artist: song.artist, reason: reason));
     _say('Thanks, "${song.title}" is on the list to fix.');
@@ -1002,10 +613,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       ),
     );
     if (yes != true || !mounted) return;
-    _run++;
-    _advance?.cancel();
-    _rules.cancelSong();
-    await _teardown();
+    await _flow.end();
     _res.clear();
     await widget.server.stop();
     // The night's scores are shown before everything is forgotten.
@@ -1043,7 +651,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   reservations: _res,
                   songs: widget.songs,
                   songOf: (path) => _byPath[path],
-                  now: _now,
+                  now: _flow.now,
                   onReserve: (s) => _reserve(s),
                   onEnd: _end,
                   onSounds: widget.onSounds,
@@ -1051,7 +659,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onTv: widget.connectTv == null ? null : _toTv,
                   onLists: widget.playlists == null ? null : _lists,
                   onRemote: _remote,
-                  tvName: _tvEngine?.tv,
+                  tvName: _tv.engine?.tv,
                 ),
               ),
             Expanded(child: _stage(context)),
@@ -1062,7 +670,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   listenable: Listenable.merge([
                     _res,
                     _rules,
-                    if (_session != null) _session!,
+                    if (_flow.session != null) _flow.session!,
                   ]),
                   builder: (_, __) => _keypad(),
                 ),
@@ -1084,15 +692,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   Widget _keypad() {
-    final s = _session;
+    final s = _flow.session;
     final key = s?.key ?? 0;
     final pct = s == null ? 0 : ((s.tempo - 1) * 100).round();
     return PartyKeypadPanel(
       keyText: key > 0 ? '+$key' : '$key',
       tempoText: pct == 0 ? '0' : (pct > 0 ? '+$pct%' : '$pct%'),
       canTune: s != null && !s.loading,
-      onKey: _key,
-      onTempo: _tempo,
+      onKey: _flow.key,
+      onTempo: _flow.tempo,
       onDigit: _press,
       onDelete: _delete,
       onClear: () => _digits.value = '',
@@ -1101,16 +709,16 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       onList: _list,
       onBackground: _background,
       onPlay: _playButton,
-      onStop: _stopButton,
-      playing: s != null && s.playing && _result == null,
+      onStop: _flow.stop,
+      playing: s != null && s.playing && _flow.result == null,
       listCount: _res.length,
     );
   }
 
   Widget _stage(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final s = _session;
-    final singing = _song != null;
+    final s = _flow.session;
+    final singing = _flow.song != null;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1124,31 +732,31 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           ),
         ),
         if (!singing) Center(child: _selectScreen(context, size)),
-        if (singing && _result == null) ...[
-          if (s != null && _lines.isNotEmpty)
+        if (singing && _flow.result == null) ...[
+          if (s != null && _flow.lines.isNotEmpty)
             Align(
               alignment: Alignment.bottomCenter,
               child: StageTwoLines(
-                lines: _lines,
-                position: _position,
+                lines: _flow.lines,
+                position: _flow.position,
                 dim: backdrop.dim,
                 effect: backdrop.effect,
                 hold: Duration(milliseconds: backdrop.holdMs),
                 fontScale: 1.0,
               ),
             ),
-          if (s != null && !_loading && _lines.isEmpty)
+          if (s != null && !_flow.loading && _flow.lines.isEmpty)
             const Center(
               child: PartyStroked('This song has no words in it.', size: 26),
             ),
-          if (_loading)
+          if (_flow.loading)
             const Center(child: CircularProgressIndicator(color: partyPink)),
           // The name and the artist of the song, in the middle, as it starts.
-          if (s != null && !_loading && _song != null) _intro(_song!),
+          if (s != null && !_flow.loading && _flow.song != null) _intro(_flow.song!),
           _announcement(),
           _countdown(),
         ],
-        if (_result != null) Positioned.fill(child: PartyScoreCard(result: _result!, onTap: _afterScore)),
+        if (_flow.result != null) Positioned.fill(child: PartyScoreCard(result: _flow.result!, onTap: _flow.next)),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -1237,7 +845,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Widget _topBar(BuildContext context, bool singing) {
     final showButtons = _chrome;
-    final song = _song;
+    final song = _flow.song;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1288,7 +896,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// "Next up": who sings what, before the song starts.
   Widget _announcement() => IgnorePointer(
         child: ValueListenableBuilder<({String singer, String title, String artist})?>(
-          valueListenable: _announcing,
+          valueListenable: _flow.announcing,
           builder: (_, a, __) => a == null
               ? const SizedBox.shrink()
               : Center(
@@ -1309,7 +917,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Widget _countdown() => IgnorePointer(
     child: ValueListenableBuilder<int>(
-      valueListenable: _count,
+      valueListenable: _flow.count,
       builder: (_, n, __) => n == 0
           ? const SizedBox.shrink()
           : Center(
@@ -1325,7 +933,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Widget _intro(PartySong song) => IgnorePointer(
     child: ValueListenableBuilder<int>(
-      valueListenable: _position,
+      valueListenable: _flow.position,
       builder: (_, ms, __) => AnimatedOpacity(
         key: const Key('party-intro'),
         duration: const Duration(milliseconds: 700),
@@ -1365,7 +973,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// Seconds the song has been going, less the time its name is in the middle (the line starts when that is over).
   /// 3, 2, 1 before a song (0: not counting).
-  final _count = ValueNotifier<int>(0);
   final _info = ValueNotifier<int>(-(_introMs ~/ 1000));
   Timer? _infoTimer;
 

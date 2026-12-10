@@ -22,6 +22,7 @@ import 'youtube_names.dart';
 import 'youtube_player.dart';
 import 'youtube_search.dart';
 import 'youtube_session.dart';
+import '../tv/tv_log.dart';
 
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = 'rt.youtube.key';
@@ -87,6 +88,12 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   String _key = '';
   bool _askKey = false;
   bool _playlists = false;
+
+  /// Searches look for karaoke versions.
+  bool _karaoke = false;
+
+  /// The list the songs tapped on YouTube's site are put in (null: they play).
+  String? _saveTo;
   bool _busy = false;
   bool _dim = false;
 
@@ -134,7 +141,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     if (_browser != null) return;
     final browser = _browser = (widget.browser ?? WebViewYtBrowser.new)();
     _heard
-      ..add(browser.opened.listen((id) => unawaited(_playVideo(id))))
+      ..add(browser.opened.listen((id) => unawaited(_tapped(id))))
       ..add(browser.pages.listen((p) {
         if (mounted) setState(() => _page = p);
       }));
@@ -151,6 +158,21 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     setState(() => _current = list.name);
     unawaited(_remember(list.name));
     return _play(YtRequest(videos: list.videos.take(200).toList(), start: start));
+  }
+
+  /// A video tapped on YouTube's site: it plays, or (saving songs) it goes in the list.
+  Future<void> _tapped(String id) {
+    final list = _saveTo;
+    return list == null ? _playVideo(id) : _addTo(list, id);
+  }
+
+  /// Saving songs: those tapped on the site go in a list instead of playing, so many can be picked in a row.
+  Future<void> _toggleSaving() async {
+    if (_saveTo != null) return setState(() => _saveTo = null);
+    final name = await pickYtList(context, _lists);
+    if (name == null || !mounted) return;
+    setState(() => _saveTo = name);
+    _say('Tap the songs you want. They go in "$name".');
   }
 
   /// A video from the browser.
@@ -175,7 +197,8 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
           videos = fresh;
           if (saved != null) await _keepLists(withYtList(_lists, YtList(name: saved.name, videos: fresh, playlist: id)));
         }
-      } on YtProblem catch (_) {
+      } on YtProblem catch (e) {
+        logProblem('YouTube: reading a playlist', e);
         // The player may still manage by itself, or there is a saved copy.
       }
       if (!mounted) return;
@@ -212,7 +235,9 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
   Future<void> _play(YtRequest request) async {
     try {
       await widget.beforePlaying?.call();
-    } catch (_) {}
+    } catch (e) {
+      logProblem('YouTube: stopping the music', e);
+    }
     if (!mounted) return;
     var session = _session;
     if (session == null) {
@@ -251,7 +276,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       _askKey = false;
     });
     try {
-      final found = await YouTubeSearch(_key, client: widget.client).find(text, playlists: _playlists);
+      final found = await YouTubeSearch(_key, client: widget.client).find(_karaoke && !text.toLowerCase().contains('karaoke') ? '$text karaoke' : text, playlists: _playlists);
       if (!mounted) return;
       setState(() {
         _results = found;
@@ -348,6 +373,11 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     if (id.isEmpty) return;
     final name = await pickYtList(context, _lists);
     if (name == null || !mounted) return;
+    await _addTo(name, id);
+  }
+
+  Future<void> _addTo(String name, String id) async {
+    if (!mounted) return;
     final had = _lists.where((l) => l.name == name).firstOrNull?.videos.contains(id) ?? false;
     await _keepLists(withYtVideo(_lists, name, id));
     unawaited(_names.save());
@@ -418,7 +448,8 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     try {
       final saved = await _save(ytListsFileName, exportYtLists(await SharedPreferences.getInstance(), _lists));
       if (saved && mounted) _say('Saved. Send the file to your other phone, then Import lists there.');
-    } catch (_) {
+    } catch (e) {
+      logProblem('YouTube: saving the lists', e);
       if (mounted) _say('The file could not be saved.');
     }
   }
@@ -432,7 +463,8 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       if (result == null) return _say('That is not a file of YouTube lists.');
       setState(() => _lists = result.lists);
       _say(result.taken == 1 ? '1 list imported.' : '${result.taken} lists imported.');
-    } catch (_) {
+    } catch (e) {
+      logProblem('YouTube: reading the lists', e);
       if (mounted) _say('The file could not be read.');
     }
   }
@@ -651,6 +683,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
             IconButton(tooltip: 'Previous', onPressed: () => session!.previous(), icon: const Icon(Icons.skip_previous_rounded)),
             IconButton(tooltip: 'Next', onPressed: () => session!.next(), icon: const Icon(Icons.skip_next_rounded)),
             Expanded(child: Text(session!.state.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            IconButton(key: const Key('yt-mini-add'), tooltip: 'Add to a list', onPressed: session.videoId.isEmpty ? null : () => _addVideo(session.videoId), icon: const Icon(Icons.playlist_add_rounded)),
           ]),
         ],
       ];
@@ -663,7 +696,17 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
             ChoiceChip(label: const Text('Videos'), selected: !_playlists, onSelected: (_) => setState(() => _playlists = false)),
             const SizedBox(width: 8),
             ChoiceChip(label: const Text('Playlists'), selected: _playlists, onSelected: (_) => setState(() => _playlists = true)),
-          ],
+            const SizedBox(width: 8),
+            FilterChip(key: const Key('yt-karaoke'), label: const Text('Karaoke'), selected: _karaoke, onSelected: (v) => setState(() => _karaoke = v)),
+          ] else
+            FilterChip(
+              key: const Key('yt-save-mode'),
+              avatar: const Icon(Icons.playlist_add_rounded, size: 18),
+              label: Text(_saveTo == null ? 'Save songs' : 'Saving to "$_saveTo"'),
+              selected: _saveTo != null,
+              showCheckmark: false,
+              onSelected: (_) => unawaited(_toggleSaving()),
+            ),
           // The saved lists, a tap away.
           for (final list in _lists) ...[
             const SizedBox(width: 8),

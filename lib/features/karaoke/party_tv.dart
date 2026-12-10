@@ -1,0 +1,120 @@
+/// The party's TV: which one the songs are sung on (if any), and what the stage shows there between them.
+library;
+
+import 'dart:async';
+
+import '../tv/tv_karaoke_engine.dart';
+import 'party_flow.dart';
+import 'party_server.dart';
+
+class PartyTv {
+  PartyTv({required this.onChanged, required this.onAsked, required this.onLeft, required this.say});
+
+  /// A TV was taken or let go (the screen draws its name).
+  final void Function() onChanged;
+
+  /// Something was pressed on its remote that only the party can do.
+  final void Function(String what) onAsked;
+
+  /// The songs are not sung on this one any more: the one being sung goes on from the phone.
+  final void Function(TvKaraokeEngine tv) onLeft;
+  final void Function(String text) say;
+
+  TvKaraokeEngine? _engine;
+
+  /// The TV the songs are sung on (null: this phone).
+  TvKaraokeEngine? get engine => _engine;
+
+  String? _shown;
+  String? _shownQueue;
+  StreamSubscription<String>? _asks;
+  bool _gone = false;
+
+  /// Songs are sung on [tv] from now on.
+  void use(TvKaraokeEngine tv) {
+    _engine = tv;
+    _shown = null;
+    _shownQueue = null;
+    unawaited(_asks?.cancel());
+    _asks = tv.asks.listen(onAsked);
+    onChanged();
+    say('Songs will play on ${tv.tv}.');
+    unawaited(tv.lost.then((_) {
+      if (_gone || !identical(_engine, tv)) return;
+      _engine = null;
+      onChanged();
+      say('The TV went away. Songs play on this phone again.');
+      onLeft(tv);
+    }));
+  }
+
+  /// Songs are sung on this phone again.
+  void letGo() {
+    final old = _engine;
+    if (old == null) return;
+    old.tellParty({'kind': 'none'});
+    _engine = null;
+    unawaited(_asks?.cancel());
+    onLeft(old);
+    unawaited(old.release());
+    onChanged();
+    say('Songs play on this phone again.');
+  }
+
+  /// The TV is told what the stage shows ([now], see [partyOnTv]), the video behind it and the queue: once each time they change.
+  void show(Map<String, Object?> now, {String? video, String? title, List<String> waiting = const []}) {
+    final tv = _engine;
+    if (tv == null) return;
+    unawaited(tv.tellVideo(video));
+    final queue = (title, waiting).toString();
+    if (queue != _shownQueue) {
+      _shownQueue = queue;
+      tv.tellQueue(title, waiting);
+    }
+    final shown = now.toString();
+    if (shown == _shown) return;
+    _shown = shown;
+    tv.tellParty(now);
+  }
+
+  /// The TV is let go even with nothing being sung.
+  void dispose() {
+    _gone = true;
+    unawaited(_asks?.cancel());
+    final tv = _engine;
+    if (tv == null) return;
+    tv.tellParty({'kind': 'none'});
+    unawaited(tv.release());
+  }
+}
+
+/// What the TV shows while the party is at this step: the [typed] number (and the song it [found]) and the [list] offered are those
+/// of the screen that asks to select a song.
+Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? found, ({List<PartySong> songs, bool recent})? list}) {
+  switch (flow.step) {
+    case PartyStep.score:
+      final r = flow.result!;
+      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes};
+    case PartyStep.select:
+      return {
+        'kind': 'idle',
+        if (typed.isNotEmpty) 'typed': typed,
+        if (found != null) ...{'t': found.title, 'a': found.artist},
+        if (list != null) ...{
+          'heading': list.recent ? 'RECENTLY PLAYED' : 'TRY ONE OF THESE',
+          'rows': [
+            for (final s in list.songs) {'n': s.number, 't': s.title, 'a': s.artist},
+          ],
+        },
+      };
+    case PartyStep.next:
+      final next = flow.announcing.value!;
+      return {'kind': 'next', 'singer': next.singer, 'title': next.title, 'artist': next.artist};
+    case PartyStep.count:
+      return {'kind': 'count', 'n': flow.count.value};
+    case PartyStep.opening:
+      return {'kind': 'wait', 'title': flow.song!.title, 'artist': flow.song!.artist};
+    case PartyStep.singing || PartyStep.ending:
+      return {'kind': 'none'};
+  }
+}

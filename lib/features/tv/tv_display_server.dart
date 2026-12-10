@@ -312,10 +312,14 @@ class TvDisplayServer {
     display.away = false;
     try {
       await engine.stop();
-    } catch (_) {}
+    } catch (e) {
+      logProblem('stopping the karaoke', e);
+    }
     try {
       await castPlayer?.stop();
-    } catch (_) {}
+    } catch (e) {
+      logProblem('stopping the music', e);
+    }
     display.cast = null;
     display
       ..phone = null
@@ -500,7 +504,9 @@ class TvDisplayServer {
     if (display.file != null) {
       try {
         await engine.stop();
-      } catch (_) {}
+      } catch (e) {
+        logProblem('stopping the karaoke', e);
+      }
       display
         ..file = null
         ..playing = false;
@@ -573,7 +579,9 @@ class TvDisplayServer {
     if (display.file != null) {
       try {
         await engine.stop();
-      } catch (_) {}
+      } catch (e) {
+        logProblem('stopping the karaoke', e);
+      }
       display
         ..file = null
         ..playing = false;
@@ -627,7 +635,9 @@ class TvDisplayServer {
     if (display.cast == null) return;
     try {
       await castPlayer?.stop();
-    } catch (_) {}
+    } catch (e) {
+      logProblem('stopping the music', e);
+    }
     display
       ..cast = null
       ..castLines = const []
@@ -651,7 +661,8 @@ class TvDisplayServer {
     var what = <String, Object?>{'name': name, 'lines': log.lines};
     try {
       what = await logOf?.call() ?? what;
-    } catch (_) {
+    } catch (e) {
+      logProblem('reading the log', e);
       // The lines alone will do.
     }
     _send(tvEncode(TvFrom.log, {...what, 'asked': asked}));
@@ -698,7 +709,8 @@ class TvDisplayServer {
       display.position.value = (file.secondsAt(tick) * 1000).round();
       if (moved) display.changed();
       _send(tvEncode(TvFrom.state, {'playing': s.playing, 'done': s.done, 'tick': tick, 'total': file.totalTicks}));
-    } catch (_) {
+    } catch (e) {
+      logProblem('reading where the song is', e);
       // The player is going away.
     } finally {
       _busy = false;
@@ -715,7 +727,9 @@ class TvDisplayServer {
         if (display.done) await engine.stop();
         await engine.play();
       }
-    } catch (_) {}
+    } catch (e) {
+      logProblem('play or pause', e);
+    }
   }
 
   /// Moves the song [seconds] (negative: back), from the TV's remote.
@@ -724,7 +738,9 @@ class TvDisplayServer {
     if (file == null) return;
     try {
       await engine.seek(file.tickAt(file.secondsAt(display.tick) + seconds));
-    } catch (_) {}
+    } catch (e) {
+      logProblem('skipping', e);
+    }
   }
 
   /// How many videos the TV keeps when the phone sends them.
@@ -775,7 +791,8 @@ class TvDisplayServer {
         display.bgv = file.path;
         display.changed();
       }
-    } catch (_) {
+    } catch (e) {
+      logProblem('copying the background video', e);
       // No copy: the TV plays it from the phone as it goes.
       if (asked == _bgvAsked) {
         display.bgv = url;
@@ -799,7 +816,8 @@ class TvDisplayServer {
         409 => 'That phone is busy with another TV.',
         _ => 'The phone could not reach this TV.',
       };
-    } catch (_) {
+    } catch (e) {
+      logProblem('calling the phone', e);
       return 'The phone did not answer. Open RemoteTunes on it and try again.';
     } finally {
       client.close(force: true);
@@ -810,7 +828,9 @@ class TvDisplayServer {
     if (display.file != null) {
       try {
         await engine.stop();
-      } catch (_) {}
+      } catch (e) {
+        logProblem('stopping the karaoke', e);
+      }
     }
     display
       ..file = null

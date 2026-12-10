@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
+import 'tv_log.dart';
 
 abstract class CastPlayer {
   /// Opens [url] and plays it from [startMs] (or waits there, when [play] is false).
@@ -39,7 +40,8 @@ class JustAudioCastPlayer implements CastPlayer {
     final next = AudioPlayer();
     try {
       await next.setUrl(url);
-    } catch (_) {
+    } catch (e) {
+      logProblem('getting the next song ready', e);
       unawaited(next.dispose());
       return;
     }

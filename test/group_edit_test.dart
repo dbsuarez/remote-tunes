@@ -18,6 +18,8 @@ import 'package:remote_tunes/features/music/group_info_dialog.dart';
 import 'package:remote_tunes/features/music/music_browser.dart';
 import 'package:remote_tunes/providers/library_providers.dart';
 
+import 'package:remote_tunes/core/protocol/library_models.dart' show RemoteLyrics;
+
 import 'music_widgets_test.dart' show FakeMusicSource, settleUi, song;
 
 /// A tiny MP3: an empty ID3v2.4 tag, then a few silent MPEG frames.
@@ -60,6 +62,24 @@ Song _song({
       infoEdited: false,
     );
 
+class _Lookup implements SongLookupService {
+  final asked = <String>[];
+  @override
+  Future<List<LookupMatch>> search({required String title, String artist = '', String album = '', int durationSeconds = 0}) async {
+    asked.add(title);
+    return [LookupMatch(title: title, artist: 'Real Artist', album: 'Real Album', year: 2001, genre: 'Rock')];
+  }
+
+  @override
+  Future<LookupCover?> coverFor(LookupMatch m) async => LookupCover(Uint8List.fromList([1, 2, 3]), 'jpg');
+  @override
+  Future<RemoteLyrics> lyricsFor(int songId) async => throw StateError('no lyrics for many songs');
+  @override
+  Future<void> discardLyrics(int songId) async {}
+  @override
+  Future<int> applyCover(int songId, LookupCover cover) async => 0;
+}
+
 class _NoTags implements MetadataExtractor {
   @override
   Future<ExtractedMetadata> extract(String path) async => throw UnimplementedError();
@@ -67,6 +87,39 @@ class _NoTags implements MetadataExtractor {
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+
+  for (final details in [false, true]) {
+    testWidgets('several songs: the first is looked up, and its cover goes on all of them${details ? ', with its details when asked' : ' (nothing else)'}', (tester) async {
+      tester.view.physicalSize = const Size(900, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final lookup = _Lookup();
+      GroupInfoEdit? edit;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => edit = await showGroupInfoDialog(context, [_song(title: 'One'), _song(id: 2, title: 'Two')], lookup: lookup),
+            child: const Text('go'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('group-lookup')));
+      await tester.tap(find.byKey(const Key('group-lookup')));
+      await tester.pumpAndSettle();
+      expect(lookup.asked, ['One']);
+      expect(find.byKey(const Key('keep-lyrics')), findsNothing);
+      if (details) await tester.tap(find.byKey(const Key('use-details')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('lookup-apply')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('group-save')));
+      await tester.pumpAndSettle();
+      expect(edit?.cover?.bytes, [1, 2, 3]);
+      expect(edit?.changes, details ? {'artist': 'Real Artist', 'album': 'Real Album', 'year': 2001, 'genre': 'Rock'} : isEmpty);
+    });
+  }
 
   group('the library change', () {
     late AppDatabase db;

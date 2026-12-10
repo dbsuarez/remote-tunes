@@ -5,7 +5,7 @@ Written 2026-12-10, at v1.0.96 plus the TV changes that are not committed yet. N
 **Since then (for v1.0.97):** A1 to A6 and A9 are fixed, and the two build folders are git-ignored. A1 and A5 still need a try on real devices.
 Also done: A7, B1 to B4, C4 to C7, the send-log button (E2), the old-Android comment and the stale docs. **B5 is left as it is:** when GitHub's
 own limit is reached the update is found another way, which has no checksum; refusing it would stop updates, and Android checks the
-signature anyway. C1 and the packages wait until 1.0.97 has been tried.
+signature anyway. The packages wait until 1.0.97 has been tried.
 
 **How to read it.** *Confirmed* means the code path was read from start to end and the fault is there. *Likely* means the code
 points that way but only a real device can prove it. Nothing here was reproduced on a phone or TV.
@@ -137,5 +137,5 @@ Good as it is: the host page needs its own secret, guest names are not put into 
 
 1. **1.0.97, TV and party fixes:** A1 to A6 and A9, with the uncommitted TV work.
 2. **Real test** on the Mi Box; settle A1 and A8.
-3. **1.0.98:** A7, B1, the send-log button (E2), C2 for the TV.
-4. **Then** C1, before any more party features.
+3. **1.0.98:** A7, B1, the send-log button (E2), C2 for the TV. *Done; C2 also covers YouTube and the party.*
+4. **Then** C1, before any more party features. *Done in 1.0.98: `party_flow.dart` and `party_tv.dart`, behind the party rehearsal test.*

@@ -28,15 +28,19 @@ Future<LookupChoice?> showSongLookup(
   BuildContext context, {
   required SongLookupService lookup,
   required RemoteSong song,
+  int songs = 1,
 }) {
   return showDialog<LookupChoice>(
     context: context,
-    builder: (_) => SongLookupDialog(lookup: lookup, song: song),
+    builder: (_) => SongLookupDialog(lookup: lookup, song: song, songs: songs),
   );
 }
 
 class SongLookupDialog extends StatefulWidget {
-  const SongLookupDialog({super.key, required this.lookup, required this.song});
+  const SongLookupDialog({super.key, required this.lookup, required this.song, this.songs = 1});
+
+  /// How many songs what is found is for ([song] is the first of them): more than one, and only the cover is offered unless asked.
+  final int songs;
 
   final SongLookupService lookup;
   final RemoteSong song;
@@ -49,7 +53,8 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
   List<LookupMatch>? _matches;
   String? _matchError;
   int _selected = 0;
-  bool _useDetails = true;
+  late bool _useDetails = !_many;
+  bool get _many => widget.songs > 1;
 
   bool _coverLoading = false;
   LookupCover? _cover;
@@ -63,7 +68,11 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
   void initState() {
     super.initState();
     _searchDetails();
-    _searchLyrics();
+    if (_many) {
+      _lyricsLoading = false;
+    } else {
+      _searchLyrics();
+    }
   }
 
   Future<void> _searchDetails() async {
@@ -185,7 +194,7 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
               .toList();
 
     return AlertDialog(
-      title: const Text('Look up this song'),
+      title: Text(_many ? 'Look up "${widget.song.title}"' : 'Look up this song'),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -222,7 +231,7 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
                             onChanged: (v) {
                               setState(() {
                                 _selected = v ?? 0;
-                                _useDetails = true;
+                                _useDetails = !_many || _useDetails;
                               });
                               _loadCover();
                             },
@@ -260,8 +269,8 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
                             dense: true,
                             controlAffinity: ListTileControlAffinity.leading,
                             title: const Text('Use these details'),
-                            subtitle: const Text(
-                              'Fills in the title, artist, album and track number',
+                            subtitle: Text(
+                              _many ? 'The artist, album, year and genre, on all ${widget.songs} songs' : 'Fills in the title, artist, album and track number',
                             ),
                             value: _useDetails,
                             onChanged: (v) =>
@@ -309,8 +318,8 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
                                 controlAffinity:
                                     ListTileControlAffinity.leading,
                                 title: const Text('Use this cover'),
-                                subtitle: const Text(
-                                  'For every song of this album',
+                                subtitle: Text(
+                                  _many ? 'On all ${widget.songs} songs' : 'For every song of this album',
                                 ),
                                 value: _useCover,
                                 onChanged: (v) =>
@@ -320,7 +329,7 @@ class _SongLookupDialogState extends State<SongLookupDialog> {
                           ],
                         ),
                 ),
-              _section(
+              if (!_many) _section(
                 theme,
                 'Lyrics',
                 _lyricsLoading
