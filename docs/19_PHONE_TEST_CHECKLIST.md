@@ -26,7 +26,7 @@ On the second phone: menu > *Use this phone as a TV screen*, and hold it sideway
 - [ ] **14. Connect:** cast from the main phone, type the four digits: the TV's Home shows.
 - [ ] **15. Music on it:** title, cover, queue and lyrics: nothing is cut off at the edges.
 - [ ] **16. A party on it:** reserve two songs: *Select a Song*, *Next up*, the words, the score, the next song.
-- [ ] **17. Lock the main phone** for two minutes during a song, unlock, pause, play: it goes on.
+- [ ] **17. Lock the main phone** for two minutes during a song, unlock, pause, play: it goes on. (The first time you connect, the phone asks about running when locked: choose *Continue*, then *Allow*.) If it still drops, press *Send log* on the TV right after.
 - [ ] **18. Let the TV go** in the middle of a song: the song goes on from the main phone.
 - [ ] **19. Tube-oke list on it:** a video starts, not only the YouTube logo.
 
@@ -411,7 +411,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **In-sync holds its place:** crossfade on, press **Next** a few times: the computer starts each song once, without jumping back. If it ever keeps jumping back or the phone's time stands still, copy Settings > Diagnostics.
 
 - [ ] **Where should the music play? (phone):** the icon at the top lists This phone, A computer, A TV, Another phone, and the switch. With a computer playing in-sync, tap *This phone*: the sound comes back to the phone, still playing, and the web page becomes the remote. With a TV: the icon turns into a TV; *This phone* brings it back.
-- [ ] **TV survives a break** (second phone as the TV screen, both on this version): cast a song, lock the phone for two minutes: still playing; unlock, pause, play: carries on. Turn the phone's Wi-Fi off for about 10 s and on: the TV shows *Looking for the phone…* and then it is steerable again. Off for over 90 s: the TV goes to its waiting page.
+- [ ] **TV survives a break** (second phone as the TV screen, both on this version): cast a song, lock the phone for two minutes: still playing; unlock, pause, play: carries on. Turn the phone's Wi-Fi off for about 10 s and on: the TV shows *Looking for the phone…* and then it is steerable again. Off for over 6 min: the TV goes to its waiting page.
 - [ ] **Same on github.io** (after a push): connect by room code, **Playing on** icon > in-sync, then *Open the player*. Then ⋮ > *Back to the web page*.
 - [ ] **Web crossfade, in-sync** (phone's Crossfade on, 3 s or more, listen on the computer): press Next and Previous: one song fades into the other. Let a song end: the same, and the new song does not start over or jump a moment later. Near the end of a song, pause on the phone, or seek back: the computer follows the phone.
 - [ ] **Web crossfade, standalone:** ⋮ > *Crossfade* > 5 seconds. Press Next, and let a song end. Pause in the middle of a fade: silence at once. *Off*: songs change as before.
@@ -432,7 +432,7 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Karaoke from the TV remote:** Karaoke tab on the TV: search, pick a song, reserve; it sings on the TV with the phone's songs; the waiting list shows on the TV; Back leaves the song.
 - [ ] **Videos on the TV:** with *Background videos on the TV* on, a video plays behind the words (streamed from the phone; with *Send the videos to the TV* on, the first time takes longer, then it needs no Wi-Fi).
 - [ ] **Connect to my phone** (from the TV's waiting page, a TV that was paired before): the phone asks and links.
-- [ ] **Pause on a karaoke song** (phone, and on the TV): it carries on from the same place, not from the start. Lock the phone while it is linked to a TV: the link survives or comes back (90 s on the TV, 60 s on the phone).
+- [ ] **Pause on a karaoke song** (phone, and on the TV): it carries on from the same place, not from the start. Lock the phone while it is linked to a TV: the link survives or comes back (6 min on the TV, up to 5 min on the phone).
 
 ## 25. Version 1.0.93 to 1.0.94: party night extras (not tried on a phone yet)
 - [ ] **Stop (keypad):** while a song plays with another reserved, Stop ends it (no score) and the next starts; with none waiting the select screen comes back.

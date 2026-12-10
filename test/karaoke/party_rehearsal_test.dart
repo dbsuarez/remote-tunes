@@ -87,6 +87,10 @@ class _TvMusic implements CastPlayer {
   @override
   Future<void> stop() async => playing = false;
   @override
+  bool get broken => false;
+  @override
+  Future<void> reload({int startMs = 0, bool play = true}) async {}
+  @override
   Future<void> dispose() async {}
 }
 

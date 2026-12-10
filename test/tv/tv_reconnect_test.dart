@@ -18,6 +18,9 @@ class _Network {
   final _sockets = <Socket>[];
   bool down = false;
 
+  /// What the phone sends is lost, and it does not know.
+  bool mute = false;
+
   int get port => _server.port;
 
   Future<void> start() async {
@@ -29,7 +32,9 @@ class _Network {
       }
       final to = await Socket.connect(InternetAddress.loopbackIPv4, target);
       _sockets.addAll([from, to]);
-      from.listen(to.add, onError: (_) {}, onDone: to.destroy);
+      from.listen((d) {
+        if (!mute) to.add(d);
+      }, onError: (_) {}, onDone: to.destroy);
       to.listen(from.add, onError: (_) {}, onDone: from.destroy);
     });
   }
@@ -162,6 +167,35 @@ void main() {
     await until(() => tv.display.file != null && tvEngine.playing, 'sent again and playing');
     expect(tvEngine.calls, contains('seek 480'));
     expect(before, 1);
+  });
+
+  test('a locked phone is given more time than one that is looked at', () async {
+    await open();
+    TvLink.inView = () => false;
+    addTearDown(() => TvLink.inView = () => true);
+    final p = await phone(giveUpAfter: const Duration(milliseconds: 200));
+    await p.load(song().bytes);
+    net.down = true;
+    net.cut();
+    await rest(800);
+    expect(p.isLost, isFalse);
+    net.down = false;
+    await until(() => !tv.display.away, 'back');
+    expect(p.isLost, isFalse);
+  });
+
+  test('a song sent into a line that was already dead is sent again', () async {
+    await open();
+    final p = await phone();
+    await p.load(song().bytes);
+    net.mute = true;
+    p.link.send('load', {'bytes': 'bG9zdA=='});
+    await rest(100);
+    final before = loads();
+    net.mute = false;
+    net.cut();
+    await until(() => loads() > before, 'sent again');
+    expect(p.isLost, isFalse);
   });
 
   test('Back on the TV is a goodbye: the phone does not take the TV again', () async {

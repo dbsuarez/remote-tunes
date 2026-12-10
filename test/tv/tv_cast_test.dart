@@ -157,6 +157,15 @@ class _CastPlayer implements CastPlayer {
   }
 
   @override
+  bool broken = false;
+
+  @override
+  Future<void> reload({int startMs = 0, bool play = true}) async {
+    calls.add('reload @$startMs ${play ? 'play' : 'wait'}');
+    broken = false;
+  }
+
+  @override
   Future<void> dispose() async {}
 }
 
@@ -364,6 +373,11 @@ void main() {
     // Pause on the phone: the TV pauses.
     engine.emit(engine.state.copyWith(isPlaying: false, positionSeconds: 6));
     await until(() => !tvPlayer.playing);
+    // The song stopped coming (the phone was asleep): the next word of the phone has it fetched again, from where it is.
+    tvPlayer.broken = true;
+    engine.emit(engine.state.copyWith(isPlaying: true, positionSeconds: 6));
+    await until(() => tvPlayer.calls.contains('reload @6000 play'));
+    engine.emit(engine.state.copyWith(isPlaying: false, positionSeconds: 6));
     // A jump on the phone: the TV moves.
     engine.emit(engine.state.copyWith(isPlaying: false, positionSeconds: 100));
     await until(() => tvPlayer.positionMs == 100000);

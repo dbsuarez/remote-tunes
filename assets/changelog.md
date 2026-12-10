@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.100 — The TV stays connected
+
+- **Locking the phone no longer ends the TV link:** the first time you connect a TV, the phone asks if RemoteTunes may run when locked. Choose *Allow* (also in Settings > *Keep running when locked*).
+- **After a break:** the phone keeps trying for up to five minutes while it is locked, and the TV waits for it. Music that stopped coming is fetched again from the same place, and a song chosen during the break is not lost.
+- **Send log** now shows when the phone was locked or stopped by Android.
+
 ## 1.0.99 — Safer backups, TV screens that fit
 
 - **Backup holds more:** Tube-oke lists, karaoke playlists, remembered keys, party and karaoke settings, and the genre, year, album artist and composer you typed. **Make a new backup after updating**; older ones do not have these.

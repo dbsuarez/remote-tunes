@@ -6,6 +6,7 @@ import 'dart:convert';
 /// Phone to TV.
 class TvTo {
   TvTo._();
+  // cast, castStop, load and stop also carry `serial`, a count (see `TvLink`).
   static const hello = 'hello'; // name, pin or token
   static const load = 'load'; // bytes (base64), title, artist, look (l, e, h, d: how the words are shown, see `tvLook`)
   static const play = 'play';
@@ -41,7 +42,7 @@ class TvTo {
 /// TV to phone.
 class TvFrom {
   TvFrom._();
-  static const welcome = 'welcome'; // token, tv, holds (waits for a phone whose line broke), kept (still has what it was playing)
+  static const welcome = 'welcome'; // token, tv, holds (waits for a phone whose line broke), kept (still has what it was playing), heard (the `serial` of the last change it heard)
   static const bye = 'bye'; // the TV ends it on purpose: do not come back
   static const denied = 'denied'; // why
   static const loaded = 'loaded';
@@ -63,6 +64,9 @@ const phoneServiceType = '_remotetunes-phone._tcp';
 
 /// The port a TV tries first (another is taken when it is busy).
 const tvPort = 8766;
+
+/// How often each side asks the other if it is there; no answer by the next time means the line is dead.
+const tvPingEvery = Duration(seconds: 15);
 
 String tvEncode(String kind, [Map<String, Object?> data = const {}]) => jsonEncode({'t': kind, ...data});
 

@@ -130,7 +130,7 @@ class TvDisplayServer {
     this.wrongWait = const Duration(seconds: 5),
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
-    this.holdFor = const Duration(seconds: 90),
+    this.holdFor = const Duration(minutes: 6),
   })  : log = log ?? TvLog.instance,
         _newPin = newPin ?? _randomPin,
         pin = (newPin ?? _randomPin)();
@@ -190,6 +190,9 @@ class TvDisplayServer {
 
   /// The token of the phone that is connected or waited for.
   String? _token;
+
+  /// The `serial` of the last change that phone made here (null: none, or it is an older version).
+  num? _heard;
   bool _busy = false;
   int _wrong = 0;
   late final Set<String> _tokens = tokens ?? <String>{};
@@ -203,7 +206,7 @@ class TvDisplayServer {
     FutureOr<Response> handler(Request request) {
       final info = request.context['shelf.io.connection_info'];
       final remote = info is HttpConnectionInfo ? info.remoteAddress.address : '';
-      return webSocketHandler((WebSocketChannel channel, String? _) => _connected(channel, remote), pingInterval: const Duration(seconds: 5))(request);
+      return webSocketHandler((WebSocketChannel channel, String? _) => _connected(channel, remote), pingInterval: tvPingEvery)(request);
     }
 
     try {
@@ -253,14 +256,16 @@ class TvDisplayServer {
           final same = give == _token;
           // Another phone than the one waited for starts from the waiting page.
           if (!same && _hold != null) await _leave();
+          if (!same) _heard = null;
           final kept = same && (display.file != null || display.cast != null);
           _token = give;
           await _replacePhone(channel, (m['name'] as String?) ?? 'A phone');
-          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, 'holds': true, 'kept': kept}));
+          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, 'holds': true, 'kept': kept, if (_heard != null) 'heard': _heard}));
           return;
         }
         if (!identical(_phone, channel)) return;
         log.message(m, out: false);
+        if (m['serial'] case final num n) _heard = n;
         await _command(m, remote);
       },
       onDone: () {
@@ -309,6 +314,7 @@ class TvDisplayServer {
     _hold?.cancel();
     _hold = null;
     _token = null;
+    _heard = null;
     display.away = false;
     try {
       await engine.stop();
@@ -613,11 +619,27 @@ class TvDisplayServer {
     display.changed();
   }
 
+  bool _reloading = false;
+
   Future<void> _castState(Map<String, Object?> m) async {
     final player = castPlayer;
     if (player == null || display.cast == null) return;
     final playing = m['playing'] == true;
     final at = (m['positionMs'] as num?)?.toInt() ?? 0;
+    if (player.broken) {
+      // The song stopped coming while the phone was away: it is fetched again (told every few seconds, so it is tried until it works).
+      if (_reloading) return;
+      _reloading = true;
+      log.add('the song stopped coming; fetching it again');
+      try {
+        await player.reload(startMs: at, play: playing);
+      } catch (e) {
+        logProblem('fetching the song again', e);
+      } finally {
+        _reloading = false;
+      }
+      return;
+    }
     // The phone's clock is the one: a TV that has drifted is moved back.
     if ((player.positionMs - at).abs() > 1500) await player.seek(at);
     if (playing != player.playing) {

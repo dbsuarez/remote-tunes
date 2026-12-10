@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -14,12 +15,34 @@ import 'tv_log.dart';
 import 'tv_protocol.dart';
 
 class TvLink implements CastLink {
-  TvLink._(this._dial, this._channel, this.tv, this.token, this._holds, this.retryEvery, this.giveUpAfter) {
+  TvLink._(this._dial, this._channel, this.tv, this.token, this._holds, this.retryEvery, this.giveUpAfter, this.giveUpAway) {
     // With the screen locked the phone would stop the app and the TV would lose it: keep it running for as long as the link
     // lives.
     unawaited(keepAlive.hold(_holder, 'Connected to $tv'));
     open.add(this);
     TvLog.instance.add('connected to the TV "$tv"');
+    var seen = DateTime.now();
+    _awake = Timer.periodic(const Duration(seconds: 5), (_) {
+      final now = DateTime.now();
+      final slept = now.difference(seen).inSeconds;
+      seen = now;
+      if (slept > 20) TvLog.instance.add('this phone stopped the app for $slept seconds');
+    });
+  }
+
+  /// Notices, for the log, that Android stopped the app for a while.
+  Timer? _awake;
+
+  /// Someone is looking at the app (replaced in tests).
+  static bool Function() inView = _inView;
+
+  static bool _inView() {
+    try {
+      final s = WidgetsBinding.instance.lifecycleState;
+      return s == null || s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+    } catch (_) {
+      return true;
+    }
   }
 
   /// The TVs this phone is linked to now.
@@ -73,9 +96,11 @@ class TvLink implements CastLink {
   /// This TV waits for a phone whose line broke, and says goodbye when it means to end it.
   bool _holds;
 
-  /// How often a broken line is tried again, and for how long.
+  /// How often a broken line is tried again, and for how long: while someone is looking at the app, and with the phone locked (its
+  /// Wi-Fi may sleep for minutes, and nobody is waiting for the sound to come back here).
   final Duration retryEvery;
   final Duration giveUpAfter;
+  final Duration giveUpAway;
 
   /// The name of the TV.
   @override
@@ -92,6 +117,11 @@ class TvLink implements CastLink {
 
   /// Something that changes what the TV holds could not be said while the line was broken.
   bool _missed = false;
+
+  /// Counts what changes what the TV holds. The TV says the last one it heard when the line is back: what was sent into a dead line
+  /// is noticed that way.
+  int _serial = 0;
+  static const _changes = {TvTo.cast, TvTo.castStop, TvTo.load, TvTo.stop};
 
   /// What the TV says (everything after its welcome).
   @override
@@ -119,12 +149,13 @@ class TvLink implements CastLink {
     Duration timeout = const Duration(seconds: 6),
     Duration retryEvery = const Duration(seconds: 2),
     Duration giveUpAfter = const Duration(seconds: 60),
+    Duration giveUpAway = const Duration(minutes: 5),
   }) async {
-    // The pings notice a line that died without a word.
-    final opener = open ?? (Uri uri) => IOWebSocketChannel.connect(uri, pingInterval: const Duration(seconds: 5));
+    // The pings notice a line that died without a word. Not too soon: a phone that is being locked can be silent for some seconds.
+    final opener = open ?? (Uri uri) => IOWebSocketChannel.connect(uri, pingInterval: tvPingEvery);
     Future<_Line> dial({String? pin, String? token}) => _Line.open(opener, Uri.parse('ws://$host:$port'), {'name': phoneName, if (pin != null) 'pin': pin, if (token != null) 'token': token}, timeout);
     final line = await dial(pin: pin, token: token);
-    final link = TvLink._(dial, line, (line.welcome['tv'] as String?) ?? host, (line.welcome['token'] as String?) ?? '', line.welcome['holds'] == true, retryEvery, giveUpAfter);
+    final link = TvLink._(dial, line, (line.welcome['tv'] as String?) ?? host, (line.welcome['token'] as String?) ?? '', line.welcome['holds'] == true, retryEvery, giveUpAfter, giveUpAway);
     link._listen(line);
     return link;
   }
@@ -159,8 +190,17 @@ class TvLink implements CastLink {
   }
 
   Future<void> _again() async {
-    final since = Stopwatch()..start();
-    while (!_released && !isLost && since.elapsed < giveUpAfter) {
+    // The time spent trying. A try counts for ten seconds at most: while Android stops the app no time is spent trying.
+    var looked = Duration.zero, tried = Duration.zero;
+    var at = DateTime.now();
+    while (!_released && !isLost && looked < giveUpAfter && tried < giveUpAway) {
+      final now = DateTime.now();
+      var spent = now.difference(at);
+      at = now;
+      if (spent.isNegative) spent = Duration.zero;
+      if (spent > const Duration(seconds: 10)) spent = const Duration(seconds: 10);
+      tried += spent;
+      if (inView()) looked += spent;
       await Future<void>.delayed(retryEvery);
       if (_released || isLost) return;
       final _Line line;
@@ -177,7 +217,8 @@ class TvLink implements CastLink {
       _channel = line;
       _holds = line.welcome['holds'] == true;
       _down = false;
-      final again = line.welcome['kept'] != true || _missed;
+      final heard = line.welcome['heard'];
+      final again = line.welcome['kept'] != true || _missed || (heard is num && heard != _serial);
       _missed = false;
       _listen(line);
       TvLog.instance.add('the line to the TV is back');
@@ -189,6 +230,7 @@ class TvLink implements CastLink {
 
   void _gone() {
     if (_lost.isCompleted) return;
+    _awake?.cancel();
     open.remove(this);
     TvLog.instance.add('the link to the TV ended');
     _lost.complete();
@@ -199,11 +241,11 @@ class TvLink implements CastLink {
   void send(String kind, [Map<String, Object?> data = const {}]) {
     if (isLost) return;
     if (_down) {
-      if (const {TvTo.cast, TvTo.castStop, TvTo.load, TvTo.stop}.contains(kind)) _missed = true;
+      if (_changes.contains(kind)) _missed = true;
       return;
     }
     TvLog.instance.message({'t': kind, ...data}, out: true);
-    _channel.send(tvEncode(kind, data));
+    _channel.send(tvEncode(kind, _changes.contains(kind) ? {...data, 'serial': ++_serial} : data));
   }
 
   /// Says goodbye and lets go.

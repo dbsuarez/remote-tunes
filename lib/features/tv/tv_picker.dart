@@ -2,6 +2,7 @@
 /// connected [TvKaraokeEngine]. See docs/26_TV_MODE.md.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../controller/discovery.dart';
 import '../karaoke/karaoke_engine.dart' show KaraokeException;
+import 'stay_connected.dart';
 import 'tv_karaoke_engine.dart';
 import 'tv_link.dart';
 import 'tv_protocol.dart';
@@ -38,8 +40,15 @@ Future<void> _remember(String tv, String token) async {
   } catch (_) {}
 }
 
-/// Shows the TVs; gives the connection to the one chosen once the TV let this phone in, or null (nothing chosen, or it said no after saying why).
+/// Shows the TVs and connects to the one chosen (see [_choose]); the first time, offers to keep the link when the phone is locked.
 Future<TvLink?> connectToTvLink(BuildContext context, {PlayerDiscovery? discovery}) async {
+  final link = await _choose(context, discovery);
+  if (link != null && context.mounted) unawaited(offerStayConnected(context));
+  return link;
+}
+
+/// Shows the TVs; gives the connection to the one chosen once the TV let this phone in, or null (nothing chosen, or it said no after saying why).
+Future<TvLink?> _choose(BuildContext context, PlayerDiscovery? discovery) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final choice = await showModalBottomSheet<DiscoveredPlayer>(
     context: context,

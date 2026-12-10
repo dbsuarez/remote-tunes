@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide KeepAlive;
 import 'features/music/sleep_timer_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,8 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'core/accent.dart';
 import 'core/constants.dart';
 import 'core/haptics.dart';
+import 'core/keep_alive.dart';
 import 'core/router/app_router.dart';
 import 'core/search_history.dart';
+import 'features/tv/tv_link.dart';
+import 'features/tv/tv_log.dart';
 import 'features/update/update_controller.dart';
 import 'providers/connection_providers.dart';
 import 'core/song_list_style.dart';
@@ -32,6 +35,7 @@ class _RemoteTunesAppState extends ConsumerState<RemoteTunesApp> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    KeepAlive.onProblem = logProblem;
   }
 
   @override
@@ -42,6 +46,7 @@ class _RemoteTunesAppState extends ConsumerState<RemoteTunesApp> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (TvLink.open.isNotEmpty) TvLog.instance.add('the app on this phone: ${state.name}');
     // Back from Android's install screen or its "allow installs" switch.
     if (state == AppLifecycleState.resumed) {
       ref.read(updateProvider.notifier).onResumed().catchError((Object _) {});

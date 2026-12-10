@@ -8,10 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -119,11 +121,35 @@ class KeepAliveSupport(private val context: Context, messenger: BinaryMessenger)
                         if (holders.remove(name) != null) update()
                         result.success(null)
                     }
+                    "unrestricted" -> {
+                        val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                        result.success(power.isIgnoringBatteryOptimizations(context.packageName))
+                    }
+                    "askUnrestricted" -> {
+                        ask()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
                 result.error("keep_alive", e.message, null)
             }
+        }
+    }
+
+    /** Android's question "let this app run in the background?", or its list of apps where a phone has no such question. */
+    @Suppress("BatteryLife")
+    private fun ask() {
+        val question = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(question)
+        } catch (e: Exception) {
+            context.startActivity(
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
         }
     }
 

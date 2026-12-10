@@ -20,11 +20,52 @@ abstract class CastPlayer {
   /// Where the song is now, and whether it is playing.
   int get positionMs;
   bool get playing;
+
+  /// The song could not be fetched any more (the phone was away): it makes no sound until it is fetched again with [reload].
+  bool get broken;
+  Future<void> reload({int startMs = 0, bool play = true});
   Future<void> dispose();
 }
 
 class JustAudioCastPlayer implements CastPlayer {
+  JustAudioCastPlayer() {
+    _watch(_player);
+  }
+
   AudioPlayer _player = AudioPlayer();
+
+  /// The song that is loaded, and whether it stopped coming.
+  String? _url;
+  bool _broken = false;
+
+  void _watch(AudioPlayer p) => p.errorStream.listen((e) {
+        if (identical(p, _player)) {
+          _broken = _url != null;
+          logProblem('playing the song', e);
+        } else if (identical(p, _ready)) {
+          _ready = null;
+          _readyUrl = null;
+          unawaited(p.dispose());
+        }
+      });
+
+  @override
+  bool get broken => _broken;
+
+  @override
+  Future<void> reload({int startMs = 0, bool play = true}) async {
+    final url = _url;
+    if (url == null) return;
+    await _player.setUrl(url, initialPosition: Duration(milliseconds: startMs));
+    // Another song may have been asked for meanwhile.
+    if (_url != url) return;
+    _broken = false;
+    if (play) {
+      unawaited(_player.play());
+    } else {
+      await _player.pause();
+    }
+  }
 
   // The song that is ready behind the one playing.
   AudioPlayer? _ready;
@@ -45,12 +86,15 @@ class JustAudioCastPlayer implements CastPlayer {
       unawaited(next.dispose());
       return;
     }
+    _watch(next);
     _ready = next;
     _readyUrl = url;
   }
 
   @override
   Future<void> load(String url, {int startMs = 0, bool play = true}) async {
+    _url = url;
+    _broken = false;
     final ready = _ready;
     if (ready != null && _readyUrl == url) {
       // The song was got ready: it takes over at once.
@@ -61,7 +105,12 @@ class JustAudioCastPlayer implements CastPlayer {
       unawaited(old.stop().then((_) => old.dispose()));
       if (startMs > 0) await _player.seek(Duration(milliseconds: startMs));
     } else {
-      await _player.setUrl(url, initialPosition: Duration(milliseconds: startMs));
+      try {
+        await _player.setUrl(url, initialPosition: Duration(milliseconds: startMs));
+      } catch (_) {
+        if (_url == url) _broken = true;
+        rethrow;
+      }
     }
     if (play) {
       // Not awaited: it completes when the song ends.
@@ -82,6 +131,8 @@ class JustAudioCastPlayer implements CastPlayer {
 
   @override
   Future<void> stop() async {
+    _url = null;
+    _broken = false;
     await _player.stop();
     final r = _ready;
     _ready = null;

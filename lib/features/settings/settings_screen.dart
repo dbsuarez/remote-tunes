@@ -29,6 +29,7 @@ import '../external/external_limits.dart';
 import '../home/widgets/connection_mode_selector.dart';
 import '../online/online_setup.dart';
 import '../karaoke/lyric_stage.dart' show StageParts;
+import '../tv/stay_connected.dart';
 import 'stage_parts_panel.dart';
 
 /// One setting (or a few that belong together), with the words people look it up by.
@@ -796,6 +797,12 @@ final List<_Group> _groups = [
             ],
           );
         },
+      ),
+      _Entry(
+        id: 'stayconnected',
+        title: 'Keep running when locked',
+        keywords: 'tv cast lock screen battery background disconnect drop connection',
+        build: (c) => const StayConnectedTile(),
       ),
       _Entry(
         id: 'fileaccess',

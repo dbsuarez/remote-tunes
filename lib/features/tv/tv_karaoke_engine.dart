@@ -47,6 +47,7 @@ class TvKaraokeEngine implements KaraokeEngine {
   /// The song that is loaded next, as the phone knows it.
   ({String title, String artist}) song = (title: '', artist: '');
   bool _wantPlaying = false;
+  DateTime _pressed = DateTime.now();
   double _tempo = 1;
   int _key = 0;
   double? _gain;
@@ -127,6 +128,8 @@ class TvKaraokeEngine implements KaraokeEngine {
   void _hear(Map<String, Object?> m) {
     switch (m['t']) {
       case TvFrom.state:
+        // Paused with the TV's own remote: after a break it must not start by itself. What was just pressed here goes first.
+        if (DateTime.now().difference(_pressed) > const Duration(seconds: 45)) _wantPlaying = m['playing'] == true;
         _state = KaraokeState(playing: m['playing'] == true, done: m['done'] == true, tick: (m['tick'] as num?)?.toInt() ?? 0, totalTicks: (m['total'] as num?)?.toInt() ?? 0);
       case TvFrom.ask:
         final what = m['what'];
@@ -173,12 +176,14 @@ class TvKaraokeEngine implements KaraokeEngine {
   @override
   Future<void> play() async {
     _wantPlaying = true;
+    _pressed = DateTime.now();
     _tell(TvTo.play);
   }
 
   @override
   Future<void> pause() async {
     _wantPlaying = false;
+    _pressed = DateTime.now();
     _tell(TvTo.pause);
   }
 
