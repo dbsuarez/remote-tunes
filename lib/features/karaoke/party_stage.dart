@@ -12,7 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/screen_awake.dart';
 import '../tv/tv_karaoke_engine.dart';
+import 'announce_speech.dart';
+import 'key_memory.dart';
 import 'karaoke_engine.dart';
+import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
 import 'karaoke_reservations.dart';
 import 'karaoke_session.dart';
@@ -50,6 +53,11 @@ class PartyStageScreen extends StatefulWidget {
     this.endGrace = const Duration(seconds: 4),
     this.onSounds,
     this.connectTv,
+    this.playlists,
+    this.speak,
+    this.playCheer,
+    this.announceFor = const Duration(seconds: 3),
+    this.cheerAfter = const Duration(milliseconds: 2400),
     this.afterScore = const Duration(seconds: 9),
   });
 
@@ -73,6 +81,17 @@ class PartyStageScreen extends StatefulWidget {
 
   /// Opens the choice of sounds, from the settings (null: not offered).
   final VoidCallback? onSounds;
+
+  /// The saved playlists, to drop into the queue as a set list (null: not offered).
+  final KaraokePlaylists? playlists;
+
+  /// Says the announcement aloud (the phone's voice; a test passes its own) and plays the cheer after a good score.
+  final Future<void> Function(String text)? speak;
+  final Future<void> Function()? playCheer;
+
+  /// How long "Next up" stays before the countdown, and how long after the score shows the cheer starts (the count-up takes about that).
+  final Duration announceFor;
+  final Duration cheerAfter;
 
   /// Finds a TV and connects to it (null: no TV button). The songs are then sung on the TV and what the stage shows between them too.
   final Future<TvKaraokeEngine?> Function(BuildContext context)? connectTv;
@@ -135,6 +154,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   late KaraokeEngine _engine = widget.engine;
   TvKaraokeEngine? get _tvEngine => _engine is TvKaraokeEngine ? _engine as TvKaraokeEngine : null;
   String? _mirrored;
+  final ValueNotifier<({String singer, String title, String artist})?> _announcing = ValueNotifier(null);
+  Timer? _cheerTimer;
+  ScoreSound? _cheerSound;
 
   /// The TV is told what the stage shows between songs (the list, the score), once each time it changes.
   void _mirror() {
@@ -245,6 +267,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
     _idleTimer?.cancel();
+    _cheerTimer?.cancel();
+    unawaited(_cheerSound?.dispose());
+    _announcing.dispose();
     _suggest.dispose();
     _digits.removeListener(_touched);
     _chromeTimer?.cancel();
@@ -562,6 +587,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       );
       if (!mounted) return;
       final session = KaraokeSession(engine: _engine, file: file);
+      // Where this song (or this singer) was left, in key and speed.
+      final mem = await KeyMemory.recall(_rules.keyMemory, song: path, singer: who);
+      if (!mounted) return;
+      if (mem != null) {
+        session.key = mem.key;
+        session.tempo = mem.tempo.clamp(KaraokeSession.tempoLow, KaraokeSession.tempoHigh);
+      }
       _lines = [
         for (final l in file.lines)
           StageLine([
@@ -595,6 +627,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       widget.onNow?.call(path);
       setState(() {});
       final choice = await widget.store.choice();
+      if (_rules.announce) {
+        _announcing.value = (singer: who, title: title, artist: song?.artist ?? '');
+        if (_rules.announceSpeak) unawaited((widget.speak ?? sayAloud)('Next up: $who, $title'));
+        await Future<void>.delayed(widget.announceFor);
+        _announcing.value = null;
+        if (!mounted || !identical(_session, session)) return;
+      }
       if (_rules.countdown) {
         for (var n = 3; n >= 1; n--) {
           if (!mounted || !identical(_session, session)) return;
@@ -643,6 +682,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _armHide();
     _mirror();
     if (result != null) unawaited((widget.playScore ?? (_scoreSound ??= ScoreSound()).play)());
+    _cheerTimer?.cancel();
+    // A good score is cheered once the number has counted up.
+    if (result != null && result.score >= 80) {
+      _cheerTimer = Timer(widget.cheerAfter, () => unawaited((widget.playCheer ?? (_cheerSound ??= ScoreSound(source: cheerSounds)).play)()));
+    }
     _advance?.cancel();
     _advance = Timer(
       result == null ? const Duration(milliseconds: 1500) : widget.afterScore,
@@ -653,7 +697,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _afterScore() async {
     if (!mounted) return;
     _advance?.cancel();
+    _cheerTimer?.cancel();
     unawaited(_scoreSound?.stop());
+    unawaited(_cheerSound?.stop());
     final next = _res.next;
     if (next != null) {
       await _startSong(next);
@@ -671,7 +717,17 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Future<void> _key(int delta) async {
     final s = _session;
-    if (s != null && !s.loading) await s.setKey(s.key + delta);
+    if (s != null && !s.loading) {
+      await s.setKey(s.key + delta);
+      _rememberKey(s);
+    }
+  }
+
+  /// The key and speed of the song being sung are kept for next time (as the setting says).
+  void _rememberKey(KaraokeSession s) {
+    final song = _song;
+    if (song == null) return;
+    unawaited(KeyMemory.save(_rules.keyMemory, song: song.path, singer: _rules.singerNow ?? _rules.hostName, key: s.key, tempo: s.tempo));
   }
 
   Future<void> _tempo(int delta) async {
@@ -684,6 +740,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         KaraokeSession.tempoHigh,
       ),
     );
+    _rememberKey(s);
   }
 
   // ---- the screen ----
@@ -719,6 +776,22 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
     _wake();
   }
+
+  /// The saved playlists: one is dropped into the queue as a set list, or the waiting songs are saved as one.
+  Future<void> _lists() => showPartyPlaylists(
+        context,
+        playlists: widget.playlists!,
+        waiting: _res.items,
+        labelOf: (p) => _byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last,
+        onAdd: (paths) {
+          var added = 0;
+          for (final p in paths) {
+            if (_res.reserve(p, by: _rules.hostName) > 0) added++;
+          }
+          if (added > 0) _rules.addSinger(_rules.hostName);
+          _say(added == 0 ? 'Those songs are waiting already.' : '$added song${added == 1 ? '' : 's'} added to the queue.');
+        },
+      );
 
   /// The host says the song being sung is wrong: it goes to the list of reported songs.
   void _report(String reason) {
@@ -803,6 +876,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onSounds: widget.onSounds,
                   onReport: _report,
                   onTv: widget.connectTv == null ? null : _toTv,
+                  onLists: widget.playlists == null ? null : _lists,
                   tvName: _tvEngine?.tv,
                 ),
               ),
@@ -897,6 +971,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             const Center(child: CircularProgressIndicator(color: partyPink)),
           // The name and the artist of the song, in the middle, as it starts.
           if (s != null && !_loading && _song != null) _intro(_song!),
+          _announcement(),
           _countdown(),
         ],
         if (_result != null) Positioned.fill(child: PartyScoreCard(result: _result!, onTap: _afterScore)),
@@ -1035,6 +1110,28 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// How long the song's name stays in the middle of the screen as it starts.
   static const _introMs = 8000;
+
+  /// "Next up": who sings what, before the song starts.
+  Widget _announcement() => IgnorePointer(
+        child: ValueListenableBuilder<({String singer, String title, String artist})?>(
+          valueListenable: _announcing,
+          builder: (_, a, __) => a == null
+              ? const SizedBox.shrink()
+              : Center(
+                  child: Column(
+                    key: const Key('party-announce'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const PartyStroked('NEXT UP', size: 28, color: _yellow),
+                      const SizedBox(height: 6),
+                      PartyStroked(a.singer, size: 72, color: partyPink),
+                      PartyStroked(a.title, size: 44, maxLines: 2),
+                      if (a.artist.isNotEmpty) PartyStroked(a.artist, size: 28, color: _yellow),
+                    ],
+                  ),
+                ),
+        ),
+      );
 
   Widget _countdown() => IgnorePointer(
     child: ValueListenableBuilder<int>(

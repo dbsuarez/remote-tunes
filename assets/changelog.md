@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.95 — Announcements, cheers, remembered keys, set lists
+
+- **Next up:** before each song the stage shows who sings what ("Next up: Ana, Boom Boom") for three seconds. Party settings > *Say it aloud* also has the phone's voice read it.
+- **Cheer sound:** after a score of 80 or more a cheer plays once the number has counted up. Put sounds in `RemoteTunes/Applause`; pick one (or none) in Karaoke settings > *Cheer sound*.
+- **Key and speed remembered:** Party settings > *Remember key and speed*: *Per song* (the song starts where it was left, whoever sings it), *Per singer* (that singer's last key and speed), or *Off*.
+- **Set lists:** the playlist button in the host panel drops a saved playlist into the queue, and *Save the queue* keeps the waiting songs as a new playlist.
+
 ## 1.0.94 — Party night: leaderboard, reports, TV party screens, Open with
 
 - **Stop plays the next song:** the keypad's Stop ends the song being sung (no score) and the next reserved song starts; with none waiting the select screen comes back. On the score card it just goes on.

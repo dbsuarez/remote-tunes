@@ -3,7 +3,9 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
+import 'package:remote_tunes/features/karaoke/key_memory.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
@@ -33,6 +35,9 @@ void main() {
   var nowPlaying = <String?>[];
   final said = <String>[];
   var videos = <String>[];
+  var cheers = 0;
+  final spoken = <String>[];
+  KaraokePlaylists? lists;
   Future<TvKaraokeEngine?> Function(BuildContext)? connectTv;
 
   setUp(() async {
@@ -41,12 +46,17 @@ void main() {
     res = KaraokeReservations();
     rules = PartyRules(reservations: res, random: Random(4))..hideButtons = 0
       ..countdown = false
-      ..endAtWords = false; // most tests do not want the buttons to hide
+      ..endAtWords = false
+      ..announce = false
+      ..keyMemory = KeyMemoryMode.off; // most tests do not want the buttons to hide
     server = _QuietServer(res, rules);
     nowPlaying = [];
     said.clear();
     videos = [];
     connectTv = null;
+    cheers = 0;
+    spoken.clear();
+    lists = null;
     dir = Directory.systemTemp.createTempSync('party_stage');
     PartySong make(int n, String title, String artist) {
       final f = File('${dir.path}/$n.mid')..writeAsBytesSync(song().bytes);
@@ -99,6 +109,11 @@ void main() {
                   afterScore: afterScore,
                   speakDigit: said.add,
                   playScore: () async => scoreSounds++,
+                  speak: (t) async => spoken.add(t),
+                  playCheer: () async => cheers++,
+                  announceFor: const Duration(seconds: 2),
+                  cheerAfter: const Duration(milliseconds: 500),
+                  playlists: lists,
                   endGrace: endGrace,
                   connectTv: connectTv,
                   bgvList: () => videos,
@@ -419,6 +434,73 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     expect(tv.display.party?['kind'], 'idle');
     expect((tv.display.party!['rows'] as List), isNotEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('before a song "Next up: singer, song" shows (and is said when asked), then the song starts', (tester) async {
+    rules.announce = true;
+    rules.announceSpeak = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester, rounds: 8);
+    expect(find.byKey(const Key('party-announce')), findsOneWidget);
+    expect(find.text('NEXT UP'), findsWidgets);
+    expect(spoken.single, startsWith('Next up: Host, '));
+    await settle(tester, rounds: 12);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(const Key('party-announce')), findsNothing);
+    expect(rules.singerNow, 'Host');
+    await finish(tester);
+  });
+
+  testWidgets('a good score is cheered after the count-up; a poor one is not', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 92);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    expect(cheers, 0, reason: 'not yet: the number is still counting');
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(cheers, 1);
+    await finish(tester);
+  });
+
+  testWidgets('the key and speed a song was left at are kept and used the next time', (tester) async {
+    rules.keyMemory = KeyMemoryMode.song;
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    await tester.tap(find.byKey(const Key('pk-key-plus')));
+    await settle(tester, rounds: 3);
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 4);
+    final saved = await KeyMemory.recall(KeyMemoryMode.song, song: songs[0].path, singer: 'Host');
+    expect(saved?.key, 1);
+    await singFirst(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('pk-key'))).data, '+1', reason: 'the song starts in the key it was left in');
+    await finish(tester);
+  });
+
+  testWidgets('a saved playlist is dropped into the queue, and the waiting songs can be saved as one', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    lists = KaraokePlaylists(newId: () => 'p1');
+    await lists!.create('Friday', [songs[1].path, songs[2].path]);
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-lists')));
+    await ui(tester);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('pl-p1')));
+    await settle(tester, rounds: 4);
+    expect(rules.singerNow == 'Host' || res.items.isNotEmpty, isTrue, reason: 'the songs went into the queue (the first may already be playing)');
     await finish(tester);
   });
 

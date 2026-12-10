@@ -404,6 +404,12 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Open with:** in a file manager tap a `.kar` or `.mid`: RemoteTunes opens and sings it.
 - [ ] **Lyrics:** a line stays 1.5 s after the next starts (BGV button > Background sheet to change); effects (*How the lines come in*); the stage opens on a different background video each time.
 
+## 26. Version 1.0.95: announcements, cheers, keys, set lists (not tried on a phone yet)
+- [ ] **Next up:** each song starts with *Next up: singer, song* for three seconds, then the 3-2-1. Party settings > *Say it aloud*: the phone's voice says it (check the phone's text-to-speech is set up).
+- [ ] **Cheer:** put a sound in `RemoteTunes/Applause`; a score of 80+ is cheered after the count-up; Karaoke settings > *Cheer sound* picks, listens, or turns it off.
+- [ ] **Key and speed:** change a song's key, stop, sing it again: it starts in that key (*Per song*). Switch to *Per singer* and check another song by the same singer.
+- [ ] **Set lists:** make a playlist in the song list; host panel > playlist button: tap it, its songs join the queue; *Save the queue* makes a new one.
+
 ---
 
 ## How to report

@@ -15,6 +15,9 @@ import 'karaoke_reservations.dart';
 enum QueueMode { fair, normal }
 
 /// What a singer has done in this party.
+/// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
+enum KeyMemoryMode { off, song, singer }
+
 class SingerStats {
   SingerStats(this.name);
 
@@ -111,6 +114,13 @@ class PartyRules extends ChangeNotifier {
 
   /// The score comes a few seconds after the last words, not when the music file ends (many files play on in silence).
   bool endAtWords = true;
+
+  /// Before each song the stage shows who sings what ("Next up: Ana, Boom Boom"); [announceSpeak] also says it aloud.
+  bool announce = true;
+  bool announceSpeak = false;
+
+  /// What is remembered about the key and the speed a song was sung at: nothing, per song, or per singer.
+  KeyMemoryMode keyMemory = KeyMemoryMode.song;
 
   /// On the select screen, after this many seconds with nothing typed, a list of songs shows (0: never).
   int suggestAfter = 30;
@@ -300,6 +310,9 @@ class PartyRules extends ChangeNotifier {
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       endAtWords = p.getBool('${_prefix}endAtWords') ?? endAtWords;
+      announce = p.getBool('${_prefix}announce') ?? announce;
+      announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
+      keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       suggestRecent = p.getBool('${_prefix}suggestRecent') ?? suggestRecent;
       port = p.getInt('${_prefix}port') ?? port;
@@ -327,6 +340,9 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}endAtWords', endAtWords);
+      await p.setBool('${_prefix}announce', announce);
+      await p.setBool('${_prefix}announceSpeak', announceSpeak);
+      await p.setString('${_prefix}keyMemory', keyMemory.name);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setBool('${_prefix}suggestRecent', suggestRecent);
       await p.setInt('${_prefix}port', port);

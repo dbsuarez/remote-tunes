@@ -65,7 +65,7 @@ class KaraokeSession extends ChangeNotifier {
       } catch (_) {}
       await engine.prepare(choice);
       await engine.setGain(gainOf(volume));
-      await engine.load(file.bytes);
+      await engine.load(key == 0 ? file.bytes : file.transposed(key));
       if (tempo != 1) await engine.setTempo(tempo);
       if (fromTick > 0) {
         await engine.seek(fromTick);

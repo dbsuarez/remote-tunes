@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_prefs.dart';
+import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
 import 'karaoke_session.dart' show karaokeWhenLockedKey;
 import 'party_rules.dart';
@@ -53,7 +54,11 @@ class PartyHostPanel extends StatefulWidget {
     this.onReport,
     this.onTv,
     this.tvName,
+    this.onLists,
   });
+
+  /// Opens the playlists to drop one into the queue (null: not offered).
+  final VoidCallback? onLists;
 
   /// Connects to a TV, or puts the sound back on this phone (null: not offered). [tvName] is the TV that is connected.
   final VoidCallback? onTv;
@@ -178,6 +183,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                 child: Row(
                   children: [
                     const Expanded(child: Text('HOST PANEL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
+                    if (widget.onLists != null) IconButton(key: const Key('hp-lists'), tooltip: 'Playlists', icon: const Icon(Icons.queue_music_rounded), onPressed: widget.onLists),
                     if (widget.onTv != null)
                       IconButton(key: const Key('hp-tv'), tooltip: widget.tvName == null ? 'Sing on a TV' : 'On ${widget.tvName}: tap to sing on this phone again', icon: Icon(widget.tvName == null ? Icons.cast_rounded : Icons.cast_connected_rounded, color: widget.tvName == null ? null : partyPink), onPressed: widget.onTv),
                     IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
@@ -458,6 +464,84 @@ Future<void> showLeaderboard(BuildContext context, PartyRules rules, {String tit
       ),
     );
 
+/// The saved playlists as set lists: tapping one drops its songs into the queue; the waiting songs can be saved as a new one.
+Future<void> showPartyPlaylists(
+  BuildContext context, {
+  required KaraokePlaylists playlists,
+  required List<String> waiting,
+  required String Function(String path) labelOf,
+  required void Function(List<String> paths) onAdd,
+}) async {
+  await playlists.load();
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => Theme(
+      data: partyTheme(ctx),
+      child: StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('SET LISTS'),
+          content: SizedBox(
+            width: 420,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                if (playlists.lists.isEmpty) const Text('No playlists yet. Save the waiting songs as one, or make one in the song list.', key: Key('pl-empty')),
+                for (final l in playlists.lists)
+                  ListTile(
+                    key: ValueKey('pl-${l.id}'),
+                    leading: const Icon(Icons.queue_music_rounded),
+                    title: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${l.songs.length} song${l.songs.length == 1 ? '' : 's'}${l.songs.isEmpty ? '' : ' • ${labelOf(l.songs.first)}…'}'),
+                    trailing: const Icon(Icons.playlist_add_rounded),
+                    onTap: () {
+                      onAdd(l.songs);
+                      Navigator.pop(ctx);
+                    },
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            if (waiting.isNotEmpty)
+              TextButton(
+                key: const Key('pl-save'),
+                onPressed: () async {
+                  final name = await _askName(ctx);
+                  if (name == null) return;
+                  await playlists.create(name, waiting);
+                  setState(() {});
+                },
+                child: const Text('SAVE THE QUEUE'),
+              ),
+            TextButton(key: const Key('pl-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE')),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<String?> _askName(BuildContext context) async {
+  final controller = TextEditingController();
+  final name = await showDialog<String>(
+    context: context,
+    builder: (ctx) => Theme(
+      data: partyTheme(ctx),
+      child: AlertDialog(
+        title: const Text('NAME THE SET LIST'),
+        content: TextField(key: const Key('pl-name'), controller: controller, autofocus: true, decoration: const InputDecoration(hintText: 'Friday night')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL')),
+          TextButton(key: const Key('pl-name-ok'), onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('SAVE')),
+        ],
+      ),
+    ),
+  );
+  controller.dispose();
+  return name == null || name.isEmpty ? null : name;
+}
+
 /// The songs reported as wrong (kept in RemoteTunes/song_reports.txt).
 Future<void> showReportedSongs(BuildContext context) async {
   final reports = await SongReports.instance.read();
@@ -583,7 +667,6 @@ class _KaraokeSection extends StatefulWidget {
   const _KaraokeSection({this.onSounds});
 
   final VoidCallback? onSounds;
-  List<String> get scoreFiles => scoreSoundFiles();
 
   @override
   State<_KaraokeSection> createState() => _KaraokeSectionState();
@@ -595,6 +678,7 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
   bool _tvBgv = true;
   bool _tvSend = false;
   String _score = '';
+  String _cheer = '';
 
   @override
   void initState() {
@@ -606,9 +690,11 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
       } catch (_) {}
       final tv = await tvBgvSettings();
       final score = await chosenScoreSound();
+      final cheer = await cheerSounds.chosen();
       if (mounted) {
         setState(() {
           _score = score;
+          _cheer = cheer;
           _startParty = v;
           _locked = locked;
           _tvBgv = tv.use;
@@ -618,38 +704,42 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
     });
   }
 
-  String get _scoreLabel {
-    if (_score == scoreSoundNone) return 'None';
-    final files = widget.scoreFiles;
-    if (files.isEmpty) return 'No sounds in RemoteTunes/Score';
-    return files.contains(_score) ? _score : '${files.first} (first one)';
+  String _labelOf(SoundFolder source, String choice, String folderName) {
+    if (choice == scoreSoundNone) return 'None';
+    final files = source.files();
+    if (files.isEmpty) return 'No sounds in RemoteTunes/$folderName';
+    return files.contains(choice) ? choice : '${files.first} (first one)';
   }
 
-  Future<void> _pickScoreSound() async {
-    final files = widget.scoreFiles;
-    final preview = ScoreSound();
+  String get _scoreLabel => _labelOf(scoreSounds, _score, 'Score');
+  String get _cheerLabel => _labelOf(cheerSounds, _cheer, 'Applause');
+
+  /// A choice of one of the sounds of a folder (with a button to listen to each), or none. Returns what was picked.
+  Future<String?> _pickSound(String title, SoundFolder source, String current) async {
+    final files = source.files();
+    final preview = ScoreSound(source: source);
     final picked = await showDialog<String>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: const Text('Score sound'),
+        title: Text(title),
         children: [
           for (final name in files)
             ListTile(
               key: Key('score-$name'),
-              leading: Icon(name == _score || (_score != scoreSoundNone && !files.contains(_score) && name == files.first) ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+              leading: Icon(name == current || (current != scoreSoundNone && !files.contains(current) && name == files.first) ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
               title: Text(name),
               trailing: IconButton(
                 key: Key('score-play-$name'),
                 tooltip: 'Listen',
                 icon: const Icon(Icons.play_arrow_rounded),
-                onPressed: () => preview.playFile('$scoreFolder/$name'),
+                onPressed: () => preview.playFile('${source.folder}/$name'),
               ),
               onTap: () => Navigator.pop(context, name),
             ),
-          if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put sounds (.mp3, .wav, .ogg, .m4a) in RemoteTunes/Score.')),
+          if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put sounds (.mp3, .wav, .ogg, .m4a) in that folder of RemoteTunes.')),
           ListTile(
             key: const Key('score-none'),
-            leading: Icon(_score == scoreSoundNone ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+            leading: Icon(current == scoreSoundNone ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
             title: const Text('None'),
             onTap: () => Navigator.pop(context, scoreSoundNone),
           ),
@@ -657,9 +747,21 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
       ),
     );
     await preview.dispose();
+    return picked;
+  }
+
+  Future<void> _pickScoreSound() async {
+    final picked = await _pickSound('Score sound', scoreSounds, _score);
     if (picked == null) return;
-    await chooseScoreSound(picked);
+    await scoreSounds.choose(picked);
     if (mounted) setState(() => _score = picked);
+  }
+
+  Future<void> _pickCheerSound() async {
+    final picked = await _pickSound('Cheer sound', cheerSounds, _cheer);
+    if (picked == null) return;
+    await cheerSounds.choose(picked);
+    if (mounted) setState(() => _cheer = picked);
   }
 
   Future<void> _set(String key, bool v) async {
@@ -731,6 +833,15 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
           subtitle: const Text('Songs that guests or you said were wrong, to fix later.', style: TextStyle(color: Colors.white60)),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => showReportedSongs(context),
+        ),
+        ListTile(
+          key: const Key('ks-cheer-sound'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.celebration_outlined),
+          title: const Text('Cheer sound'),
+          subtitle: Text('After a score of 80 or more. $_cheerLabel', style: const TextStyle(color: Colors.white60)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: _pickCheerSound,
         ),
         ListTile(
           key: const Key('ks-score-sound'),
@@ -850,6 +961,36 @@ class _PartySettings extends StatelessWidget {
             toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
             toggle(const Key('ps-countdown'), 'Countdown 3-2-1', 'Three seconds of 3, 2, 1 on the stage before a song starts.', rules.countdown, (v) => rules.countdown = v),
             toggle(const Key('ps-end-at-words'), 'Score right after the last words', 'A few seconds after the last words the song ends and the score shows. Off: it waits for the music file to end (some files play on a long time).', rules.endAtWords, (v) => rules.endAtWords = v),
+            toggle(const Key('ps-announce'), 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
+            if (rules.announce) toggle(const Key('ps-announce-speak'), 'Say it aloud', 'The phone\'s own voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Remember key and speed'),
+                  const Text('So the next time a song (or a singer) starts where it was left.', style: TextStyle(color: Colors.white60, fontSize: 13)),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final (m, label) in [(KeyMemoryMode.off, 'Off'), (KeyMemoryMode.song, 'Per song'), (KeyMemoryMode.singer, 'Per singer')])
+                        ChoiceChip(
+                          key: Key('ps-keymem-${m.name}'),
+                          label: Text(label),
+                          selected: rules.keyMemory == m,
+                          showCheckmark: false,
+                          selectedColor: partyPink,
+                          onSelected: (_) {
+                            rules.keyMemory = m;
+                            rules.changed();
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
             stepper(
               label: 'Show songs when idle',
               help: 'On the select screen, after this long with nothing typed, a list of songs shows.',
