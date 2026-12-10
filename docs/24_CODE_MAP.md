@@ -35,10 +35,18 @@ not a list of every file. (The network side is in [02](02_ARCHITECTURE.md) and [
   `ambience_controller.dart` is the brain, `ambience_view.dart` the screen (both very large), `ambience_phone.dart` the SoLoud
   engine and files, `ambience_commands.dart` + `ambience_remote.dart` the remote control of it, `ambience_journey_*`, `ambience_sbg_*`.
 - **`karaoke/`**: `.kar`/`.mid` songs: `midi_file.dart` (reader, key change), `karaoke_engine.dart` (FluidSynth through
-  `flutter_midi_pro`), `karaoke_session.dart`, `karaoke_player.dart`, `karaoke_library.dart`, `song_pack.dart` (the numbered song pack: `songs.rtidx` + `songs.rtpack`, built by `tool/build_song_pack.dart` after `tool/consolidate_songs.py`), `tv/tv_library.dart` (the TV's Library tab), `karaoke_playlists.dart`,
+  `flutter_midi_pro`), `karaoke_session.dart`, `karaoke_player.dart`, `karaoke_library.dart`, `song_pack.dart` (the numbered song pack: `songs.rtidx` + `songs.rtpack`; small packs of your own are read from `RemoteTunes/MyPacks` and joined to it; rebuilt with `tool/rebuild_pack.ps1`, see docs/27), `karaoke_shelf.dart` (all songs the TV and the stage can look up), `karaoke_playlists.dart`,
   `soundfont_store.dart`; and the **full-screen words**: `lyric_stage.dart` (`LyricStage`, `StageWords`, `StageTwoLines`),
   `stage_backdrop.dart` (moving colours, picture, video, placement), `backdrop_fit.dart`. The stage is also used by the sideways player,
   the web studio and the full-screen lyrics of Now Playing.
+- **Party mode (`karaoke/party_*`)**: `party_stage.dart` (the stage: countdown, BGV rotation, top line, score card, score sound),
+  `party_rules.dart` (queue limits, scoring, settings kept in prefs `party_*`), `party_server.dart` + `party_page.dart` (the guest web
+  page), `party_panels.dart` (host panel and Karaoke settings), `karaoke_keypad.dart`, `karaoke_reservations.dart` (the waiting list),
+  `voice_numbers.dart` (spoken digits from `RemoteTunes/Vocal Numbers`), `score_sound.dart` (the sound of the score, from `RemoteTunes/Score`).
+- **`tv/`**: TV mode (docs/26): `tv_app.dart`/`tv_home.dart` (the TV's own app: Library, Karaoke, YouTube tabs), `tv_display_server.dart` (the TV
+  side of the link: commands, waiting for a phone that went away, the background video), `tv_link.dart` (the phone side), `tv_cast_controller.dart`
+  + `music_cast.dart` (casting music from a phone), `tv_karaoke_host.dart` (the phone answering the TV's Karaoke tab), `phone_door.dart` ("Connect
+  to my phone" from the TV), `cast_file_server.dart` (files and background videos served to the TV), `tv_protocol.dart` (the messages).
 - **`cloud/`**: the Cloud Library: `cloud_service.dart` (catalog `catalog.json` + files in R2), `r2_client.dart`, `sigv4.dart`,
   `cloud_library_view.dart` (the page), `cloud_song_edit.dart`, `cloud_web_upload.dart`.
 - **`shell/`**: `app_shell.dart` (tabs, drawer, mini player), help, launcher shortcuts. **`settings/`**, **`update/`** (self-update from

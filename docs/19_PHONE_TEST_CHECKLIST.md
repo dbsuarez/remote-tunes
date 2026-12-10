@@ -369,7 +369,8 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Now Playing:** the row has five buttons; everything else is in ⋮. Set a sleep timer: a moon button appears; disable it: it goes. Cast to a TV: a cast button appears.
 - [ ] **Play on a computer:** menu > Play on a computer > Start; open the address on a computer, type the digits; play, seek, next. Lock the phone and leave it five minutes: it must go on. Stop on the phone: the computer says the phone does not answer.
 - [ ] **Where should the music play?** (phone's page) type the digits: the question shows. Try each: *On the phone* (page only steers), *in-sync* (sound on the computer; buttons on both; lock the phone; close the tab: the phone pauses), *standalone* with Phone, Cloud and files. In-sync > *On the phone*: the music carries on the phone.
-- [ ] **In-sync holds its place:** crossfade on, press **Next** a few times: the computer starts each song once, without jumping back. If it ever keeps jumping back or the phone's time stands still, copy Settings > Diagnostics.
+- [ ] **In-sync holds its place:** crossfade on, press **Next** a few times: the computer starts each song once, without jumping back. If it ever keeps jumping back or the phone's time stands still, copy Settings > Diagnostics.
+
 - [ ] **Where should the music play? (phone):** the icon at the top lists This phone, A computer, A TV, Another phone, and the switch. With a computer playing in-sync, tap *This phone*: the sound comes back to the phone, still playing, and the web page becomes the remote. With a TV: the icon turns into a TV; *This phone* brings it back.
 - [ ] **TV survives a break** (second phone as the TV screen, both on this version): cast a song, lock the phone for two minutes: still playing; unlock, pause, play: carries on. Turn the phone's Wi-Fi off for about 10 s and on: the TV shows *Looking for the phone…* and then it is steerable again. Off for over 90 s: the TV goes to its waiting page.
 - [ ] **Same on github.io** (after a push): connect by room code, **Playing on** icon > in-sync, then *Open the player*. Then ⋮ > *Back to the web page*.
@@ -380,6 +381,19 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Tube-oke:** menu > *Tube-oke* (the name is a setting). Paste a video link, then a public playlist link: both play, Next and Previous work. Key button: add a key, search, tap a result. *Dim*: the screen goes dark and taps do nothing; hold to unlock. Press the power button: it pauses. Try the player's gear button for quality. Now Playing: seek, 10 s jumps, shuffle, repeat one and all, volume, speed, sleep timer, and the queue from the bottom (tap a song). Shuffle and repeat are as you left them next time. With saved lists, the button above the video switches between them. YouTube site (the top of the screen): search, tap a video: it opens in the player; the back button goes back a page; tap a playlist or channel: *Save as list* and *Play* appear. Player: *Add* > *New list…* or a list. Menu > *My lists*: open one, take a song out, drag to reorder, rename, delete. Menu > *Search with my key instead* switches. Menu at the top > *Export lists* to Download, send the file to the other phone, *Import lists* there: both lists appear and play. Turn the phone sideways: full screen; stand it up: back. Leave the screen and open it again: what was on starts again. A build made on this computer also shows saved lists (*Dante's List*, *cha0s' World*): both play.
 - [ ] **Covers on the computer:** albums that were blank there now show.
 - [ ] **TV with the phone locked** (the old problem): link, lock the phone, wait, then pause and play.
+
+## 24. Version 1.0.88 to 1.0.92: Party mode, TV Karaoke, song packs (not tried on a phone yet)
+- [ ] **Party stage:** the countdown 3-2-1 shows before a song (off in the party settings); the top line rotates *number – title – artist* of the song playing and the reserved ones, a long line goes along and comes back; the title and artist show in the middle as a song starts, then fade.
+- [ ] **BGV:** with a time set, the video changes only at the next song; with the stage idle it rotates by itself.
+- [ ] **Two-line words:** odd lines stay on the top row, even lines on the bottom row; only the line just sung is replaced, nothing scrolls.
+- [ ] **Score sound:** a sound plays while the score shows (first file of `RemoteTunes/Score`); Karaoke settings > *Score sound*: pick another (listen with ▶), pick *None*; it is kept next time.
+- [ ] **Guest page** (second phone, scan the code; port in the party settings): reserve a song: the button changes at once, a message shows at the bottom, the *songs waiting X of Y* line is in view without scrolling.
+- [ ] **Songs search:** a ✕ appears in the search box once you type, and clears it.
+- [ ] **Song packs:** the main pack lists 59,869 songs; a small pack (`name.rtidx` + `name.rtpack`) in `RemoteTunes/MyPacks` joins it after a rescan; a number that is taken is left out and the screen says how many.
+- [ ] **Karaoke from the TV remote:** Karaoke tab on the TV: search, pick a song, reserve; it sings on the TV with the phone's songs; the waiting list shows on the TV; Back leaves the song.
+- [ ] **Videos on the TV:** with *Background videos on the TV* on, a video plays behind the words (streamed from the phone; with *Send the videos to the TV* on, the first time takes longer, then it needs no Wi-Fi).
+- [ ] **Connect to my phone** (from the TV's waiting page, a TV that was paired before): the phone asks and links.
+- [ ] **Pause on a karaoke song** (phone, and on the TV): it carries on from the same place, not from the start. Lock the phone while it is linked to a TV: the link survives or comes back (90 s on the TV, 60 s on the phone).
 
 ---
 
