@@ -139,3 +139,4 @@ Good as it is: the host page needs its own secret, guest names are not put into 
 2. **Real test** on the Mi Box; settle A1 and A8.
 3. **1.0.98:** A7, B1, the send-log button (E2), C2 for the TV. *Done; C2 also covers YouTube and the party.*
 4. **Then** C1, before any more party features. *Done in 1.0.98: `party_flow.dart` and `party_tv.dart`, behind the party rehearsal test.*
+5. **1.0.99:** E1 (20 checks at the top of [19](19_PHONE_TEST_CHECKLIST.md)), and the parts only skimmed before: Backup, Ambience and group play, plus cropping on the TV. *Done. Backup and the Ambience restore left things out (now put back); the TV's large text setting broke its screens (fixed); group play read through, nothing found.*

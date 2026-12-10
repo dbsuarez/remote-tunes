@@ -234,9 +234,27 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// Whether sounds are loaded (playing or paused), so the notification is ambience's.
   bool get holding => _playing || _voices.isNotEmpty;
 
+  /// The choices could not be read: nothing is kept over them, or the owner's whole set-up would be lost.
+  bool _unread = false;
+
   Future<void> _load() async {
+    var text = '{}';
+    for (var tries = 1;; tries++) {
+      try {
+        text = await store.read() ?? '{}';
+        break;
+      } catch (_) {
+        if (tries < 3) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          continue;
+        }
+        _unread = true;
+        _error = 'Your Ambience set-up could not be read. Close the app and open it again; nothing you change now is kept.';
+        break;
+      }
+    }
     try {
-      final j = jsonDecode(await store.read() ?? '{}');
+      final j = jsonDecode(text);
       if (j is! Map) return;
       for (final e in (j['files'] is Map ? j['files'] as Map : const {}).entries) {
         if (e.key is String && e.value is String) _saved[e.key as String] = e.value as String;
@@ -320,6 +338,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   }
 
   Future<void> _save() async {
+    if (_unread) return;
     try {
       await store.write(jsonEncode({
         'files': _saved,
@@ -1649,6 +1668,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// Everything to put in a backup: the choices, and the files they name (name to path).
   Future<({Map<String, dynamic> data, Map<String, String> files, List<String> missing})> exportData() async {
     await load();
+    if (_unread) throw const AmbienceException('Your Ambience set-up could not be read. Close the app and open it again.');
     await _save();
     final data = Map<String, dynamic>.from(jsonDecode(await store.read() ?? '{}') as Map)
       // Where files were on this phone means nothing on another.
@@ -1677,12 +1697,18 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
   /// backup uses to where those files are now.
   Future<AmbienceRestore> importData(Map<String, dynamic> data, Map<String, String> backup) async {
     await load();
+    if (_unread) throw const AmbienceException('Your Ambience set-up could not be read. Close the app and open it again.');
     var sounds = 0, mixes = 0, banners = 0, pictures = 0;
     final skipped = <String>[];
-    final untouched = _saved.isEmpty && _mixes.isEmpty && _active.isEmpty;
+    final untouched = _saved.isEmpty && _mixes.isEmpty && _active.isEmpty && _ownJourneys.isEmpty;
+    final noSbg = _sbg.isEmpty;
     Map<String, dynamic> map(String key) => data[key] is Map ? Map<String, dynamic>.from(data[key] as Map) : const {};
     final theirOwn = map('own');
     final theirEnv = data['env'] is List ? {...(data['env'] as List).whereType<String>()} : <String>{};
+    final theirSbg = {
+      for (final raw in data['sbg'] is List ? data['sbg'] as List : const [])
+        if (SbgInfo.fromJson(raw) case final info?) info.id: info,
+    };
     final renamed = <String, String>{}; // their sound id -> ours
 
     // The owner's categories first: one of the same name here is the same one.
@@ -1701,7 +1727,21 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       var id = e.key;
       final path = backup[e.value];
       final own = theirOwn[id];
-      if (own is String) {
+      final session = theirSbg[id];
+      if (session != null) {
+        // The same name in the same group and strength is the same session.
+        final same = _sbg.values
+            .where((i) => i.name == session.name && i.group == session.group && i.strength == session.strength)
+            .firstOrNull;
+        if (same != null) {
+          renamed[id] = same.id;
+          continue;
+        }
+        if (_sbg.length >= maxSbg) {
+          skipped.add(session.name);
+          continue;
+        }
+      } else if (own is String) {
         // A sound of that name already here is the same sound.
         final same = _own.entries
             .where((o) => o.value.toLowerCase() == own.toLowerCase() && _environments.contains(o.key) == theirEnv.contains(id))
@@ -1718,16 +1758,18 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       final tone = e.value is String ? ToneSpec.parse(e.value as String) : null;
       if (_saved.containsKey(id)) continue;
       if (path == null && tone == null) {
-        skipped.add(own is String ? own : _nameOf(id));
+        skipped.add(session?.name ?? (own is String ? own : _nameOf(id)));
         continue;
       }
       try {
         _saved[id] = tone != null ? tone.encode() : await files.add(id, path!);
       } catch (_) {
-        skipped.add(own is String ? own : _nameOf(id));
+        skipped.add(session?.name ?? (own is String ? own : _nameOf(id)));
         continue;
       }
-      if (own is String) {
+      if (session != null) {
+        _sbg[id] = session;
+      } else if (own is String) {
         _own[id] = own;
         if (theirEnv.contains(e.key)) _environments.add(id);
       }
@@ -1740,6 +1782,34 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       }
     }
     String ours(String id) => renamed[id] ?? id;
+    if (noSbg && data['sbgArranged'] == true) {
+      // The order of the list is the owner's.
+      final mine = Map<String, SbgInfo>.of(_sbg);
+      _sbg.clear();
+      for (final id in theirSbg.keys) {
+        if (mine.remove(id) case final info?) _sbg[id] = info;
+      }
+      _sbg.addAll(mine);
+      _sbgArranged = true;
+    }
+    for (final raw in data['journeys'] is List ? data['journeys'] as List : const []) {
+      // The sound under it may have another id here.
+      final journey = Journey.fromJson(
+          raw is Map && raw['amb'] is String ? {...raw, 'amb': ours(raw['amb'] as String)} : raw);
+      if (journey == null || _ownJourneys.any((j) => j.id == journey.id)) continue;
+      final same = _ownJourneys.where((j) => j.name.toLowerCase() == journey.name.toLowerCase()).firstOrNull;
+      if (same != null) {
+        renamed[journey.id] = same.id;
+      } else if (_ownJourneys.length >= maxOwnJourneys) {
+        skipped.add(journey.name);
+      } else {
+        _ownJourneys.add(journey);
+        sounds++;
+      }
+    }
+    for (final e in _words(data['journeyUnder']).entries) {
+      if (journeyById(e.key) != null) _under.putIfAbsent(e.key, () => ours(e.value));
+    }
     for (final e in _words(data['placed']).entries) {
       _placed.putIfAbsent(ours(e.key), () => category(e.value));
     }
@@ -1761,7 +1831,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
     for (final e in map('icons').entries) {
       if (e.value is! String || _icons.containsKey(ours(e.key))) continue;
       // Only for a sound that is here: not for one that could not be put back.
-      if (!_own.containsKey(ours(e.key)) && !ambienceCatalog.any((s) => s.id == ours(e.key))) continue;
+      if (!_own.containsKey(ours(e.key)) && !_sbg.containsKey(ours(e.key)) && !ambienceCatalog.any((s) => s.id == ours(e.key))) {
+        continue;
+      }
       _icons[ours(e.key)] = e.value as String;
       pictures++;
     }
@@ -1808,6 +1880,9 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       _together = data['together'] == true;
       _stopSong = data['stopKeepsSong'] != true;
       _listBanners = data['listBanners'] == true;
+      _journeyTone = JourneyToneX.parse(data['journeyTone']);
+      _journeyHz = journeyHzOr(data['journeyHz']);
+      _journeyLive = data['journeyLive'] == true;
       for (final id in _list(data['empty'])) {
         if (ambienceCatalog.any((s) => s.id == id) && !_saved.containsKey(id)) _keptEmpty.add(id);
       }

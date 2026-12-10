@@ -266,7 +266,11 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                   child: SizedBox(
                     width: 1920,
                     height: 1080,
-                    child: Stack(
+                    // What is inside is told the size of the picture, not of the panel, and that letters are as large as drawn: a TV
+                    // set to large letters would push the buttons and the words out of it.
+                    child: MediaQuery(
+                      data: MediaQuery.of(context).copyWith(size: const Size(1920, 1080), textScaler: TextScaler.noScaling, padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
+                      child: Stack(
                       fit: StackFit.expand,
                       children: [
                         _body(d, file),
@@ -281,6 +285,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                             ),
                           ),
                       ],
+                    ),
                     ),
                   ),
                 ),
@@ -335,6 +340,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   /// How much larger than on a phone the two rows are.
   static const _rowScale = 1.7;
 
+  /// How high the bar with the buttons is.
+  static const _barRoom = 112.0;
+
   Widget _song(TvDisplay d) {
     final file = d.file;
     final title = d.songTitle.isNotEmpty ? d.songTitle : file?.title ?? '';
@@ -353,9 +361,10 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
           else
             Align(
               alignment: Alignment.bottomCenter,
-              // The size of the letters is the picture's, not the panel's (see the 1920 x 1080 above).
-              child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(size: const Size(1920, 1080)),
+              // They rise above the buttons while those are up.
+              child: AnimatedPadding(
+                duration: const Duration(milliseconds: 200),
+                padding: EdgeInsets.only(bottom: _bar ? _barRoom : 0),
                 child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale),
               ),
             ),
@@ -549,6 +558,7 @@ class _PartyOverlay extends StatelessWidget {
                   height: 1080 / 2.2,
                   child: PartyScoreCard(
                     result: SongResult(singer: '${party['singer'] ?? ''}', title: '${party['title'] ?? ''}', score: (party['score'] as num?)?.toInt() ?? 0, votes: (party['votes'] as num?)?.toInt() ?? 0),
+                    hint: '',
                     onTap: () {},
                   ),
                 ),
@@ -562,8 +572,7 @@ class _PartyOverlay extends StatelessWidget {
                     PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),
                     if (text('t').isNotEmpty) _SongName(title: text('t'), artist: text('a')),
                   ],
-                  if (rows.isNotEmpty) SizedBox(
-                    width: 1500,
+                  if (rows.isNotEmpty) Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: SizedBox(
@@ -609,9 +618,9 @@ class _Waiting extends StatelessWidget {
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          // A small screen (a phone used as the TV) shrinks all of it to fit, so the code is always seen.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
+          // As large as fits: it is read from across the room, and the code is always seen.
+          child: SizedBox.expand(child: FittedBox(
+            fit: BoxFit.contain,
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -638,7 +647,7 @@ class _Waiting extends StatelessWidget {
                 ],
               ),
             ),
-          ),
+          )),
         ),
       ),
     );

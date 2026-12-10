@@ -127,6 +127,8 @@ class _TvKaraokeState extends State<TvKaraoke> {
     );
   }
 
+  static const _shown = 8;
+
   /// What is singing and what waits.
   Widget _waiting(TvDisplay d, Skin skin, Color ink) {
     Widget line(String text, {bool strong = false}) => Padding(
@@ -147,7 +149,9 @@ class _TvKaraokeState extends State<TvKaraoke> {
           ],
           Text(d.kNext.isEmpty ? 'Nothing waiting' : 'Waiting (${d.kNext.length})', style: TextStyle(color: skin.primary, fontSize: 22, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          for (var i = 0; i < d.kNext.length; i++) line('${i + 1}.  ${d.kNext[i]}'),
+          // The arrows do not reach this list: what does not fit is counted.
+          for (var i = 0; i < d.kNext.length && i < _shown; i++) line('${i + 1}.  ${d.kNext[i]}'),
+          if (d.kNext.length > _shown) line('and ${d.kNext.length - _shown} more'),
         ]),
       ),
     );

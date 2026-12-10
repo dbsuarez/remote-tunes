@@ -38,7 +38,7 @@ class _TvFocusState extends State<TvFocus> {
   Widget build(BuildContext context) {
     final skin = widget.skin;
     final radius = BorderRadius.circular(widget.radius ?? skin.cardRadius);
-    final shape = widget.circle ? const CircleBorder() : RoundedRectangleBorder(borderRadius: radius);
+    final OutlinedBorder shape = widget.circle ? const CircleBorder() : RoundedRectangleBorder(borderRadius: radius);
     // On the ring the text takes the colour that reads on the accent.
     final ink = _focused ? (skin.primary.computeLuminance() > 0.5 ? Colors.black : Colors.white) : tvInk(skin);
     return Material(
@@ -59,9 +59,10 @@ class _TvFocusState extends State<TvFocus> {
           decoration: ShapeDecoration(
             shape: shape,
             color: _focused ? skin.primary : skin.surfaceHigh.withValues(alpha: 0.75),
-            // The ring: the same on every skin, thick enough to be seen across a room.
-            shadows: _focused ? [BoxShadow(color: tvInk(skin).withValues(alpha: 0.9), spreadRadius: 4)] : null,
           ),
+          // The ring: the same on every skin, thick enough to be seen across a room. Drawn inside the edge: around it, a list
+          // would cut it off.
+          foregroundDecoration: ShapeDecoration(shape: shape.copyWith(side: _focused ? BorderSide(color: tvInk(skin).withValues(alpha: 0.9), width: 4) : BorderSide.none)),
           child: widget.builder(context, _focused, ink),
         ),
       ),

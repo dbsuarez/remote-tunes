@@ -105,6 +105,24 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the words and the queue take turns: there is no room for both', (tester) async {
+    await open(tester);
+    casting();
+    server.display.castLines = const [(0, 'Some words')];
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-pill-queue')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-pill-words')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-cast-words')), findsOneWidget);
+    expect(find.byKey(const Key('tv-queue')), findsNothing);
+    await tester.tap(find.byKey(const Key('tv-pill-queue')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-cast-words')), findsNothing);
+    expect(find.byKey(const Key('tv-queue')), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('Dark mode dims the screen and Back brings it back', (tester) async {
     await open(tester);
     casting();

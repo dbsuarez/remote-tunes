@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.99 — Safer backups, TV screens that fit
+
+- **Backup holds more:** Tube-oke lists, karaoke playlists, remembered keys, party and karaoke settings, and the genre, year, album artist and composer you typed. **Make a new backup after updating**; older ones do not have these.
+- **Backup, restoring:** a large backup can be put back (it was refused over 100 MB). If something goes wrong half way, the phone stays as it was.
+- **Ambience backup:** imported SBG sessions, your own journeys and how journeys play now come back too. If the Ambience set-up cannot be read, it is no longer written over.
+- **TV:** the TV's own large text setting no longer breaks the screens. The karaoke words move above the buttons. The waiting page fills the screen. Lyrics and queue take turns. Long waiting lists end with *and N more*.
+
 ## 1.0.98 — Covers for many songs, saving from YouTube
 
 - **A cover for many songs:** select several songs, *Edit details*, then *Look up a cover for all*. It searches with the first song; you tick what goes to all of them.

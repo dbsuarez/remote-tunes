@@ -1,5 +1,44 @@
 # Phone test checklist
 
+## Start here: 20 checks for a party night
+
+Do these and leave the rest of this file alone until something looks wrong. About an hour. Tick a box, or write next to it what you saw.
+
+### A. One phone, no TV (about 25 minutes)
+- [ ] **1. Make a new backup first.** Menu > *Backup* > make one, and keep it. Old backups do not hold your Tube-oke lists or karaoke playlists.
+- [ ] **2. Music plays.** Play a song, press Next twice, lock the phone for a minute: the music goes on.
+- [ ] **3. A party song from start to end.** Menu > Karaoke, start a party, reserve two songs: *Next up*, 3-2-1, the words in two rows, the score, then the second song by itself.
+- [ ] **4. Pause a karaoke song**, wait, play: it goes on from the same place.
+- [ ] **5. Stop** in the middle of a song with another one waiting: no score, the next song starts.
+- [ ] **6. Key and speed:** change both during a song: the sound follows, the words stay in time.
+- [ ] **7. Background video and fonts:** the words are easy to read over the video. *Lyrics font*: pick Proxima Nova or PapaYo.
+- [ ] **8. End Session:** tonight's scores show, then the screen is empty.
+- [ ] **9. Cover for many songs:** select three songs of one album, *Edit details* > *Look up a cover for all*.
+- [ ] **10. YouTube:** *Save songs*, choose a list, tap two videos; then open that list: both play.
+
+### B. Two phones (about 15 minutes)
+- [ ] **11. A guest joins:** scan the party's QR code with the second phone and reserve a song: it is in the queue.
+- [ ] **12. The host remote:** host panel > the remote button, scan it with the second phone: Pause, Skip and Clear work.
+- [ ] **13. Put back the backup on the second phone:** copy the backup from check 1 there and restore it: playlists, Tube-oke lists and karaoke playlists are there. (Only if that phone holds nothing you want to keep as it is.)
+
+### C. The second phone as the TV (about 20 minutes; no TV box needed)
+On the second phone: menu > *Use this phone as a TV screen*, and hold it sideways. It runs the same screens as the TV box.
+- [ ] **14. Connect:** cast from the main phone, type the four digits: the TV's Home shows.
+- [ ] **15. Music on it:** title, cover, queue and lyrics: nothing is cut off at the edges.
+- [ ] **16. A party on it:** reserve two songs: *Select a Song*, *Next up*, the words, the score, the next song.
+- [ ] **17. Lock the main phone** for two minutes during a song, unlock, pause, play: it goes on.
+- [ ] **18. Let the TV go** in the middle of a song: the song goes on from the main phone.
+- [ ] **19. Tube-oke list on it:** a video starts, not only the YouTube logo.
+
+### D. The Mi Box, when you can
+- [ ] **20. Check 19 again on the Mi Box.** If only the logo shows, wait 20 seconds, note the message, press *Send log* on its Home. Also open the queue with the Air Supply songs: if it says *Artist*, *Send log* too.
+
+Say "1 to 10 fine, 6 wrong: ..." and that is enough.
+
+---
+
+## Everything else
+
 Everything below is covered by automated tests, but most of it has **never been used by hand**. Sections 1 to 13 were ticked on the phones; **sections 14 to 19 are what is left to try** (14 first). Tick each box when it behaves as written. If it doesn't, write what you saw next to it (a photo or screenshot helps) and send it over.
 
 **Phones:** the Infinix X6873 (GT 30 Pro) and the X695. Both have the latest debug build. The X6873 has the most songs, so use it as the **Player** and the X695 as the **Controller** unless a step says otherwise. Both are currently named "My Phone": rename one in Settings > Device name (for example "GT30 Pro"), it makes the lists clearer.
@@ -444,6 +483,14 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **YouTube, small player:** the add button puts the playing video in a list.
 - [ ] **YouTube, Karaoke button:** search a song with it on: karaoke versions come up.
 - [ ] **Party, all of it again:** its inside was rearranged. Sing three songs with the TV, use Stop, key, speed, the score and *End session*.
+
+## 30. Version 1.0.99 (not tried on a phone yet)
+
+- [ ] **Backup:** the new backup brings back Tube-oke lists, karaoke playlists, party settings, and the genre and year you typed.
+- [ ] **TV, large letters:** with the TV's own large text setting on, nothing is cut off or overlapping.
+- [ ] **TV, words and buttons:** during karaoke show the button bar: the words move up above it.
+- [ ] **TV, lyrics and queue:** opening one closes the other.
+- [ ] **Ambience backup:** restored on another phone: imported SBG sessions, your own journeys and the journey tone are there.
 
 ---
 

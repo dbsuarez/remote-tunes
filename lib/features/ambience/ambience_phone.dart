@@ -456,7 +456,11 @@ class PhoneAmbienceFiles implements AmbienceFiles, JourneyStorage {
     final dir = await _dir();
     final ext = p.extension(sourcePath).toLowerCase();
     // A new name each time: the old file may still be playing.
-    final name = '${soundId}_${DateTime.now().millisecondsSinceEpoch}$ext';
+    var name = '${soundId}_${DateTime.now().millisecondsSinceEpoch}$ext';
+    // Several in the same moment (a backup being put back) must not take each other's place.
+    for (var n = 2; await File(p.join(dir.path, name)).exists(); n++) {
+      name = '${soundId}_${DateTime.now().millisecondsSinceEpoch}-$n$ext';
+    }
     await File(sourcePath).copy(p.join(dir.path, name));
     return name;
   }

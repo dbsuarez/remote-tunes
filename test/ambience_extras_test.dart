@@ -14,6 +14,7 @@ import 'package:remote_tunes/data/database/app_database.dart';
 import 'package:remote_tunes/features/ambience/ambience_backup.dart';
 import 'package:remote_tunes/features/ambience/ambience_banner.dart';
 import 'package:remote_tunes/features/ambience/ambience_controller.dart';
+import 'package:remote_tunes/features/ambience/ambience_journey_builder.dart' show newJourney;
 import 'package:remote_tunes/features/ambience/ambience_models.dart';
 import 'package:remote_tunes/features/ambience/ambience_night.dart';
 import 'package:remote_tunes/features/ambience/ambience_phone.dart' show PhoneAmbienceFiles;
@@ -33,6 +34,11 @@ class _Folder implements BackupPicker {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingStore extends MemoryAmbienceStore {
+  @override
+  Future<String?> read() async => throw StateError('locked');
 }
 
 void main() {
@@ -200,6 +206,67 @@ void main() {
       for (final c in [old, fresh, again, mine]) {
         c.dispose();
       }
+    });
+
+    test('sessions, journeys and how journeys play come across, once', () async {
+      const text = '''
+## Deep
+## 20 Minutes
+-SE
+a: pink/30 300+10/20
+q: -
+NOW a
++00:20:00 q
+''';
+      final old = phone('old');
+      final a = await file('a.sbg', utf8.encode(text));
+      final b = await file('b.sbg', utf8.encode(text.replaceFirst('Deep', 'Nap')));
+      await old.importSbg([(path: a, group: 'Sleep', strength: ''), (path: b, group: 'Sleep', strength: '')]);
+      final ids = [for (final s in old.state.sbg) s.id];
+      await old.arrangeSbg(ids.reversed.toList());
+      await old.setIcon(ids.first, 'emoji:🎁');
+      await old.addOwnSound('Swamp', await file('swamp.ogg', [3]));
+      final swamp = old.state.sounds.firstWhere((s) => s.name == 'Swamp').id;
+      await old.saveJourney(newJourney('journey-own-9').withUnderneath(swamp, 'Swamp'));
+      await old.setJourneyLive(true);
+      final backup = await writeAmbienceBackup(old, root.path);
+
+      final store = MemoryAmbienceStore();
+      final fresh = phone('new', store);
+      final r = await restoreAmbienceBackup(fresh, backup.path);
+      expect(r.skipped, isEmpty);
+      final again = phone('new', store);
+      await again.load();
+      for (final c in [fresh, again]) {
+        expect(c.state.sbg.map((s) => s.name), ['Nap', 'Deep']);
+        expect(c.state.sbgArranged, isTrue);
+        expect(c.state.sound(ids.first)!.icon, 'emoji:🎁');
+        expect(c.state.ownJourneys.single.ambientSoundId, swamp);
+        expect(c.state.journeyLive, isTrue);
+      }
+      // A phone that has the sound and a session under other ids keeps its own.
+      final mine = phone('mine');
+      await mine.addOwnSound('swamp', await file('mine.ogg', [5]));
+      await mine.importSbg([(path: a, group: 'Sleep', strength: '')]);
+      await restoreAmbienceBackup(mine, backup.path);
+      expect(mine.state.sbg.map((s) => s.name), ['Deep', 'Nap']);
+      expect(mine.state.ownJourneys.single.ambientSoundId, mine.state.sounds.firstWhere((s) => s.name == 'swamp').id);
+      final twice = await restoreAmbienceBackup(mine, backup.path);
+      expect((twice.sounds, mine.state.sbg.length, mine.state.ownJourneys.length), (0, 2, 1));
+      for (final c in [old, fresh, again, mine]) {
+        c.dispose();
+      }
+    });
+
+    test('a set-up that cannot be read is not written over', () async {
+      final store = _FailingStore();
+      final c = phone('x', store);
+      await c.load();
+      expect(c.state.error, contains('could not be read'));
+      await c.setMaster(0.2);
+      expect(store.value, isNull);
+      await expectLater(writeAmbienceBackup(c, root.path), throwsA(isA<AmbienceException>()));
+      c.dispose();
     });
 
     test('the messages say what was and was not carried over', () {

@@ -15,10 +15,13 @@ const _confettiColors = [Color(0xFFFF2D95), Color(0xFFFFC107), Color(0xFF29B6F6)
 const confettiFrom = 70;
 
 class PartyScoreCard extends StatefulWidget {
-  const PartyScoreCard({super.key, required this.result, required this.onTap, this.countFor = const Duration(milliseconds: 2400), this.random});
+  const PartyScoreCard({super.key, required this.result, required this.onTap, this.hint = 'Tap to go on', this.countFor = const Duration(milliseconds: 2400), this.random});
 
   final SongResult result;
   final VoidCallback onTap;
+
+  /// What to do next (empty on a TV, which has no touch).
+  final String hint;
 
   /// How long the number takes to count up.
   final Duration countFor;
@@ -105,7 +108,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
                         style: const TextStyle(color: Colors.white54, fontSize: 14),
                       ),
                       const SizedBox(height: 4),
-                      const Text('Tap to go on', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                      if (widget.hint.isNotEmpty) Text(widget.hint, style: const TextStyle(color: Colors.white38, fontSize: 12)),
                     ],
                   ),
                 ),

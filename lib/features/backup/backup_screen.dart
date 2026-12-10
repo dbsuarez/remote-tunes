@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../providers/library_providers.dart';
 import '../ambience/ambience_backup.dart';
@@ -104,7 +105,15 @@ Future<File> writeNewFile(String folder, String fileName, Uint8List bytes) async
   for (var n = 2; await file.exists(); n++) {
     file = File('$folder/$base ($n)$ext');
   }
-  return file.writeAsBytes(bytes, flush: true);
+  try {
+    return await file.writeAsBytes(bytes, flush: true);
+  } catch (_) {
+    // Half a backup is worse than none (the phone is full, the card was taken out).
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
+    rethrow;
+  }
 }
 
 final backupPickerProvider = Provider<BackupPicker>((ref) => BrowserBackupPicker(
@@ -118,6 +127,7 @@ final backupServiceProvider = FutureProvider<BackupService>((ref) async {
     exclusions: import.exclusions,
     copiedSongsDir: import.libraryDirPath,
     folders: import.foldersStore,
+    prefs: SharedPreferences.getInstance,
     artDir: import.artDirPath,
   );
 });
@@ -252,6 +262,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (!mounted) return;
       }
       final bytes = data.encode();
+      if (bytes.length > BackupData.mostBytes) return _say('That backup is too big. Turn off "Include album art" and try again.');
       final d = data.created;
       final name = 'RemoteTunes-${formatDay(d)}.rtbackup';
       if (!mounted) return;
@@ -409,6 +420,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       if (d.lyrics.isNotEmpty) n(d.lyrics.length, 'lyric'),
       if (d.leftOut > 0) n(d.leftOut, 'left-out folder or file', 'left-out folders and files'),
       if (d.settings.isNotEmpty) n(d.settings.length, 'setting'),
+      if (d.prefs.isNotEmpty) 'Tube-oke and karaoke lists and settings',
       if (d.art.isNotEmpty) n(d.art.length, 'cover'),
       if (d.edited > 0) n(d.edited, 'edited song info', 'edited song infos'),
       if (d.playLog.isNotEmpty) n(d.playLog.length, 'play in the history', 'plays in the history'),
@@ -428,7 +440,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             Text(
-              'A backup is a file with your playlists, favorites, play and skip counts, song info you '
+              'A backup is a file with your playlists (also Tube-oke and karaoke ones), favorites, play and skip counts, song info you '
               'edited, the folders you left out, lyrics, album art and settings. It does not hold your music. '
               'Use it to move to another phone that has the same music.',
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
@@ -439,7 +451,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Playlists, favorites and counts'),
               subtitle: const Text(
-                  'Also play and skip counts, edited song info, audiobooks (and where you stopped) and the left-out list'),
+                  'Also Tube-oke lists, karaoke playlists, play and skip counts, edited song info, audiobooks (and where you stopped) and the left-out list'),
               value: _activity,
               onChanged: (v) => setState(() => _activity = v),
             ),
@@ -732,6 +744,7 @@ class RestoreReportDialog extends StatelessWidget {
               row('Audiobook folders remembered again', r.bookFoldersAdded),
               row('Album covers added', r.artRestored),
               row('Song info changed (edited by hand)', r.infoRestored),
+              row('Tube-oke and karaoke lists added to', r.listsRestored),
               row('Settings applied', r.settingsApplied),
               if (r.bookFoldersMissing.isNotEmpty) ...[
                 const Divider(),

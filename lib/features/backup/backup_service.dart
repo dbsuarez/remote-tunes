@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as pp;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/utils/album_name.dart';
@@ -9,6 +10,7 @@ import '../../data/database/app_database.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../library/import_service.dart' show ExclusionStore, MusicFolder, MusicFoldersStore;
 import 'backup_models.dart';
+import 'backup_prefs.dart';
 
 /// How a song of the backup was found in this phone's library.
 enum SongMatch { path, tags, loose, picked, notFound }
@@ -36,6 +38,9 @@ class RestoreReport {
   int leftOutAdded = 0;
   int lyricsAdded = 0;
   int settingsApplied = 0;
+
+  /// Tube-oke lists and karaoke playlists that were made or got songs.
+  int listsRestored = 0;
   int infoRestored = 0;
   int artRestored = 0;
   int artSkipped = 0;
@@ -63,10 +68,14 @@ class BackupService {
     required this.copiedSongsDir,
     this.artDir = '',
     this.folders,
+    this.prefs,
   });
 
   /// The remembered folders (for the audiobook folders). Null: they are not in the backup.
   final MusicFoldersStore? folders;
+
+  /// The small settings store, with the Tube-oke lists and the karaoke's own things. Null: they are not in the backup.
+  final Future<SharedPreferences> Function()? prefs;
 
   final AppDatabase db;
   final SettingsRepository settings;
@@ -121,6 +130,8 @@ class BackupService {
     SettingKeys.playHistory,
     SettingKeys.rememberAudiobooks,
     SettingKeys.onlineSuggestions,
+    'insights.leaveAudiobooks',
+    'insights.leaveGenres',
   };
 
   static bool isBackedUpSetting(String key) => _settingKeys.contains(key) || key.startsWith('eq_');
@@ -181,7 +192,7 @@ class BackupService {
   }) async {
     final rows = await db.customSelect(
       'SELECT id, title, artist, album, duration_seconds, file_path, file_size_bytes, favorite, '
-      'play_count, skip_count, last_played_at, info_edited, track_number FROM songs ORDER BY id',
+      'play_count, skip_count, last_played_at, info_edited, track_number, album_artist, genre, composer, year FROM songs ORDER BY id',
     ).get();
     final inPlaylist = {
       for (final r in await db.customSelect('SELECT DISTINCT song_id FROM playlist_songs').get())
@@ -249,6 +260,14 @@ class BackupService {
         lastPlayed: withActivity.contains(r.read<int>('id')) ? r.readNullable<DateTime>('last_played_at') : null,
         edited: withActivity.contains(r.read<int>('id')) && r.read<bool>('info_edited'),
         trackNumber: r.readNullable<int>('track_number'),
+        more: withActivity.contains(r.read<int>('id')) && r.read<bool>('info_edited')
+            ? (
+                albumArtist: r.readNullable<String>('album_artist'),
+                genre: r.readNullable<String>('genre'),
+                composer: r.readNullable<String>('composer'),
+                year: r.readNullable<int>('year'),
+              )
+            : null,
       ));
     }
 
@@ -361,6 +380,7 @@ class BackupService {
           ),
       ],
       settings: values,
+      prefs: prefs == null || !(activity || settings) ? const {} : readBackupPrefs(await prefs!(), lists: activity, settings: settings),
       art: covers,
       playLog: playLog,
       books: books,
@@ -551,6 +571,25 @@ class BackupService {
     bool includeHistory = true,
     Map<int, int> picks = const {},
   }) async {
+    // All of it or none of it: a restore that breaks off half-way leaves the library as it was.
+    final report = await db.transaction(() => _restore(data, newRoot, includeLyrics, includeSettings, includeArt, includeHistory, picks));
+    if (prefs != null && data.prefs.isNotEmpty) {
+      final r = await restoreBackupPrefs(await prefs!(), data.prefs, settings: includeSettings);
+      report.listsRestored = r.lists;
+      report.settingsApplied += r.settings;
+    }
+    return report;
+  }
+
+  Future<RestoreReport> _restore(
+    BackupData data,
+    String? newRoot,
+    bool includeLyrics,
+    bool includeSettings,
+    bool includeArt,
+    bool includeHistory,
+    Map<int, int> picks,
+  ) async {
     final report = RestoreReport()..songsInBackup = data.songs.length;
     final matches = await match(data, newRoot: newRoot);
     // Songs matched by hand (backup index -> library song id) stand in for the ones not found.
@@ -602,7 +641,23 @@ class BackupService {
         ],
         updates: {db.songs},
       );
-      report.infoRestored += changed;
+      var also = 0;
+      if (s.more case final m?) {
+        // IS NOT counts an empty field and a filled one as different.
+        also = await db.customUpdate(
+          'UPDATE songs SET album_artist = ?1, genre = ?2, composer = ?3, year = ?4, info_edited = 1 WHERE id = ?5 '
+          'AND (album_artist IS NOT ?1 OR genre IS NOT ?2 OR composer IS NOT ?3 OR year IS NOT ?4)',
+          variables: [
+            Variable<String>(m.albumArtist),
+            Variable<String>(m.genre),
+            Variable<String>(m.composer),
+            Variable<int>(m.year),
+            Variable<int>(id),
+          ],
+          updates: {db.songs},
+        );
+      }
+      if (changed + also > 0) report.infoRestored++;
     }
 
     // Hearts and counts.

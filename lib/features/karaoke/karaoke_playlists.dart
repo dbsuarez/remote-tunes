@@ -34,7 +34,7 @@ class KaraokePlaylists extends ChangeNotifier {
 
   static const mostLists = 100;
   static const mostSongs = 2000;
-  static const _key = 'karaoke_playlists';
+  static const prefsKey = 'karaoke_playlists';
 
   final String Function() _newId;
   List<KaraokePlaylist> _lists = const [];
@@ -47,7 +47,7 @@ class KaraokePlaylists extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_key);
+      final raw = (await SharedPreferences.getInstance()).getString(prefsKey);
       if (raw != null) {
         final j = jsonDecode(raw);
         if (j is List) _lists = [for (final e in j) if (KaraokePlaylist.fromJson(e) case final l?) l].take(mostLists).toList();
@@ -60,7 +60,7 @@ class KaraokePlaylists extends ChangeNotifier {
   Future<void> _save() async {
     notifyListeners();
     try {
-      await (await SharedPreferences.getInstance()).setString(_key, jsonEncode([for (final l in _lists) l.toJson()]));
+      await (await SharedPreferences.getInstance()).setString(prefsKey, jsonEncode([for (final l in _lists) l.toJson()]));
     } catch (_) {}
   }
 

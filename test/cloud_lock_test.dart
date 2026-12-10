@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
 import 'package:remote_tunes/data/repositories/library_repository.dart';
 import 'package:remote_tunes/features/backup/backup_screen.dart';
@@ -60,6 +61,7 @@ class _Picker implements BackupPicker {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const config = CloudConfig(
       accountId: 'acc123', bucket: 'my-music', publicUrl: 'https://pub-abc.r2.dev', accessKeyId: 'KEYID-xyz', secretKey: 'SECRET-very-long');
 

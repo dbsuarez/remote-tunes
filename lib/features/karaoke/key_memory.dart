@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'party_rules.dart' show KeyMemoryMode;
 
-const _prefsKey = 'party_key_memory';
+const keyMemoryKey = 'party_key_memory';
 const _most = 400;
 
 class KeyMemory {
@@ -16,7 +16,7 @@ class KeyMemory {
 
   static Future<Map<String, dynamic>> _read() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_prefsKey);
+      final raw = (await SharedPreferences.getInstance()).getString(keyMemoryKey);
       final m = raw == null ? null : jsonDecode(raw);
       return m is Map<String, dynamic> ? m : <String, dynamic>{};
     } catch (_) {
@@ -46,7 +46,7 @@ class KeyMemory {
       all.remove(all.keys.first);
     }
     try {
-      await (await SharedPreferences.getInstance()).setString(_prefsKey, jsonEncode(all));
+      await (await SharedPreferences.getInstance()).setString(keyMemoryKey, jsonEncode(all));
     } catch (_) {}
   }
 }

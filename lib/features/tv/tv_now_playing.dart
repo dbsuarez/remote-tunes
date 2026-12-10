@@ -76,7 +76,14 @@ class _TvNowPlayingState extends State<TvNowPlaying> {
         _Backdrop(art: cast.artUrl, skin: skin),
         Row(
           children: [
-            Expanded(child: _Main(playFocus: _playFocus, display: d, skin: skin, onAsk: widget.onAsk, words: _words, queue: _queue, dark: _dark, onWords: () => setState(() => _words = !_words), onQueue: () => setState(() => _queue = !_queue), onDark: () => setState(() => _dark = !_dark), compact: showWords || _queue)),
+            Expanded(child: _Main(playFocus: _playFocus, display: d, skin: skin, onAsk: widget.onAsk, words: _words, queue: _queue, dark: _dark, onWords: () => setState(() {
+              _words = !_words;
+              // One at a time: both together leave no room for the song and its buttons.
+              if (_words) _queue = false;
+            }), onQueue: () => setState(() {
+              _queue = !_queue;
+              if (_queue) _words = false;
+            }), onDark: () => setState(() => _dark = !_dark), compact: showWords || _queue)),
             if (showWords) SizedBox(width: 900, child: widget.lyrics(context)),
             if (_queue) SizedBox(width: 640, child: _QueueCard(display: d, skin: skin, onAsk: widget.onAsk)),
           ],

@@ -19,7 +19,7 @@ class YtList {
   Map<String, Object?> toJson() => {'name': name, 'videos': videos, if (playlist != null) 'playlist': playlist};
 }
 
-const _kLists = 'rt.youtube.lists';
+const ytListsKey = 'rt.youtube.lists';
 
 /// Where the names and channels of videos already looked up are kept: `{id: [title, channel]}`.
 const ytTitlesKey = 'rt.youtube.titles';
@@ -34,7 +34,8 @@ Future<String?> bundledYtLists() async {
   }
 }
 
-List<YtList> _read(String? json) {
+/// The lists in such a text (none when it is not one).
+List<YtList> ytListsFrom(String? json) {
   if (json == null) return const [];
   try {
     return [
@@ -47,9 +48,9 @@ List<YtList> _read(String? json) {
 }
 
 Future<List<YtList>> loadYtLists(SharedPreferences prefs, {Future<String?> Function() bundled = bundledYtLists}) async {
-  final byName = {for (final l in _read(prefs.getString(_kLists))) l.name: l};
+  final byName = {for (final l in ytListsFrom(prefs.getString(ytListsKey))) l.name: l};
   final had = byName.length;
-  for (final l in _read(await bundled())) {
+  for (final l in ytListsFrom(await bundled())) {
     byName.putIfAbsent(l.name, () => l);
   }
   final all = byName.values.toList();
@@ -58,7 +59,7 @@ Future<List<YtList>> loadYtLists(SharedPreferences prefs, {Future<String?> Funct
 }
 
 Future<void> saveYtLists(SharedPreferences prefs, List<YtList> lists) =>
-    prefs.setString(_kLists, jsonEncode({'lists': [for (final l in lists) l.toJson()]}));
+    prefs.setString(ytListsKey, jsonEncode({'lists': [for (final l in lists) l.toJson()]}));
 
 Map<String, Object?> _titles(String? json) {
   try {
@@ -86,7 +87,7 @@ Future<({List<YtList> lists, int taken})?> importYtLists(SharedPreferences prefs
   } catch (_) {
     return null;
   }
-  final found = _read(json);
+  final found = ytListsFrom(json);
   if (found.isEmpty) return null;
   final byName = {for (final l in have) l.name: l, for (final l in found) l.name: l};
   final all = byName.values.toList();

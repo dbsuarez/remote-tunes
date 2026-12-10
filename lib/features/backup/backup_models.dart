@@ -31,6 +31,7 @@ class BackupSong {
     this.lastPlayed,
     this.edited = false,
     this.trackNumber,
+    this.more,
   });
 
   final String title;
@@ -50,6 +51,9 @@ class BackupSong {
   final bool edited;
   final int? trackNumber;
 
+  /// Of an edited song: its other details, which editing many songs at once can change (null: a backup from before 1.0.99).
+  final ({String? albumArtist, String? genre, String? composer, int? year})? more;
+
   /// Same title, artist, album (and length to the second) means the same song.
   String keyFor(int duration) =>
       '${backupNorm(title)}|${backupNorm(artist)}|${backupNorm(album)}|$duration';
@@ -68,6 +72,7 @@ class BackupSong {
         if (skips > 0) 'sk': skips,
         if (lastPlayed != null) 'lp': lastPlayed!.millisecondsSinceEpoch ~/ 1000,
         if (edited) 'ed': true,
+        if (more case final m?) 'x': {'aa': m.albumArtist, 'g': m.genre, 'c': m.composer, 'y': m.year},
         if (trackNumber != null) 'tn': trackNumber,
       };
 
@@ -77,6 +82,8 @@ class BackupSong {
     if (t is! String || t.trim().isEmpty) return null;
     int n(Object? v) => v is num ? v.toInt() : 0;
     final lp = j['lp'];
+    final x = j['x'];
+    String? text(Object? v) => v is String && v.isNotEmpty ? v : null;
     return BackupSong(
       title: t,
       artist: j['a'] is String ? j['a'] as String : '',
@@ -90,6 +97,9 @@ class BackupSong {
       lastPlayed: lp is num ? DateTime.fromMillisecondsSinceEpoch(lp.toInt() * 1000) : null,
       edited: j['ed'] == true,
       trackNumber: j['tn'] is num ? (j['tn'] as num).toInt() : null,
+      more: x is! Map
+          ? null
+          : (albumArtist: text(x['aa']), genre: text(x['g']), composer: text(x['c']), year: x['y'] is num ? (x['y'] as num).toInt() : null),
     );
   }
 }
@@ -168,6 +178,7 @@ class BackupData {
     this.leftOutAbsolute = const [],
     this.lyrics = const [],
     this.settings = const {},
+    this.prefs = const {},
     this.art = const [],
     this.playLog = const [],
     this.books = const [],
@@ -182,6 +193,9 @@ class BackupData {
 
   /// The folders that were added to the library (music and audiobook ones), to be scanned again.
   final List<({String path, bool books})> musicFolders;
+
+  /// A file larger than this is refused (and is not made).
+  static const mostBytes = 500 * 1024 * 1024;
 
   static const format = 2;
   static const appName = 'RemoteTunes';
@@ -198,6 +212,9 @@ class BackupData {
   final List<String> leftOutAbsolute;
   final List<BackupLyric> lyrics;
   final Map<String, String> settings;
+
+  /// Lists and settings from the small settings store (see backup_prefs.dart).
+  final Map<String, Object> prefs;
 
   /// Cover pictures (when the backup was made with them).
   final List<BackupArt> art;
@@ -238,6 +255,7 @@ class BackupData {
             },
         ],
         'settings': settings,
+        if (prefs.isNotEmpty) 'prefs': prefs,
         if (bookFolders.isNotEmpty) 'bookFolders': bookFolders,
         if (cloudLocked != null) 'cloudLocked': cloudLocked,
         if (musicFolders.isNotEmpty)
@@ -271,9 +289,8 @@ class BackupData {
 
   /// Reads a backup file. Throws a [BackupException] with a plain sentence when it is not one.
   static BackupData decode(List<int> bytes) {
-    // Small files are checked before they are unpacked (nobody backs up 200 MB of metadata).
     if (bytes.isEmpty) throw const BackupException('That file is empty.');
-    if (bytes.length > 100 * 1024 * 1024) throw const BackupException('That file is too big to be a backup.');
+    if (bytes.length > mostBytes) throw const BackupException('That file is too big to be a backup.');
     final String text;
     final images = <String, Uint8List>{};
     try {
@@ -368,6 +385,12 @@ class BackupData {
         if (k is String && v is String) settings[k] = v;
       });
     }
+    final prefs = <String, Object>{};
+    if (j['prefs'] case final Map raw) {
+      raw.forEach((k, v) {
+        if (k is String && (v is String || v is num || v is bool)) prefs[k] = v as Object;
+      });
+    }
     final playLog = <BackupPlay>[];
     final rawPlays = j['plays'];
     if (rawPlays is List) {
@@ -432,6 +455,7 @@ class BackupData {
       leftOutAbsolute: strings(j['leftOutAbs']),
       lyrics: lyrics,
       settings: settings,
+      prefs: prefs,
       art: art,
       playLog: playLog,
       books: books,
