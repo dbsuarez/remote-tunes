@@ -112,6 +112,13 @@ class PartyRules extends ChangeNotifier {
   /// The score comes a few seconds after the last words, not when the music file ends (many files play on in silence).
   bool endAtWords = true;
 
+  /// On the select screen, after this many seconds with nothing typed, a list of songs shows (0: never).
+  int suggestAfter = 30;
+  static const suggestTimes = [0, 15, 30, 45, 60, 90, 120];
+
+  /// The list is the songs played lately (random ones when none was played yet); off: always random ones.
+  bool suggestRecent = true;
+
   /// The background videos (RemoteTunes/BGV) take turns: a new one with each song, or after [bgvEvery] seconds.
   bool bgvRotate = false;
 
@@ -275,6 +282,8 @@ class PartyRules extends ChangeNotifier {
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       endAtWords = p.getBool('${_prefix}endAtWords') ?? endAtWords;
+      suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
+      suggestRecent = p.getBool('${_prefix}suggestRecent') ?? suggestRecent;
       port = p.getInt('${_prefix}port') ?? port;
       hideButtons = p.getInt('${_prefix}hide') ?? hideButtons;
       bgvRotate = p.getBool('${_prefix}bgv') ?? bgvRotate;
@@ -300,6 +309,8 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}endAtWords', endAtWords);
+      await p.setInt('${_prefix}suggest', suggestAfter);
+      await p.setBool('${_prefix}suggestRecent', suggestRecent);
       await p.setInt('${_prefix}port', port);
       await p.setInt('${_prefix}hide', hideButtons);
       await p.setBool('${_prefix}bgv', bgvRotate);

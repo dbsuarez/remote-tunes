@@ -19,6 +19,7 @@ import 'midi_file.dart';
 import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_suggest.dart';
 import 'song_pack.dart' show readSongBytes;
 import 'score_card.dart';
 import 'score_sound.dart';
@@ -113,6 +114,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   bool _finishing = false;
   SongResult? _result;
 
+  // The idle list: seconds the select screen has been left alone, the songs shown (null: none) and the songs played lately.
+  int _idle = 0;
+  Timer? _idleTimer;
+  final ValueNotifier<({List<PartySong> songs, bool recent})?> _suggest = ValueNotifier(null);
+  final List<String> _recent = [];
+
   KaraokeReservations get _res => widget.reservations;
   PartyRules get _rules => widget.rules;
 
@@ -130,12 +137,42 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(_rules.load().then((_) => _armHide()));
     _syncRotation();
     _armHide();
+    _digits.addListener(_touched);
+    _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) => _idleTick());
+  }
+
+  /// Something was typed: the idle list goes and the wait starts again.
+  void _touched() {
+    _idle = 0;
+    if (_suggest.value != null) _suggest.value = null;
+  }
+
+  void _idleTick() {
+    final waiting = _song == null && !_starting && _result == null && _digits.value.isEmpty;
+    if (!waiting || _rules.suggestAfter == 0) {
+      _touched();
+      return;
+    }
+    if (_suggest.value != null) return;
+    if (++_idle < _rules.suggestAfter) return;
+    final recent = _rules.suggestRecent ? [for (final p in _recent) if (_byPath[p] != null) _byPath[p]!] : <PartySong>[];
+    final rows = ((MediaQuery.sizeOf(context).height - 330) / 42).floor().clamp(3, 8);
+    if (recent.isNotEmpty) {
+      _suggest.value = (songs: recent.take(rows).toList(), recent: true);
+      return;
+    }
+    if (widget.songs.isEmpty) return;
+    final all = [...widget.songs]..shuffle(Random());
+    _suggest.value = (songs: all.take(rows).toList(), recent: false);
   }
 
   @override
   void dispose() {
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
+    _idleTimer?.cancel();
+    _suggest.dispose();
+    _digits.removeListener(_touched);
     _chromeTimer?.cancel();
     _toastTimer?.cancel();
     _infoTimer?.cancel();
@@ -394,6 +431,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.forget(path);
     if (_session != null) _rules.cancelSong();
     await _teardown();
+    _recent
+      ..remove(path)
+      ..insert(0, path);
+    if (_recent.length > 20) _recent.removeLast();
+    _touched();
     final song = _byPath[path];
     final title = song?.title ?? path.split(RegExp(r'[\\/]')).last;
     if (!mounted) return;
@@ -1183,6 +1225,19 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                       ],
                     ),
             ),
+            if (digits.isEmpty)
+              // Never taller than what the digits leave: it shrinks to fit.
+              Flexible(
+                child: ValueListenableBuilder(
+                  valueListenable: _suggest,
+                  builder: (_, list, __) => AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 400),
+                    child: list == null
+                        ? const SizedBox.shrink()
+                        : FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: min(900.0, size.width * 0.92), child: PartySuggestions(songs: list.songs, heading: list.recent ? 'RECENTLY PLAYED' : 'TRY ONE OF THESE', size: (big * 0.2).clamp(12.0, 24.0)))),
+                  ),
+                ),
+              ),
           ],
         );
       },

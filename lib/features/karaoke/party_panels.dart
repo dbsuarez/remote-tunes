@@ -713,6 +713,25 @@ class _PartySettings extends StatelessWidget {
             toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
             toggle(const Key('ps-countdown'), 'Countdown 3-2-1', 'Three seconds of 3, 2, 1 on the stage before a song starts.', rules.countdown, (v) => rules.countdown = v),
             toggle(const Key('ps-end-at-words'), 'Score right after the last words', 'A few seconds after the last words the song ends and the score shows. Off: it waits for the music file to end (some files play on a long time).', rules.endAtWords, (v) => rules.endAtWords = v),
+            stepper(
+              label: 'Show songs when idle',
+              help: 'On the select screen, after this long with nothing typed, a list of songs shows.',
+              value: rules.suggestAfter == 0 ? 'Never' : '${rules.suggestAfter} s',
+              minus: const Key('ps-suggest-minus'),
+              plus: const Key('ps-suggest-plus'),
+              valueKey: const Key('ps-suggest-value'),
+              onMinus: () {
+                final i = PartyRules.suggestTimes.indexOf(rules.suggestAfter);
+                rules.suggestAfter = PartyRules.suggestTimes[i <= 0 ? 0 : i - 1];
+                rules.changed();
+              },
+              onPlus: () {
+                final i = PartyRules.suggestTimes.indexOf(rules.suggestAfter);
+                rules.suggestAfter = PartyRules.suggestTimes[i < 0 ? 0 : (i >= PartyRules.suggestTimes.length - 1 ? i : i + 1)];
+                rules.changed();
+              },
+            ),
+            toggle(const Key('ps-suggest-recent'), 'Idle list: recently played', 'The songs sung lately (random ones before any was sung). Off: always random songs.', rules.suggestRecent, (v) => rules.suggestRecent = v),
             toggle(const Key('ps-remove'), 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
             stepper(
               label: 'Hide the buttons',

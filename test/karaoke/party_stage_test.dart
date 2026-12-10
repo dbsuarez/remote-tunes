@@ -322,6 +322,47 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('left alone, the select screen shows random songs as a table; after a song it shows the songs played lately', (tester) async {
+    rules.suggestAfter = 15;
+    await open(tester);
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.byKey(const Key('party-suggest')), findsNothing, reason: 'not yet');
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('party-suggest')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('party-suggest-heading'))).data, 'TRY ONE OF THESE');
+    final first = songs.firstWhere((s) => find.byKey(Key('party-suggest-${s.number}')).evaluate().isNotEmpty);
+    expect(find.descendant(of: find.byKey(Key('party-suggest-${first.number}')), matching: find.text(first.title)), findsOneWidget);
+    // Typing a number puts it away, and it comes back after the wait.
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const Key('party-suggest')), findsNothing);
+    // A song sung: the list is the songs played lately.
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 4);
+    await tester.tap(find.byKey(const Key('party-result')));
+    await settle(tester, rounds: 4);
+    await tester.pump(const Duration(seconds: 17));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<Text>(find.byKey(const Key('party-suggest-heading'))).data, 'RECENTLY PLAYED');
+    expect(find.byKey(Key('party-suggest-${songs[0].number}')), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('the idle list can be turned off', (tester) async {
+    rules.suggestAfter = 0;
+    await open(tester);
+    await tester.pump(const Duration(seconds: 120));
+    expect(find.byKey(const Key('party-suggest')), findsNothing);
+    await finish(tester);
+  });
+
   testWidgets('with scoring off the song just ends and the stage asks for another', (tester) async {
     rules.scoring = false;
     await open(tester);

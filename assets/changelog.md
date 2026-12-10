@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.92 — Waiting list on the TV, clearer guest page
 
+- **Songs while idle:** when the select screen is left alone for 30 seconds (Party settings > *Show songs when idle*: 15 s to 2 min, or never) a list shows, number – title – artist, in the stage's own colours. It is the songs sung lately, or random ones before any was sung (switch *Idle list: recently played* off for random always). Typing a number puts it away.
 - **How the lines come in:** with the two-lines layout, the Background button now also picks the effect: *Rise and fade* (as before, still the default), *No effect*, *Fade*, *Slide in*, *Grow* or *Drop*.
 - **Livelier score:** the number counts up from 00 to the score, then the verdict shows, and a good score (70 and up) gets confetti.
 - **Score sooner:** the song ends and the score shows a few seconds after the last words, instead of waiting for the music file to run out (many files play on in silence). Party settings > *Score right after the last words* turns it off.
