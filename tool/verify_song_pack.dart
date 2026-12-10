@@ -1,4 +1,4 @@
-// Opens a built pack and reads songs back: dart run tool/verify_song_pack.dart <folder with songs.rtidx>
+// Opens a built pack and reads songs back: dart run tool/verify_song_pack.dart <folder with the pack> [name]   (name: songs by default)
 import 'dart:io';
 import 'dart:math';
 
@@ -6,7 +6,8 @@ import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/song_pack.dart';
 
 Future<void> main(List<String> args) async {
-  final pack = await SongPack.open('${args.single}${Platform.pathSeparator}songs.rtidx');
+  final name = args.length > 1 ? args[1] : 'songs';
+  final pack = await SongPack.open('${args.first}${Platform.pathSeparator}$name.rtidx');
   final nums = pack.songs.map((s) => s.number).toList()..sort();
   stdout.writeln('${pack.songs.length} songs, numbers ${nums.first}..${nums.last}, ${nums.toSet().length} distinct');
   final rnd = Random(7);
@@ -25,6 +26,6 @@ Future<void> main(List<String> args) async {
   stdout.writeln('800 random songs read back: $bad unreadable, $noWords without words');
   for (final n in [1, 145, 91718, 100000, 111871]) {
     final s = pack.songs.where((x) => x.number == n).firstOrNull;
-    stdout.writeln('$n: ${s == null ? '(none)' : '${s.title} - ${s.artist}'}');
+    if (s != null) stdout.writeln('$n: ${s.title} - ${s.artist}');
   }
 }

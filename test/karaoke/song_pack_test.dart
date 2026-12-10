@@ -80,4 +80,39 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+
+  test('small packs of your own are found by name, joined to the main pack, and read back', () async {
+    final dir = await Directory.systemTemp.createTemp('pack_test4');
+    try {
+      Future<void> make(String sub, String name, Map<String, int> songs) async {
+        final src = Directory('${dir.path}/src_$name')..createSync();
+        for (final e in songs.entries) {
+          File('${src.path}/${e.key}').writeAsBytesSync([...'MThd'.codeUnits, e.value]);
+        }
+        await buildSongPack(src, Directory('${dir.path}/$sub'), name: name);
+      }
+
+      await make('data', 'songs', {'000001 - Main One - A.mid': 1, '000145 - Main Two - B.mid': 2});
+      await make('mypacks', 'party', {'200001 - Party One - C.mid': 3, '000145 - Clash - D.mid': 9});
+      await make('mypacks/more', 'oldies', {'200002 - Oldie - E.kar': 4});
+      File('${dir.path}/mypacks/broken.rtidx').writeAsBytesSync([1, 2, 3]);
+      expect(File('${dir.path}/mypacks/party.rtidx').existsSync() && File('${dir.path}/mypacks/party.rtpack').existsSync(), isTrue);
+
+      final problems = <String>[];
+      final small = await openPacksIn(Directory('${dir.path}/mypacks'), problems: problems);
+      expect(small.map((p) => p.$1).toList(), ['oldies', 'party'], reason: 'in the order of their paths (more/oldies, then party)');
+      expect(problems.single, startsWith('broken'));
+      final main = await SongPack.open('${dir.path}/data/songs.rtidx');
+      final clashes = <String, int>{};
+      final all = SongPack.merge([('the song pack', main), ...small], clashes: clashes);
+      expect(all.songs.map((s) => s.number).toList()..sort(), [1, 145, 200001, 200002]);
+      expect(clashes, {'party': 1}, reason: 'number 145 is the main pack\'s: the party one is left out');
+      expect(await all.bytes(145), [...'MThd'.codeUnits, 2]);
+      expect(await all.bytes(200001), [...'MThd'.codeUnits, 3]);
+      expect(await all.bytes(200002), [...'MThd'.codeUnits, 4]);
+      expect(await openPacksIn(Directory('${dir.path}/nothing')), isEmpty);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
 }

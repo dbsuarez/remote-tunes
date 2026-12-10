@@ -18,6 +18,9 @@ import 'package:cryptography/cryptography.dart';
 const packIndexName = 'songs.rtidx';
 const packDataName = 'songs.rtpack';
 
+/// Where the owner puts small packs of their own (`name.rtidx` with `name.rtpack` beside it, folders inside too): all are read by themselves.
+const myPacksFolder = '/storage/emulated/0/RemoteTunes/MyPacks';
+
 /// A song in a pack is named in lists and paths as `pack:000145`.
 const packPathPrefix = 'pack:';
 
@@ -82,7 +85,8 @@ Future<Uint8List> _unscramble(Uint8List data, Uint8List salt, int number) async 
 
 /// Builds `songs.rtidx` and `songs.rtpack` in [outDir] from the numbered `.mid`/`.kar` files of [source].
 /// Returns how many songs went in; [skipped] gets the names of files that have no number.
-Future<int> buildSongPack(Directory source, Directory outDir, {void Function(int done, int total)? onProgress, List<String>? skipped, Uint8List? salt}) async {
+/// The files are `songs.rtidx` and `songs.rtpack`, or `<name>.rtidx` and `<name>.rtpack` for a small pack of your own.
+Future<int> buildSongPack(Directory source, Directory outDir, {void Function(int done, int total)? onProgress, List<String>? skipped, Uint8List? salt, String name = 'songs'}) async {
   final files = <(File, ({int number, String title, String artist}))>[];
   await for (final e in source.list(recursive: true, followLinks: false)) {
     if (e is! File) continue;
@@ -101,7 +105,7 @@ Future<int> buildSongPack(Directory source, Directory outDir, {void Function(int
   final songs = <PackSong>[];
   final saltBytes = salt ?? _randomSalt();
   await outDir.create(recursive: true);
-  final pack = File('${outDir.path}${Platform.pathSeparator}$packDataName').openSync(mode: FileMode.write);
+  final pack = File('${outDir.path}${Platform.pathSeparator}$name.rtpack').openSync(mode: FileMode.write);
   try {
     pack.writeFromSync([...ascii.encode('RTPK'), 1, ...saltBytes]);
     var at = 4 + 1 + 16;
@@ -139,7 +143,7 @@ Future<int> buildSongPack(Directory source, Directory outDir, {void Function(int
     index.add(b.buffer.asUint8List());
     index.add([title.length & 255, title.length >> 8, ...title, artist.length & 255, artist.length >> 8, ...artist]);
   }
-  await File('${outDir.path}${Platform.pathSeparator}$packIndexName').writeAsBytes(index.takeBytes());
+  await File('${outDir.path}${Platform.pathSeparator}$name.rtidx').writeAsBytes(index.takeBytes());
   return songs.length;
 }
 
@@ -159,7 +163,27 @@ Future<Uint8List> readSongBytes(String path) async {
 
 /// An opened pack: the list of songs in memory, a song's bytes read from the file when it is wanted.
 class SongPack {
-  SongPack._(this._dataPath, this._salt, this.songs) : _byNumber = {for (final s in songs) s.number: s};
+  SongPack._(this._dataPath, this._salt, this.songs, [this._owners]) : _byNumber = {for (final s in songs) s.number: s};
+
+  /// Several packs as one (the main one first, then the small ones of the owner). A number that an earlier pack has already is not
+  /// taken again: the song is left out, and how many were left out of each pack is told in [clashes] (by the pack's name).
+  static SongPack merge(List<(String, SongPack)> parts, {Map<String, int>? clashes}) {
+    final songs = <PackSong>[];
+    final owners = <int, SongPack>{};
+    for (final (name, pack) in parts) {
+      for (final s in pack.songs) {
+        if (owners.containsKey(s.number)) {
+          if (clashes != null) clashes[name] = (clashes[name] ?? 0) + 1;
+          continue;
+        }
+        owners[s.number] = pack;
+        songs.add(s);
+      }
+    }
+    return SongPack._('', Uint8List(0), songs, owners);
+  }
+
+  final Map<int, SongPack>? _owners;
 
   /// The pack in use (the library screen sets it) so a name can be shown for a `pack:` path anywhere.
   static SongPack? current;
@@ -183,7 +207,7 @@ class SongPack {
       throw const SongPackException('That is not a song pack index.');
     }
     final salt = Uint8List.fromList(idx.sublist(5, 21));
-    final data = File(indexPath.substring(0, indexPath.length - packIndexName.length) + packDataName);
+    final data = File(indexPath.toLowerCase().endsWith('.rtidx') ? '${indexPath.substring(0, indexPath.length - 6)}.rtpack' : indexPath);
     if (!data.existsSync()) throw const SongPackException('The song pack file is missing next to its index.');
     final raf = data.openSync();
     try {
@@ -228,6 +252,8 @@ class SongPack {
 
   /// The MIDI file of one song.
   Future<Uint8List> bytes(int number) async {
+    final owner = _owners?[number];
+    if (owner != null) return owner.bytes(number);
     final s = _byNumber[number];
     if (s == null) throw const SongPackException('That song is not in the pack.');
     final raf = await File(_dataPath).open();
@@ -246,4 +272,31 @@ class SongPack {
       throw const SongPackException('That song could not be opened from the pack.');
     }
   }
+}
+
+/// The packs of [folder]: every `name.rtidx` that has its `name.rtpack` beside it (folders inside too), in the order of their paths.
+/// [problems] gets a line for each that could not be read.
+Future<List<(String, SongPack)>> openPacksIn(Directory folder, {List<String>? problems}) async {
+  final found = <(String, SongPack)>[];
+  if (!folder.existsSync()) return found;
+  final indexes = <File>[];
+  try {
+    for (final e in folder.listSync(recursive: true, followLinks: false)) {
+      if (e is File && e.path.toLowerCase().endsWith('.rtidx')) indexes.add(e);
+    }
+  } on FileSystemException {
+    return found;
+  }
+  indexes.sort((a, b) => a.path.compareTo(b.path));
+  for (final f in indexes) {
+    final name = f.uri.pathSegments.last.replaceFirst(RegExp(r'\.rtidx$', caseSensitive: false), '');
+    try {
+      found.add((name, await SongPack.open(f.path)));
+    } on SongPackException catch (e) {
+      problems?.add('$name: ${e.message}');
+    } catch (_) {
+      problems?.add('$name: could not be read.');
+    }
+  }
+  return found;
 }

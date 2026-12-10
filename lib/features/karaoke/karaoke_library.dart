@@ -57,7 +57,7 @@ String songSubtitleOf(String path) {
 String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.startInParty = false});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false});
 
   /// Opens the party screen as soon as the songs are found, when the owner's setting says so (the app does; a test does not).
   final bool startInParty;
@@ -65,6 +65,9 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   /// The two places the songs are read from (a test points them at its own folders).
   final String dataFolder;
   final String customFolder;
+
+  /// The small packs of the owner.
+  final String packsFolder;
 
   /// What plays (the phone's synthesizer; a test passes its own).
   final KaraokeEngine? engine;
@@ -220,6 +223,11 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
           problem = 'The song pack could not be read.';
         }
       }
+      // The owner's small packs are read too (RemoteTunes/MyPacks): their songs join the main pack's.
+      final problems = <String>[];
+      final clashes = <String, int>{};
+      final small = await openPacksIn(Directory(widget.packsFolder), problems: problems);
+      if (small.isNotEmpty) pack = SongPack.merge([if (pack != null) ('the song pack', pack), ...small], clashes: clashes);
       SongPack.current = pack;
       final intake = await sortMyKarMid(Directory(widget.customFolder), pack: pack);
       _custom = {for (final f in intake.songs) customNumberOf(f)!: f};
@@ -228,12 +236,14 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       found.sort((a, b) => songNameOf(a).toLowerCase().compareTo(songNameOf(b).toLowerCase()));
       _songs = found;
       final notes = <String>[
+        for (final p in problems) 'Pack $p',
+        for (final c in clashes.entries) '${c.value} song${c.value == 1 ? '' : 's'} of ${c.key} left out: their numbers are already taken.',
         if (intake.added > 0) '${intake.added} new song${intake.added == 1 ? '' : 's'} numbered in MyKarMid.',
         if (intake.rejected > 0) '${intake.rejected} already in the song pack, moved to MyKarMid/rejected.',
         if (intake.unreadable > 0) '${intake.unreadable} not MIDI files, moved to MyKarMid/rejected.',
       ];
       _message = problem ?? (found.isEmpty ? null : (notes.isEmpty ? null : notes.join(' ')));
-      if (found.isEmpty && problem == null && _needsAccess) _message = 'Allow "All files access" so RemoteTunes can read RemoteTunes/DATA and RemoteTunes/MyKarMid.';
+      if (found.isEmpty && problem == null && _needsAccess) _message = 'Allow "All files access" so RemoteTunes can read RemoteTunes/DATA, MyPacks and MyKarMid.';
     } catch (_) {
       _message = 'The songs could not be read.';
     }
