@@ -108,6 +108,7 @@ void main() {
       // A picture or video file behind the lyrics is only chosen on the phone (the sideways player turns on only there:
       // the web page never sets its `landscape` switch).
       'lib/features/karaoke/stage_backdrop.dart',
+      'lib/features/karaoke/lyric_font.dart',
     };
     final g = graph('lib/main_web.dart');
     final offenders = [

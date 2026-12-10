@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backdrop_fit.dart';
+import 'lyric_font.dart';
 import 'stage_backdrop.dart';
 
 class StageWord {
@@ -199,6 +200,7 @@ class _LyricStageState extends State<LyricStage> {
   @override
   void initState() {
     super.initState();
+    unawaited(LyricFont.ensureLoaded());
     SharedPreferences.getInstance().then((p) {
       final name = p.getString(_tapModeKey);
       // An older version only had on/off: off stays off; on becomes the new double tap.
@@ -794,16 +796,22 @@ class _Outlined extends StatelessWidget {
       ..strokeJoin = StrokeJoin.round
       ..color = Colors.black.withValues(alpha: 0.85);
     TextSpan root(TextStyle base) => TextSpan(style: base, children: spans);
-    final base = TextStyle(fontSize: fontSize, fontWeight: weight, height: 1.2);
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Text.rich(root(base.copyWith(foreground: stroke)), textAlign: TextAlign.center),
-        Text.rich(
-          root(base.copyWith(shadows: const [Shadow(blurRadius: 8, color: Colors.black54)])),
-          textAlign: TextAlign.center,
-        ),
-      ],
+    // The font the owner chose (a font of its own is drawn as it is: its file has its weight already).
+    return ValueListenableBuilder<String?>(
+      valueListenable: LyricFont.family,
+      builder: (context, family, _) {
+        final base = TextStyle(fontSize: fontSize, fontWeight: family == null ? weight : FontWeight.w400, fontFamily: family, height: 1.2);
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Text.rich(root(base.copyWith(foreground: stroke)), textAlign: TextAlign.center),
+            Text.rich(
+              root(base.copyWith(shadows: const [Shadow(blurRadius: 8, color: Colors.black54)])),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1031,7 +1039,20 @@ class _BackdropSheetState extends State<BackdropSheet> {
               onChanged: (v) => _use(_b.copyWith(dim: v)),
             ),
             Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'Only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
+            ListTile(
+              key: const Key('bd-font'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.text_fields_rounded),
+              title: const Text('Lyrics font'),
+              subtitle: FutureBuilder<String>(future: lyricFontLabel(), builder: (_, s) => Text(s.data ?? '')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await showLyricFontDialog(context);
+                if (mounted) setState(() {});
+              },
+            ),
+            const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton(key: const Key('bd-done'), onPressed: () => Navigator.pop(context, _b), child: const Text('Done')),

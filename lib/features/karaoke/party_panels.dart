@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_prefs.dart';
 import 'karaoke_playlists.dart';
+import 'lyric_font.dart';
 import 'karaoke_reservations.dart';
 import 'karaoke_session.dart' show karaokeWhenLockedKey;
 import 'party_rules.dart';
@@ -843,6 +844,18 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
             },
           ),
         ListTile(
+          key: const Key('ks-lyric-font'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.text_fields_rounded),
+          title: const Text('Lyrics font'),
+          subtitle: FutureBuilder<String>(future: lyricFontLabel(), builder: (_, s) => Text('The letters of the words. ${s.data ?? ''}', style: const TextStyle(color: Colors.white60))),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () async {
+            await showLyricFontDialog(context);
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
           key: const Key('ks-reports'),
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.flag_outlined),
@@ -978,6 +991,24 @@ class _PartySettings extends StatelessWidget {
             toggle(const Key('ps-speak'), 'Speak the numbers', 'Each number tapped is said aloud while no song is playing or waiting.', rules.speakNumbers, (v) => rules.speakNumbers = v),
             toggle(const Key('ps-countdown'), 'Countdown 3-2-1', 'Three seconds of 3, 2, 1 on the stage before a song starts.', rules.countdown, (v) => rules.countdown = v),
             toggle(const Key('ps-end-at-words'), 'Score right after the last words', 'A few seconds after the last words the song ends and the score shows. Off: it waits for the music file to end (some files play on a long time).', rules.endAtWords, (v) => rules.endAtWords = v),
+            stepper(
+              label: 'Score shows after',
+              help: 'How long after the song ends the score card comes.',
+              value: rules.scoreDelay == 0 ? 'At once' : '${rules.scoreDelay} s',
+              minus: const Key('ps-score-delay-minus'),
+              plus: const Key('ps-score-delay-plus'),
+              valueKey: const Key('ps-score-delay-value'),
+              onMinus: () {
+                final i = PartyRules.scoreDelays.indexOf(rules.scoreDelay);
+                rules.scoreDelay = PartyRules.scoreDelays[i <= 0 ? 0 : i - 1];
+                rules.changed();
+              },
+              onPlus: () {
+                final i = PartyRules.scoreDelays.indexOf(rules.scoreDelay);
+                rules.scoreDelay = PartyRules.scoreDelays[i < 0 ? 0 : (i >= PartyRules.scoreDelays.length - 1 ? i : i + 1)];
+                rules.changed();
+              },
+            ),
             toggle(const Key('ps-announce'), 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
             if (rules.announce) toggle(const Key('ps-announce-speak'), 'Say it aloud', 'The phone\'s own voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
             Padding(

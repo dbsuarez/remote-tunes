@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.96 — Score delay and lyrics font
+
+- **Score shows after:** Party settings > *Score shows after* (0, 1, 2, 3, 5 or 8 seconds, default 2) holds the score back after the last words, so the singer can breathe. *Stop* shows it at once.
+- **Lyrics font:** Karaoke settings > *Lyrics font* (and the *Background* sheet on the stage) choose *Original* or any `.ttf` / `.otf` you put in `RemoteTunes/Fonts`. Each is previewed in its own letters. No font is shipped with the app.
+
 ## 1.0.95 — Announcements, cheers, remembered keys, set lists, host remote
 
 - **Next up:** before each song the stage shows who sings what ("Next up: Ana, Boom Boom") for three seconds. Party settings > *Say it aloud* also has the phone's voice read it.

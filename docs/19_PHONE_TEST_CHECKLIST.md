@@ -413,5 +413,12 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 
 ---
 
+## 27. Version 1.0.96: score delay, lyrics font (not tried on a phone yet)
+
+- [ ] **Score delay:** Party settings > *Score shows after* 3 s: the score appears 3 seconds after the last words; *Stop* during the wait shows it at once. 0 shows it immediately.
+- [ ] **Lyrics font:** the Proxima Nova and PapaYo files are in `RemoteTunes/Fonts`. Karaoke settings > *Lyrics font*: both are listed in their own letters; pick one, the stage lyrics change. The *Background* sheet on the stage has the same choice. *Original* brings back the phone's font.
+
+---
+
 ## How to report
 For each failure send: the **step number**, **which phone**, what you expected, what happened, and a screenshot if you can. For anything that looks like a crash, tell me roughly when it happened so I can read the phone's log.

@@ -48,6 +48,7 @@ void main() {
       ..countdown = false
       ..endAtWords = false
       ..announce = false
+      ..scoreDelay = 0
       ..keyMemory = KeyMemoryMode.off; // most tests do not want the buttons to hide
     server = _QuietServer(res, rules);
     nowPlaying = [];
@@ -544,6 +545,37 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('hp-search-clear')), findsNothing);
     expect(tester.widget<TextField>(find.byKey(const Key('hp-search'))).controller!.text, isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('the score card comes after the delay that is set, or at once when Stop is pressed meanwhile', (tester) async {
+    rules.scoreDelay = 3;
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 88);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    expect(find.byKey(const Key('party-result')), findsNothing, reason: 'the song ended a moment ago');
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('party-result')));
+    await settle(tester, rounds: 4);
+    // Again: Stop during the wait shows the card without waiting.
+    await singFirst(tester);
+    rules.vote('Ana', 70);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    expect(find.byKey(const Key('party-result')), findsNothing);
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await tester.pump();
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
     await finish(tester);
   });
 

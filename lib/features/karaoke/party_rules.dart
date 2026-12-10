@@ -115,6 +115,10 @@ class PartyRules extends ChangeNotifier {
   /// The score comes a few seconds after the last words, not when the music file ends (many files play on in silence).
   bool endAtWords = true;
 
+  /// Seconds between the end of the song and the score card (0: at once).
+  int scoreDelay = 2;
+  static const scoreDelays = [0, 1, 2, 3, 5, 8];
+
   /// Before each song the stage shows who sings what ("Next up: Ana, Boom Boom"); [announceSpeak] also says it aloud.
   bool announce = true;
   bool announceSpeak = false;
@@ -310,6 +314,7 @@ class PartyRules extends ChangeNotifier {
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       endAtWords = p.getBool('${_prefix}endAtWords') ?? endAtWords;
+      scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       announce = p.getBool('${_prefix}announce') ?? announce;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
       keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
@@ -340,6 +345,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}endAtWords', endAtWords);
+      await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);
       await p.setString('${_prefix}keyMemory', keyMemory.name);

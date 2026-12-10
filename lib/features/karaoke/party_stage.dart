@@ -14,6 +14,7 @@ import '../../core/screen_awake.dart';
 import '../tv/tv_karaoke_engine.dart';
 import 'announce_speech.dart';
 import 'key_memory.dart';
+import 'lyric_font.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
@@ -232,6 +233,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _syncRotation();
     _armHide();
     _digits.addListener(_touched);
+    unawaited(LyricFont.ensureLoaded());
     widget.server.hostControl = PartyHostControl(
       togglePlay: () async {
         final s = _session;
@@ -277,6 +279,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.removeListener(_changed);
     widget.server.hostControl = null;
     _idleTimer?.cancel();
+    _revealTimer?.cancel();
     _cheerTimer?.cancel();
     unawaited(_cheerSound?.dispose());
     _announcing.dispose();
@@ -490,7 +493,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _stopButton() async {
     _advance?.cancel();
     if (_session == null && _result == null) return;
-    // On the score card it just goes on.
+    // Waiting for the score: it shows now. On the score card it just goes on.
+    if (_pending != null) return _reveal(_pending);
     if (_result != null) return _afterScore();
     _rules.cancelSong();
     await _teardown();
@@ -534,6 +538,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   // ---- singing ----
 
   Future<void> _teardown() async {
+    _revealTimer?.cancel();
+    _pending = null;
     _infoTimer?.cancel();
     if (mounted) _count.value = 0;
     final s = _session;
@@ -558,6 +564,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Future<void> _begin(String path) async {
     _advance?.cancel();
+    _revealTimer?.cancel();
+    _pending = null;
     final reserved = _res.items.contains(path);
     final who = reserved
         ? (_res.singerOf(path) ?? _rules.hostName)
@@ -685,6 +693,24 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final result = _rules.finishSong(stay: stay);
     _now.value = null;
     widget.onNow?.call(null);
+    // The score card comes a moment after the song ends (the setting), so the last words can be taken in.
+    if (result == null || _rules.scoreDelay == 0) {
+      _reveal(result);
+    } else {
+      _pending = result;
+      _revealTimer?.cancel();
+      _revealTimer = Timer(Duration(seconds: _rules.scoreDelay), () => _reveal(result));
+    }
+  }
+
+  SongResult? _pending;
+  Timer? _revealTimer;
+
+  /// The score card shows (with its sound), and the wait for the next song starts.
+  void _reveal(SongResult? result) {
+    _revealTimer?.cancel();
+    _pending = null;
+    if (!mounted) return;
     setState(() {
       _result = result;
       _chrome = true;
