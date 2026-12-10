@@ -46,6 +46,10 @@ class TvDisplay extends ChangeNotifier {
   /// The video the phone chose to play behind the karaoke words: an address (streamed) or a file kept on the TV; null: the TV's own background.
   String? bgv;
 
+  /// The karaoke song that is singing and the ones waiting (as the phone wrote them).
+  String? kNow;
+  List<String> kNext = const [];
+
   /// The home screen opens on the Karaoke tab (the last song was chosen there).
   bool lastKaraoke = false;
   bool playing = false;
@@ -281,6 +285,8 @@ class TvDisplayServer {
       ..karaokeFromTv = false
       ..lastKaraoke = false
       ..bgv = null
+      ..kNow = null
+      ..kNext = const []
       ..playing = false
       ..done = false
       ..tick = 0
@@ -383,6 +389,11 @@ class TvDisplayServer {
           await _ytPlay(m);
         case TvTo.ytStop:
           _ytStop();
+        case TvTo.kqueue:
+          display
+            ..kNow = m['now'] as String?
+            ..kNext = [for (final x in (m['next'] as List? ?? const [])) '$x'];
+          display.changed();
         case TvTo.bgv:
           unawaited(_background(m, remote));
         case TvTo.unload:
@@ -710,6 +721,8 @@ class TvDisplayServer {
       ..done = false
       ..tick = 0
       ..bgv = null
+      ..kNow = null
+      ..kNext = const []
       ..karaokeFromTv = false;
     display.changed();
   }

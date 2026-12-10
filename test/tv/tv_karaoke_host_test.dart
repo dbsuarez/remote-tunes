@@ -25,7 +25,8 @@ class _Link implements CastLink {
   void send(String kind, [Map<String, Object?> data = const {}]) => sent.add((kind, data));
   @override
   Future<void> release() async {}
-  List<String> get kinds => [for (final s in sent) s.$1];
+  /// What was sent, without the news of the waiting list.
+  List<String> get kinds => [for (final s in sent) if (s.$1 != TvTo.kqueue) s.$1];
 }
 
 Map<String, Object?> ask(String what, [Map<String, Object?> more = const {}]) => {'t': TvFrom.ask, 'what': what, ...more};
@@ -74,7 +75,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(paused, 1);
     expect(link.kinds, [TvTo.load]);
-    expect(base64.decode(link.sent.single.$2['bytes'] as String), utf8.encode('pack:000145'));
+    expect(base64.decode(link.sent.firstWhere((s) => s.$1 == TvTo.load).$2['bytes'] as String), utf8.encode('pack:000145'));
     host.hear({'t': TvFrom.loaded});
     await Future<void>.delayed(Duration.zero);
     expect(link.kinds, [TvTo.load, TvTo.play]);
@@ -116,6 +117,24 @@ void main() {
     expect(host.now, isNull);
   });
 
+  test('the TV is told what is singing and what waits, each time it changes', () async {
+    Map<String, Object?> last() => link.sent.lastWhere((s) => s.$1 == TvTo.kqueue).$2;
+    host.hear(ask('kplay', {'id': '145'}));
+    await Future<void>.delayed(Duration.zero);
+    host.hear({'t': TvFrom.loaded});
+    await Future<void>.delayed(Duration.zero);
+    expect(last()['now'], '000145  –  Bohemian Rhapsody  –  Queen');
+    expect(last()['next'], isEmpty);
+    host.hear(ask('kreserve', {'id': '7'}));
+    expect(last()['next'], ['000007  –  Imagine  –  John Lennon']);
+    host.hear({'t': TvFrom.state, 'done': true});
+    await Future<void>.delayed(Duration.zero);
+    expect(last()['now'], '000007  –  Imagine  –  John Lennon');
+    expect(last()['next'], isEmpty);
+    host.hear(ask('kstop'));
+    expect(last()['now'], isNull);
+  });
+
   test('asks that are not karaoke are left alone', () {
     expect(host.hear(ask('toggle')), isFalse);
     expect(link.sent, isEmpty);
@@ -137,7 +156,7 @@ void main() {
 
     Future<void> sing(TvKaraokeHost h, String id) async {
       h.hear(ask('kplay', {'id': id}));
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(milliseconds: 30)); // the size of the video is read from the disk
       h.hear({'t': TvFrom.loaded});
       await Future<void>.delayed(Duration.zero);
     }

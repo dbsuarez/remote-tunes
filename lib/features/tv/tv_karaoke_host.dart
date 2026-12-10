@@ -106,12 +106,14 @@ class TvKaraokeHost {
             unawaited(sing(s));
           } else {
             _waiting.add(s);
+            _tellQueue();
           }
         }
       case 'kstop':
         _waiting.clear();
         _now = null;
         _started = false;
+        _tellQueue();
       default:
         return false;
     }
@@ -123,6 +125,7 @@ class TvKaraokeHost {
     _started = false;
     if (_waiting.isEmpty) {
       // The words stay on the TV until the person goes back; nothing more to send.
+      _tellQueue();
       return;
     }
     await sing(_waiting.removeAt(0));
@@ -140,16 +143,26 @@ class TvKaraokeHost {
     _loaded = wait;
     _now = song;
     _started = false;
+    _tellQueue();
     link.send(TvTo.load, {'bytes': base64.encode(bytes), 'title': song.title});
     try {
       await wait.future.timeout(const Duration(seconds: 30));
     } catch (_) {
       _now = null;
+      _tellQueue();
       return;
     }
     if (_closed || _now != song) return;
     _started = true;
     link.send(TvTo.play);
+  }
+
+  static String _line(PartySong s) => '${_pad(s.number)}  –  ${s.title}${s.artist.isEmpty ? '' : '  –  ${s.artist}'}';
+
+  /// What is singing and what waits, for the TV to show.
+  void _tellQueue() {
+    if (_closed || link.isLost) return;
+    link.send(TvTo.kqueue, {'now': _now == null ? null : _line(_now!), 'next': [for (final s in _waiting) _line(s)]});
   }
 
   /// A different video behind each song's words (none when the owner turned it off or there are none: the TV's own background).

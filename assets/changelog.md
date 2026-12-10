@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.92 — Waiting list on the TV, clearer guest page
+
+- **Waiting list on the TV:** the Karaoke tab shows what is singing and what waits; while a song plays, the next one is named at the top of the TV screen.
+
 ## 1.0.91 — Connect to my phone, from the TV
 
 - **Connect to my phone:** the TV's waiting page lists the phones that have RemoteTunes open and awake; press OK on one and the phone connects to the TV by itself, no code. It works for a phone that has been connected to this TV once (with the four digits); otherwise the TV says so. A phone that is busy with another TV or asleep says so too.

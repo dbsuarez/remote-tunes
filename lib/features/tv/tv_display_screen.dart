@@ -341,6 +341,21 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
             emptyText: 'This song has no words in it.',
           ),
         ),
+        if (d.kNext.isNotEmpty)
+          Positioned(
+            left: 48,
+            right: 48,
+            top: 36,
+            child: IgnorePointer(
+              child: Text(
+                'Next:  ${d.kNext.first}${d.kNext.length > 1 ? '   (+${d.kNext.length - 1} more)' : ''}',
+                key: const Key('tv-song-next'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 12)]),
+              ),
+            ),
+          ),
         Positioned(
           left: 0,
           right: 0,

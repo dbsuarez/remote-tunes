@@ -251,6 +251,15 @@ void main() {
     await tester.tap(find.byKey(const Key('tv-karaoke-reserve-1')));
     await tester.pump();
     expect(find.byKey(const Key('tv-karaoke-said')), findsOneWidget);
+    expect(find.byKey(const Key('tv-karaoke-waiting')), findsNothing, reason: 'nothing is singing or waiting');
+    server.display
+      ..kNow = '000145  –  Bohemian Rhapsody  –  Queen'
+      ..kNext = const ['000007  –  Imagine'];
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-karaoke-waiting')), findsOneWidget);
+    expect(find.textContaining('Bohemian Rhapsody  –  Queen'), findsOneWidget);
+    expect(find.text('1.  000007  –  Imagine'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tv-karaoke-item-0')));
     await tester.pump();
     expect(server.display.karaokeFromTv, isTrue);

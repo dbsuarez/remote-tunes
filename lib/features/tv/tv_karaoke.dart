@@ -117,8 +117,39 @@ class _TvKaraokeState extends State<TvKaraoke> {
         ]),
         if (_said.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_said, key: const Key('tv-karaoke-said'), style: TextStyle(color: skin.primary, fontSize: 26, fontWeight: FontWeight.w700))),
         const SizedBox(height: 20),
-        Expanded(child: _pane(list, skin, ink)),
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: _pane(list, skin, ink)),
+            if (d.kNow != null || d.kNext.isNotEmpty) ...[const SizedBox(width: 24), SizedBox(width: 520, child: _waiting(d, skin, ink))],
+          ]),
+        ),
       ],
+    );
+  }
+
+  /// What is singing and what waits.
+  Widget _waiting(TvDisplay d, Skin skin, Color ink) {
+    Widget line(String text, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink.withValues(alpha: strong ? 1 : 0.8), fontSize: strong ? 26 : 22, fontWeight: strong ? FontWeight.w800 : FontWeight.w500)),
+        );
+    return Container(
+      key: const Key('tv-karaoke-waiting'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: skin.surface, borderRadius: BorderRadius.circular(skin.cardRadius)),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (d.kNow != null) ...[
+            Text('Singing now', style: TextStyle(color: skin.primary, fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            line(d.kNow!, strong: true),
+            const SizedBox(height: 10),
+          ],
+          Text(d.kNext.isEmpty ? 'Nothing waiting' : 'Waiting (${d.kNext.length})', style: TextStyle(color: skin.primary, fontSize: 22, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          for (var i = 0; i < d.kNext.length; i++) line('${i + 1}.  ${d.kNext[i]}'),
+        ]),
+      ),
     );
   }
 
