@@ -17,6 +17,10 @@ import '../karaoke/karaoke_engine.dart';
 import '../karaoke/lyric_stage.dart';
 import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
+import '../karaoke/party_rules.dart' show SongResult;
+import '../karaoke/party_server.dart' show PartySong;
+import '../karaoke/party_suggest.dart';
+import '../karaoke/score_card.dart';
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
@@ -260,6 +264,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       fit: StackFit.expand,
                       children: [
                         _body(d, file),
+                        if (d.party != null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['title']}-${d.party!['score']}'), party: d.party!),
                         // The song goes on while a phone whose line broke is waited for.
                         if (d.away)
                           const Align(
@@ -442,6 +447,60 @@ class _PhonesState extends State<_Phones> {
         ),
         if (_said != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_said!, key: const Key('tv-phone-said'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent), textAlign: TextAlign.center)),
       ],
+    );
+  }
+}
+
+/// What the party stage on the phone shows between songs, drawn over the TV: the list of songs while nobody types, and the score.
+class _PartyOverlay extends StatelessWidget {
+  const _PartyOverlay({super.key, required this.party});
+
+  final Map<String, Object?> party;
+
+  @override
+  Widget build(BuildContext context) {
+    final score = party['kind'] == 'score';
+    return ColoredBox(
+      key: const Key('tv-party'),
+      color: Colors.black.withValues(alpha: 0.82),
+      child: Center(
+        child: score
+            ? Transform.scale(
+                scale: 2.2,
+                child: SizedBox(
+                  width: 1920 / 2.2,
+                  height: 1080 / 2.2,
+                  child: PartyScoreCard(
+                    result: SongResult(singer: '${party['singer'] ?? ''}', title: '${party['title'] ?? ''}', score: (party['score'] as num?)?.toInt() ?? 0, votes: (party['votes'] as num?)?.toInt() ?? 0),
+                    onTap: () {},
+                  ),
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Select a Song', key: Key('tv-party-select'), style: TextStyle(color: Color(0xFFFF2D95), fontSize: 96, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 8)])),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: 1500,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: 1500,
+                        child: PartySuggestions(
+                          heading: '${party['heading'] ?? ''}',
+                          size: 34,
+                          songs: [
+                            for (final r in (party['rows'] as List? ?? const []))
+                              PartySong(number: ((r as Map)['n'] as num).toInt(), title: '${r['t']}', artist: '${r['a']}', path: ''),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

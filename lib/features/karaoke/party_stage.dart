@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/screen_awake.dart';
+import '../tv/tv_karaoke_engine.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
 import 'karaoke_reservations.dart';
@@ -48,6 +49,7 @@ class PartyStageScreen extends StatefulWidget {
     this.playScore,
     this.endGrace = const Duration(seconds: 4),
     this.onSounds,
+    this.connectTv,
     this.afterScore = const Duration(seconds: 9),
   });
 
@@ -71,6 +73,9 @@ class PartyStageScreen extends StatefulWidget {
 
   /// Opens the choice of sounds, from the settings (null: not offered).
   final VoidCallback? onSounds;
+
+  /// Finds a TV and connects to it (null: no TV button). The songs are then sung on the TV and what the stage shows between them too.
+  final Future<TvKaraokeEngine?> Function(BuildContext context)? connectTv;
 
   /// Says a digit aloud (null: the recordings in RemoteTunes/Vocal Numbers are played).
   final void Function(String digit)? speakDigit;
@@ -126,6 +131,65 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   int _skippedMs = 0;
   int _lastMs = 0;
 
+  /// What makes the sound: this phone, or a TV when one was connected.
+  late KaraokeEngine _engine = widget.engine;
+  TvKaraokeEngine? get _tvEngine => _engine is TvKaraokeEngine ? _engine as TvKaraokeEngine : null;
+  String? _mirrored;
+
+  /// The TV is told what the stage shows between songs (the list, the score), once each time it changes.
+  void _mirror() {
+    final tv = _tvEngine;
+    if (tv == null) return;
+    final Map<String, Object?> now;
+    final r = _result;
+    final list = _suggest.value;
+    if (r != null) {
+      now = {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes};
+    } else if (list != null && _song == null) {
+      now = {
+        'kind': 'idle',
+        'heading': list.recent ? 'RECENTLY PLAYED' : 'TRY ONE OF THESE',
+        'rows': [for (final s in list.songs) {'n': s.number, 't': s.title, 'a': s.artist}],
+      };
+    } else {
+      now = {'kind': 'none'};
+    }
+    final key = now.toString();
+    if (key == _mirrored) return;
+    _mirrored = key;
+    tv.tellParty(now);
+  }
+
+  /// The sound goes to a TV (or comes back to this phone). The song being sung finishes where it is; the next ones use the new sound.
+  Future<void> _toTv() async {
+    final connect = widget.connectTv;
+    if (connect == null) return;
+    final old = _tvEngine;
+    if (old != null) {
+      old.tellParty({'kind': 'none'});
+      _engine = widget.engine;
+      _mirrored = null;
+      unawaited(old.release());
+      if (mounted) setState(() {});
+      _say('Songs play on this phone again.');
+      return;
+    }
+    final tv = await connect(context);
+    if (tv == null || !mounted) {
+      await tv?.release();
+      return;
+    }
+    setState(() => _engine = tv);
+    _mirrored = null;
+    _say('Songs will play on ${tv.tv}.');
+    unawaited(tv.lost.then((_) {
+      if (!mounted || !identical(_engine, tv)) return;
+      setState(() => _engine = widget.engine);
+      _say('The TV went away. Songs play on this phone again.');
+    }));
+    _mirror();
+  }
+
   KaraokeReservations get _res => widget.reservations;
   PartyRules get _rules => widget.rules;
 
@@ -145,7 +209,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _syncRotation();
     _armHide();
     _digits.addListener(_touched);
-    _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) => _idleTick());
+    _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _idleTick();
+      _mirror();
+    });
   }
 
   /// Something was typed: the idle list goes and the wait starts again.
@@ -192,7 +259,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final s = _session;
     if (s != null) {
       _rules.cancelSong();
-      unawaited(widget.engine.stop().catchError((_) {}));
+      unawaited(_engine.stop().catchError((_) {}));
+      final tv = _tvEngine;
+      if (tv != null) {
+        tv.tellParty({'kind': 'none'});
+        unawaited(tv.release());
+      }
       s.dispose();
     }
     widget.onNow?.call(null);
@@ -433,7 +505,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _session = null;
     if (s == null) return;
     try {
-      await widget.engine.stop();
+      await _engine.stop();
     } catch (_) {}
     s.dispose();
   }
@@ -460,6 +532,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     await _teardown();
     _skippedMs = 0;
     _lastMs = 0;
+    _mirrored = null;
+    _tvEngine?.tellParty({'kind': 'none'});
     _recent
       ..remove(path)
       ..insert(0, path);
@@ -487,7 +561,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         fallbackTitle: title,
       );
       if (!mounted) return;
-      final session = KaraokeSession(engine: widget.engine, file: file);
+      final session = KaraokeSession(engine: _engine, file: file);
       _lines = [
         for (final l in file.lines)
           StageLine([
@@ -567,6 +641,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _chrome = true;
     });
     _armHide();
+    _mirror();
     if (result != null) unawaited((widget.playScore ?? (_scoreSound ??= ScoreSound()).play)());
     _advance?.cancel();
     _advance = Timer(
@@ -727,6 +802,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onEnd: _end,
                   onSounds: widget.onSounds,
                   onReport: _report,
+                  onTv: widget.connectTv == null ? null : _toTv,
+                  tvName: _tvEngine?.tv,
                 ),
               ),
             Expanded(child: _stage(context)),

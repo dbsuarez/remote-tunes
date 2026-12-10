@@ -50,6 +50,9 @@ class TvDisplay extends ChangeNotifier {
   String? kNow;
   List<String> kNext = const [];
 
+  /// What the party stage on the phone shows between songs (the idle list or the score), drawn over the TV's screen; null: nothing.
+  Map<String, Object?>? party;
+
   /// The home screen opens on the Karaoke tab (the last song was chosen there).
   bool lastKaraoke = false;
   bool playing = false;
@@ -287,6 +290,7 @@ class TvDisplayServer {
       ..bgv = null
       ..kNow = null
       ..kNext = const []
+      ..party = null
       ..playing = false
       ..done = false
       ..tick = 0
@@ -393,6 +397,9 @@ class TvDisplayServer {
           display
             ..kNow = m['now'] as String?
             ..kNext = [for (final x in (m['next'] as List? ?? const [])) '$x'];
+          display.changed();
+        case TvTo.party:
+          display.party = m['kind'] == 'idle' || m['kind'] == 'score' ? Map<String, Object?>.from(m) : null;
           display.changed();
         case TvTo.bgv:
           unawaited(_background(m, remote));
@@ -723,6 +730,7 @@ class TvDisplayServer {
       ..bgv = null
       ..kNow = null
       ..kNext = const []
+      ..party = null
       ..karaokeFromTv = false;
     display.changed();
   }

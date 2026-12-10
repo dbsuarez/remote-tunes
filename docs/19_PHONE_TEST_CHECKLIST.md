@@ -395,6 +395,15 @@ These were built after `v0.7.0` and have **never been tried on a phone**. Do the
 - [ ] **Connect to my phone** (from the TV's waiting page, a TV that was paired before): the phone asks and links.
 - [ ] **Pause on a karaoke song** (phone, and on the TV): it carries on from the same place, not from the start. Lock the phone while it is linked to a TV: the link survives or comes back (90 s on the TV, 60 s on the phone).
 
+## 25. Version 1.0.93 to 1.0.94: party night extras (not tried on a phone yet)
+- [ ] **Stop (keypad):** while a song plays with another reserved, Stop ends it (no score) and the next starts; with none waiting the select screen comes back.
+- [ ] **Leaderboard:** after a few scored songs, host panel > Singers > *Leaderboard*; *End Session* shows *Tonight's scores* first.
+- [ ] **Guest page:** ↑ ↓ on your own waiting songs; ☆ favourites and the *★ Favourites* tab; the *Songbook* tab (A–Z, title/artist, pages); *Something wrong with this song?* sends a report.
+- [ ] **Reports:** host panel flag while a song plays; Karaoke settings > *Reported songs* lists them (and Clear).
+- [ ] **TV party screens:** host panel > TV button, pick the TV: songs sing there; while idle the TV shows *Select a Song* and the table; after a song the score card counts up with confetti. The same button brings the sound back to the phone.
+- [ ] **Open with:** in a file manager tap a `.kar` or `.mid`: RemoteTunes opens and sings it.
+- [ ] **Lyrics:** a line stays 1.5 s after the next starts (BGV button > Background sheet to change); effects (*How the lines come in*); the stage opens on a different background video each time.
+
 ---
 
 ## How to report

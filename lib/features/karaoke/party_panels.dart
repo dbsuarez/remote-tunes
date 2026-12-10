@@ -51,7 +51,13 @@ class PartyHostPanel extends StatefulWidget {
     required this.onEnd,
     this.onSounds,
     this.onReport,
+    this.onTv,
+    this.tvName,
   });
+
+  /// Connects to a TV, or puts the sound back on this phone (null: not offered). [tvName] is the TV that is connected.
+  final VoidCallback? onTv;
+  final String? tvName;
 
   /// The host says the song being sung is wrong (the reason); null: not offered.
   final void Function(String reason)? onReport;
@@ -172,6 +178,8 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                 child: Row(
                   children: [
                     const Expanded(child: Text('HOST PANEL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.5))),
+                    if (widget.onTv != null)
+                      IconButton(key: const Key('hp-tv'), tooltip: widget.tvName == null ? 'Sing on a TV' : 'On ${widget.tvName}: tap to sing on this phone again', icon: Icon(widget.tvName == null ? Icons.cast_rounded : Icons.cast_connected_rounded, color: widget.tvName == null ? null : partyPink), onPressed: widget.onTv),
                     IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
                     IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules, onSounds: widget.onSounds)),
                   ],

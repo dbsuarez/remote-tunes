@@ -31,6 +31,7 @@ class TvTo {
   static const ytStop = 'ytStop';
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
+  static const party = 'party'; // kind: idle (heading, rows [{n, t, a}]) | score (singer, title, score, votes) | none: what the party stage shows between songs, shown over the TV's screen
   static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again
 }
 

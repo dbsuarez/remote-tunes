@@ -3,6 +3,16 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.94 — Party night: leaderboard, reports, TV party screens, Open with
+
+- **Stop plays the next song:** the keypad's Stop ends the song being sung (no score) and the next reserved song starts; with none waiting the select screen comes back. On the score card it just goes on.
+- **Leaderboard:** the singers ranked by their average score (best, songs sung). It shows when you end a session, and from Singers > *Leaderboard* any time.
+- **Guests order their own songs** with ↑ ↓ on the guest page (never moving other people's turns). The host's waiting list has *Play next*.
+- **Report a wrong song:** guests tap *Something wrong with this song?* (wrong words, out of time, bad sound…), and the host has a flag in the host panel. They are kept in `RemoteTunes/song_reports.txt`; Karaoke settings > *Reported songs* lists them.
+- **Favourites on the guest page:** a ☆ on every song and a *★ Favourites* tab, kept on the guest's own phone.
+- **The TV as the party screen:** in the host panel, the TV button sends the songs to a TV (words and sound there), and the TV also shows the song table while nobody types and the score card with its count-up and confetti.
+- **Open with:** a `.kar`, `.mid` or `.midi` file opened from a file manager or another app plays in Karaoke.
+
 ## 1.0.93 — Livelier score, songbook for guests, lyric effects
 
 - **Lines wait to be read:** with the two lines, a sung line now stays 1.5 seconds after the next one starts (Background sheet: *At once*, 1, 1.5, 2 or 3 s) before the next line takes its place.

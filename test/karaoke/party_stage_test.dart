@@ -8,6 +8,8 @@ import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/tv/tv_display_server.dart';
+import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
@@ -31,6 +33,7 @@ void main() {
   var nowPlaying = <String?>[];
   final said = <String>[];
   var videos = <String>[];
+  Future<TvKaraokeEngine?> Function(BuildContext)? connectTv;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -43,6 +46,7 @@ void main() {
     nowPlaying = [];
     said.clear();
     videos = [];
+    connectTv = null;
     dir = Directory.systemTemp.createTempSync('party_stage');
     PartySong make(int n, String title, String artist) {
       final f = File('${dir.path}/$n.mid')..writeAsBytesSync(song().bytes);
@@ -96,6 +100,7 @@ void main() {
                   speakDigit: said.add,
                   playScore: () async => scoreSounds++,
                   endGrace: endGrace,
+                  connectTv: connectTv,
                   bgvList: () => videos,
                 ),
               )),
@@ -384,6 +389,36 @@ void main() {
     await settle(tester, rounds: 8);
     expect(rules.singerNow, 'Ana', reason: 'the next one is sung, nothing was scored for the stopped one');
     expect(res.isEmpty, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('connected to a TV, the stage tells it what it shows between songs (the list, then the score)', (tester) async {
+    final tv = TvDisplayServer(
+      engine: FakeKaraokeEngine(),
+      store: SoundfontStore(folder: () async => throw UnimplementedError()),
+      name: 'TV',
+      newPin: () => '1234',
+      pollEvery: const Duration(milliseconds: 20),
+    );
+    late int port;
+    await tester.runAsync(() async => port = await tv.start(port: 0));
+    addTearDown(() => tester.runAsync(tv.stop));
+    HttpOverrides.global = null;
+    late TvKaraokeEngine link;
+    await tester.runAsync(() async => link = await TvKaraokeEngine.connect('127.0.0.1', port, phoneName: 'Phone', pin: '1234'));
+    connectTv = (_) async => link;
+    rules.suggestAfter = 15;
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-tv')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await tester.pump();
+    expect(find.byKey(const Key('hp-tv')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 17));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    expect(tv.display.party?['kind'], 'idle');
+    expect((tv.display.party!['rows'] as List), isNotEmpty);
     await finish(tester);
   });
 

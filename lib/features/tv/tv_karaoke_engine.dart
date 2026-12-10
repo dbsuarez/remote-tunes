@@ -56,6 +56,9 @@ class TvKaraokeEngine implements KaraokeEngine {
   /// What the person pressed on the TV's remote that the phone must do (`TvFrom.ask`: next, previous, tempoUp, tempoDown, keyUp, keyDown).
   Stream<String> get asks => _asks.stream;
 
+  /// Tells the TV what the party stage shows between songs (see `TvTo.party`).
+  void tellParty(Map<String, Object?> what) => link.send(TvTo.party, what);
+
   Future<void> get lost => link.lost;
   bool get isLost => link.isLost;
 

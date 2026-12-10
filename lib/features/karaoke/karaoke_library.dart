@@ -190,6 +190,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         songs: _partySongs(),
         onNow: (p) => _singingNow = p,
         onSounds: _sounds,
+        connectTv: connectToTv,
         pickFile: (extensions, title) => showFileBrowser(
           context,
           title: title,
