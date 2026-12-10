@@ -59,7 +59,10 @@ String songSubtitleOf(String path) {
 String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.openPath});
+
+  /// A song another app opened with RemoteTunes (a `.kar` or `.mid` file): it plays as soon as the screen is ready.
+  final String? openPath;
 
   /// Opens the party screen as soon as the songs are found, when the owner's setting says so (the app does; a test does not).
   final bool startInParty;
@@ -252,6 +255,14 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       _message = 'The songs could not be read.';
     }
     if (mounted) setState(() => _scanning = false);
+    // A file opened from another app plays at once (not the party screen).
+    final opened = widget.openPath;
+    if (mounted && opened != null && !_openedFile) {
+      _openedFile = true;
+      _openedParty = true;
+      unawaited(_open(opened));
+      return;
+    }
     if (mounted && widget.startInParty && !_openedParty) {
       _openedParty = true;
       if (_songs.isNotEmpty && await startInPartyMode() && mounted) unawaited(_startParty());
@@ -260,6 +271,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
   /// The party screen was opened by itself once; ending the session leaves the list of songs.
   bool _openedParty = false;
+  bool _openedFile = false;
 
   /// The song a number on the keypad stands for: the pack's numbers, and the numbers given in MyKarMid.
   KeypadSong? _byNumber(int n) {

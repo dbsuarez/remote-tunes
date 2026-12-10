@@ -126,6 +126,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     GoRouter.maybeOf(context)?.go(AppRoutes.home);
     ref.read(controlRemoteProvider.notifier).state = false;
     setState(() => _tab = 0);
+    // A karaoke file (.kar, .mid, .midi) goes to Karaoke, not to the music player.
+    if (isKaraokeFile(path)) {
+      await navigator.push(MaterialPageRoute<void>(
+        builder: (_) => KaraokeLibraryScreen(
+          openPath: path,
+          beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
+        ),
+      ));
+      return;
+    }
     try {
       final core = await ref.read(playerCoreProvider.future);
       final song = await openedSong(path, ref.read(metadataExtractorProvider));

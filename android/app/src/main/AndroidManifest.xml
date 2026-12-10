@@ -69,6 +69,36 @@
                 <data android:mimeType="audio/*"/>
                 <data android:mimeType="application/ogg"/>
             </intent-filter>
+            <!-- "Open with" for karaoke songs: .kar, .mid and .midi files (their type is often only "audio/midi" or nothing useful). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="audio/midi"/>
+                <data android:mimeType="audio/x-midi"/>
+                <data android:mimeType="audio/mid"/>
+                <data android:mimeType="application/x-midi"/>
+                <data android:mimeType="audio/x-karaoke"/>
+                <data android:mimeType="audio/kar"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.kar"/>
+                <data android:pathPattern=".*\\..*\\.kar"/>
+                <data android:pathPattern=".*\\.KAR"/>
+                <data android:pathPattern=".*\\.mid"/>
+                <data android:pathPattern=".*\\..*\\.mid"/>
+                <data android:pathPattern=".*\\.MID"/>
+                <data android:pathPattern=".*\\.midi"/>
+                <data android:pathPattern=".*\\..*\\.midi"/>
+            </intent-filter>
         </activity>
 
         <provider

@@ -121,7 +121,7 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, Size size = const Size(500, 1200)}) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, Size size = const Size(500, 1200), bool opened = false}) async {
       await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
@@ -136,6 +136,7 @@ void main() {
             dataFolder: '${mine.path}${Platform.pathSeparator}no-data',
             customFolder: mine.path,
             startInParty: startInParty,
+            openPath: opened ? '${mine.path}${Platform.pathSeparator}Alpha Song.kar' : null,
           ),
         ),
       ));
@@ -144,6 +145,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 40));
       }
     }
+
+    testWidgets('a song opened from another app plays at once', (tester) async {
+      await openLibrary(tester, opened: true);
+      expect(find.byType(KaraokePlayerScreen), findsOneWidget);
+      await done(tester);
+    });
 
     testWidgets('the search box has a clear button once something is typed', (tester) async {
       await openLibrary(tester);
