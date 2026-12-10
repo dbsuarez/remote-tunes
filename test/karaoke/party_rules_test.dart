@@ -21,6 +21,20 @@ void main() {
     rules.finishSong();
   }
 
+  test('the leaderboard ranks singers by average score, then best, then songs sung', () {
+    rules.addSinger('Zed');
+    sing('Ann', vote: 90);
+    sing('Ann', vote: 70);
+    sing('Bob', vote: 85);
+    sing('Cy', vote: 80);
+    sing('Cy', vote: 90);
+    final rows = rules.leaderboard();
+    expect([for (final r in rows) r.name], ['Cy', 'Bob', 'Ann'], reason: 'Cy 85 and Bob 85: Cy has the better best');
+    expect(rows.first.best, 90);
+    expect(rows.first.average, 85);
+    expect(rows.map((r) => r.name), isNot(contains('Zed')), reason: 'not scored');
+  });
+
   group('fair queue', () {
     test('the one who sang least goes first, ties by the order asked', () {
       sing('Ann');

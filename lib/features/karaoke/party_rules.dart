@@ -147,6 +147,22 @@ class PartyRules extends ChangeNotifier {
   }
 
   /// Everyone who can sing: the host and those who joined, with the host first.
+  /// The singers who were scored, best first: by average score, then best score, then songs sung.
+  List<({String name, int sung, int best, int average})> leaderboard() {
+    final rows = [
+      for (final s in singers.values)
+        if (s.scores.isNotEmpty)
+          (name: s.name, sung: s.sung, best: s.scores.reduce(max), average: (s.scores.reduce((a, b) => a + b) / s.scores.length).round()),
+    ];
+    rows.sort((a, b) {
+      final c = b.average.compareTo(a.average);
+      if (c != 0) return c;
+      final d = b.best.compareTo(a.best);
+      return d != 0 ? d : b.sung.compareTo(a.sung);
+    });
+    return rows;
+  }
+
   List<SingerStats> get everyone {
     final host = singers.putIfAbsent(hostName, () => SingerStats(hostName));
     return [host, ...singers.values.where((s) => s.name != hostName)];

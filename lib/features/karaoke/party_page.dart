@@ -196,6 +196,13 @@ const partyPage = r'''<!DOCTYPE html>
     });
   }
 
+  // A guest puts their own songs in the order they want (never ahead of other people's turns, only among their own).
+  function move(n, dir) {
+    api('move', { token: token, number: n, dir: dir }).then(function (j) {
+      if (j.error) say(j.error); else refresh();
+    });
+  }
+
   function refresh() {
     if (!token) return;
     api('state?token=' + encodeURIComponent(token)).then(function (j) {
@@ -219,6 +226,12 @@ const partyPage = r'''<!DOCTYPE html>
         var row = el('div', 'row'), t = el('div', 't');
         t.appendChild(el('b', '', (i + 1) + '. ' + s.title)); t.appendChild(el('span', '', s.singer || 'Host'));
         row.appendChild(t);
+        if (s.mine) {
+          var up = el('button', 'ghost', '↑'), down = el('button', 'ghost', '↓');
+          up.title = 'Sing it earlier'; down.title = 'Sing it later';
+          up.onclick = function () { move(s.number, -1); }; down.onclick = function () { move(s.number, 1); };
+          row.appendChild(up); row.appendChild(down);
+        }
         if (s.mine && j.canRemove !== false) { var x = el('button', 'ghost', 'Remove'); x.onclick = function () { remove(s.number); }; row.appendChild(x); }
         box.appendChild(row);
       });

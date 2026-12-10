@@ -208,6 +208,7 @@ class ReservationsSheet extends StatelessWidget {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (i > 0) IconButton(key: ValueKey('rs-next-$i'), tooltip: 'Play next', icon: const Icon(Icons.vertical_align_top_rounded), onPressed: () => reservations.reserveFirst(items[i], by: reservations.singerOf(items[i]))),
                           if (i > 0) IconButton(key: ValueKey('rs-up-$i'), tooltip: 'Move up', icon: const Icon(Icons.arrow_upward_rounded), onPressed: () => reservations.moveUp(i)),
                           IconButton(key: ValueKey('rs-remove-$i'), tooltip: 'Take out', icon: const Icon(Icons.close_rounded), onPressed: () => reservations.removeAt(i)),
                         ],

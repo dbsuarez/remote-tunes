@@ -122,6 +122,21 @@ class KaraokeReservations extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Moves [path] one place earlier ([dir] -1) or later (1) among the songs [by] has waiting (a guest orders their own songs, not
+  /// other people's). Returns false when it is not that guest's song or it cannot go that way.
+  bool moveOwn(String path, int dir, String by) {
+    if (_by[path] != by || !_items.contains(path)) return false;
+    final own = [for (final p in _items) if (_by[p] == by) p];
+    final at = own.indexOf(path);
+    final to = at + (dir < 0 ? -1 : 1);
+    if (to < 0 || to >= own.length) return false;
+    final a = _items.indexOf(path), b = _items.indexOf(own[to]);
+    _items[a] = own[to];
+    _items[b] = path;
+    notifyListeners();
+    return true;
+  }
+
   /// How many songs [singer] has waiting (the host is null).
   int waitingOf(String? singer) => _items.where((p) => _by[p] == singer).length;
 

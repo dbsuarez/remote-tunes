@@ -154,6 +154,19 @@ void main() {
     expect((await call('state?token=nope')).$1, 401);
   });
 
+  test('a guest puts their own songs in order, never moving other people\'s', () async {
+    final ana = await join('Ana');
+    final ben = await join('Ben');
+    await call('reserve', body: {'token': ana, 'number': 21});
+    await call('reserve', body: {'token': ben, 'number': 22});
+    await call('reserve', body: {'token': ana, 'number': 23});
+    expect(res.items, ['pack:000021', 'pack:000022', 'pack:000023']);
+    expect((await call('move', body: {'token': ana, 'number': 23, 'dir': -1})).$1, 200);
+    expect(res.items, ['pack:000023', 'pack:000022', 'pack:000021'], reason: 'Ana\'s two songs swapped places; Ben\'s stayed');
+    expect((await call('move', body: {'token': ana, 'number': 23, 'dir': -1})).$1, 409, reason: 'already her first');
+    expect((await call('move', body: {'token': ben, 'number': 21, 'dir': 1})).$1, 403, reason: 'not his song');
+  });
+
   test('a guest can take their own song out, and only their own', () async {
     final ana = await join('Ana');
     final ben = await join('Ben');

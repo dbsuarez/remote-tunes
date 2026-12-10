@@ -149,6 +149,8 @@ class PartyServer {
         return _reserve(body);
       case 'remove':
         return _remove(body);
+      case 'move':
+        return _move(body);
       case 'vote':
         return _vote(body);
     }
@@ -259,6 +261,17 @@ class PartyServer {
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     final at = reservations.items.indexOf(song.path);
     if (at >= 0) reservations.removeAt(at);
+    return _json({'ok': true});
+  }
+
+  Response _move(Map<String, dynamic> body) {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final number = body['number'];
+    final dir = body['dir'];
+    final song = number is int ? byNumber(number) : null;
+    if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
+    if (!reservations.moveOwn(song.path, dir is num && dir < 0 ? -1 : 1, me)) return _json({'error': 'It cannot go further that way.'}, 409);
     return _json({'ok': true});
   }
 

@@ -378,9 +378,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     await _startSong(next);
   }
 
+  /// Stop ends the song being sung (no score) and the next reserved one starts; with none waiting the select screen comes back.
   Future<void> _stopButton() async {
     _advance?.cancel();
     if (_session == null && _result == null) return;
+    // On the score card it just goes on.
+    if (_result != null) return _afterScore();
     _rules.cancelSong();
     await _teardown();
     if (mounted) {
@@ -393,6 +396,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
     _now.value = null;
     widget.onNow?.call(null);
+    _autoStart();
   }
 
   Future<void> _list() => showModalBottomSheet<void>(
@@ -674,6 +678,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     await _teardown();
     _res.clear();
     await widget.server.stop();
+    // The night's scores are shown before everything is forgotten.
+    if (mounted && _rules.leaderboard().isNotEmpty) await showLeaderboard(context, _rules, title: "TONIGHT'S SCORES");
     _rules.reset();
     if (mounted) Navigator.of(context).pop();
   }

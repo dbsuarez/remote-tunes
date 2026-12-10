@@ -374,6 +374,19 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('Stop ends the song being sung and the next reserved one starts', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    res.reserve(songs[2].path, by: 'Ana');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 8);
+    expect(rules.singerNow, 'Ana', reason: 'the next one is sung, nothing was scored for the stopped one');
+    expect(res.isEmpty, isTrue);
+    await finish(tester);
+  });
+
   testWidgets('with scoring off the song just ends and the stage asks for another', (tester) async {
     rules.scoring = false;
     await open(tester);

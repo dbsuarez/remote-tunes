@@ -377,6 +377,52 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
 // The singers
 // ---------------------------------------------------------------------------------------------------------------------
 
+/// The night's scores: the singers ranked by their average score.
+Future<void> showLeaderboard(BuildContext context, PartyRules rules, {String title = 'LEADERBOARD'}) => showDialog<void>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: AlertDialog(
+          title: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: partyPink, fontWeight: FontWeight.w900, letterSpacing: 3)),
+          content: SizedBox(
+            width: 420,
+            child: () {
+              final rows = rules.leaderboard();
+              if (rows.isEmpty) return const Text('No one has been scored yet.', key: Key('lb-empty'));
+              const medals = [Color(0xFFFFC107), Color(0xFFB0BEC5), Color(0xFFCD7F32)];
+              return ListView(
+                key: const Key('lb-list'),
+                shrinkWrap: true,
+                children: [
+                  for (var i = 0; i < rows.length; i++)
+                    Padding(
+                      key: ValueKey('lb-row-${rows[i].name}'),
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          SizedBox(width: 34, child: Text('${i + 1}', style: TextStyle(color: i < 3 ? medals[i] : Colors.white54, fontSize: 22, fontWeight: FontWeight.w900))),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(rows[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                                Text('${rows[i].sung} song${rows[i].sung == 1 ? '' : 's'} • best ${rows[i].best}', style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                              ],
+                            ),
+                          ),
+                          Text('${rows[i].average}', style: const TextStyle(color: partyPink, fontSize: 28, fontWeight: FontWeight.w900)),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            }(),
+          ),
+          actions: [TextButton(key: const Key('lb-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE'))],
+        ),
+      ),
+    );
+
 Future<void> showSingers(BuildContext context, PartyRules rules) => showDialog<void>(
       context: context,
       builder: (ctx) => Theme(
@@ -407,7 +453,10 @@ Future<void> showSingers(BuildContext context, PartyRules rules) => showDialog<v
               },
             ),
           ),
-          actions: [TextButton(key: const Key('singers-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE'))],
+          actions: [
+            TextButton(key: const Key('singers-leaderboard'), onPressed: () => showLeaderboard(ctx, rules), child: const Text('LEADERBOARD')),
+            TextButton(key: const Key('singers-close'), onPressed: () => Navigator.pop(ctx), child: const Text('CLOSE')),
+          ],
         ),
       ),
     );
