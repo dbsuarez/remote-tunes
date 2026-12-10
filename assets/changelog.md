@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.101 — The update that could not be built
+
+- **1.0.98, 1.0.99 and 1.0.100 never reached your phone** because building them failed. This version has everything from all three.
+- **TV link:** with the phone unlocked, it now keeps trying for two minutes after a break instead of one.
+
 ## 1.0.100 — The TV stays connected
 
 - **Locking the phone no longer ends the TV link:** the first time you connect a TV, the phone asks if RemoteTunes may run when locked. Choose *Allow* (also in Settings > *Keep running when locked*).

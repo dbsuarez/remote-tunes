@@ -148,7 +148,7 @@ class TvLink implements CastLink {
     WebSocketChannel Function(Uri)? open,
     Duration timeout = const Duration(seconds: 6),
     Duration retryEvery = const Duration(seconds: 2),
-    Duration giveUpAfter = const Duration(seconds: 60),
+    Duration giveUpAfter = const Duration(minutes: 2),
     Duration giveUpAway = const Duration(minutes: 5),
   }) async {
     // The pings notice a line that died without a word. Not too soon: a phone that is being locked can be silent for some seconds.

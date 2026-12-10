@@ -28,7 +28,8 @@ const ytListsFileName = 'remotetunes-youtube-lists.json';
 
 Future<String?> bundledYtLists() async {
   try {
-    return await rootBundle.loadString('assets/local/youtube_lists.json');
+    // Not through the bundle's cache: it would keep the failure, and hand it to whoever looks next.
+    return await rootBundle.loadString('assets/local/youtube_lists.json', cache: false);
   } catch (_) {
     return null;
   }
