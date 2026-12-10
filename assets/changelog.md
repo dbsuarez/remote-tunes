@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.92 — Waiting list on the TV, clearer guest page
 
+- **Score sound:** a sound plays while the score shows after a song. Put sounds (`.mp3`, `.wav`, `.ogg`, `.m4a`) in `RemoteTunes/Score`; the first one is used unless you pick another (or none) in Karaoke settings → Score sound, where each can be listened to first.
 - **Small song packs:** put packs of your own (`name.rtidx` + `name.rtpack`) in `RemoteTunes/MyPacks` and Karaoke reads them by itself, joined to the main pack. A song whose number is taken is left out, and the Karaoke screen says how many. The main pack is now 59,869 songs.
 - **Guest page:** tapping Reserve now answers at once: the button says *Reserving…* then *Reserved ✓*, and the answer (or the reason it was refused, like the reservation limit) shows in a bar at the bottom of the screen wherever the page is scrolled, with a short buzz. "Your songs waiting: 2 of 3" is always shown above the results.
 - **Waiting list on the TV:** the Karaoke tab shows what is singing and what waits; while a song plays, the next one is named at the top of the TV screen.

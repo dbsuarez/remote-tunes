@@ -13,6 +13,7 @@ import 'karaoke_reservations.dart';
 import 'karaoke_session.dart' show karaokeWhenLockedKey;
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'score_sound.dart';
 
 const partyPink = Color(0xFFE5195E);
 const partyPanel = Color(0xFF1B1B20);
@@ -454,6 +455,7 @@ class _KaraokeSection extends StatefulWidget {
   const _KaraokeSection({this.onSounds});
 
   final VoidCallback? onSounds;
+  List<String> get scoreFiles => scoreSoundFiles();
 
   @override
   State<_KaraokeSection> createState() => _KaraokeSectionState();
@@ -464,6 +466,7 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
   bool _locked = false;
   bool _tvBgv = true;
   bool _tvSend = false;
+  String _score = '';
 
   @override
   void initState() {
@@ -474,8 +477,10 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
         locked = (await SharedPreferences.getInstance()).getBool(karaokeWhenLockedKey) ?? false;
       } catch (_) {}
       final tv = await tvBgvSettings();
+      final score = await chosenScoreSound();
       if (mounted) {
         setState(() {
+          _score = score;
           _startParty = v;
           _locked = locked;
           _tvBgv = tv.use;
@@ -483,6 +488,50 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
         });
       }
     });
+  }
+
+  String get _scoreLabel {
+    if (_score == scoreSoundNone) return 'None';
+    final files = widget.scoreFiles;
+    if (files.isEmpty) return 'No sounds in RemoteTunes/Score';
+    return files.contains(_score) ? _score : '${files.first} (first one)';
+  }
+
+  Future<void> _pickScoreSound() async {
+    final files = widget.scoreFiles;
+    final preview = ScoreSound();
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Score sound'),
+        children: [
+          for (final name in files)
+            ListTile(
+              key: Key('score-$name'),
+              leading: Icon(name == _score || (_score != scoreSoundNone && !files.contains(_score) && name == files.first) ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+              title: Text(name),
+              trailing: IconButton(
+                key: Key('score-play-$name'),
+                tooltip: 'Listen',
+                icon: const Icon(Icons.play_arrow_rounded),
+                onPressed: () => preview.playFile('$scoreFolder/$name'),
+              ),
+              onTap: () => Navigator.pop(context, name),
+            ),
+          if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put sounds (.mp3, .wav, .ogg, .m4a) in RemoteTunes/Score.')),
+          ListTile(
+            key: const Key('score-none'),
+            leading: Icon(_score == scoreSoundNone ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+            title: const Text('None'),
+            onTap: () => Navigator.pop(context, scoreSoundNone),
+          ),
+        ],
+      ),
+    );
+    await preview.dispose();
+    if (picked == null) return;
+    await chooseScoreSound(picked);
+    if (mounted) setState(() => _score = picked);
   }
 
   Future<void> _set(String key, bool v) async {
@@ -546,6 +595,15 @@ class _KaraokeSectionState extends State<_KaraokeSection> {
               _set(karaokeTvBgvSendKey, v);
             },
           ),
+        ListTile(
+          key: const Key('ks-score-sound'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.celebration_rounded),
+          title: const Text('Score sound'),
+          subtitle: Text(_scoreLabel, style: const TextStyle(color: Colors.white60)),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: _pickScoreSound,
+        ),
         if (widget.onSounds != null)
           ListTile(
             key: const Key('ks-sounds'),

@@ -69,6 +69,8 @@ void main() {
     }
   }
 
+  var scoreSounds = 0;
+
   Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9)}) async {
     tester.view.physicalSize = const Size(1000, 500);
     tester.view.devicePixelRatio = 1;
@@ -90,6 +92,7 @@ void main() {
                   onNow: nowPlaying.add,
                   afterScore: afterScore,
                   speakDigit: said.add,
+                  playScore: () async => scoreSounds++,
                   bgvList: () => videos,
                 ),
               )),
@@ -261,6 +264,7 @@ void main() {
       ..tick = 4000;
     await settle(tester, rounds: 4);
     expect(find.byKey(const Key('party-result')), findsOneWidget);
+    expect(scoreSounds, 1, reason: 'the score sound plays once when the score shows');
     expect(find.byKey(const Key('party-score')), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('party-score'))).data, '85');
     expect(tester.widget<Text>(find.byKey(const Key('party-tier'))).data, 'GREAT JOB');

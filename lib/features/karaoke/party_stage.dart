@@ -20,6 +20,7 @@ import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'song_pack.dart' show readSongBytes;
+import 'score_sound.dart';
 import 'voice_numbers.dart';
 import 'soundfont_store.dart';
 import 'stage_backdrop.dart';
@@ -40,6 +41,7 @@ class PartyStageScreen extends StatefulWidget {
     this.port = 8080,
     this.bgvList = StageBackdrop.bgvVideos,
     this.speakDigit,
+    this.playScore,
     this.onSounds,
     this.afterScore = const Duration(seconds: 9),
   });
@@ -67,6 +69,9 @@ class PartyStageScreen extends StatefulWidget {
 
   /// Says a digit aloud (null: the recordings in RemoteTunes/Vocal Numbers are played).
   final void Function(String digit)? speakDigit;
+
+  /// Plays the sound of the score (a test passes its own; the app plays the one chosen in settings).
+  final Future<void> Function()? playScore;
 
   /// How long the score stays up before the next song starts.
   final Duration afterScore;
@@ -133,6 +138,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _count.dispose();
     _rotateTimer?.cancel();
     unawaited(_voice?.dispose());
+    unawaited(_scoreSound?.dispose());
     _advance?.cancel();
     final s = _session;
     if (s != null) {
@@ -229,6 +235,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _digits.value.isEmpty ? null : _byNumber[int.parse(_digits.value)];
 
   VoiceNumbers? _voice;
+  ScoreSound? _scoreSound;
 
   /// Nothing is playing, being scored or waiting.
   bool get _quiet =>
@@ -470,6 +477,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _chrome = true;
     });
     _armHide();
+    if (result != null) unawaited((widget.playScore ?? (_scoreSound ??= ScoreSound()).play)());
     _advance?.cancel();
     _advance = Timer(
       result == null ? const Duration(milliseconds: 1500) : widget.afterScore,
@@ -480,6 +488,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _afterScore() async {
     if (!mounted) return;
     _advance?.cancel();
+    unawaited(_scoreSound?.stop());
     final next = _res.next;
     if (next != null) {
       await _startSong(next);
