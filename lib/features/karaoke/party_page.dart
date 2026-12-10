@@ -28,6 +28,10 @@ const partyPage = r'''<!DOCTYPE html>
   .now small { color:var(--dim); display:block; }
   .msg { color:var(--warn); min-height:20px; margin:8px 0; font-size:14px; }
   .msg.ok { color:var(--accent); }
+  .toast { position:fixed; left:12px; right:12px; bottom:16px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:14px; background:#3a1d1d; color:#ffd2cc; border:1px solid #7a3a34; font-size:16px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.5); z-index:5; }
+  .toast.ok { background:#10372f; color:#baf5e8; border-color:#1f6f5e; }
+  button.done { background:#1f6f5e; color:#baf5e8; }
+  button:disabled { opacity:.7; }
   h2 { font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:18px 0 4px; }
 </style>
 </head>
@@ -50,12 +54,14 @@ const partyPage = r'''<!DOCTYPE html>
     </div>
     <div class="now" id="last" hidden></div>
     <input id="q" placeholder="Search a title, an artist or a number" type="search">
+    <div class="sub" id="quota"></div>
     <div class="msg" id="msg"></div>
     <div id="results"></div>
     <h2>Coming up</h2>
     <div id="queue"></div>
   </section>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 (function () {
   var room = new URLSearchParams(location.search).get('r') || '';
@@ -67,7 +73,16 @@ const partyPage = r'''<!DOCTYPE html>
     return fetch(url, opt).then(function (r) { return r.json().then(function (j) { j.status = r.status; return j; }); });
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-  function say(text, ok) { var m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
+  var toastTimer = null;
+  // The answer shows at the bottom of the screen, where it is seen wherever the page is scrolled to, and goes away by itself.
+  function say(text, ok) {
+    var m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (ok ? ' ok' : '');
+    var t = $('toast'); clearTimeout(toastTimer);
+    if (!text) { t.hidden = true; return; }
+    t.textContent = text; t.className = 'toast' + (ok ? ' ok' : ''); t.hidden = false;
+    toastTimer = setTimeout(function () { t.hidden = true; }, ok ? 3500 : 6000);
+    try { if (navigator.vibrate) navigator.vibrate(ok ? 30 : [60, 40, 60]); } catch (e) {}
+  }
   function pad(n) { return String(n).padStart(6, '0'); }
 
   function show(joined) { $('join').hidden = joined; $('app').hidden = !joined; }
@@ -81,10 +96,20 @@ const partyPage = r'''<!DOCTYPE html>
     }).catch(function () { $('joinmsg').textContent = 'The host cannot be reached.'; });
   };
 
-  function reserve(n) {
+  function reserve(n, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Reserving…'; }
     api('reserve', { token: token, number: n }).then(function (j) {
-      if (j.ok) { say('Reserved: ' + j.title + (j.position === 1 ? ' (next)' : ' (number ' + j.position + ')'), true); refresh(); }
-      else say(j.error || 'Could not reserve.');
+      if (j.ok) {
+        say('Reserved: ' + j.title + (j.position === 1 ? ' (next)' : ' (number ' + j.position + ')'), true);
+        if (btn) { btn.textContent = 'Reserved ✓'; btn.className = 'done'; setTimeout(function () { btn.disabled = false; btn.textContent = 'Reserve'; btn.className = ''; }, 4000); }
+        refresh();
+      } else {
+        say(j.error || 'Could not reserve.');
+        if (btn) { btn.disabled = false; btn.textContent = 'Reserve'; }
+      }
+    }).catch(function () {
+      say('The host cannot be reached. Try again.');
+      if (btn) { btn.disabled = false; btn.textContent = 'Reserve'; }
     });
   }
   function remove(n) { api('remove', { token: token, number: n }).then(function () { refresh(); }); }
@@ -107,7 +132,7 @@ const partyPage = r'''<!DOCTYPE html>
         var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
         t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
         row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
-        b.onclick = function () { reserve(s.number); };
+        b.onclick = function () { reserve(s.number, b); };
         box.appendChild(row);
       });
       if (!(j.songs || []).length) box.appendChild(el('p', 'sub', 'Nothing found.'));
@@ -128,6 +153,9 @@ const partyPage = r'''<!DOCTYPE html>
       var last = $('last'); last.textContent = '';
       if (j.last && !j.now) { last.hidden = false; last.appendChild(el('small', '', 'Last song: ' + j.last.title + ' (' + j.last.singer + ')')); last.appendChild(el('b', '', j.last.score + ' - ' + j.last.tier)); last.appendChild(el('small', '', j.last.line)); }
       else last.hidden = true;
+      // How many songs of this guest wait, against the limit, always in view next to the search box.
+      var mine = j.queue.filter(function (x) { return x.mine; }).length;
+      $('quota').textContent = (j.limit !== undefined && j.limit >= 0) ? ('Your songs waiting: ' + mine + ' of ' + j.limit + (mine >= j.limit ? ' (full: wait for one to be sung)' : '')) : '';
       var box = $('queue'); box.textContent = '';
       if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved yet.'));
       j.queue.forEach(function (s, i) {

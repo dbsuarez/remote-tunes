@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.92 — Waiting list on the TV, clearer guest page
 
+- **Guest page:** tapping Reserve now answers at once: the button says *Reserving…* then *Reserved ✓*, and the answer (or the reason it was refused, like the reservation limit) shows in a bar at the bottom of the screen wherever the page is scrolled, with a short buzz. "Your songs waiting: 2 of 3" is always shown above the results.
 - **Waiting list on the TV:** the Karaoke tab shows what is singing and what waits; while a song plays, the next one is named at the top of the TV screen.
 
 ## 1.0.91 — Connect to my phone, from the TV

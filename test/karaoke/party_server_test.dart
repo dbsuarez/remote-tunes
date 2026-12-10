@@ -56,6 +56,17 @@ void main() {
     return (res.statusCode, jsonDecode(text) as Map<String, dynamic>);
   }
 
+  test('the guest page answers a tap where it is seen: a toast at the bottom and a button that says what happened', () async {
+    final req = await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}/?r=${server.room}'));
+    final page = await (await req.close()).transform(utf8.decoder).join();
+    expect(page, contains('id="toast"'));
+    expect(page, contains('position:fixed'));
+    expect(page, contains('Reserving…'));
+    expect(page, contains('Your songs waiting: '), reason: 'the limit is always in view');
+    expect(page, contains('Reserved ✓'));
+    expect(page, contains("say(j.error || 'Could not reserve.')"));
+  });
+
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;
 
   test('the page is served, and the address carries the room code', () async {
