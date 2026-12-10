@@ -659,8 +659,8 @@ class _StageWordsState extends State<StageWords> {
   }
 }
 
-/// The words the way a karaoke screen shows them: two lines at the bottom, the one being sung lit word by word and the one
-/// after it under it; when the pair is sung the next pair comes. Only a band behind the lines is dark ([dim]), so the picture
+/// The words the way a karaoke screen shows them: two rows at the bottom, the one being sung lit word by word and the one
+/// after it on the other row; odd lines stay on the top row, even ones on the bottom row, each replaced once it is sung. Only a band behind the lines is dark ([dim]), so the picture
 /// or video above can be watched.
 class StageTwoLines extends StatelessWidget {
   const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false});
@@ -692,9 +692,12 @@ class StageTwoLines extends StatelessWidget {
           if (lines[i].startMs <= ms) active = i;
           if (lines[i].startMs - lead.inMilliseconds <= ms) focus = i;
         }
-        // The line being sung and the one after it: when the second of the two is sung, they scroll up (it becomes the first and
-        // the next one shows under it), and so on.
+        // Two fixed rows, the way karaoke screens do it: the lines 1, 3, 5... always go on the top row and 2, 4, 6... on the bottom
+        // row. The line being sung and the one after it are shown; when a line is sung its row is taken by the line after the
+        // other one (while line 2 is sung, line 1 gives way to line 3; while line 3 is sung, line 2 gives way to line 4).
         final first = focus;
+        final top = first.isEven ? first : first + 1;
+        final bottom = first.isEven ? first + 1 : first;
         Widget line(int i) {
           if (i >= lines.length) return SizedBox(height: big * 1.3);
           final words = lines[i].words;
@@ -713,31 +716,26 @@ class StageTwoLines extends StatelessWidget {
           );
         }
 
+        // A row's line changes with a short fade and a rise; the other row stays where it is.
+        Widget row(int i) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              switchInCurve: Curves.easeOutCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: Tween<Offset>(begin: const Offset(0, 0.4), end: Offset.zero).animate(animation), child: child),
+              ),
+              child: KeyedSubtree(key: ValueKey(i), child: line(i)),
+            );
+
         return Container(
           key: const Key('stage-two-lines'),
           width: double.infinity,
           margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: BoxDecoration(color: Colors.black.withValues(alpha: dim), borderRadius: BorderRadius.circular(20)),
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            switchInCurve: Curves.easeOutCubic,
-            // The new two lines rise from below; the old ones go up and away.
-            transitionBuilder: (child, animation) {
-              final entering = child.key == ValueKey(first);
-              return FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(begin: Offset(0, entering ? 0.5 : -0.5), end: Offset.zero).animate(animation),
-                  child: child,
-                ),
-              );
-            },
-            child: Column(
-              key: ValueKey(first),
-              mainAxisSize: MainAxisSize.min,
-              children: [line(first), const SizedBox(height: 6), line(first + 1)],
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [row(top), const SizedBox(height: 6), row(bottom)],
           ),
         );
       },
