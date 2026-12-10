@@ -111,11 +111,15 @@ void main() {
       expect(rules.lastResult, same(r));
     });
 
-    test('no votes: an automatic score from 70 to 99, or none when that is off', () {
+    test('no votes: an automatic score that follows how much of the song was sung through (80 to 99 for all of it), or none when that is off', () {
       rules.startSong(title: 'Song', singer: 'Ann');
       final r = rules.finishSong()!;
       expect(r.auto, isTrue);
-      expect(r.score, inInclusiveRange(70, 99));
+      expect(r.score, inInclusiveRange(80, 99));
+      rules.startSong(title: 'Song', singer: 'Ann');
+      expect(rules.finishSong(stay: 0.5)!.score, inInclusiveRange(60, 79));
+      rules.startSong(title: 'Song', singer: 'Ann');
+      expect(rules.finishSong(stay: 0)!.score, inInclusiveRange(40, 59));
       rules.autoScore = false;
       rules.startSong(title: 'Song', singer: 'Ann');
       expect(rules.finishSong(), isNull);

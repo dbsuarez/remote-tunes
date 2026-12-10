@@ -22,6 +22,7 @@ import 'karaoke_reservations.dart';
 import 'party_invite.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_songbook.dart';
 import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
 import '../tv/tv_picker.dart';
@@ -129,6 +130,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     rules: _rules,
     search: _partySearch,
     byNumber: _partySong,
+    songbook: PartySongbook(KaraokeShelf.songs),
     nowPlaying: () => _singingNow,
   );
 

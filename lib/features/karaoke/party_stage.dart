@@ -120,6 +120,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   final ValueNotifier<({List<PartySong> songs, bool recent})?> _suggest = ValueNotifier(null);
   final List<String> _recent = [];
 
+  // How much of the song was skipped over (ms): the position jumped ahead while it played.
+  int _skippedMs = 0;
+  int _lastMs = 0;
+
   KaraokeReservations get _res => widget.reservations;
   PartyRules get _rules => widget.rules;
 
@@ -431,6 +435,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.forget(path);
     if (_session != null) _rules.cancelSong();
     await _teardown();
+    _skippedMs = 0;
+    _lastMs = 0;
     _recent
       ..remove(path)
       ..insert(0, path);
@@ -468,7 +474,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       ];
       session.addListener(() {
         if (!identical(_session, session)) return;
-        _position.value = (file.secondsAt(session.tick) * 1000).round();
+        final at = (file.secondsAt(session.tick) * 1000).round();
+        if (at - _lastMs > 2500 && _lastMs > 0) _skippedMs += at - _lastMs;
+        _lastMs = at;
+        _position.value = at;
         if (session.done && !_finishing) {
           _finish();
         } else if (_rules.endAtWords && !_finishing && session.playing && _lines.isNotEmpty && _lines.last.words.isNotEmpty) {
@@ -525,7 +534,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   void _finish() {
     _finishing = true;
     _infoTimer?.cancel();
-    final result = _rules.finishSong();
+    final sung = _lines.isEmpty || _lines.last.words.isEmpty ? 0 : _lines.last.words.last.ms;
+    final stay = sung <= 0 ? 1.0 : (1 - _skippedMs / sung).clamp(0.0, 1.0);
+    final result = _rules.finishSong(stay: stay);
     _now.value = null;
     widget.onNow?.call(null);
     setState(() {

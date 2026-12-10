@@ -230,7 +230,9 @@ class PartyRules extends ChangeNotifier {
   int get voteCount => _votes.length;
 
   /// The song ended: it counts as sung, and its score is worked out (null: none to show).
-  SongResult? finishSong() {
+  /// [stay] is how much of the song was really sung through, 0 to 1 (a song the host skipped through counts less): it sets the
+  /// range of the auto score, 80 to 99 for a whole song, 60 to 79 for half of it, 40 to 59 for none of it.
+  SongResult? finishSong({double stay = 1}) {
     final singer = _singer, title = _songTitle;
     if (singer == null || title == null) return null;
     final stats = addSinger(singer);
@@ -242,7 +244,7 @@ class PartyRules extends ChangeNotifier {
         final avg = (_votes.values.reduce((a, b) => a + b) / _votes.length).round();
         result = SongResult(singer: singer, title: title, score: avg, votes: _votes.length);
       } else if (autoScore) {
-        result = SongResult(singer: singer, title: title, score: 70 + _random.nextInt(30), votes: 0);
+        result = SongResult(singer: singer, title: title, score: 40 + (40 * stay.clamp(0.0, 1.0)).round() + _random.nextInt(20), votes: 0);
       }
     }
     if (result != null) stats.scores.add(result.score);

@@ -1,4 +1,4 @@
-/// The page guests open from the QR code: their name, a search for songs, the list of what is coming. Plain HTML and
+/// The page guests open from the QR code: their name, a search for songs and a songbook to leaf through, the list of what is coming. Plain HTML and
 /// JavaScript, served by the phone itself (nothing is loaded from the internet).
 library;
 
@@ -32,6 +32,15 @@ const partyPage = r'''<!DOCTYPE html>
   .toast.ok { background:#10372f; color:#baf5e8; border-color:#1f6f5e; }
   button.done { background:#1f6f5e; color:#baf5e8; }
   button:disabled { opacity:.7; }
+  .tabs { display:flex; gap:8px; margin:10px 0; }
+  .tabs button { flex:1; background:var(--card); color:var(--dim); }
+  .tabs button.on { background:var(--accent); color:#04201d; }
+  #letters { display:flex; gap:6px; overflow-x:auto; padding:8px 0; }
+  #letters button { padding:8px 12px; min-width:40px; background:var(--card); color:var(--ink); }
+  #letters button.on { background:var(--accent); color:#04201d; }
+  .pager { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:12px 0; color:var(--dim); font-size:14px; }
+  .pager button { background:var(--card); color:var(--ink); }
+  .pager button:disabled { opacity:.35; }
   h2 { font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:18px 0 4px; }
 </style>
 </head>
@@ -53,10 +62,17 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="msg ok" id="votemsg"></div>
     </div>
     <div class="now" id="last" hidden></div>
-    <input id="q" placeholder="Search a title, an artist or a number" type="search">
+    <div class="tabs"><button id="tab-search" class="on">Search</button><button id="tab-book">Songbook</button></div>
+    <div id="searchbox"><input id="q" placeholder="Search a title, an artist or a number" type="search"></div>
+    <div id="bookbox" hidden>
+      <div class="tabs"><button id="by-title" class="on">By title</button><button id="by-artist">By artist</button></div>
+      <div id="letters"></div>
+    </div>
     <div class="sub" id="quota"></div>
     <div class="msg" id="msg"></div>
     <div id="results"></div>
+    <div id="bookrows" hidden></div>
+    <div class="pager" id="pager" hidden><button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button></div>
     <h2>Coming up</h2>
     <div id="queue"></div>
   </section>
@@ -121,6 +137,16 @@ const partyPage = r'''<!DOCTYPE html>
     });
   };
 
+  function songRows(box, songs) {
+    songs.forEach(function (s) {
+      var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
+      t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
+      row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
+      b.onclick = function () { reserve(s.number, b); };
+      box.appendChild(row);
+    });
+  }
+
   var timer = null;
   $('q').oninput = function () { clearTimeout(timer); timer = setTimeout(search, 250); };
   function search() {
@@ -128,14 +154,45 @@ const partyPage = r'''<!DOCTYPE html>
     var box = $('results'); box.textContent = '';
     if (!q) return;
     api('songs?q=' + encodeURIComponent(q)).then(function (j) {
-      (j.songs || []).forEach(function (s) {
-        var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
-        t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
-        row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
-        b.onclick = function () { reserve(s.number, b); };
-        box.appendChild(row);
-      });
+      songRows(box, j.songs || []);
       if (!(j.songs || []).length) box.appendChild(el('p', 'sub', 'Nothing found.'));
+    });
+  }
+
+  // The songbook: by title or by artist, a letter at a time, a page at a time.
+  var book = { by: 'title', letter: 'A', page: 0, pages: 1, open: false };
+  function mode(songbook) {
+    book.open = songbook;
+    $('tab-search').className = songbook ? '' : 'on'; $('tab-book').className = songbook ? 'on' : '';
+    $('searchbox').hidden = songbook; $('results').hidden = songbook;
+    $('bookbox').hidden = !songbook; $('bookrows').hidden = !songbook; $('pager').hidden = !songbook;
+    if (songbook) leaf();
+  }
+  $('tab-search').onclick = function () { mode(false); };
+  $('tab-book').onclick = function () { mode(true); };
+  function by(which) { book.by = which; book.letter = ''; book.page = 0; $('by-title').className = which === 'title' ? 'on' : ''; $('by-artist').className = which === 'artist' ? 'on' : ''; leaf(); }
+  $('by-title').onclick = function () { by('title'); };
+  $('by-artist').onclick = function () { by('artist'); };
+  $('prev').onclick = function () { if (book.page > 0) { book.page--; leaf(true); } };
+  $('next').onclick = function () { if (book.page < book.pages - 1) { book.page++; leaf(true); } };
+  function leaf(scroll) {
+    api('browse?by=' + book.by + '&letter=' + encodeURIComponent(book.letter) + '&page=' + book.page).then(function (j) {
+      book.pages = j.pages || 1;
+      var letters = j.letters || [];
+      // The first time (or after switching), open at the first letter that has songs.
+      if (!book.letter && letters.length) { book.letter = letters[0]; return leaf(); }
+      var strip = $('letters'); strip.textContent = '';
+      letters.forEach(function (l) {
+        var b = el('button', l === book.letter ? 'on' : '', l);
+        b.onclick = function () { book.letter = l; book.page = 0; leaf(); };
+        strip.appendChild(b);
+      });
+      var box = $('bookrows'); box.textContent = '';
+      songRows(box, j.songs || []);
+      if (!(j.songs || []).length) box.appendChild(el('p', 'sub', 'No songs here.'));
+      $('pageinfo').textContent = 'Page ' + (book.page + 1) + ' of ' + book.pages + ' · ' + j.total + ' songs';
+      $('prev').disabled = book.page <= 0; $('next').disabled = book.page >= book.pages - 1;
+      if (scroll) window.scrollTo({ top: $('tab-book').getBoundingClientRect().top + window.scrollY - 70 });
     });
   }
 

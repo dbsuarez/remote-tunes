@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
+import 'package:remote_tunes/features/karaoke/party_songbook.dart';
 
 const _songs = [
   PartySong(number: 1, title: 'Boom Boom', artist: 'Venga Boys', path: 'pack:000001'),
@@ -31,6 +32,7 @@ void main() {
         return _songs.where((s) => w.every((x) => '${s.title} ${s.artist} ${s.number}'.toLowerCase().contains(x))).take(limit).toList();
       },
       byNumber: (n) => _songs.where((s) => s.number == n).firstOrNull,
+      songbook: PartySongbook(() => _songs, pageSize: 2),
       nowPlaying: () => now,
       addressesOf: () async => ['192.168.1.20'],
       random: Random(1),
@@ -55,6 +57,21 @@ void main() {
     final text = await res.transform(utf8.decoder).join();
     return (res.statusCode, jsonDecode(text) as Map<String, dynamic>);
   }
+
+  test('the songbook gives a page of songs by title or artist, a letter at a time', () async {
+    final (code, all) = await call('browse?by=title&letter=&page=0');
+    expect(code, 200);
+    expect((all['songs'] as List).length, 2, reason: 'a page is cut at the page size');
+    expect(all['pages'], greaterThanOrEqualTo(1));
+    expect(all['letters'], isNotEmpty);
+    final first = (all['letters'] as List).first as String;
+    final (_, one) = await call('browse?by=title&letter=${Uri.encodeQueryComponent(first)}&page=0');
+    expect(one['total'], greaterThan(0));
+    final req = await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}/?r=${server.room}'));
+    final page = await (await req.close()).transform(utf8.decoder).join();
+    expect(page, contains('id="tab-book"'));
+    expect(page, contains('browse?by='));
+  });
 
   test('the guest page answers a tap where it is seen: a toast at the bottom and a button that says what happened', () async {
     final req = await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}/?r=${server.room}'));

@@ -14,6 +14,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import '../../core/network_addresses.dart';
 import 'karaoke_reservations.dart';
 import 'party_page.dart';
+import 'party_songbook.dart';
 import 'party_rules.dart';
 
 /// A song a guest can ask for.
@@ -33,6 +34,7 @@ class PartyServer {
     required this.reservations,
     required this.search,
     required this.byNumber,
+    this.songbook,
     required this.nowPlaying,
     this.perGuest = 3,
     this.rules,
@@ -45,6 +47,9 @@ class PartyServer {
   /// The songs matching the words typed (at most [limit]).
   final List<PartySong> Function(String words, int limit) search;
   final PartySong? Function(int number) byNumber;
+
+  /// The songs to leaf through (null: the guest page has no songbook).
+  final PartySongbook? songbook;
 
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
@@ -136,6 +141,8 @@ class PartyServer {
         return _join(body);
       case 'songs':
         return _songs(request.url.queryParameters['q'] ?? '');
+      case 'browse':
+        return _browse(request.url.queryParameters);
       case 'state':
         return _state(request.url.queryParameters['token'] ?? '');
       case 'reserve':
@@ -169,6 +176,18 @@ class PartyServer {
     final found = search(words, 40);
     return _json({
       'songs': [for (final s in found) {'number': s.number, 'title': s.title, 'artist': s.artist}],
+    });
+  }
+
+  Response _browse(Map<String, String> q) {
+    final book = songbook;
+    if (book == null) return _json({'songs': const [], 'total': 0, 'pages': 1, 'letters': const []});
+    final r = book.browse(by: q['by'] ?? 'title', letter: q['letter'] ?? '', page: int.tryParse(q['page'] ?? '') ?? 0);
+    return _json({
+      'songs': [for (final s in r.songs) {'number': s.number, 'title': s.title, 'artist': s.artist}],
+      'total': r.total,
+      'pages': r.pages,
+      'letters': r.letters,
     });
   }
 
