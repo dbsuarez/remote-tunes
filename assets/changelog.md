@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.106 — Guests can sort their saved songs
+
+- **Sort your saved songs:** one button on the guest page's *Saved* tab opens a menu: title A–Z (how it starts), artist A–Z, recently added, most reserved, or a shuffle. The phone remembers the choice.
+- **Icons for the guest page's tabs:** *Search*, *Songbook*, *Saved* and *YouTube* are icons now; the open one also shows its name.
+
 ## 1.0.105 — No captions on YouTube videos
 
 - **YouTube captions start hidden**, in Tube-oke, the party and on the TV, so they don't cover the karaoke words. On the phone, the video's own CC button can bring them back.

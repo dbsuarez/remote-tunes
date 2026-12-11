@@ -37,11 +37,22 @@ const partyPage = r'''<!DOCTYPE html>
   .row img { width:80px; height:45px; object-fit:cover; border-radius:8px; background:#202c35; flex:none; }
   button.star { font-size:24px; line-height:1; padding:6px 10px; }
   button.star.on { color:#ffd43b; border-color:#ffd43b; background:rgba(255,212,59,.16); }
+  .favbar { display:flex; align-items:center; justify-content:space-between; gap:10px; position:relative; margin:10px 0 2px; }
+  .menu { position:absolute; right:0; top:100%; margin-top:6px; min-width:220px; padding:6px; border-radius:14px; background:#22303a; border:1px solid #34444f; box-shadow:0 10px 30px rgba(0,0,0,.6); z-index:4; }
+  .menu button { display:flex; gap:10px; width:100%; padding:13px 12px; background:transparent; color:var(--ink); font-weight:500; text-align:left; }
+  .menu button::before { content:''; width:16px; flex:none; color:var(--accent); }
+  .menu button.on { color:var(--accent); font-weight:700; }
+  .menu button.on::before { content:'✓'; }
   button.done { background:#1f6f5e; color:#baf5e8; }
   button:disabled { opacity:.7; }
   .tabs { display:flex; gap:8px; margin:10px 0; }
   .tabs button { flex:1; background:var(--card); color:var(--dim); }
   .tabs button.on { background:var(--accent); color:#04201d; }
+  /* Icons only; the open one also says its name, as a phone has no pointer to hover for a tooltip. */
+  #maintabs button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:10px; }
+  #maintabs button.on { flex:2; }
+  #maintabs svg { width:24px; height:24px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  #maintabs button:not(.on) span { display:none; }
   #letters { display:flex; gap:6px; overflow-x:auto; padding:8px 0; }
   #letters button { padding:8px 12px; min-width:40px; background:var(--card); color:var(--ink); }
   #letters button.on { background:var(--accent); color:#04201d; }
@@ -73,7 +84,7 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="msg ok" id="votemsg"></div>
     </div>
     <div class="now" id="last" hidden></div>
-    <div class="tabs"><button id="tab-search" class="on">Search</button><button id="tab-book">Songbook</button><button id="tab-fav">★ Saved</button><button id="tab-yt" hidden>YouTube</button></div>
+    <div class="tabs" id="maintabs"><button id="tab-search" title="Search" aria-label="Search" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button><button id="tab-book" title="Songbook" aria-label="Songbook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C10 4.5 6.500 4 3 4v14.500c3.500 0 7 .5 9 2 2-1.500 5.500-2 9-2V4c-3.500 0-7 .5-9 2zM12 6v14.500"/></svg><span>Songbook</span></button><button id="tab-fav" title="Saved" aria-label="Saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L12 17.300 6.400 20.200l1.100-6.200L3 9.600l6.200-.9z"/></svg><span>Saved</span></button><button id="tab-yt" title="YouTube" aria-label="YouTube" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="5" width="19" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><span>YouTube</span></button></div>
     <div id="searchbox"><input id="q" placeholder="Search a title, an artist or a number" type="search"></div>
     <div id="bookbox" hidden>
       <div class="tabs"><button id="by-title" class="on">By title</button><button id="by-artist">By artist</button></div>
@@ -88,7 +99,10 @@ const partyPage = r'''<!DOCTYPE html>
     <div class="msg" id="msg"></div>
     <div id="results"></div>
     <div id="bookrows" hidden></div>
-    <div id="favrows" hidden></div>
+    <div id="favbox" hidden>
+      <div class="favbar" id="favbar"><span class="sub" id="favcount"></span><button class="ghost" id="favsort" aria-haspopup="menu" aria-expanded="false"></button><div class="menu" id="favmenu" role="menu" hidden></div></div>
+      <div id="favrows"></div>
+    </div>
     <div id="ytrows" hidden></div>
     <div class="pager" id="pager" hidden><button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button></div>
     <h2>Coming up</h2>
@@ -156,6 +170,7 @@ const partyPage = r'''<!DOCTYPE html>
     if (btn) { btn.disabled = true; btn.textContent = 'Reserving…'; }
     api('reserve', ref(s)).then(function (j) {
       if (j.ok) {
+        countFav(s);
         say('Reserved: ' + j.title + (j.position === 1 ? ' (next)' : ' (number ' + j.position + ')'), true);
         if (btn) { btn.textContent = 'Reserved ✓'; btn.className = 'done'; setTimeout(function () { btn.disabled = false; btn.textContent = 'Reserve'; btn.className = ''; }, 4000); }
         refresh();
@@ -249,7 +264,7 @@ const partyPage = r'''<!DOCTYPE html>
     $('tab-search').className = which === 'search' ? 'on' : ''; $('tab-book').className = which === 'book' ? 'on' : ''; $('tab-fav').className = which === 'fav' ? 'on' : '';
     $('searchbox').hidden = which !== 'search'; $('results').hidden = which !== 'search';
     $('bookbox').hidden = which !== 'book'; $('bookrows').hidden = which !== 'book'; $('pager').hidden = which !== 'book';
-    $('favrows').hidden = which !== 'fav';
+    $('favbox').hidden = which !== 'fav'; favMenu(false);
     $('tab-yt').className = which === 'yt' ? 'on' : ''; $('ytbox').hidden = which !== 'yt'; $('ytrows').hidden = which !== 'yt'; now_ = which;
     if (which === 'yt') ytTyped();
     if (which === 'book') leaf();
@@ -259,12 +274,50 @@ const partyPage = r'''<!DOCTYPE html>
   function favs() { try { return JSON.parse(localStorage.getItem('party-favs') || '{}'); } catch (e) { return {}; } }
   function toggleFav(s) {
     var f = favs();
-    if (f[s.number]) delete f[s.number]; else f[s.number] = { number: s.number, title: s.title, artist: s.artist };
+    if (f[s.number]) delete f[s.number]; else f[s.number] = { number: s.number, title: s.title, artist: s.artist, at: Date.now(), times: 0 };
     localStorage.setItem('party-favs', JSON.stringify(f));
   }
+  // A saved song that is reserved counts one more, for the order "Most reserved".
+  function countFav(s) {
+    var f = favs();
+    if (s.video || !f[s.number]) return;
+    f[s.number].times = (f[s.number].times || 0) + 1;
+    try { localStorage.setItem('party-favs', JSON.stringify(f)); } catch (e) {}
+  }
+  // The orders of the saved songs. The choice stays on this phone, but for a shuffle, which is for now only.
+  function words(a, b) { return String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true }); }
+  function byTitle(a, b) { return words(a.title, b.title) || words(a.artist, b.artist) || a.number - b.number; }
+  var orders = {
+    title: ['Title A–Z', byTitle],
+    artist: ['Artist A–Z', function (a, b) { return words(a.artist, b.artist) || byTitle(a, b); }],
+    recent: ['Recently added', function (a, b) { return (b.at || 0) - (a.at || 0) || byTitle(a, b); }],
+    often: ['Most reserved', function (a, b) { return (b.times || 0) - (a.times || 0) || byTitle(a, b); }],
+    mix: ['Shuffle', null]
+  };
+  var order = localStorage.getItem('party-favsort');
+  if (!order || !Object.prototype.hasOwnProperty.call(orders, order)) order = 'title';
+  function favMenu(open) { $('favmenu').hidden = !open; $('favsort').setAttribute('aria-expanded', open); }
+  Object.keys(orders).forEach(function (k) {
+    var b = el('button', '', orders[k][0]); b.setAttribute('role', 'menuitemradio'); b.id = 'sort-' + k;
+    b.onclick = function () {
+      order = k;
+      if (k !== 'mix') { try { localStorage.setItem('party-favsort', k); } catch (e) {} }
+      favMenu(false); showFavs();
+    };
+    $('favmenu').appendChild(b);
+  });
+  $('favsort').onclick = function () { favMenu($('favmenu').hidden); };
+  document.addEventListener('click', function (e) { if (!$('favbar').contains(e.target)) favMenu(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') favMenu(false); });
   function showFavs() {
     var box = $('favrows'); box.textContent = '';
     var list = Object.keys(favs()).map(function (k) { return favs()[k]; });
+    if (orders[order][1]) list.sort(orders[order][1]);
+    else for (var i = list.length - 1; i > 0; i--) { var r = Math.floor(Math.random() * (i + 1)), x = list[i]; list[i] = list[r]; list[r] = x; }
+    Object.keys(orders).forEach(function (k) { $('sort-' + k).className = k === order ? 'on' : ''; $('sort-' + k).setAttribute('aria-checked', k === order); });
+    $('favsort').textContent = '⇅ ' + orders[order][0] + ' ▾';
+    $('favcount').textContent = list.length + (list.length === 1 ? ' song' : ' songs');
+    $('favbar').hidden = list.length < 2;
     songRows(box, list);
     if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here.'));
   }
