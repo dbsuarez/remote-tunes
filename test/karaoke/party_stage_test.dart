@@ -10,6 +10,7 @@ import 'package:remote_tunes/features/karaoke/party_settings.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
+import 'package:remote_tunes/features/karaoke/party_flow.dart';
 import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
@@ -52,7 +53,6 @@ void main() {
     res = KaraokeReservations();
     rules = PartyRules(reservations: res, random: Random(4))..hideButtons = 0
       ..countdown = false
-      ..endAtWords = false
       ..announce = false
       ..scoreDelay = 0
       ..keyMemory = KeyMemoryMode.off; // most tests do not want the buttons to hide
@@ -93,7 +93,6 @@ void main() {
   }
 
   var scoreSounds = 0;
-  var endGrace = const Duration(seconds: 4);
 
   Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9)}) async {
     tester.view.physicalSize = const Size(1000, 500);
@@ -122,7 +121,6 @@ void main() {
                   announceFor: const Duration(seconds: 2),
                   cheerAfter: const Duration(milliseconds: 500),
                   playlists: lists,
-                  endGrace: endGrace,
                   connectTv: connectTv,
                   linkedTv: linkedTv,
                   bgvList: () => videos,
@@ -315,18 +313,47 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a few seconds after the last words the score comes, though the file plays on (and not when the setting is off)', (tester) async {
-    rules.endAtWords = true;
-    endGrace = Duration.zero;
+  testWidgets('a moment after the last note the score comes, though the file plays on in silence', (tester) async {
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
     expect(find.byKey(const Key('party-result')), findsNothing);
-    engine.tick = 480 * 9 + 1; // just past the last word, the file itself is not done
+    engine.tick = 480 * 40; // long past the last note, the file itself is not done
     await settle(tester, rounds: 4);
     expect(find.byKey(const Key('party-result')), findsOneWidget);
     expect(engine.calls, contains('stop'));
     await finish(tester);
+  });
+
+  testWidgets('the music plays to its end, or fades out some seconds after the last words when that is set', (tester) async {
+    // One word at the start, the last note at 30 s.
+    File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(0, 5, 'one '), (960, 5, 'two '), (960 * 30, 6, 'x')])).bytes);
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    engine.tick = 960 * 15;
+    await settle(tester, rounds: 4);
+    await tester.pump(const Duration(seconds: 2));
+    expect(engine.calls, isNot(contains('stop')), reason: 'the ending music is not cut');
+    rules.endAfterWords = 12;
+    engine.tick = 960 * 16;
+    await settle(tester, rounds: 4);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(engine.calls, isNot(contains('stop')), reason: 'it fades first');
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    await settle(tester, rounds: 3);
+    expect(engine.calls, contains('stop'));
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    await finish(tester);
+  });
+
+  test('when a song is over', () {
+    expect(songEnd(lastWordMs: 60000, lastNoteMs: 90000, afterWords: 0), (ms: 91000, fade: false));
+    expect(songEnd(lastWordMs: 60000, lastNoteMs: 90000, afterWords: 8), (ms: 68000, fade: true));
+    expect(songEnd(lastWordMs: 60000, lastNoteMs: 62000, afterWords: 8), (ms: 63000, fade: false));
+    expect(songEnd(lastWordMs: null, lastNoteMs: 0, afterWords: 8), isNull);
   });
 
   testWidgets('the score counts up from 00 to the score, then the verdict shows and confetti falls for a good one', (tester) async {
@@ -1188,7 +1215,11 @@ void main() {
     expect(await at(13.5), '3');
     rules.countBreaks = false;
     expect(await at(14.5), isNull);
-    rules.countBreaks = true;
+    rules
+      ..countBreaks = true
+      ..breakSeconds = 20;
+    expect(await at(15), isNull, reason: 'a 15 s break is not long enough now');
+    rules.breakSeconds = 15;
     expect(await at(15.5), '1');
     expect(await at(16.2), isNull);
     await finish(tester);

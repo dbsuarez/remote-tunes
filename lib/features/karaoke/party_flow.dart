@@ -45,17 +45,26 @@ enum PartyMoment {
   score,
 }
 
-/// This long without a word is a break.
-const longBreakMs = 10000;
+/// How long the last note rings before the song is taken as ended.
+const ringMs = 1000;
 
-/// The first word after each long break, in ms of the song.
-List<int> wordsAfterBreaks(List<StageLine> lines) {
+/// When the song is over, in ms of the song, and whether the music has to be faded out then: [afterWords] seconds after its last
+/// word (0: not before the music ends), or a moment after its last note. Null: when the file ends.
+({int ms, bool fade})? songEnd({int? lastWordMs, required int lastNoteMs, required int afterWords}) {
+  final words = lastWordMs == null || afterWords <= 0 ? null : lastWordMs + afterWords * 1000;
+  final notes = lastNoteMs <= 0 ? null : lastNoteMs + ringMs;
+  if (words != null && (notes == null || words < notes)) return (ms: words, fade: true);
+  return notes == null ? null : (ms: notes, fade: false);
+}
+
+/// The first word after each break of [breakMs] or longer without a word, in ms of the song.
+List<int> wordsAfterBreaks(List<StageLine> lines, int breakMs) {
   final found = <int>[];
   int? last;
   for (final line in lines) {
     for (final w in line.words) {
       if (w.text.trim().isEmpty) continue;
-      if (last != null && w.ms - last >= longBreakMs) found.add(w.ms);
+      if (last != null && w.ms - last >= breakMs) found.add(w.ms);
       last = w.ms;
     }
   }
@@ -76,7 +85,6 @@ class PartyFlow extends ChangeNotifier {
     required this.announceFor,
     required this.cheerAfter,
     required this.afterScore,
-    required this.endGrace,
     this.onNow,
     this.speak,
     this.playScore,
@@ -99,7 +107,7 @@ class PartyFlow extends ChangeNotifier {
   final void Function(PartyMoment moment) onMoment;
 
   // See [PartyStageScreen] for these.
-  final Duration announceFor, cheerAfter, afterScore, endGrace;
+  final Duration announceFor, cheerAfter, afterScore;
   final ValueChanged<String?>? onNow;
   final Future<void> Function(String text)? speak;
   final Future<void> Function()? playScore, playCheer;
@@ -119,6 +127,16 @@ class PartyFlow extends ChangeNotifier {
 
   /// The first word after each long stretch of music, in ms of the song.
   List<int> _breaks = const [];
+  int _breaksFor = 0;
+
+  /// The words after the long breaks (found again when the setting changes).
+  List<int> _wordsAfterBreaks() {
+    if (_breaksFor != rules.breakSeconds) {
+      _breaksFor = rules.breakSeconds;
+      _breaks = wordsAfterBreaks(_lines, _breaksFor * 1000);
+    }
+    return _breaks;
+  }
   bool _loading = false;
   bool get loading => _loading;
   SongResult? _result;
@@ -130,6 +148,7 @@ class PartyFlow extends ChangeNotifier {
 
   String? _error;
   bool _finishing = false;
+  bool _fading = false;
   bool _starting = false;
   bool get starting => _starting;
   bool _gone = false;
@@ -311,6 +330,7 @@ class PartyFlow extends ChangeNotifier {
     _error = null;
     _loading = true;
     _finishing = false;
+    _fading = false;
     _lines = const [];
     onMoment(PartyMoment.opening);
     _tell();
@@ -338,7 +358,7 @@ class PartyFlow extends ChangeNotifier {
               StageWord((file.secondsAt(w.tick) * 1000).round(), w.text),
           ]),
       ];
-      _breaks = wordsAfterBreaks(_lines);
+      _breaksFor = 0;
       _follow(session);
       _session = session;
       rules.startSong(title: title, singer: who);
@@ -402,7 +422,7 @@ class PartyFlow extends ChangeNotifier {
     if (!session.playing) return;
     var n = 0;
     if (rules.countdown) {
-      for (final word in [if (_countsToWords) firstWordMs!, if (rules.countBreaks) ..._breaks]) {
+      for (final word in [if (_countsToWords) firstWordMs!, if (rules.countBreaks) ..._wordsAfterBreaks()]) {
         final left = (word - at) / session.tempo;
         if (left > 0 && left <= 3000) n = (left / 1000).ceil();
       }
@@ -421,15 +441,44 @@ class PartyFlow extends ChangeNotifier {
       _countIn(session, at);
       if (session.done && !_finishing) {
         _finish();
-      } else if (rules.endAtWords && !_finishing && session.playing && _lines.isNotEmpty && _lines.last.words.isNotEmpty) {
-        // The last words were sung a while ago: the rest of the file is only silence or a tail.
-        final lastWord = _lines.last.words.last.ms;
-        if (position.value > lastWord + endGrace.inMilliseconds) {
-          _finish();
-          unawaited(session.stop());
+      } else if (!_finishing && !_fading && session.playing) {
+        final file = session.file;
+        final end = songEnd(
+          lastWordMs: _lines.lastOrNull?.words.lastOrNull?.ms,
+          lastNoteMs: (file.secondsAt(file.lastNoteTick) * 1000).round(),
+          afterWords: rules.endAfterWords,
+        );
+        if (end != null && at > end.ms) {
+          if (end.fade) {
+            unawaited(_fadeOut(session));
+          } else {
+            _finish();
+            unawaited(session.stop());
+          }
         }
       }
     });
+  }
+
+  /// The music goes down softly, then the song is over. A song that is paused or left meanwhile is not.
+  Future<void> _fadeOut(KaraokeSession session) async {
+    _fading = true;
+    final full = KaraokeSession.gainOf(session.volume);
+    for (var i = 9; i >= 0; i--) {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      if (_gone || _finishing || !identical(_session, session)) return;
+      try {
+        if (!session.playing) {
+          await session.engine.setGain(full);
+          _fading = false;
+          return;
+        }
+        await session.engine.setGain(full * i / 10);
+      } catch (_) {/* it ends without the fade */}
+    }
+    if (_gone || _finishing || !identical(_session, session)) return;
+    _finish();
+    await session.stop();
   }
 
   Future<void> _failed() async {

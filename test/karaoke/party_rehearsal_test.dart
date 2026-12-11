@@ -160,7 +160,6 @@ void main() {
     rules = PartyRules(reservations: queue, random: Random(4))
       ..hideButtons = 0
       ..countdown = false
-      ..endAtWords = false
       ..announce = true
       ..scoreDelay = 0
       ..suggestAfter = 0

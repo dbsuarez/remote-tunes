@@ -132,7 +132,7 @@ void main() {
 
     test('an old party is not taken up again, and an old code is told so', () async {
       SharedPreferences.setMockInitialValues({
-        'karaoke_party_session': jsonEncode({'room': 'OLD-1234', 'key': 'k', 'guests': {}, 'at': DateTime.now().subtract(const Duration(hours: 13)).millisecondsSinceEpoch}),
+        'guests_session': jsonEncode({'room': 'OLD-1234', 'key': 'k', 'guests': {}, 'at': DateTime.now().subtract(const Duration(hours: 13)).millisecondsSinceEpoch}),
       });
       final s = make(5);
       await s.resume(wanted: 0);

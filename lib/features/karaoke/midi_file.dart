@@ -37,6 +37,7 @@ class MidiFile {
     required this.bytes,
     required this.ppq,
     required this.totalTicks,
+    required this.lastNoteTick,
     required this.tempos,
     required this.lines,
     required this.title,
@@ -50,6 +51,9 @@ class MidiFile {
   /// Ticks to a quarter note.
   final int ppq;
   final int totalTicks;
+
+  /// Where the last note ends (many files go on in silence after it), or 0 if the file has no notes.
+  final int lastNoteTick;
 
   /// Tempo changes: (tick, microseconds per quarter note), the first at tick 0.
   final List<(int, int)> tempos;
@@ -269,6 +273,7 @@ class MidiFile {
     final tempos = <(int, int)>[];
     final noteBytes = <int>[];
     var totalTicks = 0;
+    var lastNoteTick = 0;
     // The words, per track and kind, to choose from after all are read.
     final lyricEvents = <(int, String)>[]; // meta 0x05
     final textByTrack = <int, List<(int, String)>>{}; // meta 0x01 that is not an @ line
@@ -345,6 +350,7 @@ class MidiFile {
         final size = (kind == 0xC0 || kind == 0xD0) ? 1 : 2;
         if (i + size > end) break;
         // Notes: on, off and the pressure of a key hold the note number first (drums are on channel 10 and are not moved).
+        if ((kind == 0x80 || kind == 0x90) && tick > lastNoteTick) lastNoteTick = tick;
         if ((kind == 0x80 || kind == 0x90 || kind == 0xA0) && (status & 0x0F) != 9) noteBytes.add(i);
         i += size;
       }
@@ -375,6 +381,7 @@ class MidiFile {
       bytes: bytes,
       ppq: ppq,
       totalTicks: totalTicks,
+      lastNoteTick: lastNoteTick,
       tempos: tempos,
       lines: lines,
       title: title.isEmpty ? fallbackTitle : title,

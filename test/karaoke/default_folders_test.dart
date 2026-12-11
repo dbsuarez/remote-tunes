@@ -31,6 +31,43 @@ void main() {
     expect(StageBackdrop.bgvVideos('${dir.path}/nothing'), isEmpty);
   });
 
+  test('videos can be left out of the rotation, a folder at a time or one by one', () async {
+    const root = StageBackdrop.defaultBgvFolder;
+    const all = ['$root/Sexy/a.mp4', '$root/Sexy/b.mp4', '$root/View/a.mp4', '$root/loose.mp4'];
+    addTearDown(() => StageBackdrop.bgvOff = const {});
+    await StageBackdrop.includeFolder('Sexy', false);
+    expect(StageBackdrop.onlyChosen(all), [all[2], all[3]]);
+    // One of the folder that is out: the others of it stay out.
+    await StageBackdrop.includeVideo(all[1], true, all);
+    expect(StageBackdrop.onlyChosen(all), [all[1], all[2], all[3]]);
+    await StageBackdrop.includeVideo(all[3], false, all);
+    expect(StageBackdrop.onlyChosen(all), [all[1], all[2]]);
+    // Kept.
+    StageBackdrop.bgvOff = const {};
+    await StageBackdrop.loadBgvChoice();
+    expect(StageBackdrop.onlyChosen(all), [all[1], all[2]]);
+    await StageBackdrop.includeFolder('Sexy', true);
+    await StageBackdrop.includeFolder('', true);
+    expect(StageBackdrop.onlyChosen(all), all);
+    for (final f in ['Sexy', 'View', '']) {
+      await StageBackdrop.includeFolder(f, false);
+    }
+    expect(StageBackdrop.onlyChosen(all), isEmpty, reason: 'never shows one that was left out');
+  });
+
+  testWidgets('the picker can tick several', (tester) async {
+    final off = <String>{};
+    await tester.pumpWidget(MaterialApp(
+      home: BackdropPicker(files: const ['/x/a.mp4', '/x/b.mp4'], root: '/x', title: 't', emptyText: '', video: true, listKey: 'k', isOn: (p) => !off.contains(p), onToggle: (p, on) async => on ? off.remove(p) : off.add(p)),
+    ));
+    await tester.pump();
+    expect(find.byIcon(Icons.check_circle_rounded), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('k-1')));
+    await tester.pump();
+    expect(off, {'/x/b.mp4'});
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+  });
+
   test('the BGP folder gives pictures, the SF folder soundfonts', () {
     touch('BGP/a.jpg');
     touch('BGP/more/b.PNG');

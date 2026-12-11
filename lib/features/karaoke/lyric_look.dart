@@ -22,6 +22,7 @@ const _randomKey = 'karaoke_lyric_random';
 const _sizeKey = 'karaoke_lyric_size';
 const _outlineKey = 'karaoke_lyric_outline';
 const _shadowKey = 'karaoke_lyric_shadow';
+const _restKey = 'karaoke_lyric_rest';
 const _placeKey = 'karaoke_lyric_place';
 
 /// The letters of the machine look, unless the owner chose a font (Nunito, see assets/fonts).
@@ -48,6 +49,7 @@ class LyricLook {
     this.outline = usualOutline,
     this.shadow = false,
     this.place = LyricPlace.centre,
+    this.rest = usualRest,
   });
 
   final LyricStyle style;
@@ -74,12 +76,17 @@ class LyricLook {
   final bool shadow;
   final LyricPlace place;
 
+  /// The words go away in a stretch of this many seconds without any, and after the last of them (0: they stay).
+  final int rest;
+  static const usualRest = 10;
+  static const restChoices = [0, 10, 15, 20, 30];
+
   bool get machine => style == LyricStyle.machine;
 
   /// The colour to show now (0: the style's own).
   int get shownColour => randomColour && songColour != 0 ? songColour : colour;
 
-  LyricLook copyWith({LyricStyle? style, bool? flow, int? colour, bool? randomColour, int? songColour, double? size, int? outline, bool? shadow, LyricPlace? place}) => LyricLook(
+  LyricLook copyWith({LyricStyle? style, bool? flow, int? colour, bool? randomColour, int? songColour, double? size, int? outline, bool? shadow, LyricPlace? place, int? rest}) => LyricLook(
         style: style ?? this.style,
         flow: flow ?? this.flow,
         colour: colour ?? this.colour,
@@ -89,6 +96,7 @@ class LyricLook {
         outline: outline ?? this.outline,
         shadow: shadow ?? this.shadow,
         place: place ?? this.place,
+        rest: rest ?? this.rest,
       );
 
   /// The look this phone uses; the stage listens, so a change shows at once.
@@ -107,6 +115,7 @@ class LyricLook {
         outline: (p.getInt(_outlineKey) ?? usualOutline).clamp(0, mostOutline),
         shadow: p.getBool(_shadowKey) ?? false,
         place: LyricPlace.values.asNameMap()[p.getString(_placeKey)] ?? LyricPlace.centre,
+        rest: (p.getInt(_restKey) ?? usualRest).clamp(0, 60),
       );
     } catch (_) {}
     return current.value;
@@ -126,6 +135,7 @@ class LyricLook {
       await p.setInt(_outlineKey, look.outline);
       await p.setBool(_shadowKey, look.shadow);
       await p.setString(_placeKey, look.place.name);
+      await p.setInt(_restKey, look.rest);
     } catch (_) {}
   }
 
@@ -140,11 +150,11 @@ class LyricLook {
   }
 
   /// What the phone tells the TV, beside the rest of the look (see `tvLook`; the names must not be those of the backdrop).
-  Map<String, Object?> toJson() => {'s': style.name, 'w': flow, 'lc': shownColour, 'lz': size, 'lo': outline, 'lx': shadow, 'lp': place.name};
+  Map<String, Object?> toJson() => {'s': style.name, 'w': flow, 'lc': shownColour, 'lz': size, 'lo': outline, 'lx': shadow, 'lp': place.name, 'lr': rest};
 
   static LyricLook fromJson(Object? j) {
     if (j is! Map) return const LyricLook();
-    final c = j['lc'], z = j['lz'], o = j['lo'];
+    final c = j['lc'], z = j['lz'], o = j['lo'], r = j['lr'];
     return LyricLook(
       style: LyricStyle.values.asNameMap()[j['s']] ?? LyricStyle.machine,
       flow: j['w'] is bool ? j['w'] as bool : true,
@@ -153,10 +163,11 @@ class LyricLook {
       outline: o is int ? o.clamp(0, mostOutline) : usualOutline,
       shadow: j['lx'] == true,
       place: LyricPlace.values.asNameMap()[j['lp']] ?? LyricPlace.centre,
+      rest: r is int ? r.clamp(0, 60) : usualRest,
     );
   }
 
-  List<Object> get _all => [style, flow, colour, randomColour, songColour, size, outline, shadow, place];
+  List<Object> get _all => [style, flow, colour, randomColour, songColour, size, outline, shadow, place, rest];
 
   @override
   bool operator ==(Object other) {
@@ -259,6 +270,10 @@ class _LyricLookTilesState extends State<LyricLookTiles> {
               onChanged: (v) => LyricLook.use(look.copyWith(outline: v.round()), keep: false),
               onChangeEnd: (v) => LyricLook.use(LyricLook.current.value.copyWith(outline: v.round())),
             ),
+            const Text('Hide the words when nobody sings'),
+            Text('In a long instrumental part they go, and come back before the 3-2-1. After the last words they go too.', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            chips('rest', look.rest, [for (final s in LyricLook.restChoices) (s, '$s', s == 0 ? 'Never' : '$s s or more')], (v) => LyricLook.use(look.copyWith(rest: v))),
             toggle('lyric-shadow', 'Shadow', 'A soft shadow behind the words.', look.shadow, (v) => LyricLook.use(look.copyWith(shadow: v))),
             const SizedBox(height: 4),
             const Text('Where the two rows are'),

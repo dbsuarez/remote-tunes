@@ -39,7 +39,7 @@ Future<Map<String, Object?>> tvLook() async {
 
 Future<({bool use, bool send})> tvBgvSettings() async {
   try {
-    await StageBackdrop.loadBgvFolders();
+    await StageBackdrop.loadBgvChoice();
     final p = await SharedPreferences.getInstance();
     return (use: p.getBool(karaokeTvBgvKey) ?? true, send: p.getBool(karaokeTvBgvSendKey) ?? false);
   } catch (_) {

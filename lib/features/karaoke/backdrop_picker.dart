@@ -46,7 +46,7 @@ Future<String?> pickBackdropFile(
     ));
 
 class BackdropPicker extends StatefulWidget {
-  const BackdropPicker({super.key, required this.files, required this.root, required this.title, required this.emptyText, required this.video, required this.listKey, this.current});
+  const BackdropPicker({super.key, required this.files, required this.root, required this.title, required this.emptyText, required this.video, required this.listKey, this.current, this.isOn, this.onToggle});
 
   final List<String> files;
 
@@ -61,6 +61,10 @@ class BackdropPicker extends StatefulWidget {
 
   /// The one used now.
   final String? current;
+
+  /// To tick several instead of choosing one: which are ticked, and what a tap does.
+  final bool Function(String path)? isOn;
+  final Future<void> Function(String path, bool on)? onToggle;
 
   @override
   State<BackdropPicker> createState() => _BackdropPickerState();
@@ -94,12 +98,24 @@ class _BackdropPickerState extends State<BackdropPicker> {
     SharedPreferences.getInstance().then((p) => p.setBool(backdropAsListKey, _list)).catchError((_) => false);
   }
 
+  Future<void> _tap(String path) async {
+    final isOn = widget.isOn;
+    if (isOn == null) return Navigator.pop(context, path);
+    await widget.onToggle?.call(path, !isOn(path));
+    if (mounted) setState(() {});
+  }
+
+  bool _marked(String path) => widget.isOn?.call(path) ?? path == widget.current;
+
   @override
   Widget build(BuildContext context) {
     final folders = {for (final f in widget.files) _folderOf(f)}.toList();
     final shown = [for (final f in widget.files) if (_folder == null || _folderOf(f) == _folder) f];
     final primary = Theme.of(context).colorScheme.primary;
-    Widget mark() => Icon(Icons.check_circle_rounded, color: primary);
+    final ticking = widget.isOn != null;
+    Widget mark(bool on) => Icon(on ? Icons.check_circle_rounded : Icons.circle_outlined, color: on ? primary : Colors.white70);
+    // One left out is faint.
+    Widget seen(String path, Widget child) => ticking && !_marked(path) ? Opacity(opacity: 0.3, child: child) : child;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -149,12 +165,12 @@ class _BackdropPickerState extends State<BackdropPicker> {
                               final folder = _folderOf(shown[i]);
                               return ListTile(
                                 key: ValueKey('${widget.listKey}-$i'),
-                                selected: shown[i] == widget.current,
-                                leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 96, height: 54, child: BackdropThumb(key: ValueKey(shown[i]), path: shown[i], video: widget.video))),
+                                selected: _marked(shown[i]),
+                                leading: ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(width: 96, height: 54, child: seen(shown[i], BackdropThumb(key: ValueKey(shown[i]), path: shown[i], video: widget.video)))),
                                 title: Text(_nameOf(shown[i]), maxLines: 1, overflow: TextOverflow.ellipsis),
                                 subtitle: folder.isEmpty ? null : Text(folder),
-                                trailing: shown[i] == widget.current ? mark() : null,
-                                onTap: () => Navigator.pop(context, shown[i]),
+                                trailing: ticking || _marked(shown[i]) ? mark(_marked(shown[i])) : null,
+                                onTap: () => _tap(shown[i]),
                               );
                             },
                           )
@@ -165,7 +181,7 @@ class _BackdropPickerState extends State<BackdropPicker> {
                             itemCount: shown.length,
                             itemBuilder: (_, i) {
                               final folder = _folderOf(shown[i]);
-                              final now = shown[i] == widget.current;
+                              final now = _marked(shown[i]);
                               return Material(
                                 key: ValueKey('${widget.listKey}-$i'),
                                 clipBehavior: Clip.antiAlias,
@@ -173,7 +189,7 @@ class _BackdropPickerState extends State<BackdropPicker> {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    BackdropThumb(key: ValueKey(shown[i]), path: shown[i], video: widget.video),
+                                    seen(shown[i], BackdropThumb(key: ValueKey(shown[i]), path: shown[i], video: widget.video)),
                                     Align(
                                       alignment: Alignment.bottomLeft,
                                       child: Container(
@@ -188,8 +204,8 @@ class _BackdropPickerState extends State<BackdropPicker> {
                                         ),
                                       ),
                                     ),
-                                    if (now) Positioned(top: 8, right: 8, child: mark()),
-                                    Material(type: MaterialType.transparency, child: InkWell(onTap: () => Navigator.pop(context, shown[i]))),
+                                    if (ticking || now) Positioned(top: 8, right: 8, child: mark(now)),
+                                    Material(type: MaterialType.transparency, child: InkWell(onTap: () => _tap(shown[i]))),
                                   ],
                                 ),
                               );

@@ -85,6 +85,7 @@ void main() {
     LyricLook.current.value = const LyricLook();
     expect(await tester.runAsync(LyricLook.load), look);
     expect(LyricLook.fromJson(look.toJson()), look);
+    expect(LyricLook.fromJson(look.copyWith(rest: 20).toJson()).rest, 20);
     expect(LyricLook.fromJson({'lz': 99, 'lo': -4, 'lp': 'nowhere', 'lc': 'red'}), const LyricLook(size: LyricLook.largest, outline: 0));
     final position = ValueNotifier(0);
     addTearDown(position.dispose);

@@ -150,30 +150,60 @@ class StageBackdrop {
     return i < 0 ? '' : rel.substring(0, i);
   }
 
-  /// The folders of videos that take turns (empty: all of them). See [onlyChosen].
-  static Set<String> bgvFolders = const {};
+  /// What is left out when the videos take turns: 'Folder/' for a whole folder ('/' for the videos in no folder) or
+  /// 'Folder/video.mp4' for one. A set is never changed, always replaced.
+  static Set<String> bgvOff = const {};
+  static const _offKey = 'karaoke_bgv_off';
+
+  /// The folders chosen in 1.0.102, when it was the ones to use that were kept.
   static const _foldersKey = 'karaoke_bgv_folders';
 
-  static Future<void> loadBgvFolders() async {
+  static String _folderKey(String folder) => '$folder/';
+  static String _videoKey(String path) => '${_folderKey(folderOf(path))}${path.split(RegExp(r'[\\/]')).last}';
+
+  static Future<void> loadBgvChoice() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_foldersKey);
-      bgvFolders = raw == null ? const {} : {for (final f in jsonDecode(raw) as List) '$f'};
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_offKey);
+      final old = prefs.getString(_foldersKey);
+      Set<String> off = const {};
+      if (raw != null) {
+        off = {for (final x in jsonDecode(raw) as List) '$x'};
+      } else if (old != null) {
+        final used = {for (final x in jsonDecode(old) as List) '$x'};
+        if (used.isNotEmpty) off = {for (final v in bgvVideos()) if (!used.contains(folderOf(v))) _folderKey(folderOf(v))};
+      }
+      if (off.length != bgvOff.length || !off.containsAll(bgvOff)) bgvOff = off;
     } catch (_) {}
   }
 
-  static Future<void> chooseBgvFolders(Set<String> folders) async {
-    bgvFolders = folders;
+  static Future<void> _keepBgvChoice(Set<String> off) async {
+    bgvOff = off;
     try {
-      await (await SharedPreferences.getInstance()).setString(_foldersKey, jsonEncode(folders.toList()));
+      await (await SharedPreferences.getInstance()).setString(_offKey, jsonEncode(off.toList()));
     } catch (_) {}
   }
 
-  /// Those of [videos] in the folders chosen (all of them when none of those has any).
-  static List<String> onlyChosen(List<String> videos) {
-    if (bgvFolders.isEmpty) return videos;
-    final some = [for (final v in videos) if (bgvFolders.contains(folderOf(v))) v];
-    return some.isEmpty ? videos : some;
+  /// Whether a video takes its turn.
+  static bool takesTurns(String path) => !bgvOff.contains(_folderKey(folderOf(path))) && !bgvOff.contains(_videoKey(path));
+
+  /// A whole [folder] in or out.
+  static Future<void> includeFolder(String folder, bool on) => _keepBgvChoice({
+        for (final x in bgvOff) if (x.substring(0, x.lastIndexOf('/') + 1) != _folderKey(folder)) x,
+        if (!on) _folderKey(folder),
+      });
+
+  /// One video in or out. Taking one of a folder that is out leaves the others of it out: [all] are the videos there are.
+  static Future<void> includeVideo(String path, bool on, List<String> all) {
+    final folder = folderOf(path);
+    final off = {...bgvOff};
+    if (off.remove(_folderKey(folder))) off.addAll([for (final v in all) if (folderOf(v) == folder) _videoKey(v)]);
+    on ? off.remove(_videoKey(path)) : off.add(_videoKey(path));
+    return _keepBgvChoice(off);
   }
+
+  /// Those of [videos] that take turns (none, when all are left out).
+  static List<String> onlyChosen(List<String> videos) => [for (final v in videos) if (takesTurns(v)) v];
 
   /// The pictures in [folder] and the folders under it.
   static List<String> bgpPictures([String folder = defaultBgpFolder]) => _filesUnder(folder, pictureExtensions);
@@ -251,6 +281,9 @@ mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
   /// Whether the phone is held upright now.
   bool get isUpright => _upright ?? false;
 
+  /// The background that was kept for this way up (a screen may show another instead).
+  Future<StageBackdrop> keptBackdrop(bool portrait) => StageBackdrop.load(portrait: portrait, player: backdropForPlayer);
+
   /// Done when the background kept for this way up has been read and shown.
   Future<void> backdropLoaded = Future.value();
 
@@ -260,7 +293,7 @@ mixin StageBackdropHolder<T extends StatefulWidget> on State<T> {
     final up = MediaQuery.orientationOf(context) == Orientation.portrait;
     if (up != _upright) {
       _upright = up;
-      backdropLoaded = StageBackdrop.load(portrait: up, player: backdropForPlayer).then((b) {
+      backdropLoaded = keptBackdrop(up).then((b) {
         if (mounted && _upright == up) setState(() => backdrop = b);
       });
     }

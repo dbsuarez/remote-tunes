@@ -135,8 +135,14 @@ class PartyRules extends ChangeNotifier {
   /// ... and to the words after a long break in the song.
   bool countBreaks = true;
 
-  /// The score comes a few seconds after the last words, not when the music file ends (many files play on in silence).
-  bool endAtWords = true;
+  /// This many seconds without a word is a long break.
+  int breakSeconds = 10;
+  static const breakTimes = [5, 8, 10, 15, 20, 30];
+
+  /// How many seconds the music plays on after the last word before it fades out and the score comes (0: to its end). The silence
+  /// that many files end with is never waited for.
+  int endAfterWords = 0;
+  static const endTimes = [5, 8, 12, 20, 30, 0];
 
   /// Seconds between the end of the song and the score card (0: at once).
   int scoreDelay = 2;
@@ -363,7 +369,8 @@ class PartyRules extends ChangeNotifier {
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
-      endAtWords = p.getBool('${_prefix}endAtWords') ?? endAtWords;
+      endAfterWords = p.getInt('${_prefix}endAfterWords') ?? endAfterWords;
+      breakSeconds = p.getInt('${_prefix}breakSeconds') ?? breakSeconds;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       announce = p.getBool('${_prefix}announce') ?? announce;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
@@ -405,7 +412,8 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);
-      await p.setBool('${_prefix}endAtWords', endAtWords);
+      await p.setInt('${_prefix}endAfterWords', endAfterWords);
+      await p.setInt('${_prefix}breakSeconds', breakSeconds);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);

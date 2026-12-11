@@ -705,4 +705,36 @@ void main() {
       expect(title.top, lessThan(cover.bottom));
     });
   }
+
+  group('the words go while nobody sings', () {
+    const lines = [
+      StageLine([StageWord(0, 'one '), StageWord(1000, 'two')]),
+      StageLine([StageWord(21000, 'three '), StageWord(22000, 'four')]),
+    ];
+
+    test('in a long stretch and after the last word; never with lines timed as a whole', () {
+      expect(wordRests(lines, 10000), [(from: 4000, to: 16000), (from: 26000, to: null)]);
+      expect(wordRests(lines, 30000), [(from: 26000, to: null)]);
+      expect(wordRests(lines, 0), isEmpty);
+      expect(wordRests([StageLine.whole(0, 'one'), StageLine.whole(60000, 'two')], 10000), isEmpty);
+    });
+
+    testWidgets('they fade out and come back', (tester) async {
+      final at = ValueNotifier(1500);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: at, dim: 0.4, look: const LyricLook()))));
+      Future<double> seen(int ms) async {
+        at.value = ms;
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        return tester.widget<AnimatedOpacity>(find.byKey(const Key('stage-resting'))).opacity;
+      }
+
+      expect(await seen(2000), 1);
+      expect(await seen(8000), 0);
+      expect(await seen(16500), 1, reason: 'back before the 3-2-1');
+      expect(await seen(24000), 1);
+      expect(await seen(27000), 0, reason: 'nothing more to sing');
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
 }

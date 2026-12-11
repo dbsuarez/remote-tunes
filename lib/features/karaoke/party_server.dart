@@ -113,7 +113,8 @@ class PartyServer {
   /// [rememberFor].
   final bool remember;
   static const rememberFor = Duration(hours: 12);
-  static const _prefsKey = 'karaoke_party_session';
+  // Not under karaoke_ or party_: those go in the backup, and codes must not.
+  static const _prefsKey = 'guests_session';
   bool _looked = false;
 
   /// The port of the party taken up again: the guests' pages are still looking there.
@@ -146,7 +147,9 @@ class PartyServer {
     if (!remember) return;
     try {
       final text = jsonEncode({'room': room, 'key': hostKey, 'port': port, 'guests': _guests, 'at': DateTime.now().millisecondsSinceEpoch});
-      await (await SharedPreferences.getInstance()).setString(_prefsKey, text);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('karaoke_party_session'); // where 1.0.102 kept it
+      await prefs.setString(_prefsKey, text);
     } catch (_) {/* the party goes on; only a restart makes a new code */}
   }
 

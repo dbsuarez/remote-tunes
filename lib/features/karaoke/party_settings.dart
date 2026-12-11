@@ -14,6 +14,7 @@ import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
 import 'score_sound.dart';
+import 'backdrop_picker.dart';
 import 'stage_backdrop.dart';
 
 enum SettingsTab {
@@ -67,7 +68,8 @@ class _SettingsState extends State<_Settings> {
   SettingsTab _tab = SettingsTab.party;
 
   /// The folders of background videos there are.
-  late final List<String> _folders = {for (final v in StageBackdrop.bgvVideos()) StageBackdrop.folderOf(v)}.toList()..sort();
+  late final List<String> _videos = StageBackdrop.bgvVideos();
+  late final List<String> _folders = {for (final v in _videos) StageBackdrop.folderOf(v)}.toList()..sort();
 
   bool _startParty = true;
   bool _locked = false;
@@ -80,7 +82,7 @@ class _SettingsState extends State<_Settings> {
   @override
   void initState() {
     super.initState();
-    StageBackdrop.loadBgvFolders().then((_) {
+    StageBackdrop.loadBgvChoice().then((_) {
       if (mounted) setState(() {});
     });
     startInPartyMode().then((v) async {
@@ -254,7 +256,8 @@ class _SettingsState extends State<_Settings> {
             _toggle('ps-countdown', 'Countdown 3-2-1', 'So the singer knows when to start.', rules.countdown, (v) => rules.countdown = v),
             if (rules.countdown) ...[
               _toggle('ps-count-words', 'Count to the first word', 'The 3-2-1 ends when the singing starts. Off: it comes before the music starts.', rules.countToWords, (v) => rules.countToWords = v),
-              _toggle('ps-count-breaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after 10 seconds or more of music.', rules.countBreaks, (v) => rules.countBreaks = v),
+              _toggle('ps-count-breaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after a long stretch of music.', rules.countBreaks, (v) => rules.countBreaks = v),
+              if (rules.countBreaks) _step('ps-break-length', 'A long break is', 'This long without words, or more.', rules.breakSeconds, PartyRules.breakTimes, (v) => '$v s', (v) => rules.breakSeconds = v),
             ],
             _step('ps-suggest', 'Idle screens after', 'With nothing typed for this long, the screens below take turns instead of "Select a Song". Any key or tap brings it back.', rules.suggestAfter, PartyRules.suggestTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.suggestAfter = v),
             if (rules.suggestAfter > 0) ...[
@@ -328,7 +331,7 @@ class _SettingsState extends State<_Settings> {
             _toggle('ps-auto', 'Auto score when no one votes', 'Otherwise no score is shown.', rules.autoScore, (v) => rules.autoScore = v),
             if (rules.autoScore)
               _chips('ps-level', 'How generous the auto score is', 'For a song sung to its end: Easy 85 to 99, Normal 80 to 99, Hard 60 to 89.', rules.scoreLevel, const [(ScoreLevel.easy, 'easy', 'Easy'), (ScoreLevel.normal, 'normal', 'Normal'), (ScoreLevel.hard, 'hard', 'Hard')], (v) => rules.scoreLevel = v),
-            _toggle('ps-end-at-words', 'Score right after the last words', 'A few seconds after the last words the song ends and the score shows. Off: it waits for the music file to end (some files play on a long time).', rules.endAtWords, (v) => rules.endAtWords = v),
+            _step('ps-end-after', 'Music after the last words', 'How long the music plays on before it fades out. Silence at the end of a song is always skipped.', rules.endAfterWords, PartyRules.endTimes, (v) => v == 0 ? 'To the end' : '$v s', (v) => rules.endAfterWords = v),
             _step('ps-score-delay', 'Score shows after', 'How long after the song ends the score card comes.', rules.scoreDelay, PartyRules.scoreDelays, (v) => v == 0 ? 'At once' : '$v s', (v) => rules.scoreDelay = v),
             _toggle('ps-top-voted', 'Top scores: from guests only', 'Off: scores the app makes up count too.', rules.topVotedOnly, (v) => rules.topVotedOnly = v),
             const _ClearScores(),
@@ -336,25 +339,30 @@ class _SettingsState extends State<_Settings> {
         SettingsTab.videos => [
             _toggle('ps-bgv', 'Rotate the BGV', 'The videos in RemoteTunes/BGV take turns behind the words.', rules.bgvRotate, (v) => rules.bgvRotate = v),
             if (rules.bgvRotate) _step('ps-bgv', 'Change', 'How long a video stays.', rules.bgvEvery, PartyRules.bgvTimes, (v) => v == 0 ? 'Each song' : (v < 60 ? '$v s' : '${v ~/ 60} min'), (v) => rules.bgvEvery = v),
-            if (_folders.length > 1) ...[
+            if (_videos.isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text('Videos that take turns'),
-              const Text('Pick one kind or several. It shows from the next video.', style: _help),
+              const Text('Tap a folder to leave it out or put it back. One that is showing goes at once; the TV changes with the next song.', style: _help),
               const SizedBox(height: 4),
               Wrap(
                 spacing: 8,
                 children: [
-                  FilterChip(key: const Key('ps-folder-all'), label: const Text('All'), selected: StageBackdrop.bgvFolders.isEmpty, selectedColor: partyPink, onSelected: (_) => _useFolders(const {})),
-                  for (final f in _folders)
-                    FilterChip(
-                      key: Key('ps-folder-$f'),
-                      label: Text(f.isEmpty ? 'Other' : f),
-                      selected: StageBackdrop.bgvFolders.contains(f),
-                      selectedColor: partyPink,
-                      onSelected: (on) => _useFolders(on ? {...StageBackdrop.bgvFolders, f} : ({...StageBackdrop.bgvFolders}..remove(f))),
-                    ),
+                  for (final folder in _folders)
+                    () {
+                      final inside = [for (final v in _videos) if (StageBackdrop.folderOf(v) == folder) v];
+                      final on = StageBackdrop.onlyChosen(inside).length;
+                      final name = folder.isEmpty ? 'Other' : folder;
+                      return FilterChip(
+                        key: Key('ps-folder-$folder'),
+                        label: Text(on == 0 || on == inside.length ? '$name (${inside.length})' : '$name ($on of ${inside.length})'),
+                        selected: on > 0,
+                        selectedColor: partyPink,
+                        onSelected: (v) => _include(StageBackdrop.includeFolder(folder, v)),
+                      );
+                    }(),
                 ],
               ),
+              _open('ps-choose-videos', Icons.checklist_rounded, 'Choose videos one by one', '${StageBackdrop.onlyChosen(_videos).length} of ${_videos.length} take turns.', _chooseVideos),
             ],
             _own('ks-tv-bgv', 'Background videos on the TV', 'The videos of RemoteTunes/BGV play behind the words on the TV too, a new one with each song.', _tvBgv, karaokeTvBgvKey, (v) => _tvBgv = v),
             if (_tvBgv) _own('ks-tv-bgv-send', 'Send the videos to the TV', 'Off: the TV plays each video from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
@@ -370,9 +378,25 @@ class _SettingsState extends State<_Settings> {
           ],
       };
 
-  Future<void> _useFolders(Set<String> folders) async {
-    await StageBackdrop.chooseBgvFolders(folders);
+  Future<void> _include(Future<void> change) async {
+    await change;
+    rules.changed();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _chooseVideos() async {
+    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(
+      builder: (_) => BackdropPicker(
+        files: _videos,
+        root: StageBackdrop.defaultBgvFolder,
+        title: 'Videos that take turns',
+        emptyText: '',
+        video: true,
+        listKey: 'bgv-turns',
+        isOn: StageBackdrop.takesTurns,
+        onToggle: (path, on) => _include(StageBackdrop.includeVideo(path, on, _videos)),
+      ),
+    ));
   }
 
   Widget _switch(String key, String label, String help, bool value, ValueChanged<bool> on) => SwitchListTile(

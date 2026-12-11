@@ -3,6 +3,14 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.103 — Songs end properly
+
+- **The end of a song is not cut any more:** the music plays to its last note and rings out for a second before the score. Before, it was cut 4 seconds after the last word began. *Music after the last words* in the scoring settings makes it fade out sooner.
+- **The words make way for the music:** in a long instrumental part they fade out, and come back before the 3-2-1. After the last words they go too. Choose how long, or *Never*, in the lyrics settings.
+- **Background videos, what to include:** in the party settings (*Videos*), tap a folder to leave it out of the rotation, or tick videos one by one. One that is showing goes at once.
+- **Silence at the end of a song file** is skipped.
+- **Count after long breaks:** you choose how long a break must be, 5 to 30 seconds.
+
 ## 1.0.102 — Lyrics like a karaoke machine
 
 - **New look for the two rows of words:** big white letters with a black edge that turn pink, with no dark box behind them. It is now the default; *Original* brings the old look back.

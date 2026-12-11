@@ -52,7 +52,6 @@ class PartyStageScreen extends StatefulWidget {
     this.bgvList = StageBackdrop.bgvVideos,
     this.speakDigit,
     this.playScore,
-    this.endGrace = const Duration(seconds: 4),
     this.onSounds,
     this.connectTv,
     this.linkedTv,
@@ -108,9 +107,6 @@ class PartyStageScreen extends StatefulWidget {
   /// Plays the sound of the score (a test passes its own; the app plays the one chosen in settings).
   final Future<void> Function()? playScore;
 
-  /// How long after the last words the song is ended (when the setting is on).
-  final Duration endGrace;
-
   /// How long the score stays up before the next song starts.
   final Duration afterScore;
 
@@ -144,7 +140,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     announceFor: widget.announceFor,
     cheerAfter: widget.cheerAfter,
     afterScore: widget.afterScore,
-    endGrace: widget.endGrace,
     onNow: widget.onNow,
     speak: widget.speak,
     playScore: widget.playScore,
@@ -278,7 +273,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(LyricFont.ensureLoaded());
     unawaited(LyricLook.load());
     unawaited(_history.load());
-    unawaited(StageBackdrop.loadBgvFolders());
     unawaited(widget.server.resume(wanted: widget.port).catchError((_) {}));
     widget.server.hostControl = PartyHostControl(
       togglePlay: () async {
@@ -392,6 +386,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (!mounted) return;
     setState(() {});
     _syncRotation();
+    _leaveOut();
     _flow.autoStart();
     _mirror();
   }
@@ -427,13 +422,33 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
   }
 
+  Set<String> _offSeen = StageBackdrop.bgvOff;
+
+  /// A video left out in the settings goes at once, during a song too.
+  void _leaveOut() {
+    if (identical(_offSeen, StageBackdrop.bgvOff)) return;
+    _offSeen = StageBackdrop.bgvOff;
+    if (backdrop.kind != BackdropKind.video || StageBackdrop.takesTurns(backdrop.path ?? '')) return;
+    _rotateBgv();
+    if (!StageBackdrop.takesTurns(backdrop.path ?? '')) setState(() => backdrop = backdrop.copyWith(kind: BackdropKind.aurora));
+    backdrop.save();
+  }
+
+  /// The stage does not open on a video that was left out.
+  @override
+  Future<StageBackdrop> keptBackdrop(bool portrait) async {
+    final b = await super.keptBackdrop(portrait);
+    await StageBackdrop.loadBgvChoice();
+    return b.kind == BackdropKind.video && !StageBackdrop.takesTurns(b.path ?? '') ? b.copyWith(kind: BackdropKind.aurora) : b;
+  }
+
   static const _lastBgvKey = 'party_bgv_last';
 
   /// The stage opens on a video other than the one it showed last time (with the rotation on), not always on the same first one.
   Future<void> _startBgv() async {
     await backdropLoaded;
     await _rules.load();
-    await StageBackdrop.loadBgvFolders();
+    await StageBackdrop.loadBgvChoice();
     if (!mounted || !_rules.bgvRotate) return;
     String? last;
     try {
@@ -460,7 +475,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   void _nextBgv() {
     _poke();
     if (StageBackdrop.onlyChosen(widget.bgvList()).where((p) => p != backdrop.path).isEmpty) {
-      return _say('Put videos in RemoteTunes/BGV to change the background.');
+      return _say(widget.bgvList().length > 1 ? 'No other video is in the rotation (party settings, Videos).' : 'Put videos in RemoteTunes/BGV to change the background.');
     }
     _rotateBgv();
     backdrop.save();

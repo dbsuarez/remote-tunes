@@ -509,6 +509,58 @@ class _LyricStageState extends State<LyricStage> {
 /// The lines of the words as a column that scrolls up as the song goes: the line being sung is lit word by word (in a soft
 /// dark band), the lines already sung stay above it a little dimmer, the ones to come are below, and each turns smoothly.
 /// A line that has been sung stays lit until the next one starts.
+/// When no words are to be seen, in ms of the song (the last one never ends: null): a stretch of [restMs] or more without a word,
+/// and all that follows the last one. They go a moment after the word before, and are back in time for the 3-2-1.
+/// Empty for lyrics that are only timed a line at a time: how long a line is sung is not known there.
+List<({int from, int? to})> wordRests(List<StageLine> lines, int restMs) {
+  if (restMs <= 0 || !lines.any((l) => l.words.length > 1)) return const [];
+  final at = [for (final l in lines) for (final w in l.words) if (w.text.trim().isNotEmpty) w.ms]..sort();
+  if (at.isEmpty) return const [];
+  return [
+    for (var i = 1; i < at.length; i++)
+      // (Not for less than two seconds: they would only flicker.)
+      if (at[i] - at[i - 1] >= restMs && at[i] - at[i - 1] >= 10000) (from: at[i - 1] + 3000, to: at[i] - 5000),
+    (from: at.last + 4000, to: null),
+  ];
+}
+
+/// Takes [child] (the words) away while nobody sings.
+class _Resting extends StatefulWidget {
+  const _Resting({required this.lines, required this.position, required this.rest, required this.child});
+
+  final List<StageLine> lines;
+  final ValueListenable<int> position;
+
+  /// [LyricLook.rest].
+  final int rest;
+  final Widget child;
+
+  @override
+  State<_Resting> createState() => _RestingState();
+}
+
+class _RestingState extends State<_Resting> {
+  late List<({int from, int? to})> _rests = _find();
+
+  List<({int from, int? to})> _find() => wordRests(widget.lines, widget.rest * 1000);
+
+  @override
+  void didUpdateWidget(_Resting old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.lines, widget.lines) || old.rest != widget.rest) _rests = _find();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: widget.position,
+        builder: (_, ms, child) {
+          final hidden = _rests.any((r) => ms >= r.from && (r.to == null || ms < r.to!));
+          return AnimatedOpacity(key: const Key('stage-resting'), opacity: hidden ? 0 : 1, duration: const Duration(milliseconds: 600), child: child);
+        },
+        child: widget.child,
+      );
+}
+
 class StageWords extends StatefulWidget {
   const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look});
 
@@ -621,7 +673,7 @@ class _StageWordsState extends State<StageWords> with TickerProviderStateMixin {
       });
     }
     final shownActive = _active;
-    return LayoutBuilder(
+    final words = LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
         child: Padding(
@@ -635,6 +687,7 @@ class _StageWordsState extends State<StageWords> with TickerProviderStateMixin {
         ),
       ),
     );
+    return _Resting(lines: lines, position: widget.position, rest: _look.rest, child: words);
   }
 
   Widget _line(BuildContext context, int i, StageLine line, double big, Color accent, int active) {
@@ -755,7 +808,7 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
     final big = usual * look.size;
     final accent = look.shownColour != 0 ? Color(look.shownColour) : (look.machine ? const Color(machinePink) : Theme.of(context).colorScheme.primary);
     if (lines.isEmpty) return const SizedBox.shrink();
-    return ValueListenableBuilder<int>(
+    final rows = ValueListenableBuilder<int>(
       valueListenable: position,
       builder: (context, ms, _) {
         var active = -1;
@@ -846,6 +899,7 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         );
       },
     );
+    return _Resting(lines: lines, position: position, rest: look.rest, child: rows);
   }
 }
 
