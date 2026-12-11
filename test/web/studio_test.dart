@@ -139,6 +139,12 @@ void main() {
     sizes = StudioSizes();
   });
 
+  /// The bar slides in. Not pumpAndSettle: the words may move on for longer than the bar stays (on a slow computer).
+  Future<void> barIn(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   Future<void> open(WidgetTester tester, {Size size = const Size(1400, 800)}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -281,7 +287,7 @@ void main() {
     expect(find.text('First line', findRichText: true), findsWidgets);
     // A tap shows the bar: play, previous, next, the queue, the background, and the way out.
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await barIn(tester);
     await tester.tap(find.byKey(const Key('web-stage-play')));
     await tester.tap(find.byKey(const Key('web-stage-next')));
     expect(session.calls, containsAll(['toggle', 'next']));
@@ -293,7 +299,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.source.queueItemsPlayed, [2]);
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await barIn(tester);
     await tester.tap(find.byKey(const Key('stage-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('studio-search')), findsOneWidget, reason: 'back on the studio');

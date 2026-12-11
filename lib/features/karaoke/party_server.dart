@@ -18,6 +18,7 @@ import 'party_host_page.dart';
 import 'party_page.dart';
 import 'party_songbook.dart';
 import 'party_rules.dart';
+import 'party_saved.dart';
 import 'party_youtube.dart';
 import '../youtube/youtube_search.dart' show YtProblem;
 
@@ -51,6 +52,7 @@ class PartyServer {
     required this.search,
     required this.byNumber,
     this.songbook,
+    this.allSongs,
     this.onReport,
     required this.nowPlaying,
     this.perGuest = 3,
@@ -73,6 +75,12 @@ class PartyServer {
   /// The songs to leaf through (null: the guest page has no songbook).
   final PartySongbook? songbook;
 
+  /// All the songs, to find those a guest saved at another host (null: they are found by their number only).
+  final List<PartySong> Function()? allSongs;
+
+  /// The lists guests saved.
+  late final PartySaved saved = PartySaved(byNumber: byNumber, songs: allSongs, onDisk: remember);
+
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
 
@@ -87,6 +95,9 @@ class PartyServer {
   /// How many can join, and how much a request may carry: more than a party needs.
   final int maxGuests;
   static const _maxBody = 8 * 1024;
+
+  /// ... and one with a list of saved songs.
+  static const _maxList = 96 * 1024;
 
   HttpServer? _http;
 
@@ -252,7 +263,7 @@ class PartyServer {
         final bytes = <int>[];
         await for (final part in request.read()) {
           bytes.addAll(part);
-          if (bytes.length > _maxBody) return _json({'error': 'That is too much.'}, 413);
+          if (bytes.length > (api.startsWith('saved') ? _maxList : _maxBody)) return _json({'error': 'That is too much.'}, 413);
         }
         final decoded = jsonDecode(utf8.decode(bytes));
         if (decoded is Map<String, dynamic>) body = decoded;
@@ -285,6 +296,12 @@ class PartyServer {
         return _remove(body);
       case 'move':
         return _move(body);
+      case 'savedmatch':
+        return _savedMatch(body);
+      case 'savedkeep':
+        return _savedKeep(body);
+      case 'savedfind':
+        return _savedFind(body);
       case 'stop':
         return _stopOwn(body);
       case 'report':
@@ -494,6 +511,30 @@ class PartyServer {
     final at = reservations.items.indexOf(song.path);
     if (at >= 0) reservations.removeAt(at);
     return _json({'ok': true});
+  }
+
+  /// The numbers here of the songs a guest saved, in their order (0: not at this host).
+  Response _savedMatch(Map<String, dynamic> body) {
+    if (_guests[body['token']] == null) return _json({'error': 'Join first.'}, 401);
+    return _json({'numbers': saved.numbersOf(PartySaved.clean(body['songs']))});
+  }
+
+  bool get _keepsSaved => rules?.keepSaved ?? true;
+
+  Future<Response> _savedKeep(Map<String, dynamic> body) async {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final id = body['id'];
+    if (_keepsSaved && id is String) await saved.keep(id, me, body['songs']);
+    return _json({'ok': true});
+  }
+
+  /// The list kept for a guest of that name.
+  Future<Response> _savedFind(Map<String, dynamic> body) async {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final list = _keepsSaved ? await saved.of(me) : null;
+    return _json(list == null ? {'songs': const []} : {'id': list.id, 'songs': list.songs});
   }
 
   /// Whether [guest] sings now and may give up the turn.

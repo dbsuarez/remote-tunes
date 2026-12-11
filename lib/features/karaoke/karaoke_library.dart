@@ -144,6 +144,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     search: _partySearch,
     byNumber: _partySong,
     songbook: PartySongbook(KaraokeShelf.songs),
+    allSongs: KaraokeShelf.songs,
     onReport: (by, song, reason) => unawaited(SongReports.instance.add(by: by, number: song.number, title: song.title, artist: song.artist, reason: reason)),
     nowPlaying: () => _singingNow,
     remember: true,

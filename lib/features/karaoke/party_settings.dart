@@ -327,6 +327,7 @@ class _SettingsState extends State<_Settings> {
             _toggle('ps-first', 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             _toggle('ps-remove', 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
             _toggle('ps-guest-stop', 'Guests can stop their own turn', 'Whoever sings can stop the song on their phone; the next one plays.', rules.guestsStop, (v) => rules.guestsStop = v),
+            _toggle('ps-keep-saved', 'Remember guests\' saved songs', 'This phone keeps a copy of the songs guests saved, under their name, for when they come back.', rules.keepSaved, (v) => rules.keepSaved = v),
             _toggle('ps-youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube: a link, or a search.', rules.youtube, (v) => rules.youtube = v),
             _chips('ps-youtube-keep', 'Keep YouTube songs', 'In your Tube-oke list "Party songs", each one once, to choose from next time.', rules.youtubeKeep, const [(YoutubeKeep.sung, 'sung', 'When sung'), (YoutubeKeep.reserved, 'reserved', 'When reserved'), (YoutubeKeep.none, 'none', 'Never')], (v) => rules.youtubeKeep = v),
             _open('ps-youtube-key', Icons.key_rounded, 'YouTube key', 'To search YouTube from the party. Links work without it.', () async {

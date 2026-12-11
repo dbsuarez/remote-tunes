@@ -30,6 +30,9 @@ const partyPage = r'''<!DOCTYPE html>
   #mine { margin-top:10px; }
   #stopask small { margin-bottom:8px; }
   #stopyes { background:var(--warn); color:#2b0505; }
+  textarea { width:100%; margin:8px 0; padding:10px; border-radius:12px; border:1px solid #2b3945; background:#0d1216; color:var(--ink); font:14px system-ui, sans-serif; }
+  .menu hr { border:0; border-top:1px solid #34444f; margin:6px 4px; }
+  .row.gone { opacity:.5; }
   .msg { color:var(--warn); min-height:20px; margin:8px 0; font-size:14px; }
   .msg.ok { color:var(--accent); }
   .toast { position:fixed; left:12px; right:12px; bottom:84px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:14px; background:#3a1d1d; color:#ffd2cc; border:1px solid #7a3a34; font-size:16px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.5); z-index:5; }
@@ -110,6 +113,7 @@ const partyPage = r'''<!DOCTYPE html>
     <div id="queue"></div>
    </div>
    <div id="songs">
+    <div class="now" id="welcome" hidden><b id="welcometext"></b><p class="sub" id="welcomelist"></p><button id="welcomeyes">Add them</button> <button class="ghost" id="welcomeno">Not mine</button></div>
     <div class="tabs" id="maintabs"><button id="tab-search" title="Search" aria-label="Search" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button><button id="tab-book" title="Songbook" aria-label="Songbook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C10 4.5 6.500 4 3 4v14.500c3.500 0 7 .5 9 2 2-1.500 5.500-2 9-2V4c-3.500 0-7 .5-9 2zM12 6v14.500"/></svg><span>Songbook</span></button><button id="tab-fav" title="Saved" aria-label="Saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L12 17.300 6.400 20.200l1.100-6.200L3 9.600l6.200-.9z"/></svg><span>Saved</span></button><button id="tab-yt" title="YouTube" aria-label="YouTube" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="5" width="19" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><span>YouTube</span></button></div>
     <div id="searchbox"><input id="q" placeholder="Search a title, an artist or a number" type="search"></div>
     <div id="bookbox" hidden>
@@ -127,6 +131,7 @@ const partyPage = r'''<!DOCTYPE html>
     <div id="bookrows" hidden></div>
     <div id="favbox" hidden>
       <div class="favbar" id="favbar"><span class="sub" id="favcount"></span><button class="ghost" id="favsort" aria-haspopup="menu" aria-expanded="false"></button><div class="menu" id="favmenu" role="menu" hidden></div></div>
+      <div class="now" id="carry" hidden><small id="carrytext"></small><textarea id="carrybox" rows="6"></textarea><button id="carrygo"></button> <button class="ghost" id="carryclose">Close</button></div>
       <div id="favrows"></div>
     </div>
     <div id="ytrows" hidden></div>
@@ -196,7 +201,7 @@ const partyPage = r'''<!DOCTYPE html>
   $('nav-songs').onclick = function () { half('songs'); };
   try { half(sessionStorage.getItem('party-half') === 'overview' ? 'overview' : 'songs'); } catch (e) { half('songs'); }
 
-  function show(joined) { $('join').hidden = joined; $('app').hidden = !joined; }
+  function show(joined) { $('join').hidden = joined; $('app').hidden = !joined; if (joined) startSaved(); }
 
   $('go').onclick = function () {
     var name = $('name').value.trim();
@@ -251,7 +256,7 @@ const partyPage = r'''<!DOCTYPE html>
 
   function songRows(box, songs) {
     songs.forEach(function (s) {
-      var row = el('div', s.video ? 'row video' : 'row'), t = el('div', 't'), b = el('button');
+      var row = el('div', s.video ? 'row video' : s.gone ? 'row gone' : 'row'), t = el('div', 't'), b = el('button');
       addLook(b, '');
       var star = el('button', 'ghost star');
       function paint() {
@@ -261,10 +266,10 @@ const partyPage = r'''<!DOCTYPE html>
       }
       paint();
       star.onclick = function () { toggleFav(s); paint(); say(favs()[favKey(s)] ? 'Added to favourites' : 'Taken out of favourites', true); };
-      t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
+      t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.gone ? 'Not at this party' + (s.artist ? ' · ' + s.artist : '') : s.artist));
       if (s.video) { var pic = el('img'); pic.alt = ''; pic.loading = 'lazy'; pic.src = 'https://i.ytimg.com/vi/' + s.video + '/mqdefault.jpg'; row.appendChild(pic); }
-      else row.appendChild(el('span', 'num', pad(s.number)));
-      row.appendChild(t); row.appendChild(star); row.appendChild(b);
+      else if (!s.gone) row.appendChild(el('span', 'num', pad(s.number)));
+      row.appendChild(t); row.appendChild(star); if (!s.gone) row.appendChild(b);
       b.onclick = function () { reserve(s, b); };
       box.appendChild(row);
     });
@@ -322,28 +327,126 @@ const partyPage = r'''<!DOCTYPE html>
     $('tab-search').className = which === 'search' ? 'on' : ''; $('tab-book').className = which === 'book' ? 'on' : ''; $('tab-fav').className = which === 'fav' ? 'on' : '';
     $('searchbox').hidden = which !== 'search'; $('results').hidden = which !== 'search';
     $('bookbox').hidden = which !== 'book'; $('bookrows').hidden = which !== 'book'; $('pager').hidden = which !== 'book';
-    $('favbox').hidden = which !== 'fav'; favMenu(false);
+    $('favbox').hidden = which !== 'fav'; favMenu(false); $('carry').hidden = true;
     $('tab-yt').className = which === 'yt' ? 'on' : ''; $('ytbox').hidden = which !== 'yt'; $('ytrows').hidden = which !== 'yt'; now_ = which;
     if (which === 'yt') ytTyped();
     if (which === 'book') leaf();
     if (which === 'fav') showFavs();
   }
   // Favourites stay on this phone (in the browser), by song number, or by video.
-  function favKey(s) { return s.video ? 'v:' + s.video : s.number; }
+  function favKey(s) { return s.video ? 'v:' + s.video : s.gone ? 't:' + s.title + '|' + s.artist : s.number; }
   function favs() { try { return JSON.parse(localStorage.getItem('party-favs') || '{}'); } catch (e) { return {}; } }
   function toggleFav(s) {
     var f = favs();
     var k = favKey(s);
-    if (f[k]) delete f[k]; else f[k] = { number: s.number, video: s.video, title: s.title, artist: s.artist, at: Date.now(), times: 0 };
-    localStorage.setItem('party-favs', JSON.stringify(f));
+    if (f[k]) delete f[k]; else f[k] = { number: s.number, video: s.video, title: s.title, artist: s.artist, at: Date.now(), times: 0, gone: s.gone, was: s.was };
+    putFavs(f); keepSaved();
   }
   // A saved song that is reserved counts one more, for the order "Most reserved".
   function countFav(s) {
     var f = favs(), k = favKey(s);
     if (!f[k]) return;
     f[k].times = (f[k].times || 0) + 1;
-    try { localStorage.setItem('party-favs', JSON.stringify(f)); } catch (e) {}
+    putFavs(f); keepSaved();
   }
+  function putFavs(f) { try { localStorage.setItem('party-favs', JSON.stringify(f)); } catch (e) {} }
+  function favList() { var f = favs(); return Object.keys(f).map(function (k) { return f[k]; }); }
+  function reshow() { if (now_ === 'fav') showFavs(); }
+
+  // The host keeps a copy of the saved songs: this browser has them only for the address the host has now.
+  var savedOn = false, savedTimer = null;
+  function savedId() { return localStorage.getItem('party-fav-id') || ''; }
+  function setSavedId(id) { try { localStorage.setItem('party-fav-id', id); } catch (e) {} }
+  function newId() { var s = ''; while (s.length < 20) s += Math.floor(Math.random() * 36).toString(36); return s; }
+  function keepSaved() {
+    clearTimeout(savedTimer);
+    if (!token || !savedId()) return;
+    savedTimer = setTimeout(function () { api('savedkeep', { token: token, id: savedId(), songs: favList().slice(0, 300) }).catch(function () {}); }, 1500);
+  }
+  function startSaved() {
+    if (savedOn) return;
+    savedOn = true;
+    if (savedId()) { matchFavs().then(keepSaved, function () {}); return; }
+    // The first time at this address: are there songs kept under this name?
+    api('savedfind', { token: token }).then(function (j) {
+      if (j.error) { savedOn = false; return; }
+      var more = (j.songs || []).filter(function (s) { return !favList().some(function (x) { return x.title === s.title && (x.artist || '') === (s.artist || ''); }); });
+      function done(id) { setSavedId(id); $('welcome').hidden = true; matchFavs().then(keepSaved, function () {}); }
+      if (!more.length) return done(j.id || newId());
+      $('welcometext').textContent = 'Are these your saved songs?';
+      $('welcomelist').textContent = more.slice(0, 3).map(function (s) { return s.title; }).join(', ') + (more.length > 3 ? ' and ' + (more.length - 3) + ' more' : '');
+      $('welcome').hidden = false;
+      $('welcomeyes').onclick = function () { addSongs(more); done(j.id); say('Your saved songs are back.', true); };
+      $('welcomeno').onclick = function () { done(newId()); };
+    }).catch(function () { savedOn = false; });
+  }
+  // Songs of another host: in the list at once, without a number until this host has said which it is.
+  function addSongs(songs) {
+    var f = favs(), now = Date.now(), added = 0;
+    var have = {}; favList().forEach(function (s) { have[(s.title + '|' + s.artist).toLowerCase()] = true; });
+    songs.forEach(function (s, i) {
+      var name = (s.title + '|' + s.artist).toLowerCase();
+      if (s.video ? f['v:' + s.video] : have[name]) return;
+      if (Object.keys(f).length >= 300) return;
+      var one = { video: s.video, title: s.title, artist: s.artist || '', at: s.at || now - i, times: s.times || 0 };
+      if (!s.video) { one.gone = true; one.was = s.number || 0; have[name] = true; }
+      f[favKey(one)] = one; added++;
+    });
+    putFavs(f); reshow();
+    return added;
+  }
+  // Asks the host for the numbers of the saved songs: at another host, or with another song pack, they are not the same.
+  function matchFavs() {
+    var list = favList().filter(function (s) { return !s.video && s.title; });
+    if (!list.length) return Promise.resolve(0);
+    var ask = list.map(function (s) { return { number: s.number || s.was || 0, title: s.title, artist: s.artist || '' }; });
+    return api('savedmatch', { token: token, songs: ask }).then(function (j) {
+      if (!j.numbers || j.numbers.length !== list.length) return 0;
+      var f = favs(), missing = 0, found = [];
+      list.forEach(function (s, i) { var k = favKey(s); if (f[k]) { found.push([f[k], j.numbers[i]]); delete f[k]; } });
+      found.forEach(function (x) {
+        var s = x[0], n = x[1];
+        if (n) { s.number = n; delete s.gone; delete s.was; } else { s.was = s.number || s.was || 0; delete s.number; s.gone = true; missing++; }
+        f[favKey(s)] = s;
+      });
+      putFavs(f); reshow();
+      return missing;
+    });
+  }
+
+  // To take the songs to another party: as text to copy, and to paste there.
+  function carry(how) {
+    var box = $('carrybox'), go = $('carrygo');
+    $('carry').hidden = false; box.readOnly = how === 'copy';
+    if (how === 'copy') {
+      $('carrytext').textContent = 'Copy this and keep it, in your notes or a message to yourself. At another party, open Saved and choose "Add copied songs".';
+      box.value = favList().sort(byTitle).map(function (s) { return [s.title, s.artist || '-'].concat(s.video ? ['https://youtu.be/' + s.video] : []).map(function (x) { return String(x).replace(/[|\n]+/g, ' ').trim(); }).join(' | '); }).join('\n');
+      go.textContent = 'Copy';
+      go.onclick = function () {
+        box.focus(); box.select(); box.setSelectionRange(0, box.value.length);
+        var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+        say(ok ? 'Copied. Now paste it where you keep it.' : 'Hold the text above and choose Copy.', ok);
+      };
+    } else {
+      $('carrytext').textContent = 'Paste the songs you copied at the other party.';
+      box.value = ''; go.textContent = 'Add';
+      go.onclick = function () {
+        var songs = [];
+        box.value.split('\n').forEach(function (line) {
+          var p = line.split('|').map(function (x) { return x.trim(); });
+          if (p.length < 2 || !p[0]) return;
+          var v = /youtu\.be\/([\w-]{11})/.exec(p[2] || '');
+          songs.push({ title: p[0].slice(0, 200), artist: p[1] === '-' ? '' : p[1].slice(0, 200), video: v ? v[1] : undefined });
+        });
+        if (!songs.length) return say('There are no songs in that text.');
+        var n = addSongs(songs);
+        if (!n) return say('You have those already.', true);
+        keepSaved(); $('carry').hidden = true;
+        matchFavs().then(function (missing) { say('Added ' + n + (n === 1 ? ' song.' : ' songs.') + (missing ? ' Not at this party: ' + missing + '.' : ''), true); }).catch(function () {});
+      };
+    }
+  }
+  $('carryclose').onclick = function () { $('carry').hidden = true; };
   // The orders of the saved songs. The choice stays on this phone, but for a shuffle, which is for now only.
   function words(a, b) { return String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true }); }
   function byTitle(a, b) { return words(a.title, b.title) || words(a.artist, b.artist) || (a.number || 0) - (b.number || 0); }
@@ -366,12 +469,18 @@ const partyPage = r'''<!DOCTYPE html>
     };
     $('favmenu').appendChild(b);
   });
+  $('favmenu').appendChild(el('hr'));
+  [['copy', 'Copy my songs'], ['add', 'Add copied songs']].forEach(function (x) {
+    var b = el('button', '', x[1]); b.setAttribute('role', 'menuitem'); b.id = 'carry-' + x[0];
+    b.onclick = function () { favMenu(false); carry(x[0]); };
+    $('favmenu').appendChild(b);
+  });
   $('favsort').onclick = function () { favMenu($('favmenu').hidden); };
   document.addEventListener('click', function (e) { if (!$('favbar').contains(e.target)) favMenu(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') favMenu(false); });
   function showFavs() {
     var box = $('favrows'); box.textContent = '';
-    var list = Object.keys(favs()).map(function (k) { return favs()[k]; });
+    var list = favList();
     // Saved videos wait out of sight at a party without YouTube songs.
     if (!ytOn) list = list.filter(function (s) { return !s.video; });
     if (orders[order][1]) list.sort(orders[order][1]);
@@ -379,9 +488,9 @@ const partyPage = r'''<!DOCTYPE html>
     Object.keys(orders).forEach(function (k) { $('sort-' + k).className = k === order ? 'on' : ''; $('sort-' + k).setAttribute('aria-checked', k === order); });
     $('favsort').textContent = '⇅ ' + orders[order][0] + ' ▾';
     $('favcount').textContent = list.length + (list.length === 1 ? ' song' : ' songs');
-    $('favbar').hidden = list.length < 2;
+    $('carry-copy').hidden = !list.length;
     songRows(box, list);
-    if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here.'));
+    if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here. Songs from another party: tap the button above, then Add copied songs.'));
   }
   $('tab-yt').onclick = function () { mode('yt'); };
   $('tab-fav').onclick = function () { mode('fav'); };

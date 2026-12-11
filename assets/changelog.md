@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.108 — Saved songs come along
+
+- **Saved songs stay when the address changes:** the host's phone keeps a copy of each guest's saved songs, and offers them when that name joins again. *Remember guests' saved songs* in the party settings switches it off.
+- **Take them to another party:** in *Saved*, the sort button's menu has *Copy my songs* and *Add copied songs*. The songs are found by their title and artist, as other hosts number them differently; those a host does not have stay in the list, greyed out.
+
 ## 1.0.107 — A star for YouTube songs
 
 - **Guests can save YouTube songs too:** each video has a star now, and goes into the *Saved* tab with the other songs. Saved videos work at other parties that take YouTube songs.
