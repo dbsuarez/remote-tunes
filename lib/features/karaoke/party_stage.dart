@@ -277,6 +277,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(ScreenAwake.during(() => _awake.future));
     _rules.addListener(_changed);
     _res.addListener(_changed);
+    _gifts = widget.server.shared.gifts.length;
+    widget.server.shared.addListener(_given);
     unawaited(_rules.load().then((_) => _armHide()));
     unawaited(_startBgv());
     _syncRotation();
@@ -389,6 +391,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.removeListener(_changed);
     widget.server.hostControl = null;
     widget.server.youtube = null;
+    widget.server.shared.removeListener(_given);
     _idleTimer?.cancel();
     _suggest.dispose();
     _digits.removeListener(_touched);
@@ -538,6 +541,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (chosen == null || !mounted) return;
     changeBackdrop(backdrop.copyWith(kind: BackdropKind.video, path: chosen, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
     _mirror();
+  }
+
+  int _gifts = 0;
+
+  /// A guest gave a list: the host is told.
+  void _given() {
+    final gifts = widget.server.shared.gifts;
+    if (gifts.length > _gifts) _say('${gifts.last.by} gave you a list: "${gifts.last.name}". It is in the host panel, under playlists.');
+    _gifts = gifts.length;
   }
 
   String? _toast;
@@ -707,6 +719,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _lists() => showPartyPlaylists(
         context,
         playlists: widget.playlists!,
+        shared: widget.server.shared,
+        onTake: widget.server.takeList,
         // (YouTube songs have a list of their own.)
         waiting: [for (final p in _res.items) if (ytIdOf(p) == null) p],
         labelOf: (p) => _byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last,
@@ -803,6 +817,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onReport: _report,
                   onTv: widget.connectTv == null ? null : _toTv,
                   onLists: widget.playlists == null ? null : _lists,
+                  shared: widget.server.takeList == null ? null : widget.server.shared,
                   onRemote: _remote,
                   onYoutube: widget.youtube == null ? null : _addVideo,
                   tvName: _tv.engine?.tv,

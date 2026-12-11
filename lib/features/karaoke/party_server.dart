@@ -19,6 +19,7 @@ import 'party_page.dart';
 import 'party_songbook.dart';
 import 'party_rules.dart';
 import 'party_saved.dart';
+import 'party_shared.dart';
 import 'party_youtube.dart';
 import '../youtube/youtube_search.dart' show YtProblem;
 
@@ -81,6 +82,12 @@ class PartyServer {
   /// The lists guests saved.
   late final PartySaved saved = PartySaved(byNumber: byNumber, songs: allSongs, onDisk: remember);
 
+  /// The lists guests share, and those they gave to the host.
+  late final PartyShared shared = PartyShared(onDisk: remember);
+
+  /// Makes a playlist of a list a guest gave, and gives what to say about it (null: guests can not give any).
+  Future<String> Function(SharedList list)? takeList;
+
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
 
@@ -140,6 +147,13 @@ class PartyServer {
   Future<bool> _recall() async {
     if (!remember || _looked) return false;
     _looked = true;
+    await shared.load();
+    final taken = await _recallParty();
+    if (!taken) await shared.endParty();
+    return taken;
+  }
+
+  Future<bool> _recallParty() async {
     try {
       final text = (await SharedPreferences.getInstance()).getString(_prefsKey);
       if (text == null) return false;
@@ -219,6 +233,7 @@ class PartyServer {
     _guests.clear();
     guestCount.value = 0;
     _looked = true;
+    await shared.endParty();
     await _forget();
   }
 
@@ -227,6 +242,7 @@ class PartyServer {
     _http = null;
     if (s != null) unawaited(s.close(force: true));
     _guests.clear();
+    shared.dispose();
     guestCount.dispose();
   }
 
@@ -263,7 +279,7 @@ class PartyServer {
         final bytes = <int>[];
         await for (final part in request.read()) {
           bytes.addAll(part);
-          if (bytes.length > (api.startsWith('saved') ? _maxList : _maxBody)) return _json({'error': 'That is too much.'}, 413);
+          if (bytes.length > (api.startsWith('saved') || api == 'sharelist' ? _maxList : _maxBody)) return _json({'error': 'That is too much.'}, 413);
         }
         final decoded = jsonDecode(utf8.decode(bytes));
         if (decoded is Map<String, dynamic>) body = decoded;
@@ -296,6 +312,12 @@ class PartyServer {
         return _remove(body);
       case 'move':
         return _move(body);
+      case 'sharelist':
+        return _shareList(body);
+      case 'unshare':
+        return _unshare(body);
+      case 'shared':
+        return _sharedLists(request.url.queryParameters);
       case 'savedmatch':
         return _savedMatch(body);
       case 'savedkeep':
@@ -438,6 +460,7 @@ class PartyServer {
       'limit': limit,
       'youtube': _yt == null ? null : {'search': _yt!.canSearch},
       'canRemove': r?.guestsRemove ?? true,
+      if (_sharing) 'sharing': {'lists': shared.lists.length, 'host': takeList != null},
       'last': r?.lastResult == null ? null : {'title': r!.lastResult!.title, 'singer': r.lastResult!.singer, 'score': r.lastResult!.score, 'tier': r.lastResult!.tier.title, 'line': r.lastResult!.tier.line},
     });
   }
@@ -535,6 +558,53 @@ class PartyServer {
     if (me == null) return _json({'error': 'Join first.'}, 401);
     final list = _keepsSaved ? await saved.of(me) : null;
     return _json(list == null ? {'songs': const []} : {'id': list.id, 'songs': list.songs});
+  }
+
+  bool get _sharing => rules?.shareLists ?? true;
+
+  /// A guest shares a list, with everyone or with the host only. Only the songs that are here are kept.
+  Future<Response> _shareList(Map<String, dynamic> body) async {
+    final token = body['token'];
+    final me = _guests[token];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final toHost = body['to'] == 'host';
+    if (!_sharing || (toHost && takeList == null)) return _json({'error': 'The host does not take lists now.'}, 403);
+    var name = '${body['name'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return _json({'error': 'Give the list a name.'}, 400);
+    if (name.length > 40) name = name.substring(0, 40);
+    final sent = PartySaved.clean(body['songs']);
+    final numbers = saved.numbersOf(sent);
+    final songs = <Map<String, Object?>>[
+      for (final (i, s) in sent.indexed)
+        if (s['video'] != null)
+          {'video': s['video'], 'title': s['title'], 'artist': s['artist']}
+        else if (byNumber(numbers[i]) case final here?)
+          {'number': here.number, 'title': here.title, 'artist': here.artist},
+    ];
+    if (songs.isEmpty) return _json({'error': 'None of those songs are at this party.'}, 409);
+    final id = List.generate(10, (_) => _random.nextInt(36).toRadixString(36)).join();
+    final problem = await shared.add(SharedList(id: id, owner: token as String, by: me, name: name, songs: songs), toHost: toHost);
+    return problem != null ? _json({'error': problem}, 409) : _json({'ok': true, 'songs': songs.length});
+  }
+
+  Future<Response> _unshare(Map<String, dynamic> body) async {
+    final token = body['token'], id = body['id'];
+    if (_guests[token] == null) return _json({'error': 'Join first.'}, 401);
+    if (id is! String || !await shared.remove(id, owner: token as String)) return _json({'error': 'That is not your list.'}, 403);
+    return _json({'ok': true});
+  }
+
+  /// The lists that are shared, or the songs of one.
+  Response _sharedLists(Map<String, String> q) {
+    final token = q['token'];
+    if (_guests[token] == null) return _json({'error': 'Join first.'}, 401);
+    if (q['id'] case final id?) {
+      final list = _sharing ? shared.byId(id) : null;
+      return list == null ? _json({'error': 'That list is not shared any more.'}, 404) : _json({'name': list.name, 'by': list.by, 'songs': list.songs});
+    }
+    return _json({
+      'lists': [if (_sharing) for (final l in shared.lists) {'id': l.id, 'name': l.name, 'by': l.by, 'count': l.songs.length, 'mine': l.owner == token}],
+    });
   }
 
   /// Whether [guest] sings now and may give up the turn.

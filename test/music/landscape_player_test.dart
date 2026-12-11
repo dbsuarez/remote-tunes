@@ -174,7 +174,8 @@ void main() {
       expect(find.byKey(const Key('land-title')), findsNothing, reason: 'the whole screen is the words');
       expect(find.byKey(const Key('stage-current')), findsOneWidget);
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       expect(find.byKey(const Key('land-stage-play')), findsOneWidget);
       await tester.tap(find.byKey(const Key('stage-songs')));
       await tester.pumpAndSettle();
@@ -184,7 +185,8 @@ void main() {
       expect(session.source.played, [2]);
       // Back to the half screen, then to the cover.
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       await tester.tap(find.byKey(const Key('stage-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('land-title')), findsOneWidget);

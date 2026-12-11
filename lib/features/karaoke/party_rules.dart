@@ -124,6 +124,9 @@ class PartyRules extends ChangeNotifier {
   /// The songs guests saved are kept here too, to give back when their own phone does not have them.
   bool keepSaved = true;
 
+  /// Guests can share lists with each other, and give them to the host.
+  bool shareLists = true;
+
   /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
   int hideButtons = 5;
 
@@ -386,6 +389,7 @@ class PartyRules extends ChangeNotifier {
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       guestsStop = p.getBool('${_prefix}guestStop') ?? guestsStop;
       keepSaved = p.getBool('${_prefix}keepSaved') ?? keepSaved;
+      shareLists = p.getBool('${_prefix}shareLists') ?? shareLists;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
@@ -435,6 +439,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}guestStop', guestsStop);
       await p.setBool('${_prefix}keepSaved', keepSaved);
+      await p.setBool('${_prefix}shareLists', shareLists);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);

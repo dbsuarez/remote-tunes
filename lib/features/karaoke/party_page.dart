@@ -70,6 +70,7 @@ const partyPage = r'''<!DOCTYPE html>
   .tabs button { flex:1; background:var(--card); color:var(--dim); }
   .tabs button.on { background:var(--accent); color:#04201d; }
   /* Icons only; the open one also says its name, as a phone has no pointer to hover for a tooltip. */
+  #share button, #carry button { margin:6px 2px 0 0; }
   #maintabs button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:10px; }
   #maintabs button.on { flex:2; }
   #maintabs button:not(.on) span { display:none; }
@@ -130,9 +131,12 @@ const partyPage = r'''<!DOCTYPE html>
     <div id="results"></div>
     <div id="bookrows" hidden></div>
     <div id="favbox" hidden>
+      <div class="tabs" id="favtabs" hidden><button id="favmine" class="on">Mine</button><button id="favshared">Shared</button></div>
       <div class="favbar" id="favbar"><span class="sub" id="favcount"></span><button class="ghost" id="favsort" aria-haspopup="menu" aria-expanded="false"></button><div class="menu" id="favmenu" role="menu" hidden></div></div>
+      <div class="now" id="share" hidden><b>Share my list</b><p class="sub" id="sharetext"></p><input id="sharename" maxlength="40" placeholder="A name for the list"><p><button id="shareall">Share with everyone</button> <button class="ghost" id="sharehost">Give to the host</button> <button class="ghost" id="shareclose">Close</button></p></div>
       <div class="now" id="carry" hidden><small id="carrytext"></small><textarea id="carrybox" rows="6"></textarea><button id="carrygo"></button> <button class="ghost" id="carryclose">Close</button></div>
       <div id="favrows"></div>
+      <div id="sharedrows" hidden></div>
     </div>
     <div id="ytrows" hidden></div>
     <div class="pager" id="pager" hidden><button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button></div>
@@ -327,11 +331,11 @@ const partyPage = r'''<!DOCTYPE html>
     $('tab-search').className = which === 'search' ? 'on' : ''; $('tab-book').className = which === 'book' ? 'on' : ''; $('tab-fav').className = which === 'fav' ? 'on' : '';
     $('searchbox').hidden = which !== 'search'; $('results').hidden = which !== 'search';
     $('bookbox').hidden = which !== 'book'; $('bookrows').hidden = which !== 'book'; $('pager').hidden = which !== 'book';
-    $('favbox').hidden = which !== 'fav'; favMenu(false); $('carry').hidden = true;
+    $('favbox').hidden = which !== 'fav'; favMenu(false); $('carry').hidden = true; $('share').hidden = true;
     $('tab-yt').className = which === 'yt' ? 'on' : ''; $('ytbox').hidden = which !== 'yt'; $('ytrows').hidden = which !== 'yt'; now_ = which;
     if (which === 'yt') ytTyped();
     if (which === 'book') leaf();
-    if (which === 'fav') showFavs();
+    if (which === 'fav') favSide(false);
   }
   // Favourites stay on this phone (in the browser), by song number, or by video.
   function favKey(s) { return s.video ? 'v:' + s.video : s.gone ? 't:' + s.title + '|' + s.artist : s.number; }
@@ -414,6 +418,71 @@ const partyPage = r'''<!DOCTYPE html>
     });
   }
 
+  // Lists shared with everyone here, and given to the host.
+  var sharing = null;
+  function shareOpen() {
+    $('share').hidden = false;
+    $('sharehost').hidden = !sharing || !sharing.host;
+    $('sharetext').textContent = 'Everyone here can look through it and pick from it. Or give it to the host, as a playlist.';
+    if (!$('sharename').value) $('sharename').value = (who ? who + "'s" : 'My') + ' favorites';
+  }
+  function shareSend(to) {
+    var list = favList().filter(function (s) { return !s.gone; });
+    if (orders[order][1]) list.sort(orders[order][1]);
+    ['shareall', 'sharehost'].forEach(function (b) { $(b).disabled = true; });
+    api('sharelist', { token: token, to: to, name: $('sharename').value, songs: list.slice(0, 300).map(function (s) { return { number: s.number, video: s.video, title: s.title, artist: s.artist }; }) }).then(function (j) {
+      if (!j.ok) return say(j.error || 'Could not share it.');
+      $('share').hidden = true;
+      say(to === 'host' ? 'Given to the host.' : 'Shared with everyone here.', true); refresh();
+      if (to !== 'host') favSide(true);
+    }).catch(function () { say('The host cannot be reached. Try again.'); }).then(function () { ['shareall', 'sharehost'].forEach(function (b) { $(b).disabled = false; }); });
+  }
+  $('shareall').onclick = function () { shareSend('all'); };
+  $('sharehost').onclick = function () { shareSend('host'); };
+  $('shareclose').onclick = function () { $('share').hidden = true; };
+  function favSide(shared) {
+    $('favmine').className = shared ? '' : 'on'; $('favshared').className = shared ? 'on' : '';
+    $('favbar').hidden = shared; $('favrows').hidden = shared; $('sharedrows').hidden = !shared; $('carry').hidden = true; $('share').hidden = true;
+    if (shared) sharedLists(); else showFavs();
+  }
+  $('favmine').onclick = function () { favSide(false); };
+  $('favshared').onclick = function () { favSide(true); };
+  function sharedLists() {
+    api('shared?token=' + encodeURIComponent(token)).then(function (j) {
+      var box = $('sharedrows'); box.textContent = '';
+      (j.lists || []).forEach(function (l) {
+        var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Open');
+        t.appendChild(el('b', '', l.name)); t.appendChild(el('span', '', (l.mine ? 'You' : l.by) + ' · ' + l.count + (l.count === 1 ? ' song' : ' songs')));
+        row.appendChild(t);
+        if (l.mine) {
+          var x = el('button', 'ghost', 'Stop');
+          x.title = 'Stop sharing it';
+          x.onclick = function () { api('unshare', { token: token, id: l.id }).then(function (r) { say(r.ok ? 'Not shared any more.' : r.error, !!r.ok); sharedLists(); refresh(); }).catch(function () {}); };
+          row.appendChild(x);
+        }
+        b.onclick = function () { sharedSongs(l); };
+        row.appendChild(b); box.appendChild(row);
+      });
+      if (!(j.lists || []).length) box.appendChild(el('p', 'sub', j.error || 'No one shares a list now.'));
+    }).catch(function () { say('The karaoke cannot be reached. Try again.'); });
+  }
+  function sharedSongs(l) {
+    api('shared?token=' + encodeURIComponent(token) + '&id=' + encodeURIComponent(l.id)).then(function (j) {
+      if (j.error) { say(j.error); return sharedLists(); }
+      var box = $('sharedrows'); box.textContent = '';
+      var bar = el('div', 'favbar'), back = el('button', 'ghost', '‹ Lists'), all = el('button', 'ghost', '★ Save all');
+      var songs = (j.songs || []).filter(function (s) { return ytOn || !s.video; });
+      back.onclick = sharedLists;
+      all.onclick = function () {
+        var n = addSongs(songs);
+        if (!n) return say('You have all of those already.', true);
+        keepSaved(); matchFavs().then(function () { sharedSongs(l); say('Saved ' + n + (n === 1 ? ' song.' : ' songs.'), true); }).catch(function () {});
+      };
+      bar.appendChild(back); if (!l.mine) bar.appendChild(all); box.appendChild(bar);
+      box.appendChild(el('h2', '', j.name)); songRows(box, songs);
+    }).catch(function () { say('The karaoke cannot be reached. Try again.'); });
+  }
+
   // To take the songs to another party: as text to copy, and to paste there.
   function carry(how) {
     var box = $('carrybox'), go = $('carrygo');
@@ -470,9 +539,9 @@ const partyPage = r'''<!DOCTYPE html>
     $('favmenu').appendChild(b);
   });
   $('favmenu').appendChild(el('hr'));
-  [['copy', 'Copy my songs'], ['add', 'Add copied songs']].forEach(function (x) {
+  [['share', 'Share my list'], ['copy', 'Copy my songs'], ['add', 'Add copied songs']].forEach(function (x) {
     var b = el('button', '', x[1]); b.setAttribute('role', 'menuitem'); b.id = 'carry-' + x[0];
-    b.onclick = function () { favMenu(false); carry(x[0]); };
+    b.onclick = function () { favMenu(false); $('carry').hidden = true; $('share').hidden = true; if (x[0] === 'share') shareOpen(); else carry(x[0]); };
     $('favmenu').appendChild(b);
   });
   $('favsort').onclick = function () { favMenu($('favmenu').hidden); };
@@ -488,7 +557,7 @@ const partyPage = r'''<!DOCTYPE html>
     Object.keys(orders).forEach(function (k) { $('sort-' + k).className = k === order ? 'on' : ''; $('sort-' + k).setAttribute('aria-checked', k === order); });
     $('favsort').textContent = '⇅ ' + orders[order][0] + ' ▾';
     $('favcount').textContent = list.length + (list.length === 1 ? ' song' : ' songs');
-    $('carry-copy').hidden = !list.length;
+    $('carry-copy').hidden = !list.length; $('carry-share').hidden = !list.length || !sharing;
     songRows(box, list);
     if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here. Songs from another party: tap the button above, then Add copied songs.'));
   }
@@ -583,6 +652,9 @@ const partyPage = r'''<!DOCTYPE html>
       if (j.last && !j.now) { last.hidden = false; last.appendChild(el('small', '', 'Last song: ' + j.last.title + ' (' + j.last.singer + ')')); last.appendChild(el('b', '', j.last.score + ' - ' + j.last.tier)); last.appendChild(el('small', '', j.last.line)); }
       else last.hidden = true;
       $('tab-yt').hidden = !j.youtube; $('ygo').hidden = !(j.youtube && j.youtube.search);
+      var shares = JSON.stringify(sharing); sharing = j.sharing || null;
+      $('favtabs').hidden = !sharing || !sharing.lists; $('favshared').textContent = 'Shared' + (sharing && sharing.lists ? ' (' + sharing.lists + ')' : '');
+      if (shares !== JSON.stringify(sharing) && now_ === 'fav') { if ($('favtabs').hidden) favSide(false); else if ($('sharedrows').hidden) showFavs(); }
       var had = ytOn; ytOn = !!j.youtube;
       if (had !== ytOn && now_ === 'fav') showFavs();
       if (!j.youtube && now_ === 'yt') mode('search');

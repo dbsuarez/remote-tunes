@@ -69,14 +69,16 @@ void main() {
     final barBottom = tester.getTopLeft(find.byKey(const Key('stage-close'))).dy;
     expect(barBottom, greaterThan(420), reason: 'the bar is below the screen');
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     expect(tester.getTopLeft(find.byKey(const Key('stage-close'))).dy, lessThan(420));
     expect(find.byKey(const Key('stage-controls')), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('stage-close'))).dy, greaterThan(420), reason: 'it hides by itself');
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     await tester.tap(find.byKey(const Key('stage-close')));
     expect(closed, 1);
   });
@@ -106,7 +108,8 @@ void main() {
     await open(tester);
     expect(tester.getTopLeft(find.byKey(const Key('stage-panel'))).dx, greaterThanOrEqualTo(900));
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     await tester.tap(find.byKey(const Key('stage-songs')));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byKey(const Key('stage-panel'))).dx, lessThan(900));
@@ -130,7 +133,8 @@ void main() {
   testWidgets('the background is chosen on a sheet, with how dark it is, and the files are asked for by kind', (tester) async {
     await open(tester, size: const Size(900, 1100));
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     await tester.tap(find.byKey(const Key('stage-backdrop')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bd-plain')));
@@ -185,7 +189,8 @@ void main() {
   testWidgets('the sheet chooses between the whole song and the two lines', (tester) async {
     await open(tester, size: const Size(900, 1100));
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     await tester.tap(find.byKey(const Key('stage-backdrop')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('bd-layout-two')));
@@ -362,7 +367,8 @@ void main() {
   testWidgets('the sheet opens the preview for a picture (not for the moving colours), and a new picture starts in its place', (tester) async {
     await open(tester, size: const Size(900, 1100));
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     await tester.tap(find.byKey(const Key('stage-backdrop')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('bd-fit')), findsNothing, reason: 'the plain background has nothing to place');
@@ -440,7 +446,8 @@ void main() {
       expect(find.byKey(const Key('stage-current')), findsOneWidget);
       expect(find.byKey(const Key('karaoke-position')), findsNothing, reason: 'nothing but the words');
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       for (final k in ['karaoke-play', 'karaoke-tempo', 'karaoke-key', 'stage-songs', 'stage-backdrop', 'stage-close']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
@@ -473,7 +480,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('stage-current')), findsOneWidget);
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       await tester.tap(find.byKey(const Key('stage-songs')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey('stage-song-${b.path}')));
@@ -506,7 +514,8 @@ void main() {
       await tester.tap(find.byKey(const Key('karaoke-full')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       await tester.tap(find.byKey(const Key('stage-songs')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('stage-song-/songs/Other_Song.mid')), findsOneWidget);
@@ -636,7 +645,8 @@ void main() {
     await open(tester, size: const Size(400, 800));
     final down = tester.getBottomLeft(find.byKey(const Key('stage-two-lines'))).dy;
     await tester.tap(find.byKey(const Key('stage-tap')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     final barTop = tester.getTopLeft(find.byKey(const Key('stage-close'))).dy;

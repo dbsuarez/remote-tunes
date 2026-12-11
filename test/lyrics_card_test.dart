@@ -207,7 +207,8 @@ void main() {
       expect(find.byKey(const Key('stage-current')), findsOneWidget);
       expect(find.text('First line', findRichText: true), findsWidgets);
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       expect(find.byKey(const Key('stage-backdrop')), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(const Key('stage-title'))).data, contains('Killing in the Name'));
       expect(find.textContaining('Lyrics: LRCLIB'), findsOneWidget);
@@ -222,7 +223,8 @@ void main() {
       await open(tester);
       expect(ScreenAwake.holds, before + 1);
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       await tester.tap(find.byKey(const Key('stage-close')));
       await tester.pumpAndSettle();
       expect(ScreenAwake.holds, before);
@@ -238,7 +240,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       expect(find.byKey(const Key('stage-songs')), findsOneWidget);
       await tester.tap(find.byKey(const Key('stage-songs')));
       await tester.pumpAndSettle();
@@ -276,7 +279,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       await tester.tap(find.byKey(const Key('stage-previous')));
       await tester.tap(find.byKey(const Key('stage-play')));
       await tester.tap(find.byKey(const Key('stage-next')));
@@ -305,7 +309,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('La la', findRichText: true), findsWidgets);
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // not until all settles: the bar hides after a while
       expect(find.textContaining('only roughly in time'), findsOneWidget);
     });
   });

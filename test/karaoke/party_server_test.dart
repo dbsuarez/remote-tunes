@@ -469,6 +469,53 @@ void main() {
       expect((await callRuled('stop', body: {'token': ana})).$1, 403);
     });
 
+    test('guests share lists with everyone, and give them to the host', () async {
+      final ana = await joinRuled('Ana');
+      final ben = await joinRuled('Ben');
+      final songs = [
+        {'number': 21, 'title': _songs.firstWhere((s) => s.number == 21).title, 'artist': _songs.firstWhere((s) => s.number == 21).artist},
+        {'number': 0, 'title': 'Not at this party', 'artist': 'Nobody'},
+      ];
+      Map<String, dynamic> share(String name, {String to = 'all', String? token, Object? list}) => {'token': token ?? ana, 'to': to, 'name': name, 'songs': list ?? songs};
+
+      expect((await callRuled('sharelist', body: share('x', token: 'nope'))).$1, 401);
+      expect((await callRuled('sharelist', body: share('  '))).$1, 400);
+      expect((await callRuled('sharelist', body: share('x', list: [songs[1]]))).$1, 409, reason: 'none of them is here');
+      expect((await callRuled('sharelist', body: share('x', to: 'host'))).$1, 403, reason: 'no one takes lists');
+      final done = await callRuled('sharelist', body: share('Ana  favorites'));
+      expect((done.$1, done.$2['songs']), (200, 1));
+      await callRuled('sharelist', body: share('ana favorites'));
+      expect((await callRuled('state?token=$ben')).$2['sharing'], {'lists': 1, 'host': false}, reason: 'the same name replaces');
+
+      final lists = (await callRuled('shared?token=$ben')).$2['lists'] as List;
+      final id = lists.single['id'] as String;
+      expect((lists.single['by'], lists.single['count'], lists.single['mine']), ('Ana', 1, false));
+      expect(jsonEncode(lists), isNot(contains(ana)), reason: 'her secret stays hers');
+      expect(((await callRuled('shared?token=$ben&id=$id')).$2['songs'] as List).single['number'], 21);
+      expect((await callRuled('shared?token=$ben&id=nope')).$1, 404);
+      expect((await callRuled('shared?token=nope')).$1, 401);
+
+      expect((await callRuled('unshare', body: {'token': ben, 'id': id})).$1, 403, reason: 'not his');
+      expect((await callRuled('unshare', body: {'token': ana, 'id': id})).$1, 200);
+      for (final n in ['a', 'b', 'c']) {
+        expect((await callRuled('sharelist', body: share(n))).$1, 200);
+      }
+      expect((await callRuled('sharelist', body: share('d'))).$1, 409, reason: 'three are enough');
+
+      ruled.takeList = (_) async => '';
+      expect((await callRuled('sharelist', body: share('For you', to: 'host'))).$1, 200);
+      final gift = ruled.shared.gifts.single;
+      expect((gift.name, gift.by), ('For you', 'Ana'));
+      expect(ruled.shared.lists, hasLength(3), reason: 'the other guests do not see it');
+      await ruled.shared.endParty();
+      expect(ruled.shared.lists, isEmpty);
+      expect(ruled.shared.gifts, hasLength(1), reason: 'it waits for an answer');
+
+      rules.shareLists = false;
+      expect((await callRuled('sharelist', body: share('e'))).$1, 403);
+      expect((await callRuled('state?token=$ana')).$2['sharing'], isNull);
+    });
+
     test('guests score the singer, the singer cannot, and the last result is shown', () async {
       final ana = await joinRuled('Ana');
       final ben = await joinRuled('Ben');

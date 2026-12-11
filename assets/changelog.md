@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.110 — Guests share their lists
+
+- **Share my list:** in *Saved*, the sort button's menu. With everyone: the others find it under *Shared*, to pick songs from or to save all of it. Or give it to the host.
+- **A list from a guest becomes a playlist:** the host is told, and accepts it in the host panel, *Playlists* (or in *Karaoke*, *Playlists*, after the party). YouTube songs go to a Tube-oke list of the same name.
+- *Guests can share lists* in the party settings, *Queue*, switches it off.
+
 ## 1.0.109 — A songbook to print
 
 - **Make a songbook:** *Karaoke*, then the menu, then *Make a songbook (PDF)*. All your songs with their numbers, by title or by artist; or only one letter or one artist. It is saved in RemoteTunes/Songbooks.

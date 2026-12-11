@@ -11,6 +11,7 @@ import 'karaoke_reservations.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_settings.dart';
+import 'party_shared.dart';
 import 'song_reports.dart';
 
 const partyPink = Color(0xFFE5195E);
@@ -51,6 +52,7 @@ class PartyHostPanel extends StatefulWidget {
     this.onTv,
     this.tvName,
     this.onLists,
+    this.shared,
     this.onRemote,
     this.onYoutube,
   });
@@ -63,6 +65,9 @@ class PartyHostPanel extends StatefulWidget {
 
   /// Opens the playlists to drop one into the queue (null: not offered).
   final VoidCallback? onLists;
+
+  /// The lists guests gave: how many wait shows on that button.
+  final PartyShared? shared;
 
   /// Connects to a TV, or puts the sound back on this phone (null: not offered). [tvName] is the TV that is connected.
   final VoidCallback? onTv;
@@ -188,7 +193,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                   children: [
                     const Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('HOST PANEL', maxLines: 1, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.5)))),
                     if (widget.onRemote != null) IconButton(key: const Key('hp-remote'), tooltip: 'Host remote (second phone)', icon: const Icon(Icons.settings_remote_rounded), onPressed: widget.onRemote),
-                    if (widget.onLists != null) IconButton(key: const Key('hp-lists'), tooltip: 'Playlists', icon: const Icon(Icons.queue_music_rounded), onPressed: widget.onLists),
+                    if (widget.onLists != null) IconButton(key: const Key('hp-lists'), tooltip: 'Playlists', icon: _listsIcon(), onPressed: widget.onLists),
                     if (widget.onTv != null)
                       IconButton(key: const Key('hp-tv'), tooltip: widget.tvName == null ? 'Sing on a TV' : 'On ${widget.tvName}: tap to sing on this phone again', icon: Icon(widget.tvName == null ? Icons.cast_rounded : Icons.cast_connected_rounded, color: widget.tvName == null ? null : partyPink), onPressed: widget.onTv),
                     IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
@@ -205,6 +210,16 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
           ),
         ),
       ),
+    );
+  }
+
+  Widget _listsIcon() {
+    const icon = Icon(Icons.queue_music_rounded);
+    final shared = widget.shared;
+    if (shared == null) return icon;
+    return ListenableBuilder(
+      listenable: shared,
+      builder: (_, __) => Badge(isLabelVisible: shared.gifts.isNotEmpty, backgroundColor: partyPink, label: Text('${shared.gifts.length}', key: const Key('hp-gifts')), child: icon),
     );
   }
 
@@ -488,9 +503,12 @@ Future<void> showPartyPlaylists(
   required List<String> waiting,
   required String Function(String path) labelOf,
   required void Function(List<String> paths) onAdd,
+  PartyShared? shared,
+  Future<String> Function(SharedList list)? onTake,
 }) async {
   await playlists.load();
   if (!context.mounted) return;
+  var said = '';
   await showDialog<void>(
     context: context,
     builder: (ctx) => Theme(
@@ -503,6 +521,16 @@ Future<void> showPartyPlaylists(
             child: ListView(
               shrinkWrap: true,
               children: [
+                if (shared != null && onTake != null)
+                  GuestGifts(
+                    shared: shared,
+                    onTake: (l) async {
+                      final text = await onTake(l);
+                      if (ctx.mounted) setState(() => said = text);
+                      return text;
+                    },
+                  ),
+                if (said.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(said, key: const Key('pl-said'), style: const TextStyle(color: partyPink))),
                 if (playlists.lists.isEmpty) const Text('No playlists yet. Save the waiting songs as one, or make one in the song list.', key: Key('pl-empty')),
                 for (final l in playlists.lists)
                   ListTile(

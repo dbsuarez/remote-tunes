@@ -23,6 +23,7 @@ import 'karaoke_reservations.dart';
 import 'party_invite.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_shared.dart';
 import 'party_youtube.dart';
 import 'party_songbook.dart';
 import 'song_reports.dart';
@@ -115,6 +116,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   void initState() {
     super.initState();
     _playlists.load();
+    unawaited(_party.shared.load());
     unawaited(_scan());
   }
 
@@ -149,7 +151,24 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     onReport: (by, song, reason) => unawaited(SongReports.instance.add(by: by, number: song.number, title: song.title, artist: song.artist, reason: reason)),
     nowPlaying: () => _singingNow,
     remember: true,
-  );
+  )..takeList = _takeList;
+
+  /// A list a guest gave becomes a playlist; its videos, a Tube-oke list of the same name.
+  Future<String> _takeList(SharedList list) async {
+    if (!_playlists.loaded) await _playlists.load();
+    final taken = {for (final l in _playlists.lists) l.name.toLowerCase()};
+    var name = list.name;
+    for (var n = 2; taken.contains(name.toLowerCase()); n++) {
+      name = '${list.name} $n';
+    }
+    final paths = [for (final s in list.songs) if (s['number'] case final int n) if (_partySong(n)?.path case final path?) path];
+    final videos = [for (final s in list.songs) if (s['video'] case final String id) (id: id, title: '${s['title']}', artist: '${s['artist']}')];
+    if (paths.isNotEmpty && await _playlists.create(name, paths) == null) return 'There are too many playlists. Take one out first.';
+    if (videos.isNotEmpty) await _youtube.addList(name, videos);
+    await _party.shared.removeGift(list.id);
+    if (paths.isEmpty && videos.isEmpty) return 'None of those songs are here any more.';
+    return '"$name" is in your ${paths.isEmpty ? 'Tube-oke lists' : videos.isEmpty ? 'playlists' : 'playlists, and its videos in your Tube-oke lists'}.';
+  }
 
   PartySong? _partySong(int n) {
     final s = SongPack.current?.byNumber(n);
@@ -537,6 +556,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                   ],
                 ),
               ),
+              ConstrainedBox(constraints: const BoxConstraints(maxHeight: 220), child: SingleChildScrollView(child: GuestGifts(shared: _party.shared, onTake: _takeList))),
               Expanded(
                 child: lists.isEmpty
                     ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('No playlists yet. Make one here, or use the ⋮ button of a song: Add to a playlist.', key: const Key('karaoke-no-playlists'), textAlign: TextAlign.center, style: theme.textTheme.bodyMedium)))

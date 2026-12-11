@@ -170,6 +170,15 @@ class PartyYoutube {
     await _change((lists) => withYtVideo(lists, ytPartyList, id));
   }
 
+  /// Makes a list of videos, with the names a guest's page has for them.
+  Future<void> addList(String name, List<({String id, String title, String artist})> videos) async {
+    for (final v in videos) {
+      if (known(v.id) == null) _names.note(v.id, v.title, v.artist);
+    }
+    await _names.save();
+    await _change((lists) => videos.fold(lists, (l, v) => withYtVideo(l, name, v.id)));
+  }
+
   /// Takes one out that can not be played.
   Future<void> drop(String id) => _change((lists) {
         final at = lists.where((l) => l.name == ytPartyList).firstOrNull?.videos.indexOf(id) ?? -1;
