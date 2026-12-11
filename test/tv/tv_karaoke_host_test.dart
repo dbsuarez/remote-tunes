@@ -89,6 +89,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     host.hear(ask('kreserve', {'id': '7'}));
     expect(host.waiting.map((s) => s.number), [7]);
+    host.hear({'t': TvFrom.state, 'done': false, 'playing': true});
     host.hear({'t': TvFrom.state, 'done': true});
     await Future<void>.delayed(Duration.zero);
     expect(host.waiting, isEmpty);
@@ -127,6 +128,7 @@ void main() {
     expect(last()['next'], isEmpty);
     host.hear(ask('kreserve', {'id': '7'}));
     expect(last()['next'], ['000007  –  Imagine  –  John Lennon']);
+    host.hear({'t': TvFrom.state, 'done': false, 'playing': true});
     host.hear({'t': TvFrom.state, 'done': true});
     await Future<void>.delayed(Duration.zero);
     expect(last()['now'], '000007  –  Imagine  –  John Lennon');

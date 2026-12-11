@@ -11,31 +11,45 @@ class SpeechSupport(private val activity: Activity, messenger: BinaryMessenger) 
     private var tts: TextToSpeech? = null
     private var ready = false
     private var waiting: String? = null
+    private var answer: ((Boolean) -> Unit)? = null
+    private var failed = false
 
     init {
         channel.setMethodCallHandler { call, result ->
             if (call.method == "say") {
-                say(call.arguments as? String ?: "")
-                result.success(null)
+                say(call.arguments as? String ?: "") { result.success(it) }
             } else {
                 result.notImplemented()
             }
         }
     }
 
-    private fun say(text: String) {
-        if (text.isBlank()) return
+    /** Tells whether there is a voice to say it with. */
+    private fun say(text: String, done: (Boolean) -> Unit) {
+        if (text.isBlank()) return done(true)
         val engine = tts
         if (engine == null) {
             waiting = text
+            answer = done
             tts = TextToSpeech(activity.applicationContext) { status ->
                 ready = status == TextToSpeech.SUCCESS
                 val line = waiting
                 waiting = null
-                if (ready && line != null) tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "announce")
+                val tell = answer
+                answer = null
+                val said = ready && line != null && tts?.speak(line, TextToSpeech.QUEUE_FLUSH, null, "announce") == TextToSpeech.SUCCESS
+                failed = !ready
+                tell?.invoke(said)
             }
         } else if (ready) {
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "announce")
+            done(engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "announce") == TextToSpeech.SUCCESS)
+        } else if (failed) {
+            done(false)
+        } else {
+            // Still getting ready: the newest is what is said.
+            answer?.invoke(true)
+            waiting = text
+            answer = done
         }
     }
 

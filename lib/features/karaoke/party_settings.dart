@@ -254,7 +254,8 @@ class _SettingsState extends State<_Settings> {
             _own('ks-locked', 'Keep playing when the phone is locked', 'Off: the song waits until you come back.', _locked, karaokeWhenLockedKey, (v) => _locked = v),
             _open('ps-name', Icons.badge_rounded, 'Party name', '${rules.partyName}. At the top of the guests\' page and the invitation.', _nameParty),
             _toggle('ps-announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
-            if (rules.announce) _toggle('ps-announce-speak', 'Say it aloud', 'The phone\'s own voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
+            if (rules.announce) _toggle('ps-announce-speak', 'Say it aloud', 'A voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
+            _toggle('ps-tv-sounds', 'Voice and sounds on the TV', 'With a TV, the announcement, the spoken numbers and the score sounds come from it. Off: from this phone.', rules.tvSounds, (v) => rules.tvSounds = v),
             _toggle('ps-countdown', 'Countdown 3-2-1', 'So the singer knows when to start.', rules.countdown, (v) => rules.countdown = v),
             if (rules.countdown) ...[
               _toggle('ps-count-words', 'Count to the first word', 'The 3-2-1 ends when the singing starts. Off: it comes before the music starts.', rules.countToWords, (v) => rules.countToWords = v),

@@ -45,6 +45,8 @@ class TvKaraokeHost {
 
   /// The song was told to play (a `done` that arrives before that belongs to the song before).
   bool _started = false;
+  DateTime _startedAt = DateTime.now();
+  bool _heardIt = false;
 
   PartySong? get now => _now;
   List<PartySong> get waiting => List.unmodifiable(_waiting);
@@ -94,7 +96,13 @@ class TvKaraokeHost {
       return true;
     }
     if (m['t'] == TvFrom.state) {
-      if (_now != null && _started && m['done'] == true) unawaited(_next());
+      if (_now == null || !_started) return false;
+      // Just after it started, "done" may still be said of the song before.
+      if (m['done'] != true) {
+        _heardIt = true;
+      } else if (_heardIt || DateTime.now().difference(_startedAt) > const Duration(seconds: 3)) {
+        unawaited(_next());
+      }
       return false;
     }
     if (m['t'] != TvFrom.ask) return false;
@@ -169,6 +177,8 @@ class TvKaraokeHost {
     }
     if (_closed || _now != song) return;
     _started = true;
+    _heardIt = false;
+    _startedAt = DateTime.now();
     link.send(TvTo.play);
   }
 

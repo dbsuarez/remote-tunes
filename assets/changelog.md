@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.111 — Party sounds on the TV
+
+- **With a TV, its speakers do the talking:** the name of the next singer, the sound of the score, the cheer and the spoken numbers. *Voice and sounds on the TV*, in the party settings, puts them back on the phone. Both the phone and the TV need this version.
+- **Party lock:** the lock button on the party screen makes the phone black and dim, and it takes no touches, while the party goes on. Use it instead of the power button. Hold the button it shows to unlock.
+- Fixed: on the TV, a song could end with a score when it had only just begun.
+
 ## 1.0.110 — Guests share their lists
 
 - **Share my list:** in *Saved*, the sort button's menu. With everyone: the others find it under *Shared*, to pick songs from or to save all of it. Or give it to the host.

@@ -173,6 +173,9 @@ class PartyRules extends ChangeNotifier {
   bool announce = true;
   bool announceSpeak = false;
 
+  /// With a TV, the voice and the sounds after a song come from it (off: from this phone).
+  bool tvSounds = true;
+
   /// What is remembered about the key and the speed a song was sung at: nothing, per song, or per singer.
   KeyMemoryMode keyMemory = KeyMemoryMode.song;
 
@@ -400,6 +403,7 @@ class PartyRules extends ChangeNotifier {
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       announce = p.getBool('${_prefix}announce') ?? announce;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
+      tvSounds = p.getBool('${_prefix}tvSounds') ?? tvSounds;
       keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
@@ -450,6 +454,7 @@ class PartyRules extends ChangeNotifier {
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);
+      await p.setBool('${_prefix}tvSounds', tvSounds);
       await p.setString('${_prefix}keyMemory', keyMemory.name);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setInt('${_prefix}idlePage', idlePage);

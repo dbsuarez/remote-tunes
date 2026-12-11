@@ -228,6 +228,7 @@ class PartyFlow extends ChangeNotifier {
     _advance?.cancel();
     unawaited(_cheerSound?.dispose());
     unawaited(_scoreSound?.dispose());
+    unawaited(_unsaid?.cancel());
     final v = _video;
     _video = null;
     if (v != null) {
@@ -415,7 +416,7 @@ class PartyFlow extends ChangeNotifier {
       final choice = await store.choice();
       if (rules.announce) {
         announcing.value = (singer: who, title: title, artist: song?.artist ?? '');
-        if (rules.announceSpeak) unawaited((speak ?? sayAloud)('Next up: $who, $title'));
+        if (rules.announceSpeak) _announce('Next up: $who, $title');
         await Future<void>.delayed(announceFor);
         if (_gone || !identical(_session, session)) return;
         announcing.value = null;
@@ -468,7 +469,7 @@ class PartyFlow extends ChangeNotifier {
     _tell();
     if (rules.announce) {
       announcing.value = (singer: who, title: title, artist: artist);
-      if (rules.announceSpeak) unawaited((speak ?? sayAloud)('Next up: $who, $title'));
+      if (rules.announceSpeak) _announce('Next up: $who, $title');
       await Future<void>.delayed(announceFor);
       if (_gone || run != _run) return;
       announcing.value = null;
@@ -624,6 +625,35 @@ class PartyFlow extends ChangeNotifier {
     }
   }
 
+  /// The TV, when the voice and the sounds are to come from it.
+  TvKaraokeEngine? get _tvSounds {
+    final t = tv();
+    return rules.tvSounds && t != null && t.makesSounds ? t : null;
+  }
+
+  /// Says it on the TV, or here.
+  void _announce(String text) {
+    final here = speak ?? sayAloud;
+    final t = _tvSounds;
+    if (t == null) return unawaited(here(text));
+    // A TV without a voice says so: then it is said here.
+    unawaited(_unsaid?.cancel());
+    _unsaid = t.unsaid.listen((x) {
+      if (!_gone && x == text) unawaited(here(x));
+    });
+    t.say(text);
+  }
+
+  StreamSubscription<String>? _unsaid;
+
+  void _sound(ScoreSound sound, Future<void> Function()? own) {
+    final t = _tvSounds;
+    if (t == null) return unawaited((own ?? sound.play)());
+    unawaited(sound.path().then((path) async {
+      if (path != null && !_gone && _result != null) await t.playSound(path);
+    }));
+  }
+
   /// The score card shows (with its sound), and the wait for the next song starts.
   void _reveal(SongResult? result) {
     _revealTimer?.cancel();
@@ -632,11 +662,11 @@ class PartyFlow extends ChangeNotifier {
     _result = result;
     onMoment(PartyMoment.score);
     _tell();
-    if (result != null) unawaited((playScore ?? (_scoreSound ??= ScoreSound()).play)());
+    if (result != null) _sound(_scoreSound ??= ScoreSound(), playScore);
     _cheerTimer?.cancel();
     // A good score is cheered once the number has counted up.
     if (result != null && result.score >= 80) {
-      _cheerTimer = Timer(cheerAfter, () => unawaited((playCheer ?? (_cheerSound ??= ScoreSound(source: cheerSounds)).play)()));
+      _cheerTimer = Timer(cheerAfter, () => _sound(_cheerSound ??= ScoreSound(source: cheerSounds), playCheer));
     }
     _advance?.cancel();
     _advance = Timer(
@@ -652,6 +682,7 @@ class PartyFlow extends ChangeNotifier {
     _cheerTimer?.cancel();
     unawaited(_scoreSound?.stop());
     unawaited(_cheerSound?.stop());
+    if (_tvSounds case final t?) t.hush();
     final waiting = reservations.next;
     if (waiting != null) {
       await start(waiting);

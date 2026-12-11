@@ -128,6 +128,9 @@ class TvDisplayServer {
     this.tokens,
     this.onTokens,
     this.castPlayer,
+    this.say,
+    this.playSound,
+    this.hush,
     this.onSkin,
     this.logOf,
     TvLog? log,
@@ -176,6 +179,11 @@ class TvDisplayServer {
 
   /// Plays the music the phone casts (null: the TV only does karaoke).
   final CastPlayer? castPlayer;
+
+  /// Says a text aloud (false: there is no voice here), plays the sound at an address, and stops it. Null: the phone does it.
+  final Future<bool> Function(String text)? say;
+  final Future<void> Function(String url)? playSound;
+  final Future<void> Function()? hush;
 
   /// Told when the phone sends its colours, to keep them for the next run.
   final void Function(Skin skin)? onSkin;
@@ -265,7 +273,7 @@ class TvDisplayServer {
           final kept = same && (display.file != null || display.cast != null);
           _token = give;
           await _replacePhone(channel, (m['name'] as String?) ?? 'A phone');
-          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, 'holds': true, 'kept': kept, if (_heard != null) 'heard': _heard}));
+          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, 'holds': true, if (say != null && playSound != null) 'sounds': true, 'kept': kept, if (_heard != null) 'heard': _heard}));
           return;
         }
         if (!identical(_phone, channel)) return;
@@ -321,6 +329,7 @@ class TvDisplayServer {
     _token = null;
     _heard = null;
     display.away = false;
+    unawaited(hush?.call());
     try {
       await engine.stop();
     } catch (e) {
@@ -475,6 +484,12 @@ class TvDisplayServer {
           display.changed();
         case TvTo.bgv:
           unawaited(_background(m, remote));
+        case TvTo.say:
+          unawaited(_sayIt((m['text'] as String?) ?? ''));
+        case TvTo.sound:
+          if (m['path'] is String) unawaited(playSound?.call('${_base(remote, m['port'])}${m['path']}?k=${m['key']}'));
+        case TvTo.hush:
+          unawaited(hush?.call());
         case TvTo.logAsk:
           await _giveLog(asked: true);
         case TvTo.logSaved:
@@ -491,6 +506,13 @@ class TvDisplayServer {
     } catch (e) {
       _report('The TV could not do that ($e).');
     }
+  }
+
+  Future<void> _sayIt(String text) async {
+    final said = await say?.call(text) ?? false;
+    if (said) return;
+    log.add('no voice here to say the announcement with');
+    _send(tvEncode(TvFrom.unsaid, {'text': text}));
   }
 
   /// Where the phone's files are.

@@ -36,6 +36,9 @@ class TvTo {
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
   static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, t, a (the number being typed and its song): what the party stage shows between songs, shown over the TV's screen
+  static const say = 'say'; // text: said aloud by the TV's own voice (answered with `unsaid` when it has none)
+  static const sound = 'sound'; // path, port, key: a sound of the phone (after a song) to play
+  static const hush = 'hush'; // that sound stops
   static const logAsk = 'logAsk'; // the phone wants the TV's log (answered with `log`)
   static const logSaved = 'logSaved'; // ok, message: what became of the log the TV sent
   static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again
@@ -44,13 +47,14 @@ class TvTo {
 /// TV to phone.
 class TvFrom {
   TvFrom._();
-  static const welcome = 'welcome'; // token, tv, holds (waits for a phone whose line broke), kept (still has what it was playing), heard (the `serial` of the last change it heard)
+  static const welcome = 'welcome'; // token, tv, holds (waits for a phone whose line broke), kept (still has what it was playing), heard (the `serial` of the last change it heard), sounds (it can do `say` and `sound`)
   static const bye = 'bye'; // the TV ends it on purpose: do not come back
   static const denied = 'denied'; // why
   static const loaded = 'loaded';
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
   static const yt = 'yt'; // id, on, at (seconds), over, problem, code | id, stopped (Stop on the remote): how a party's video goes
+  static const unsaid = 'unsaid'; // text: the TV has no voice to say it with
   static const log = 'log'; // name, version, system, lines, playback: the TV's log; asked: the phone asked for it (else the person pressed Send log on the TV)
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
   // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.

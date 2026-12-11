@@ -160,6 +160,12 @@ class TvLink implements CastLink {
     return link;
   }
 
+  /// The line is broken just now, and is tried again.
+  bool get isDown => _down;
+
+  /// This TV can say a text and play a sound of the phone.
+  bool get makesSounds => _channel.welcome['sounds'] == true;
+
   void _listen(_Line line) {
     line.listen(
       (m) {

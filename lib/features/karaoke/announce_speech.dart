@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 
 const _speech = MethodChannel('remotetunes/speech');
 
-Future<void> sayAloud(String text) async {
+/// False: there is no voice here.
+Future<bool> sayAloud(String text) async {
   try {
-    await _speech.invokeMethod<void>('say', text);
+    return await _speech.invokeMethod<bool>('say', text) ?? false;
   } catch (_) {
     // No voice here: the announcement is only shown.
+    return false;
   }
 }

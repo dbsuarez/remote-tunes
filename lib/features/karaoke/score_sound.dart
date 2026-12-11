@@ -83,14 +83,23 @@ class ScoreSound {
   final SoundFolder _source;
   AudioPlayer? _player;
 
-  Future<void> play() async => playFile(_source.pathFor(await _source.chosen()));
+  Future<void> play() async => playFile(await path());
+
+  /// The file it plays (null: none).
+  Future<String?> path() async => _source.pathFor(await _source.chosen());
 
   Future<void> playFile(String? path) async {
-    if (path == null) return;
+    if (path != null) await _start((p) => p.setFilePath(path));
+  }
+
+  /// Plays the sound at an address (a TV plays the phone's).
+  Future<void> playUrl(String url) => _start((p) => p.setUrl(url));
+
+  Future<void> _start(Future<void> Function(AudioPlayer player) open) async {
     try {
       final player = _player ??= AudioPlayer();
       await player.stop();
-      await player.setFilePath(path);
+      await open(player);
       unawaited(player.play());
     } catch (_) {
       // No sound is better than a score that does not show.

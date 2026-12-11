@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network_addresses.dart';
 import '../../core/screen_awake.dart';
+import '../karaoke/announce_speech.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/lyric_stage.dart';
 import '../controller/discovery.dart';
@@ -22,6 +23,7 @@ import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_stage.dart' show PartyStroked;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
+import '../karaoke/score_sound.dart';
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
@@ -85,6 +87,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
 
   TvDisplay get _display => _server.display;
 
+  /// The sound after a song.
+  final _sound = ScoreSound();
+
   @override
   void initState() {
     super.initState();
@@ -102,6 +107,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         store: SoundfontStore(),
         // For music cast from a phone.
         castPlayer: JustAudioCastPlayer(),
+        say: sayAloud,
+        playSound: _sound.playUrl,
+        hush: _sound.stop,
         name: widget.name,
         logOf: () => tvLogPayload(widget.name),
         tokens: _tokens,
@@ -137,6 +145,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     _display.removeListener(_changed);
     _keys.dispose();
     _playFocus.dispose();
+    unawaited(_sound.dispose());
     if (!_awake.isCompleted) _awake.complete();
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

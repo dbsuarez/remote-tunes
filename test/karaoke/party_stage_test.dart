@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/key_memory.dart';
@@ -520,6 +521,41 @@ void main() {
     await settle(tester, rounds: 8);
     expect(rules.singerNow, 'Ana', reason: 'the next one is sung, nothing was scored for the stopped one');
     expect(res.isEmpty, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('the party lock: black and dim, only holding its button unlocks, and the party goes on', (tester) async {
+    final dims = <double?>[];
+    ScreenDim.apply = (v) async => dims.add(v);
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-lock')));
+    await ui(tester);
+    expect(find.byKey(const Key('party-lock-screen')), findsOneWidget);
+    expect(dims, [0.01]);
+
+    // Back and a tap do not unlock.
+    await tester.binding.handlePopRoute();
+    await tester.tap(find.byKey(const Key('party-unlock')));
+    await ui(tester);
+    expect(find.byKey(const Key('party-lock-screen')), findsOneWidget);
+
+    // The button goes; the song a guest reserves meanwhile is sung.
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byKey(const Key('party-unlock')), findsNothing);
+    res.reserve(songs[1].path, by: 'Ana');
+    await settle(tester);
+    expect(rules.singerNow, 'Ana');
+
+    // Touched, it is there again; held, the party is back.
+    await tester.tapAt(const Offset(100, 100));
+    await ui(tester);
+    final hold = await tester.startGesture(tester.getCenter(find.byKey(const Key('party-unlock'))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1600));
+    await hold.up();
+    await ui(tester);
+    expect(find.byKey(const Key('party-lock-screen')), findsNothing);
+    expect(dims, [0.01, null]);
     await finish(tester);
   });
 

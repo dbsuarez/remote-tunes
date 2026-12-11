@@ -105,6 +105,33 @@ class TvKaraokeEngine implements KaraokeEngine {
     _tell(TvTo.ytStop);
   }
 
+  /// The TV can say a text and play a sound itself (false: an older version, or it is gone).
+  bool get makesSounds => !isLost && !link.isDown && link.makesSounds;
+
+  final _unsaid = StreamController<String>.broadcast();
+
+  /// What the TV was asked to say and could not.
+  Stream<String> get unsaid => _unsaid.stream;
+
+  /// The TV says [text] aloud.
+  void say(String text) => _tell(TvTo.say, {'text': text});
+
+  /// The TV plays the sound at [path] on this phone.
+  Future<void> playSound(String path) async {
+    if (_released) return;
+    try {
+      final files = _files ??= CastFileServer(null);
+      await files.start();
+      _tell(TvTo.sound, files.bgvAt(path));
+    } catch (e) {
+      logProblem('sending a sound', e);
+    }
+    if (_released) await _files?.stop();
+  }
+
+  /// That sound stops.
+  void hush() => _tell(TvTo.hush);
+
   /// What the person pressed on the TV's remote that the phone must do (`TvFrom.ask`: next, previous, tempoUp, tempoDown, keyUp, keyDown).
   Stream<String> get asks => _asks.stream;
 
@@ -150,9 +177,18 @@ class TvKaraokeEngine implements KaraokeEngine {
   static Future<TvKaraokeEngine> connect(String host, int port, {required String phoneName, String? pin, String? token}) async =>
       TvKaraokeEngine(await TvLink.connect(host, port, phoneName: phoneName, pin: pin, token: token));
 
+  /// Since when the new song is loaded, while the TV has not said anything of it yet.
+  DateTime? _newSong;
+
   void _hear(Map<String, Object?> m) {
     switch (m['t']) {
       case TvFrom.state:
+        // Of the song before: it is not the end of the new one. (A TV that calls the new one done for seconds means it.)
+        if (_loading != null) return;
+        if (_newSong case final since?) {
+          if (m['done'] == true && DateTime.now().difference(since) < const Duration(seconds: 3)) return;
+          _newSong = null;
+        }
         // Paused with the TV's own remote: after a break it must not start by itself. What was just pressed here goes first.
         if (DateTime.now().difference(_pressed) > const Duration(seconds: 45)) _wantPlaying = m['playing'] == true;
         _state = KaraokeState(playing: m['playing'] == true, done: m['done'] == true, tick: (m['tick'] as num?)?.toInt() ?? 0, totalTicks: (m['total'] as num?)?.toInt() ?? 0);
@@ -165,8 +201,14 @@ class TvKaraokeEngine implements KaraokeEngine {
         if (m['at'] is num) _yt = {...yt, 'at': m['at'], 'paused': m['on'] == false};
         _videos.add(m);
       case TvFrom.loaded:
-        _loading?.complete();
+        if (_loading case final c?) {
+          _state = const KaraokeState();
+          _newSong = DateTime.now();
+          c.complete();
+        }
         _loading = null;
+      case TvFrom.unsaid:
+        if (m['text'] case final String text) _unsaid.add(text);
       case TvFrom.error:
         final c = _loading;
         if (c != null && !c.isCompleted) c.completeError(KaraokeException((m['message'] as String?) ?? 'The TV could not play that.'));
@@ -201,7 +243,19 @@ class TvKaraokeEngine implements KaraokeEngine {
     final shown = await look().catchError((Object _) => const <String, Object?>{});
     _about = {if (about.title.isNotEmpty) 'title': about.title, if (about.artist.isNotEmpty) 'artist': about.artist, 'look': shown};
     _tell(TvTo.load, {'bytes': base64.encode(midi), ..._about});
-    await wait.future.timeout(const Duration(seconds: 30), onTimeout: () => throw const KaraokeException('The TV did not answer.'));
+    try {
+      while (true) {
+        try {
+          await wait.future.timeout(const Duration(seconds: 30));
+          return;
+        } on TimeoutException {
+          // With the line broken it is sent again once the TV is back, or the TV is lost.
+          if (!link.isDown) throw const KaraokeException('The TV did not answer.');
+        }
+      }
+    } finally {
+      if (identical(_loading, wait)) _loading = null;
+    }
   }
 
   @override
@@ -257,5 +311,6 @@ class TvKaraokeEngine implements KaraokeEngine {
     await _files?.stop();
     await _asks.close();
     await _videos.close();
+    await _unsaid.close();
   }
 }

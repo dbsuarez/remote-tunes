@@ -20,7 +20,7 @@ class CastFileServer implements CastSource {
   final PlayerLibrary? library;
   HttpServer? _http;
 
-  /// The background videos handed out, by the number in their address (only these can be asked for).
+  /// The background videos (and sounds) handed out, by the number in their address (only these can be asked for).
   final _videos = <String>[];
 
   /// What the TV must give with each request.
@@ -63,7 +63,7 @@ class CastFileServer implements CastSource {
     if (id == null) return Response.notFound('No such song.');
     if (segs[1] == 'bgv') {
       if (id < 0 || id >= _videos.length) return Response.notFound('No such video.');
-      return audioFileResponse(request, File(_videos[id]), type: videoTypeOf(_videos[id]));
+      return audioFileResponse(request, File(_videos[id]), type: const ['mp3', 'wav', 'ogg', 'm4a'].contains(_videos[id].split('.').last.toLowerCase()) ? null : videoTypeOf(_videos[id]));
     }
     if (segs[1] == 'art') {
       final bytes = await library?.artThumbnail(id, size: 600);

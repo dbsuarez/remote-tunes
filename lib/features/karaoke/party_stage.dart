@@ -24,6 +24,7 @@ import 'lyric_stage.dart';
 import 'party_flow.dart';
 import 'party_invite.dart';
 import 'direct_connect.dart';
+import 'party_lock.dart';
 import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
@@ -584,8 +585,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         : typed;
     // Unless asked for always, the number is said only while there is no song playing or queued (it would talk over the song).
     if (_rules.speakNumbers && (_rules.speakAlways || _quiet)) {
-      final say = widget.speakDigit ?? (_voice ??= VoiceNumbers()).speak;
-      say(d);
+      final voice = _voice ??= VoiceNumbers();
+      final tv = _tv.engine;
+      final file = _rules.tvSounds && tv != null && tv.makesSounds ? voice.fileFor(d) : null;
+      if (file != null) {
+        unawaited(tv!.playSound(file));
+      } else {
+        (widget.speakDigit ?? voice.speak)(d);
+      }
     }
   }
 
@@ -1048,6 +1055,16 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               if (_left) _side = _Side.none;
             }),
           ),
+        if (showButtons && !_left) ...[
+          const SizedBox(width: 8),
+          _round(
+            k: const Key('party-lock'),
+            icon: Icons.lock_outline_rounded,
+            tooltip: 'Party lock',
+            // With no TV the phone plays the videos itself: they go on being drawn.
+            onTap: () => unawaited(PartyLock.show(context, seeThrough: _tv.engine == null)),
+          ),
+        ],
         if (singing && song != null) ...[
           const SizedBox(width: 8),
           _reservedBadge(),
