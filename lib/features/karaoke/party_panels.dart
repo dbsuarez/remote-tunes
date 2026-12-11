@@ -784,13 +784,16 @@ class PartyKeypadPanel extends StatelessWidget {
 // ---------------------------------------------------------------------------------------------------------------------
 
 class PartyJoinPanel extends StatefulWidget {
-  const PartyJoinPanel({super.key, required this.server, required this.hostName, this.locked = false, this.port = 8080});
+  const PartyJoinPanel({super.key, required this.server, required this.hostName, this.name = PartyRules.partyDefault, this.locked = false, this.port = 8080});
 
   /// Nobody new can join.
   final bool locked;
 
   final PartyServer server;
   final String hostName;
+
+  /// What the party is called.
+  final String name;
 
   /// The port wanted first (a test asks for any).
   final int port;
@@ -827,7 +830,7 @@ class _PartyJoinPanelState extends State<PartyJoinPanel> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Flexible(child: FittedBox(child: Text('JOIN KARAOKE', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 2)))),
+                          Flexible(child: FittedBox(child: Text('JOIN ${widget.name.toUpperCase()}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 2)))),
                           const DirectConnectButton(),
                         ],
                       ),

@@ -252,6 +252,7 @@ class _SettingsState extends State<_Settings> {
         SettingsTab.party => [
             _own('ks-start-party', 'Start on Party Mode', 'Opening Karaoke goes straight to the party screen. Off: the list of songs.', _startParty, karaokeStartPartyKey, (v) => _startParty = v),
             _own('ks-locked', 'Keep playing when the phone is locked', 'Off: the song waits until you come back.', _locked, karaokeWhenLockedKey, (v) => _locked = v),
+            _open('ps-name', Icons.badge_rounded, 'Party name', '${rules.partyName}. At the top of the guests\' page and the invitation.', _nameParty),
             _toggle('ps-announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
             if (rules.announce) _toggle('ps-announce-speak', 'Say it aloud', 'The phone\'s own voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
             _toggle('ps-countdown', 'Countdown 3-2-1', 'So the singer knows when to start.', rules.countdown, (v) => rules.countdown = v),
@@ -325,6 +326,7 @@ class _SettingsState extends State<_Settings> {
             _toggle('ps-dups', 'Prevent duplicates', 'A singer cannot reserve the same song twice.', rules.preventDuplicates, (v) => rules.preventDuplicates = v),
             _toggle('ps-first', 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             _toggle('ps-remove', 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
+            _toggle('ps-guest-stop', 'Guests can stop their own turn', 'Whoever sings can stop the song on their phone; the next one plays.', rules.guestsStop, (v) => rules.guestsStop = v),
             _toggle('ps-youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube: a link, or a search.', rules.youtube, (v) => rules.youtube = v),
             _chips('ps-youtube-keep', 'Keep YouTube songs', 'In your Tube-oke list "Party songs", each one once, to choose from next time.', rules.youtubeKeep, const [(YoutubeKeep.sung, 'sung', 'When sung'), (YoutubeKeep.reserved, 'reserved', 'When reserved'), (YoutubeKeep.none, 'none', 'Never')], (v) => rules.youtubeKeep = v),
             _open('ps-youtube-key', Icons.key_rounded, 'YouTube key', 'To search YouTube from the party. Links work without it.', () async {
@@ -384,6 +386,39 @@ class _SettingsState extends State<_Settings> {
             _open('ks-cheer-sound', Icons.celebration_outlined, 'Cheer sound', 'After a score of 80 or more. $_cheerLabel', _pickCheerSound),
           ],
       };
+
+  Future<void> _nameParty() async {
+    var name = rules.partyName == PartyRules.partyDefault ? '' : rules.partyName;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: AlertDialog(
+          title: const Text('Party name'),
+          content: SizedBox(
+            width: 320,
+            child: TextFormField(
+              key: const Key('ps-name-field'),
+              initialValue: name,
+              autofocus: true,
+              maxLength: 30,
+              decoration: const InputDecoration(hintText: PartyRules.partyDefault),
+              onChanged: (v) => name = v,
+              onFieldSubmitted: (_) => Navigator.pop(ctx, true),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL')),
+            TextButton(key: const Key('ps-name-ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('OK')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    rules.partyName = name.trim().isEmpty ? PartyRules.partyDefault : name.trim();
+    rules.changed();
+    if (mounted) setState(() {});
+  }
 
   Future<void> _include(Future<void> change) async {
     await change;

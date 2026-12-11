@@ -86,6 +86,11 @@ class PartyRules extends ChangeNotifier {
   /// The name the host's songs go under ("Singing as ...").
   String hostName = hostDefault;
 
+  static const partyDefault = 'Karaoke';
+
+  /// What the party is called, at the top of the guests' page and of the invitation.
+  String partyName = partyDefault;
+
   QueueMode _mode = QueueMode.fair;
   QueueMode get mode => _mode;
 
@@ -112,6 +117,9 @@ class PartyRules extends ChangeNotifier {
 
   /// Guests can take their own waiting songs out.
   bool guestsRemove = true;
+
+  /// The guest who sings can stop the song.
+  bool guestsStop = true;
 
   /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
   int hideButtons = 5;
@@ -373,6 +381,7 @@ class PartyRules extends ChangeNotifier {
       countBreaks = p.getBool('${_prefix}countBreaks') ?? countBreaks;
       speakAlways = p.getBool('${_prefix}speakAlways') ?? speakAlways;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
+      guestsStop = p.getBool('${_prefix}guestStop') ?? guestsStop;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
@@ -399,6 +408,8 @@ class PartyRules extends ChangeNotifier {
       bgvEvery = p.getInt('${_prefix}bgv_every') ?? bgvEvery;
       final host = p.getString('${_prefix}host');
       if (host != null && host.trim().isNotEmpty) hostName = host;
+      final party = p.getString('${_prefix}name')?.trim() ?? '';
+      partyName = party.isEmpty ? partyDefault : party;
       reservations.setFair(_mode == QueueMode.fair);
       notifyListeners();
     } catch (_) {}
@@ -418,6 +429,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}countBreaks', countBreaks);
       await p.setBool('${_prefix}speakAlways', speakAlways);
       await p.setBool('${_prefix}remove', guestsRemove);
+      await p.setBool('${_prefix}guestStop', guestsStop);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);
@@ -438,6 +450,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}bgv', bgvRotate);
       await p.setInt('${_prefix}bgv_every', bgvEvery);
       await p.setString('${_prefix}host', hostName);
+      await p.setString('${_prefix}name', partyName);
     } catch (_) {}
   }
 

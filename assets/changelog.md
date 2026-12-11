@@ -3,6 +3,14 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.107 — A star for YouTube songs
+
+- **Guests can save YouTube songs too:** each video has a star now, and goes into the *Saved* tab with the other songs. Saved videos work at other parties that take YouTube songs.
+- **More room for song titles:** *Reserve* is a **+** now, and the star is smaller.
+- **The guest page has two halves:** *Overview* (who sings now, the score to give, what is coming up) and *Songs* (search, songbook, saved, YouTube). The buttons are at the bottom; the song being sung stays in the heading.
+- **Name your party:** *Party name* in the party settings shows at the top of the guests' page and the invitation.
+- **Stop my turn:** the guest who is singing can stop their song from their phone, and the next one plays. It can be switched off in the party settings, *Queue*.
+
 ## 1.0.106 — Guests can sort their saved songs
 
 - **Sort your saved songs:** one button on the guest page's *Saved* tab opens a menu: title A–Z (how it starts), artist A–Z, recently added, most reserved, or a shuffle. The phone remembers the choice.

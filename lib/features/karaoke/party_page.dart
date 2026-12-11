@@ -6,7 +6,7 @@ const partyPage = r'''<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Karaoke</title>
 <style>
   :root { color-scheme: dark; --bg:#10161b; --card:#1a232b; --ink:#eef3f6; --dim:#8da0ad; --accent:#2ec4b6; --warn:#ff6b6b; }
@@ -16,7 +16,7 @@ const partyPage = r'''<!DOCTYPE html>
   header { padding:14px 16px; background:var(--card); position:sticky; top:0; z-index:2; }
   h1 { margin:0; font-size:18px; }
   .sub { color:var(--dim); font-size:13px; margin-top:2px; }
-  main { padding:12px 16px 80px; max-width:560px; margin:0 auto; }
+  main { padding:12px 16px 130px; max-width:560px; margin:0 auto; }
   input { width:100%; padding:12px 14px; border-radius:12px; border:1px solid #2b3945; background:#0d1216; color:var(--ink); font-size:16px; }
   button { border:0; border-radius:10px; padding:10px 14px; background:var(--accent); color:#04201d; font-weight:700; font-size:15px; }
   button.ghost { background:transparent; color:var(--dim); border:1px solid #2b3945; }
@@ -27,15 +27,26 @@ const partyPage = r'''<!DOCTYPE html>
   .num { color:var(--accent); font-variant-numeric: tabular-nums; font-size:13px; }
   .now { background:var(--card); border-radius:14px; padding:12px 14px; margin:12px 0; }
   .now small { color:var(--dim); display:block; }
+  #mine { margin-top:10px; }
+  #stopask small { margin-bottom:8px; }
+  #stopyes { background:var(--warn); color:#2b0505; }
   .msg { color:var(--warn); min-height:20px; margin:8px 0; font-size:14px; }
   .msg.ok { color:var(--accent); }
-  .toast { position:fixed; left:12px; right:12px; bottom:16px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:14px; background:#3a1d1d; color:#ffd2cc; border:1px solid #7a3a34; font-size:16px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.5); z-index:5; }
+  .toast { position:fixed; left:12px; right:12px; bottom:84px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:14px; background:#3a1d1d; color:#ffd2cc; border:1px solid #7a3a34; font-size:16px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.5); z-index:5; }
   .toast.ok { background:#10372f; color:#baf5e8; border-color:#1f6f5e; }
   .yt { display:flex; gap:8px; margin:8px 0; }
   .yt > * { flex:1; text-align:center; }
   a.go { border-radius:10px; padding:10px 14px; background:#ff4040; color:#fff; font-weight:700; font-size:15px; text-decoration:none; }
   .row img { width:80px; height:45px; object-fit:cover; border-radius:8px; background:#202c35; flex:none; }
-  button.star { font-size:24px; line-height:1; padding:6px 10px; }
+  /* A video's name is long and its picture takes room: two lines for it. */
+  .row.video { gap:8px; }
+  .row.video img { width:64px; height:36px; }
+  .row.video .t b { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; font-size:14px; }
+  /* Small buttons of a song: a star to save it, a plus to reserve it. */
+  .row button.star, .row button.add { width:42px; height:42px; padding:0; flex:none; line-height:1; }
+  button.star { font-size:17px; }
+  button.add { font-size:24px; }
+  button.add.done { font-size:18px; }
   button.star.on { color:#ffd43b; border-color:#ffd43b; background:rgba(255,212,59,.16); }
   .favbar { display:flex; align-items:center; justify-content:space-between; gap:10px; position:relative; margin:10px 0 2px; }
   .menu { position:absolute; right:0; top:100%; margin-top:6px; min-width:220px; padding:6px; border-radius:14px; background:#22303a; border:1px solid #34444f; box-shadow:0 10px 30px rgba(0,0,0,.6); z-index:4; }
@@ -45,13 +56,19 @@ const partyPage = r'''<!DOCTYPE html>
   .menu button.on::before { content:'✓'; }
   button.done { background:#1f6f5e; color:#baf5e8; }
   button:disabled { opacity:.7; }
+  /* The two halves of the page, at the bottom where the thumb is. */
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:3; display:flex; background:var(--card); border-top:1px solid #2b3945; padding-bottom:env(safe-area-inset-bottom); }
+  nav button { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:9px 0 11px; border-radius:0; background:transparent; color:var(--dim); font-size:13px; }
+  nav button.on { color:var(--accent); }
+  nav svg, #maintabs svg { width:24px; height:24px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  nav .badge { display:inline-block; min-width:18px; margin-left:6px; padding:1px 5px; border-radius:9px; background:#2b3945; color:var(--ink); font-size:12px; }
+  nav .badge.hot { background:#ffd43b; color:#2b2300; }
   .tabs { display:flex; gap:8px; margin:10px 0; }
   .tabs button { flex:1; background:var(--card); color:var(--dim); }
   .tabs button.on { background:var(--accent); color:#04201d; }
   /* Icons only; the open one also says its name, as a phone has no pointer to hover for a tooltip. */
   #maintabs button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:10px; }
   #maintabs button.on { flex:2; }
-  #maintabs svg { width:24px; height:24px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   #maintabs button:not(.on) span { display:none; }
   #letters { display:flex; gap:6px; overflow-x:auto; padding:8px 0; }
   #letters button { padding:8px 12px; min-width:40px; background:var(--card); color:var(--ink); }
@@ -65,7 +82,7 @@ const partyPage = r'''<!DOCTYPE html>
 </style>
 </head>
 <body>
-<header><h1>Karaoke</h1><div class="sub" id="sub">Join and pick your songs</div><div class="alert" id="alert" role="alert" hidden></div></header>
+<header><h1 id="party">Karaoke</h1><div class="sub" id="sub">Join and pick your songs</div><div class="alert" id="alert" role="alert" hidden></div></header>
 <main>
   <section id="join">
     <p>Your name, so everyone knows whose song is next.</p>
@@ -74,7 +91,12 @@ const partyPage = r'''<!DOCTYPE html>
     <div class="msg" id="joinmsg"></div>
   </section>
   <section id="app" hidden>
-    <div class="now" id="now"></div>
+   <div id="overview" hidden>
+    <div class="now"><div id="now"></div>
+      <div id="mine" hidden><button class="ghost" id="stop">Stop my turn</button>
+        <div id="stopask" hidden><small>The next song will play. There is no score for this one.</small><button id="stopyes">Yes, stop</button> <button class="ghost" id="stopno">Keep singing</button></div>
+      </div>
+    </div>
     <div id="reportbox" hidden><button class="ghost" id="report">Something wrong with this song?</button></div>
     <div class="now" id="reasons" hidden><small>What is wrong?</small><div id="reasonlist"></div></div>
     <div class="now" id="vote" hidden>
@@ -84,6 +106,10 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="msg ok" id="votemsg"></div>
     </div>
     <div class="now" id="last" hidden></div>
+    <h2>Coming up</h2>
+    <div id="queue"></div>
+   </div>
+   <div id="songs">
     <div class="tabs" id="maintabs"><button id="tab-search" title="Search" aria-label="Search" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button><button id="tab-book" title="Songbook" aria-label="Songbook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C10 4.5 6.500 4 3 4v14.500c3.500 0 7 .5 9 2 2-1.500 5.500-2 9-2V4c-3.500 0-7 .5-9 2zM12 6v14.500"/></svg><span>Songbook</span></button><button id="tab-fav" title="Saved" aria-label="Saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L12 17.300 6.400 20.200l1.100-6.200L3 9.600l6.200-.9z"/></svg><span>Saved</span></button><button id="tab-yt" title="YouTube" aria-label="YouTube" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="5" width="19" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><span>YouTube</span></button></div>
     <div id="searchbox"><input id="q" placeholder="Search a title, an artist or a number" type="search"></div>
     <div id="bookbox" hidden>
@@ -105,8 +131,11 @@ const partyPage = r'''<!DOCTYPE html>
     </div>
     <div id="ytrows" hidden></div>
     <div class="pager" id="pager" hidden><button id="prev">Previous</button><span id="pageinfo"></span><button id="next">Next</button></div>
-    <h2>Coming up</h2>
-    <div id="queue"></div>
+   </div>
+   <nav>
+    <button id="nav-overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9"/></svg><span>Overview<b class="badge" id="badge" hidden></b></span></button>
+    <button id="nav-songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><span>Songs</span></button>
+   </nav>
   </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -153,34 +182,62 @@ const partyPage = r'''<!DOCTYPE html>
   }
   function pad(n) { return String(n).padStart(6, '0'); }
 
+  // The two halves: what is going on, and the songs. Each keeps its place when the other is looked at.
+  var part = 'songs', places = { overview: 0, songs: 0 }, who = '';
+  function half(which) {
+    if (which !== part) { places[part] = window.scrollY; }
+    var same = which === part; part = which;
+    $('overview').hidden = which !== 'overview'; $('songs').hidden = which !== 'songs';
+    $('nav-overview').className = which === 'overview' ? 'on' : ''; $('nav-songs').className = which === 'songs' ? 'on' : '';
+    window.scrollTo(0, same ? 0 : places[which]);
+    try { sessionStorage.setItem('party-half', which); } catch (e) {}
+  }
+  $('nav-overview').onclick = function () { half('overview'); };
+  $('nav-songs').onclick = function () { half('songs'); };
+  try { half(sessionStorage.getItem('party-half') === 'overview' ? 'overview' : 'songs'); } catch (e) { half('songs'); }
+
   function show(joined) { $('join').hidden = joined; $('app').hidden = !joined; }
 
   $('go').onclick = function () {
     var name = $('name').value.trim();
     if (!name) { $('joinmsg').textContent = 'Type your name first.'; return; }
     api('join', { name: name }).then(function (j) {
-      if (j.token) { token = j.token; localStorage.setItem('party-token-' + room, token); $('sub').textContent = 'Singing as ' + j.name; show(true); refresh(); }
+      if (j.token) { token = j.token; localStorage.setItem('party-token-' + room, token); who = j.name; $('sub').textContent = 'Singing as ' + who; show(true); refresh(); }
       else { $('joinmsg').textContent = j.error || 'Could not join.'; }
     }).catch(function () { $('joinmsg').textContent = 'The host cannot be reached.'; });
   };
 
   // How a song is named to the host: by its number, or by its video.
   function ref(s, more) { var r = more || {}; r.token = token; if (s.video) r.video = s.video; else r.number = s.number; return r; }
-  function reserve(s, btn) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Reserving…'; }
+  // The Reserve button is a plus: dots while it is sent, a tick when it is done.
+  function addLook(btn, look) {
+    if (!btn) return;
+    btn.disabled = look !== ''; btn.className = 'add' + (look === 'done' ? ' done' : '');
+    btn.textContent = look === 'busy' ? '…' : look === 'done' ? '✓' : '+';
+    btn.title = look === 'busy' ? 'Reserving…' : look === 'done' ? 'Reserved' : 'Reserve'; btn.setAttribute('aria-label', btn.title);
+  }
+  function reserve(s, btn, again) {
+    addLook(btn, 'busy');
     api('reserve', ref(s)).then(function (j) {
+      // A video saved at another party: this host is told of it first.
+      if (j.status === 404 && s.video && !again) {
+        return api('ytlink', { token: token, url: 'https://www.youtube.com/watch?v=' + s.video }).then(function (l) {
+          if (l.error) { say(l.error); addLook(btn, ''); return; }
+          return reserve(s, btn, true);
+        });
+      }
       if (j.ok) {
         countFav(s);
         say('Reserved: ' + j.title + (j.position === 1 ? ' (next)' : ' (number ' + j.position + ')'), true);
-        if (btn) { btn.textContent = 'Reserved ✓'; btn.className = 'done'; setTimeout(function () { btn.disabled = false; btn.textContent = 'Reserve'; btn.className = ''; }, 4000); }
+        addLook(btn, 'done'); setTimeout(function () { addLook(btn, ''); }, 4000);
         refresh();
       } else {
         say(j.error || 'Could not reserve.');
-        if (btn) { btn.disabled = false; btn.textContent = 'Reserve'; }
+        addLook(btn, '');
       }
     }).catch(function () {
       say('The host cannot be reached. Try again.');
-      if (btn) { btn.disabled = false; btn.textContent = 'Reserve'; }
+      addLook(btn, '');
     });
   }
   function remove(s) { api('remove', ref(s)).then(function () { refresh(); }); }
@@ -194,19 +251,20 @@ const partyPage = r'''<!DOCTYPE html>
 
   function songRows(box, songs) {
     songs.forEach(function (s) {
-      var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
-      var star = s.video ? null : el('button', 'ghost star');
+      var row = el('div', s.video ? 'row video' : 'row'), t = el('div', 't'), b = el('button');
+      addLook(b, '');
+      var star = el('button', 'ghost star');
       function paint() {
-        var on = !!favs()[s.number];
+        var on = !!favs()[favKey(s)];
         star.textContent = on ? '★' : '☆'; star.className = 'ghost star' + (on ? ' on' : '');
         star.title = on ? 'Take out of favourites' : 'Favourite'; star.setAttribute('aria-pressed', on);
       }
-      if (star) paint();
-      if (star) star.onclick = function () { toggleFav(s); paint(); say(favs()[s.number] ? 'Added to favourites' : 'Taken out of favourites', true); };
+      paint();
+      star.onclick = function () { toggleFav(s); paint(); say(favs()[favKey(s)] ? 'Added to favourites' : 'Taken out of favourites', true); };
       t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
       if (s.video) { var pic = el('img'); pic.alt = ''; pic.loading = 'lazy'; pic.src = 'https://i.ytimg.com/vi/' + s.video + '/mqdefault.jpg'; row.appendChild(pic); }
       else row.appendChild(el('span', 'num', pad(s.number)));
-      row.appendChild(t); if (star) row.appendChild(star); row.appendChild(b);
+      row.appendChild(t); row.appendChild(star); row.appendChild(b);
       b.onclick = function () { reserve(s, b); };
       box.appendChild(row);
     });
@@ -226,7 +284,7 @@ const partyPage = r'''<!DOCTYPE html>
   }
 
   // YouTube songs: those sung here before, a search (with the host's key), or a link copied from YouTube.
-  var now_ = 'search', ytTurn = 0;
+  var now_ = 'search', ytTurn = 0, ytOn = false;
   function ytShow(songs, empty) {
     var box = $('ytrows'); box.textContent = '';
     songRows(box, songs);
@@ -270,23 +328,25 @@ const partyPage = r'''<!DOCTYPE html>
     if (which === 'book') leaf();
     if (which === 'fav') showFavs();
   }
-  // Favourites stay on this phone (in the browser), by song number.
+  // Favourites stay on this phone (in the browser), by song number, or by video.
+  function favKey(s) { return s.video ? 'v:' + s.video : s.number; }
   function favs() { try { return JSON.parse(localStorage.getItem('party-favs') || '{}'); } catch (e) { return {}; } }
   function toggleFav(s) {
     var f = favs();
-    if (f[s.number]) delete f[s.number]; else f[s.number] = { number: s.number, title: s.title, artist: s.artist, at: Date.now(), times: 0 };
+    var k = favKey(s);
+    if (f[k]) delete f[k]; else f[k] = { number: s.number, video: s.video, title: s.title, artist: s.artist, at: Date.now(), times: 0 };
     localStorage.setItem('party-favs', JSON.stringify(f));
   }
   // A saved song that is reserved counts one more, for the order "Most reserved".
   function countFav(s) {
-    var f = favs();
-    if (s.video || !f[s.number]) return;
-    f[s.number].times = (f[s.number].times || 0) + 1;
+    var f = favs(), k = favKey(s);
+    if (!f[k]) return;
+    f[k].times = (f[k].times || 0) + 1;
     try { localStorage.setItem('party-favs', JSON.stringify(f)); } catch (e) {}
   }
   // The orders of the saved songs. The choice stays on this phone, but for a shuffle, which is for now only.
   function words(a, b) { return String(a || '').localeCompare(String(b || ''), undefined, { sensitivity: 'base', numeric: true }); }
-  function byTitle(a, b) { return words(a.title, b.title) || words(a.artist, b.artist) || a.number - b.number; }
+  function byTitle(a, b) { return words(a.title, b.title) || words(a.artist, b.artist) || (a.number || 0) - (b.number || 0); }
   var orders = {
     title: ['Title A–Z', byTitle],
     artist: ['Artist A–Z', function (a, b) { return words(a.artist, b.artist) || byTitle(a, b); }],
@@ -312,6 +372,8 @@ const partyPage = r'''<!DOCTYPE html>
   function showFavs() {
     var box = $('favrows'); box.textContent = '';
     var list = Object.keys(favs()).map(function (k) { return favs()[k]; });
+    // Saved videos wait out of sight at a party without YouTube songs.
+    if (!ytOn) list = list.filter(function (s) { return !s.video; });
     if (orders[order][1]) list.sort(orders[order][1]);
     else for (var i = list.length - 1; i > 0; i--) { var r = Math.floor(Math.random() * (i + 1)), x = list[i]; list[i] = list[r]; list[r] = x; }
     Object.keys(orders).forEach(function (k) { $('sort-' + k).className = k === order ? 'on' : ''; $('sort-' + k).setAttribute('aria-checked', k === order); });
@@ -359,6 +421,17 @@ const partyPage = r'''<!DOCTYPE html>
     });
   }
 
+  // The one who sings can give up the turn (asked twice, as it cannot be undone).
+  function stopAsk(open) { $('stop').hidden = open; $('stopask').hidden = !open; }
+  $('stop').onclick = function () { stopAsk(true); };
+  $('stopno').onclick = function () { stopAsk(false); };
+  $('stopyes').onclick = function () {
+    $('stopyes').disabled = true;
+    api('stop', { token: token }).then(function (j) {
+      $('mine').hidden = true; say(j.ok ? 'Stopped. The next song is coming.' : (j.error || 'Could not stop it.'), !!j.ok); refresh();
+    }).catch(function () { say('The host cannot be reached. Try again.'); }).then(function () { $('stopyes').disabled = false; stopAsk(false); });
+  };
+
   var reasonsOpen = false;
   $('report').onclick = function () {
     reasonsOpen = !reasonsOpen; $('reasons').hidden = !reasonsOpen;
@@ -379,20 +452,32 @@ const partyPage = r'''<!DOCTYPE html>
     if (!token) return;
     api('state?token=' + encodeURIComponent(token)).then(function (j) {
       if (j.error) { if (j.status === 401) { token = ''; localStorage.removeItem('party-token-' + room); show(false); } return; }
+      if (j.party) { $('party').textContent = j.party; document.title = j.party; }
+      if (j.me) who = j.me;
+      // What is sung is in the heading too, for those who are looking for songs.
+      $('sub').textContent = j.now ? '♪ ' + j.now.title + (j.now.singer ? ' · ' + j.now.singer : '') : (who ? 'Singing as ' + who : '');
       var now = $('now'); now.textContent = '';
       if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
+      var canStop = !!(j.now && j.now.canStop);
+      if (!canStop) stopAsk(false);
+      $('mine').hidden = !canStop;
       $('reportbox').hidden = !j.now; if (!j.now) { reasonsOpen = false; $('reasons').hidden = true; }
       var vote = $('vote');
       var canVote = !!(j.now && j.now.canVote);
       if (canVote && vote.hidden) { $('votemsg').textContent = ''; if (j.now.myVote !== null && j.now.myVote !== undefined) { $('score').value = j.now.myVote; $('scoreval').textContent = j.now.myVote; } }
       vote.hidden = !canVote;
+      // How many wait; yellow when there is a singer to give a score to.
+      var toVote = canVote && (j.now.myVote === null || j.now.myVote === undefined), badge = $('badge');
+      badge.hidden = !toVote && !j.queue.length; badge.textContent = toVote ? 'Score!' : j.queue.length; badge.className = 'badge' + (toVote ? ' hot' : '');
       var last = $('last'); last.textContent = '';
       if (j.last && !j.now) { last.hidden = false; last.appendChild(el('small', '', 'Last song: ' + j.last.title + ' (' + j.last.singer + ')')); last.appendChild(el('b', '', j.last.score + ' - ' + j.last.tier)); last.appendChild(el('small', '', j.last.line)); }
       else last.hidden = true;
       $('tab-yt').hidden = !j.youtube; $('ygo').hidden = !(j.youtube && j.youtube.search);
+      var had = ytOn; ytOn = !!j.youtube;
+      if (had !== ytOn && now_ === 'fav') showFavs();
       if (!j.youtube && now_ === 'yt') mode('search');
-      // How many songs of this guest wait, against the limit, always in view next to the search box.
+      // How many songs of this guest wait, against the limit, in view next to the search box.
       var mine = j.queue.filter(function (x) { return x.mine; }).length;
       $('quota').textContent = (j.limit !== undefined && j.limit >= 0) ? ('Your songs waiting: ' + mine + ' of ' + j.limit + (mine >= j.limit ? ' (full: wait for one to be sung)' : '')) : '';
       var box = $('queue'); box.textContent = '';

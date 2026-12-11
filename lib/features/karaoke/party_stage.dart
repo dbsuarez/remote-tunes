@@ -828,6 +828,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   key: const Key('party-join-panel'),
                   server: widget.server,
                   hostName: _rules.hostName,
+                  name: _rules.partyName,
                   locked: _rules.locked,
                   port: widget.port,
                 ),

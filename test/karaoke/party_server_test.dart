@@ -84,8 +84,18 @@ void main() {
     expect(page, contains('position:fixed'));
     expect(page, contains('Reserving…'));
     expect(page, contains('Your songs waiting: '), reason: 'the limit is always in view');
-    expect(page, contains('Reserved ✓'));
+    expect(page, contains("'✓'"));
     expect(page, contains("say(j.error || 'Could not reserve.')"));
+  });
+
+  test('the guest page goes under the name of the party', () async {
+    final rules = PartyRules(reservations: KaraokeReservations())..partyName = 'Ana <3 & Ben';
+    final s = PartyServer(reservations: rules.reservations, rules: rules, search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => null, addressesOf: () async => const []);
+    await s.start(wanted: 0);
+    addTearDown(s.stop);
+    final page = await (await (await client.getUrl(Uri.parse('http://127.0.0.1:${s.port}/'))).close()).transform(utf8.decoder).join();
+    expect(page, contains('<title>Ana &lt;3 &amp; Ben</title>'));
+    expect(page, contains('id="party">Ana &lt;3 &amp; Ben</h1>'));
   });
 
   group('the app closes and opens again', () {
@@ -438,6 +448,25 @@ void main() {
       rules.guestsRemove = false;
       expect((await callRuled('remove', body: {'token': ana, 'number': 21})).$1, 403);
       expect((await callRuled('state?token=$ana')).$2['canRemove'], isFalse);
+    });
+
+    test('the guest who sings can stop the song, the others cannot, and the host may switch that off', () async {
+      var stopped = 0;
+      ruled.hostControl = PartyHostControl(togglePlay: () async {}, stop: () async => stopped++, playing: () => true);
+      final ana = await joinRuled('Ana');
+      final ben = await joinRuled('Ben');
+      expect((await callRuled('stop', body: {'token': ana})).$1, 403, reason: 'nothing plays');
+      rules.startSong(title: 'Waterloo', singer: 'Ana');
+      now = 'pack:000021';
+      expect((await callRuled('state?token=$ana')).$2['now']['canStop'], isTrue);
+      expect((await callRuled('state?token=$ben')).$2['now']['canStop'], isNull);
+      expect((await callRuled('stop', body: {'token': ben})).$1, 403);
+      expect((await callRuled('stop', body: {'token': 'nope'})).$1, 401);
+      expect(stopped, 0);
+      expect((await callRuled('stop', body: {'token': ana})).$1, 200);
+      expect(stopped, 1);
+      rules.guestsStop = false;
+      expect((await callRuled('stop', body: {'token': ana})).$1, 403);
     });
 
     test('guests score the singer, the singer cannot, and the last result is shown', () async {

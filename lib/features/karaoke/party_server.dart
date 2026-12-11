@@ -229,6 +229,12 @@ class PartyServer {
 
   Response _json(Object body, [int status = 200]) => Response(status, body: jsonEncode(body), headers: {'Content-Type': 'application/json; charset=utf-8'});
 
+  /// The guests' page, under the party's name.
+  String _page() {
+    final name = const HtmlEscape().convert(rules?.partyName ?? PartyRules.partyDefault);
+    return partyPage.replaceFirst('<title>Karaoke<', '<title>$name<').replaceFirst('id="party">Karaoke<', 'id="party">$name<');
+  }
+
   Future<Response> _handle(Request request) async {
     final path = request.url.path;
     if (path == 'host') {
@@ -236,7 +242,7 @@ class PartyServer {
       if (q['r'] != room || q['k'] != hostKey) return Response.forbidden('Open the host link again from the host panel.');
       return Response.ok(partyHostPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
     }
-    if (path.isEmpty) return Response.ok(partyPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
+    if (path.isEmpty) return Response.ok(_page(), headers: {'Content-Type': 'text/html; charset=utf-8'});
     if (!path.startsWith('api/')) return Response.notFound('Not found');
     if (request.url.queryParameters['r'] != room) return _json({'error': 'The party has a new code. Scan the QR code again.', 'gone': true}, 403);
     final api = path.substring(4);
@@ -279,6 +285,8 @@ class PartyServer {
         return _remove(body);
       case 'move':
         return _move(body);
+      case 'stop':
+        return _stopOwn(body);
       case 'report':
         return _report(body);
       case 'vote':
@@ -397,11 +405,14 @@ class PartyServer {
     final limit = r?.limit ?? perGuest;
     return _json({
       'room': room,
+      'party': rules?.partyName ?? PartyRules.partyDefault,
+      'me': me,
       'now': now == null
           ? null
           : {
               'title': _songOf(now)?.title ?? now,
               'singer': singerNow,
+              if (_mayStop(me)) 'canStop': true,
               'canVote': r != null && r.scoring && singerNow != null && singerNow != me,
               'myVote': r?.voteOf(me),
             },
@@ -482,6 +493,18 @@ class PartyServer {
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     final at = reservations.items.indexOf(song.path);
     if (at >= 0) reservations.removeAt(at);
+    return _json({'ok': true});
+  }
+
+  /// Whether [guest] sings now and may give up the turn.
+  bool _mayStop(String guest) => hostControl != null && (rules?.guestsStop ?? false) && nowPlaying() != null && rules!.singerNow == guest;
+
+  /// The guest who sings gives up the turn: the next song plays.
+  Future<Response> _stopOwn(Map<String, dynamic> body) async {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    if (!_mayStop(me)) return _json({'error': 'You are not singing now.'}, 403);
+    await hostControl!.stop();
     return _json({'ok': true});
   }
 
