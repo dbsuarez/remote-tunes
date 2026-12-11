@@ -26,6 +26,7 @@ import 'party_server.dart';
 import 'party_youtube.dart';
 import 'party_songbook.dart';
 import 'song_reports.dart';
+import 'songbook_sheet.dart';
 import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
 import '../tv/tv_karaoke_engine.dart';
@@ -365,6 +366,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)')));
                   case 'sounds':
                     _sounds();
+                  case 'book':
+                    showSongbookDialog(context, songs: KaraokeShelf.songs(), partyName: _rules.partyName);
                   case 'rescan':
                     _scan();
                   case 'settings':
@@ -376,6 +379,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                 PopupMenuItem(key: const Key('karaoke-invite'), value: 'invite', child: _MenuRow(Icons.qr_code_2_rounded, _party.guestCount.value > 0 ? 'Invite guests (${_party.guestCount.value} joined)' : 'Invite guests')),
                 const PopupMenuItem(key: Key('karaoke-tv-screen'), value: 'tv', child: _MenuRow(Icons.tv_rounded, 'Use this device as a TV screen')),
                 const PopupMenuItem(key: Key('karaoke-sounds'), value: 'sounds', child: _MenuRow(Icons.piano_rounded, 'Sounds')),
+                PopupMenuItem(key: const Key('karaoke-book'), value: 'book', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.menu_book_rounded, 'Make a songbook (PDF)')),
                 PopupMenuItem(key: const Key('karaoke-rescan'), value: 'rescan', enabled: !_scanning, child: const _MenuRow(Icons.refresh_rounded, 'Look for songs again')),
                 const PopupMenuDivider(),
                 const PopupMenuItem(key: Key('karaoke-settings'), value: 'settings', child: _MenuRow(Icons.settings_rounded, 'Settings')),

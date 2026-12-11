@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.109 — A songbook to print
+
+- **Make a songbook:** *Karaoke*, then the menu, then *Make a songbook (PDF)*. All your songs with their numbers, by title or by artist; or only one letter or one artist. It is saved in RemoteTunes/Songbooks.
+
 ## 1.0.108 — Saved songs come along
 
 - **Saved songs stay when the address changes:** the host's phone keeps a copy of each guest's saved songs, and offers them when that name joins again. *Remember guests' saved songs* in the party settings switches it off.
