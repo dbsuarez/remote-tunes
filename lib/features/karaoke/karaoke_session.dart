@@ -34,6 +34,13 @@ class KaraokeSession extends ChangeNotifier {
   /// Semitones the song is moved (-6 to 6).
   int key = 0;
 
+  /// The part that plays over and over (both set), in ticks.
+  int? loopFrom;
+  int? loopTo;
+
+  /// When the song last jumped back to the start of the part: what the player says just after may still be from before.
+  DateTime? _jumped;
+
   Timer? _timer;
 
   /// The song was paused by the owner: what the synthesizer says is not believed meanwhile (its pause is a stop, which it
@@ -106,6 +113,7 @@ class KaraokeSession extends ChangeNotifier {
     try {
       final s = await engine.state();
       if (_gone || _paused) return;
+      if (await _looped(s)) return;
       final ended = s.done && !done;
       if (s.tick != tick || s.playing != playing || s.done != done) {
         tick = s.tick;
@@ -120,6 +128,59 @@ class KaraokeSession extends ChangeNotifier {
     } finally {
       _busy = false;
     }
+  }
+
+  /// At the end of the part being practised the song goes back to the start of it.
+  Future<bool> _looped(KaraokeState s) async {
+    final from = loopFrom, to = loopTo;
+    if (from == null || to == null || (s.tick < to && !s.done)) return false;
+    final last = _jumped;
+    if (last != null && DateTime.now().difference(last) < const Duration(milliseconds: 800)) return true;
+    _jumped = DateTime.now();
+    if (s.done) {
+      await engine.stop();
+      await engine.play();
+      playing = true;
+    }
+    await engine.seek(from);
+    tick = from;
+    done = false;
+    if (!_gone) notifyListeners();
+    return true;
+  }
+
+  /// The part to practise starts with the line being sung (a beat before it).
+  void loopFromHere() {
+    final i = file.lines.lastIndexWhere((l) => l.tick - file.ppq <= tick);
+    loopFrom = i < 0 ? tick : (file.lines[i].tick - file.ppq).clamp(0, file.totalTicks);
+    if ((loopTo ?? file.totalTicks) <= loopFrom!) loopTo = null;
+    notifyListeners();
+  }
+
+  /// The part to practise ends with the line being sung. With no start chosen it is from the start of the song.
+  void loopToHere() {
+    var end = tick;
+    final i = file.lines.lastIndexWhere((l) => l.tick <= tick);
+    if (i >= 0) {
+      final last = file.lines[i].words.last.tick;
+      final next = i + 1 < file.lines.length ? file.lines[i + 1].tick : file.totalTicks;
+      // Until the next line is near, but not through a long pause after this one, and never in the middle of it.
+      final stop = [next - file.ppq ~/ 2, last + file.ppq * 4].reduce((a, b) => a < b ? a : b);
+      final least = last + file.ppq ~/ 2;
+      end = [tick, stop, least < next ? least : next].reduce((a, b) => a > b ? a : b);
+    }
+    end = end.clamp(0, file.totalTicks);
+    loopFrom ??= 0;
+    if (end <= loopFrom!) loopFrom = 0;
+    if (file.secondsAt(end) - file.secondsAt(loopFrom!) < 1) return notifyListeners();
+    loopTo = end;
+    notifyListeners();
+  }
+
+  void clearLoop() {
+    loopFrom = null;
+    loopTo = null;
+    notifyListeners();
   }
 
   Future<void> togglePlay() async {

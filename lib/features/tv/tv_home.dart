@@ -14,13 +14,19 @@ import 'tv_models.dart';
 import 'tv_widgets.dart';
 
 class TvHome extends StatefulWidget {
-  const TvHome({super.key, this.onSing, this.onLog, required this.display, required this.onAsk, this.registerBack, this.searchDelay = const Duration(milliseconds: 450)});
+  const TvHome({super.key, this.onSing, this.onLog, this.onNowPlaying, this.onDisconnect, required this.display, required this.onAsk, this.registerBack, this.searchDelay = const Duration(milliseconds: 450)});
 
   final TvDisplay display;
 
   /// Asks the phone (see `TvFrom.ask`).
   final void Function(String what, [Map<String, Object?> more]) onAsk;
   final void Function(bool Function()? closeFirst)? registerBack;
+
+  /// Goes back to the song that is playing (null: none is).
+  final VoidCallback? onNowPlaying;
+
+  /// Lets the phone go (null: no such button).
+  final VoidCallback? onDisconnect;
 
   /// Send log was pressed (null: no such button).
   final VoidCallback? onLog;
@@ -37,8 +43,8 @@ class TvHome extends StatefulWidget {
 
 class _TvHomeState extends State<TvHome> {
   bool _searching = false;
-  bool _library = false;
-  late bool _karaoke = widget.display.lastKaraoke;
+  late bool _library = widget.display.lastTab == 'library';
+  late bool _karaoke = (widget.display.lastTab ?? (widget.display.lastKaraoke ? 'karaoke' : 'home')) == 'karaoke';
   bool Function()? _libBack;
   final _text = TextEditingController();
   Timer? _wait;
@@ -61,6 +67,7 @@ class _TvHomeState extends State<TvHome> {
 
   @override
   void dispose() {
+    if (widget.display.phone != null) widget.display.lastTab = _karaoke ? 'karaoke' : _library ? 'library' : 'home';
     widget.registerBack?.call(null);
     widget.display.typed.removeListener(_phoneTyped);
     _wait?.cancel();
@@ -122,7 +129,9 @@ class _TvHomeState extends State<TvHome> {
                 Icon(Icons.graphic_eq_rounded, color: skin.primary, size: 40),
                 const SizedBox(width: 14),
                 Text('RemoteTunes', style: TextStyle(color: ink, fontSize: 32, fontWeight: FontWeight.w800)),
-                const Spacer(),
+                const SizedBox(width: 24),
+                // All on one line, however wide the letters are.
+                Expanded(child: Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: [
                 TvFocus(key: const Key('tv-tab-home'), skin: skin, radius: 40, onPressed: () => setState(() => _searching = _library = _karaoke = false), builder: (_, focused, c) => _tab(Icons.home_rounded, 'Home', !_searching && !_library && !_karaoke, focused, skin, c)),
                 const SizedBox(width: 14),
                 TvFocus(key: const Key('tv-tab-library'), skin: skin, radius: 40, onPressed: () => setState(() {
@@ -146,12 +155,40 @@ class _TvHomeState extends State<TvHome> {
                   const SizedBox(width: 14),
                   TvFocus(key: const Key('tv-send-log'), skin: skin, radius: 40, onPressed: widget.onLog!, builder: (_, focused, c) => _tab(Icons.bug_report_rounded, 'Send log', false, focused, skin, c)),
                 ],
-                const SizedBox(width: 24),
+                if (widget.onDisconnect != null) ...[
+                  const SizedBox(width: 14),
+                  TvFocus(key: const Key('tv-disconnect'), skin: skin, radius: 40, onPressed: widget.onDisconnect!, builder: (_, focused, c) => _tab(Icons.link_off_rounded, 'Disconnect', false, focused, skin, c)),
+                ],
+                ])))),
               ],
             ),
             if (d.logSaid != null) Align(alignment: Alignment.centerRight, child: Text(d.logSaid!, key: const Key('tv-log-said'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 24))),
             const SizedBox(height: 24),
             Expanded(child: _karaoke ? TvKaraoke(display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id) => widget.onAsk(what, {'id': id})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
+            if (d.cast case final cast? when widget.onNowPlaying != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 20),
+                child: TvFocus(
+                  key: const Key('tv-now-strip'),
+                  skin: skin,
+                  onPressed: widget.onNowPlaying!,
+                  builder: (_, __, c) => Row(
+                    children: [
+                      Icon(d.playing ? Icons.graphic_eq_rounded : Icons.pause_rounded, color: c, size: 34),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Text(
+                          'Now playing:  ${cast.title}${cast.artist.isEmpty ? '' : '  –  ${cast.artist}'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c, fontSize: 28, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, color: c, size: 36),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),

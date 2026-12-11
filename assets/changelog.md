@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.114 — Practise a karaoke song, and Back on the TV
+
+- **Practice**, the cap button on a karaoke song: *From here* and *To here* make a part of the song play over and over, a whole line at a time. *Record* records you singing, and the button beside it plays your recordings (kept in `RemoteTunes/Recordings`). With the music on the phone's speaker it is in the recording too; with headphones only your voice is.
+- **On the TV, Back goes from the song that plays to the library**, with the music playing on, and Back there returns to the song. The phone is only disconnected when Back is pressed twice, or with the new *Disconnect* button.
+
 ## 1.0.113 — Add karaoke files from a zip
 
 - **Add karaoke files**, in the Karaoke menu: pick a zip that someone gave you (songs, background videos, soundfonts, and so on) and each file goes to its own folder. Files you already have stay as they are, and the zip can be deleted after.

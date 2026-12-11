@@ -166,6 +166,15 @@ void main() {
     expect(server.display.file, isNotNull);
     await tester.binding.handlePopRoute();
     await tester.pump();
+    expect(find.byKey(const Key('tv-sure')), findsOneWidget, reason: 'one press too many does not end it');
+    expect(server.display.file, isNotNull);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byKey(const Key('tv-sure')), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(server.display.file, isNotNull, reason: 'too long ago to count');
+    await tester.binding.handlePopRoute();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(server.display.file, isNull);
     expect(find.byKey(const Key('tv-waiting')), findsOneWidget);

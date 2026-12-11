@@ -158,6 +158,67 @@ void main() {
     expect(s.playing, isFalse);
   });
 
+  group('a part that plays over and over', () {
+    test('is made of whole lines, and goes back to its start', () async {
+      await s.start(SoundfontChoice.bundled);
+      // The second line (words at 960 and 1440).
+      engine.tick = 1000;
+      await s.refresh();
+      s.loopFromHere();
+      expect(s.loopFrom, 480, reason: 'a beat before the line');
+      expect(s.loopTo, isNull);
+      engine.tick = 1500;
+      await s.refresh();
+      engine.calls.clear();
+      s.loopToHere();
+      expect(s.loopTo, 1920 - 240, reason: 'just before the next line');
+      engine.tick = 1679;
+      await s.refresh();
+      expect(engine.calls, isEmpty);
+      engine.tick = 1690;
+      await s.refresh();
+      expect(engine.calls, ['seek 480']);
+      expect(s.tick, 480);
+      // The player still says the old place for a moment: no second jump.
+      engine.tick = 1700;
+      await s.refresh();
+      expect(engine.calls, ['seek 480']);
+      expect(s.tick, 480);
+      s.clearLoop();
+      engine.tick = 1800;
+      await s.refresh();
+      expect(s.tick, 1800);
+    });
+
+    test('up to the end of the song: it starts again by itself', () async {
+      await s.start(SoundfontChoice.bundled);
+      engine.tick = 4000;
+      await s.refresh();
+      s
+        ..loopFromHere()
+        ..loopToHere();
+      engine
+        ..calls.clear()
+        ..done = true
+        ..playing = false;
+      await s.refresh();
+      expect(engine.calls, ['stop', 'play', 'seek ${s.loopFrom}']);
+      expect((s.done, s.playing), (false, true));
+    });
+
+    test('an end with no start is from the start of the song; a start after the end drops the end', () async {
+      await s.start(SoundfontChoice.bundled);
+      engine.tick = 1000;
+      await s.refresh();
+      s.loopToHere();
+      expect(s.loopFrom, 0);
+      engine.tick = 3000;
+      s.tick = 3000;
+      s.loopFromHere();
+      expect(s.loopTo, isNull);
+    });
+  });
+
   test('a song that has played to its end starts again from the beginning when play is pressed', () async {
     await s.start(SoundfontChoice.bundled);
     engine

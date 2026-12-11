@@ -47,7 +47,10 @@ class TvLibrary extends StatefulWidget {
 }
 
 class _TvLibraryState extends State<TvLibrary> {
-  var _stack = <_Place>[const _Place('cat', 'playlists', 'Playlists')];
+  late var _stack = <_Place>[
+    for (final p in widget.display.libraryAt) _Place(p.kind, p.id, p.title),
+    if (widget.display.libraryAt.isEmpty) const _Place('cat', 'playlists', 'Playlists'),
+  ];
   final _first = FocusNode(debugLabel: 'tv-library-first');
 
   @override
@@ -62,6 +65,8 @@ class _TvLibraryState extends State<TvLibrary> {
 
   @override
   void dispose() {
+    // Left for the song that plays: it opens here again.
+    if (widget.display.phone != null) widget.display.libraryAt = [for (final p in _stack) (kind: p.kind, id: p.id, title: p.title)];
     widget.registerBack?.call(null);
     _first.dispose();
     super.dispose();

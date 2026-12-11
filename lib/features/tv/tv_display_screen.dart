@@ -1,6 +1,6 @@
 /// The TV screen: a waiting page with the four digits, then the words of the song very large. The TV's remote does everything on
 /// it (see docs/26_TV_MODE.md): any arrow brings the control bar, the arrows move along it, OK presses, the media keys always work,
-/// Back hides the bar, then goes to the waiting page, then leaves.
+/// Back hides the bar, goes between the song and the library, and only lets the phone go when it is pressed twice.
 library;
 
 import 'dart:async';
@@ -83,7 +83,24 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
 
   /// What the Back key closes first (a panel of the screen that is shown), set by that screen.
   bool Function()? _closePanel;
+  String? _panelOf;
+
+  /// The screen [who] says what Back closes first. A screen that goes away is told so after the next one has come: it must not
+  /// take away what that one said.
+  void _onBack(String who, bool Function()? closeFirst) {
+    if (closeFirst == null && _panelOf != who) return;
+    _panelOf = closeFirst == null ? null : who;
+    _closePanel = closeFirst;
+  }
+
   static const _skinKey = 'tv_skin';
+
+  /// The library and the rest of the home screen show while music plays on.
+  bool _browsing = false;
+
+  /// Back was pressed where it would let the phone go: the next press does.
+  bool _sure = false;
+  Timer? _sureTimer;
 
   TvDisplay get _display => _server.display;
 
@@ -142,6 +159,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   @override
   void dispose() {
     _hide?.cancel();
+    _sureTimer?.cancel();
     _display.removeListener(_changed);
     _keys.dispose();
     _playFocus.dispose();
@@ -157,6 +175,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   }
 
   void _changed() {
+    if (_display.cast == null) _browsing = false;
+    if (_display.phone == null) _sure = false;
     if (mounted) setState(() {});
   }
 
@@ -224,14 +244,46 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _hideBar();
     } else if (_display.file != null && _display.karaokeFromTv) {
       unawaited(_server.leaveSong());
+    } else if (_display.cast != null && _display.phone != null) {
+      setState(() => _browsing = !_browsing);
     } else if (_display.phone != null) {
-      unawaited(_server.disconnect());
+      _letGo();
     } else if (widget.exitable) {
       // pop(), not maybePop(): this screen's PopScope refuses a pop, which would only call _back again, for ever.
       Navigator.of(context).pop();
     } else {
       SystemNavigator.pop();
     }
+  }
+
+  /// Lets the phone go, when asked twice: a press of Back too many must not end the party.
+  void _letGo() {
+    _sureTimer?.cancel();
+    if (_sure) {
+      _sure = false;
+      unawaited(_server.disconnect());
+      return;
+    }
+    setState(() => _sure = true);
+    _sureTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _sure = false);
+    });
+  }
+
+  /// The bar's Stop button.
+  void _stopSong() {
+    _hideBar();
+    if (_display.karaokeFromTv) {
+      unawaited(_server.leaveSong());
+    } else {
+      _letGo();
+    }
+  }
+
+  /// What the home screen asks of the phone; a song chosen there is shown.
+  void _askFromHome(String what, [Map<String, Object?> more = const {}]) {
+    _server.ask(what, more);
+    if (_browsing && (what == 'open' || what == 'playAll')) setState(() => _browsing = false);
   }
 
   List<StageLine> _linesOf(TvDisplay d) {
@@ -283,6 +335,14 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       children: [
                         _body(d, file),
                         if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['title']}-${d.party!['score']}'), party: d.party!),
+                        if (_sure)
+                          const Align(
+                            alignment: Alignment.topCenter,
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Chip(key: Key('tv-sure'), label: Padding(padding: EdgeInsets.all(8), child: Text('Press Back again to disconnect the phone', style: TextStyle(fontSize: 30)))),
+                            ),
+                          ),
                         // The song goes on while a phone whose line broke is waited for.
                         if (d.away)
                           const Align(
@@ -308,10 +368,10 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   /// What the TV shows: a Tube-oke video, music of the phone, a karaoke song, the home screen (the phone is there and has something to
   /// choose from) or the page that waits for a phone.
   Widget _body(TvDisplay d, MidiFile? file) {
-    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, registerBack: (f) => _closePanel = f);
-    if (d.cast != null) return _castView(d);
-    if (file != null || d.party != null) return _song(d);
-    if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, registerBack: (f) => _closePanel = f);
+    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, registerBack: (f) => _onBack('yt', f));
+    if (d.cast != null && !_browsing) return _castView(d);
+    if (d.cast == null && (file != null || d.party != null)) return _song(d);
+    if (d.phone != null && (d.rows != null || d.cast != null)) return TvHome(display: d, onAsk: _askFromHome, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, onNowPlaying: () => setState(() => _browsing = false), onDisconnect: () => unawaited(_server.disconnect()), registerBack: (f) => _onBack('home', f));
     return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone);
   }
 
@@ -325,7 +385,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       display: d,
       onAsk: _server.ask,
       hasWords: _castStage.isNotEmpty,
-      registerBack: (f) => _closePanel = f,
+      registerBack: (f) => _onBack('cast', f),
       lyrics: (context) => ProviderScope(
         overrides: [stagePartsProvider.overrideWithValue((upright: _noParts, sideways: _noParts))],
         child: LyricStage(
@@ -424,7 +484,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
           child: AnimatedSlide(
             duration: const Duration(milliseconds: 200),
             offset: _bar ? Offset.zero : const Offset(0, 1.2),
-            child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _back),
+            child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _stopSong),
           ),
         ),
       ],

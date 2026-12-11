@@ -247,6 +247,86 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('Back on the song that plays goes to the library (the music goes on), and Back there returns to it', (tester) async {
+    await open(tester);
+    casting();
+    server.display.rows = const [TvRow(title: 'Recently played', cards: [TvCard(kind: 'song', id: '1', title: 'Song', sub: 'Artist')])];
+    await tester.pump();
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await back();
+    expect(find.byKey(const Key('tv-home')), findsOneWidget);
+    expect(find.byKey(const Key('tv-cast')), findsNothing);
+    expect((server.display.phone, server.display.cast?.title), ('Dan phone', 'Killing in the Name'), reason: 'nothing stopped');
+    expect(find.textContaining('Now playing:  Killing in the Name'), findsOneWidget);
+    // A playlist of the library; then the song, and back to the same place.
+    await tester.tap(find.byKey(const Key('tv-tab-library')));
+    await tester.pump();
+    server.display.lists['cat|playlists']!
+      ..cards.add(const TvCard(kind: 'playlist', id: '3', title: 'Road trip', sub: '2 songs'))
+      ..total = 1
+      ..loading = false;
+    server.display.changed();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-library-item-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-now-strip')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-cast')), findsOneWidget);
+    await back();
+    expect(tester.widget<Text>(find.byKey(const Key('tv-library-title'))).data, 'Road trip');
+    // A song chosen there is shown.
+    server.display.lists['playlist|3']!
+      ..cards.add(const TvCard(kind: 'song', id: '7', title: 'Bulls on Parade', sub: 'Rage'))
+      ..total = 1
+      ..loading = false;
+    server.display.changed();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-library-item-0')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-cast')), findsOneWidget);
+    // Up, up, home, and then the song again.
+    for (var i = 0; i < 3; i++) {
+      expect(find.byKey(const Key('tv-home')), i == 0 ? findsNothing : findsOneWidget);
+      await back();
+    }
+    expect(find.byKey(const Key('tv-home')), findsOneWidget);
+    await back();
+    expect(find.byKey(const Key('tv-cast')), findsOneWidget);
+    expect(server.display.phone, 'Dan phone');
+    await close(tester);
+  });
+
+  testWidgets('the home screen: Back twice, or Disconnect, lets the phone go', (tester) async {
+    await open(tester);
+    void home() {
+      server.display
+        ..phone = 'Dan phone'
+        ..rows = const [TvRow(title: 'Recently played', cards: [TvCard(kind: 'song', id: '1', title: 'Song', sub: 'Artist')])];
+      server.display.changed();
+    }
+
+    home();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-home')), findsOneWidget);
+    expect(find.byKey(const Key('tv-sure')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-waiting')), findsOneWidget);
+    home();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tv-disconnect')));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-waiting')), findsOneWidget);
+    await close(tester);
+  });
+
   testWidgets('karaoke on the TV: the songs of the phone, OK sings one, the small button reserves it, Back goes home', (tester) async {
     await open(tester);
     server.display

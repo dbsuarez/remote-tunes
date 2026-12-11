@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
+import 'karaoke_practice.dart';
 import 'karaoke_reservations.dart';
 import 'song_pack.dart' show readSongBytes;
 import 'karaoke_session.dart';
@@ -24,7 +25,10 @@ import 'soundfont_store.dart';
 import '../../core/widgets/playback_widgets.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
-  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong, this.connectTv, this.reservations});
+  const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong, this.connectTv, this.reservations, this.recorder});
+
+  /// The microphone (a test passes its own).
+  final SingRecorder? recorder;
 
   final String path;
 
@@ -88,6 +92,39 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   void _reservationsChanged() {
     if (mounted) setState(() {});
   }
+  /// The buttons for practising show.
+  bool _practice = false;
+  late final _recording = PracticeRecording(recorder: widget.recorder);
+
+  String get _songName => _session?.file.title.isNotEmpty ?? false ? _session!.file.title : songNameOf(_path);
+
+  Future<void> _record() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (_recording.on) return _endRecording();
+    final why = await _recording.start(_songName);
+    if (!mounted) return;
+    if (why != null) {
+      messenger?.showSnackBar(SnackBar(content: Text(why)));
+      return;
+    }
+    final s = _session;
+    if (_recording.on && s != null && !s.playing && !s.loading) await s.togglePlay();
+  }
+
+  Future<void> _endRecording() async {
+    final path = await _recording.stop();
+    if (path == null || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: const Text('The recording is kept.'), action: SnackBarAction(label: 'Listen', onPressed: () => unawaited(_recordings()))));
+  }
+
+  Future<void> _recordings() async {
+    final s = _session;
+    if (s != null && s.playing) await s.togglePlay();
+    if (mounted) await showRecordings(context);
+  }
+
+  Widget _practiceRow(KaraokeSession s) => PracticeRow(session: s, recording: _recording, onRecord: _record, onRecordings: _recordings);
+
   String? _error;
   final _position = ValueNotifier<int>(0);
   List<StageLine> _stageLines = const [];
@@ -116,6 +153,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   /// otherwise in Settings. A song playing on a TV carries on there.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android gives no microphone to an app that is not on the screen.
+    if (state == AppLifecycleState.paused) unawaited(_endRecording());
     if (state != AppLifecycleState.paused || _tv != null) return;
     unawaited(() async {
       var keep = false;
@@ -145,6 +184,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
           _tv?.tellKey(session.key);
         }
         _position.value = (file.secondsAt(session.tick) * 1000).round();
+        if (session.done && _recording.on) unawaited(_endRecording());
         // The song ended: the next one of the playlist follows after a moment.
         if (session.done && (_hasNext || widget.reservations?.next != null) && !_advancing) {
           _advancing = true;
@@ -167,6 +207,10 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
       _resumeAt = 0;
       if (_carryTempo != 1) await session.setTempo(_carryTempo);
       if (_carryKey != 0) await session.setKey(_carryKey);
+      session
+        ..loopFrom = _carryFrom
+        ..loopTo = _carryTo;
+      _carryFrom = _carryTo = null;
       _carryTempo = 1;
       _carryKey = 0;
       _toldKey = 0;
@@ -183,6 +227,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   int _resumeAt = 0;
   double _carryTempo = 1;
   int _carryKey = 0;
+  int? _carryFrom, _carryTo;
 
   /// The sound goes to a TV: the song carries on from the same second, there.
   Future<void> _toTv() async {
@@ -219,6 +264,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     _resumeAt = old?.tick ?? 0;
     _carryTempo = old?.tempo ?? 1;
     _carryKey = old?.key ?? 0;
+    _carryFrom = old?.loopFrom;
+    _carryTo = old?.loopTo;
     try {
       await _engine.stop();
     } catch (_) {}
@@ -253,6 +300,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
 
   Future<void> _switchTo(String path) async {
     if (path == _path) return;
+    unawaited(_endRecording());
     widget.onSong?.call(path);
     final old = _session;
     setState(() {
@@ -282,6 +330,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     final s = _session;
     if (s != null) unawaited(_engine.stop().catchError((_) {}));
     s?.dispose();
+    _recording.dispose();
     unawaited(_asks?.cancel());
     if (_tv != null) unawaited(_tv!.release());
     if (!_awake.isCompleted) _awake.complete();
@@ -410,9 +459,10 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
             reset: () => s.setVolume(KaraokeSession.defaultVolume),
             resetKey: const Key('karaoke-volume-reset'),
           );
-          return MediaQuery.sizeOf(context).width >= 600
+          final sliders = MediaQuery.sizeOf(context).width >= 600
               ? Row(children: [Expanded(child: volume), Expanded(child: tempo), Expanded(child: key)])
               : Column(children: [volume, tempo, key]);
+          return _practice ? Column(mainAxisSize: MainAxisSize.min, children: [_practiceRow(s), sliders]) : sliders;
         },
       );
 
@@ -431,6 +481,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         title: Text(session?.file.title ?? songNameOf(_path), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (widget.connectTv != null) _tvButton(),
+          IconButton(key: const Key('karaoke-practice'), tooltip: 'Practice', isSelected: _practice, selectedIcon: Icon(Icons.school_rounded, color: Theme.of(context).colorScheme.primary), icon: const Icon(Icons.school_outlined), onPressed: session == null ? null : () => setState(() => _practice = !_practice)),
           IconButton(key: const Key('karaoke-full'), tooltip: 'Full screen', icon: const Icon(Icons.fullscreen_rounded), onPressed: session == null ? null : () => _setFull(true)),
           if (session != null && session.file.artist.isNotEmpty)
             Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: Text(session.file.artist, style: Theme.of(context).textTheme.bodySmall))),
@@ -562,11 +613,11 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
           child: wide
               ? Row(
                   children: [
-                    Expanded(flex: 5, child: Column(mainAxisSize: MainAxisSize.min, children: [position, transport])),
+                    Expanded(flex: 5, child: Column(mainAxisSize: MainAxisSize.min, children: [position, transport, if (_practice) _practiceRow(s)])),
                     Expanded(flex: 4, child: Column(mainAxisSize: MainAxisSize.min, children: [volume, tempo, key])),
                   ],
                 )
-              : Column(mainAxisSize: MainAxisSize.min, children: [position, transport, volume, tempo, key]),
+              : Column(mainAxisSize: MainAxisSize.min, children: [position, transport, if (_practice) _practiceRow(s), volume, tempo, key]),
         ),
       ),
     );

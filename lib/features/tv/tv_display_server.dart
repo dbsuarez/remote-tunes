@@ -66,6 +66,10 @@ class TvDisplay extends ChangeNotifier {
 
   /// The home screen opens on the Karaoke tab (the last song was chosen there).
   bool lastKaraoke = false;
+
+  /// The tab of the home screen that was open last, and how deep in the library it was (kept while the phone stays).
+  String? lastTab;
+  List<({String kind, String id, String title})> libraryAt = const [];
   bool playing = false;
   bool done = false;
   int tick = 0;
@@ -351,6 +355,8 @@ class TvDisplayServer {
       ..file = null
       ..karaokeFromTv = false
       ..lastKaraoke = false
+      ..lastTab = null
+      ..libraryAt = const []
       ..bgv = null
       ..kNow = null
       ..kNext = const []
