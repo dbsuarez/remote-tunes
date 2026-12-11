@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.113 — Add karaoke files from a zip
+
+- **Add karaoke files**, in the Karaoke menu: pick a zip that someone gave you (songs, background videos, soundfonts, and so on) and each file goes to its own folder. Files you already have stay as they are, and the zip can be deleted after.
+
 ## 1.0.112 — Lock the phone, the party goes on
 
 - **The phone can be locked during a party.** Some phones stop an app a few seconds after the screen goes off, and then the TV and the guests lose it. While a party runs, or the phone is connected to a TV, the app now plays a silent sound that keeps it awake.

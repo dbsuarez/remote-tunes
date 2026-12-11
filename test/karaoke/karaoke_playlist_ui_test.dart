@@ -205,7 +205,7 @@ void main() {
       expect(find.byIcon(Icons.piano_rounded), findsNothing);
       await tester.tap(find.byKey(const Key('karaoke-menu')));
       await tester.pumpAndSettle();
-      for (final k in ['karaoke-party', 'karaoke-invite', 'karaoke-tv-screen', 'karaoke-sounds', 'karaoke-rescan', 'karaoke-settings']) {
+      for (final k in ['karaoke-party', 'karaoke-invite', 'karaoke-tv-screen', 'karaoke-sounds', 'karaoke-files', 'karaoke-rescan', 'karaoke-settings']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
       await tester.tap(find.byKey(const Key('karaoke-settings')));

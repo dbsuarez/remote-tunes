@@ -15,6 +15,7 @@ import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
+import 'karaoke_zip_dialog.dart';
 import 'karaoke_shelf.dart';
 import 'karaoke_prefs.dart';
 import 'direct_connect.dart';
@@ -350,6 +351,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     _singingNow = null;
   }
 
+  /// Adds the songs, videos and sounds of a zip that someone gave.
+  Future<void> _addFiles() async {
+    final path = await showFileBrowser(context, title: 'Choose a karaoke zip', extensions: const {'zip'}, needsAllFiles: true);
+    if (path == null || !mounted) return;
+    if (await showKaraokeZipDialog(context, path) && mounted) await _scan();
+  }
+
   Future<void> _sounds() async {
     final current = await _store.choice();
     final have = <SoundfontKind>{for (final f in downloadableFonts) if (await _store.hasFont(f)) f.kind};
@@ -389,6 +397,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     _sounds();
                   case 'book':
                     showSongbookDialog(context, songs: KaraokeShelf.songs(), partyName: _rules.partyName);
+                  case 'files':
+                    _addFiles();
                   case 'rescan':
                     _scan();
                   case 'settings':
@@ -401,6 +411,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                 const PopupMenuItem(key: Key('karaoke-tv-screen'), value: 'tv', child: _MenuRow(Icons.tv_rounded, 'Use this device as a TV screen')),
                 const PopupMenuItem(key: Key('karaoke-sounds'), value: 'sounds', child: _MenuRow(Icons.piano_rounded, 'Sounds')),
                 PopupMenuItem(key: const Key('karaoke-book'), value: 'book', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.menu_book_rounded, 'Make a songbook (PDF)')),
+                PopupMenuItem(key: const Key('karaoke-files'), value: 'files', enabled: !_scanning, child: const _MenuRow(Icons.folder_zip_rounded, 'Add karaoke files')),
                 PopupMenuItem(key: const Key('karaoke-rescan'), value: 'rescan', enabled: !_scanning, child: const _MenuRow(Icons.refresh_rounded, 'Look for songs again')),
                 const PopupMenuDivider(),
                 const PopupMenuItem(key: Key('karaoke-settings'), value: 'settings', child: _MenuRow(Icons.settings_rounded, 'Settings')),
@@ -421,8 +432,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                           const Icon(Icons.mic_external_on_rounded, size: 56),
                           const SizedBox(height: 12),
                           const Text(
-                              'No songs yet.\n\nPut the song pack (songs.rtidx and songs.rtpack) in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.',
+                              'No songs yet.\n\nIf someone gave you a karaoke zip, add it here. Or put the song pack (songs.rtidx and songs.rtpack) in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.',
                               textAlign: TextAlign.center),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(key: const Key('karaoke-add-files'), onPressed: _addFiles, icon: const Icon(Icons.folder_zip_rounded), label: const Text('Add karaoke files')),
                           if (_needsAccess) ...[
                             const SizedBox(height: 16),
                             FilledButton(key: const Key('karaoke-allow'), onPressed: () => ref.read(fileAccessProvider).openSettings(), child: const Text('Allow access to files')),

@@ -20,3 +20,6 @@ Song numbers are six digits and must be unique across all packs. When a small pa
 
 ## Not read: the Shub Container Editor's own files
 `shubidx` + `shubblob` records have the same layout as LaSing's `songs.idx` + `songs.dat` (`MKMD`, size, packed length, deflate, AES-256-CBC) but the editor writes them with a different key, so the app cannot read them. Use the editor's *Extract checked -> .mid* and build the pack from the folder.
+
+## Giving the karaoke files to a friend
+`tool\make_karaoke_zips.ps1` makes `karaoke_basic.zip`, `karaoke_videos.zip` and `karaoke_soundfonts.zip` from `E:\temp\RemoteTunes` into `E:\temp\RemoteTunes zips` (`-Dlc dlc_02`: one small pack alone). In the app: Karaoke > menu > *Add karaoke files* (`karaoke_zip.dart`). Files that are already on the phone are never replaced.
