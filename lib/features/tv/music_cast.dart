@@ -90,7 +90,7 @@ class MusicCast extends ChangeNotifier implements CastControl {
       skin: skin,
       catalogue: TvCatalogue(library: library, engine: engine, server: server, link: link),
       onTyping: () => _type(cast),
-      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause, videos: StageBackdrop.bgvVideos, bgvAt: server.bgvAt, bgvSettings: tvBgvSettings, look: tvLook),
+      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause, videos: () => StageBackdrop.onlyChosen(StageBackdrop.bgvVideos()), bgvAt: server.bgvAt, bgvSettings: tvBgvSettings, look: tvLook),
     );
     _cast = cast;
     notifyListeners();

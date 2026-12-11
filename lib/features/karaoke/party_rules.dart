@@ -11,8 +11,12 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_reservations.dart';
+import 'party_suggest.dart' show IdleKind;
 
 enum QueueMode { fair, normal }
+
+/// How generous the app is when it makes up the score.
+enum ScoreLevel { easy, normal, hard }
 
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
 enum KeyMemoryMode { off, song, singer }
@@ -29,7 +33,7 @@ class SingerStats {
 
 /// The score a song was given.
 class SongResult {
-  const SongResult({required this.singer, required this.title, required this.score, required this.votes});
+  const SongResult({required this.singer, required this.title, required this.score, required this.votes, this.badge});
 
   final String singer;
   final String title;
@@ -37,6 +41,11 @@ class SongResult {
 
   /// How many guests gave a score (0: the score was worked out by the app).
   final int votes;
+
+  /// "NEW BEST!" and the like (null: nothing special).
+  final String? badge;
+
+  SongResult withBadge(String? badge) => SongResult(singer: singer, title: title, score: score, votes: votes, badge: badge);
 
   bool get auto => votes == 0;
   ScoreTier get tier => tierOf(score);
@@ -93,6 +102,11 @@ class PartyRules extends ChangeNotifier {
   /// A score is worked out by the app when no guest gave one.
   bool autoScore = true;
 
+  ScoreLevel scoreLevel = ScoreLevel.normal;
+
+  /// No new guests (not kept: the next party is open again).
+  bool locked = false;
+
   /// Guests can take their own waiting songs out.
   bool guestsRemove = true;
 
@@ -105,12 +119,21 @@ class PartyRules extends ChangeNotifier {
   /// Each number tapped on the keypad is said aloud while nothing is playing or waiting (needs RemoteTunes/Vocal Numbers).
   bool speakNumbers = true;
 
+  /// ... and while a song plays too.
+  bool speakAlways = false;
+
   /// The door the guests' page opens on (the next free one is used when it is busy). Takes effect when the party starts.
   int port = 8080;
   static const ports = [8080, 8081, 8088, 8888, 9090];
 
   /// A 3-2-1 on the stage before each song starts.
   bool countdown = true;
+
+  /// The 3-2-1 counts down to the first word, over the music (off: it comes before the music, and the words come after the intro).
+  bool countToWords = true;
+
+  /// ... and to the words after a long break in the song.
+  bool countBreaks = true;
 
   /// The score comes a few seconds after the last words, not when the music file ends (many files play on in silence).
   bool endAtWords = true;
@@ -126,12 +149,19 @@ class PartyRules extends ChangeNotifier {
   /// What is remembered about the key and the speed a song was sung at: nothing, per song, or per singer.
   KeyMemoryMode keyMemory = KeyMemoryMode.song;
 
-  /// On the select screen, after this many seconds with nothing typed, a list of songs shows (0: never).
-  int suggestAfter = 30;
+  /// On the select screen, after this many seconds with nothing typed, the idle pages take turns (0: never).
+  int suggestAfter = 60;
   static const suggestTimes = [0, 15, 30, 45, 60, 90, 120];
 
-  /// The list is the songs played lately (random ones when none was played yet); off: always random ones.
-  bool suggestRecent = true;
+  /// How many seconds each idle page stays.
+  int idlePage = 15;
+  static const idlePageTimes = [5, 10, 15, 20, 30, 60];
+
+  /// The idle pages that take turns.
+  Set<IdleKind> idlePages = IdleKind.values.toSet();
+
+  /// Only scores the guests gave count for the top scores (off: also those the app worked out).
+  bool topVotedOnly = false;
 
   /// The background videos (RemoteTunes/BGV) take turns: a new one with each song, or after [bgvEvery] seconds.
   bool bgvRotate = false;
@@ -274,7 +304,8 @@ class PartyRules extends ChangeNotifier {
 
   /// The song ended: it counts as sung, and its score is worked out (null: none to show).
   /// [stay] is how much of the song was really sung through, 0 to 1 (a song the host skipped through counts less): it sets the
-  /// range of the auto score, 80 to 99 for a whole song, 60 to 79 for half of it, 40 to 59 for none of it.
+  /// range of the auto score, 80 to 99 for a whole song, 60 to 79 for half of it, 40 to 59 for none of it (easy: 85 to 99 for a
+  /// whole one; hard: 60 to 89).
   SongResult? finishSong({double stay = 1}) {
     final singer = _singer, title = _songTitle;
     if (singer == null || title == null) return null;
@@ -287,7 +318,8 @@ class PartyRules extends ChangeNotifier {
         final avg = (_votes.values.reduce((a, b) => a + b) / _votes.length).round();
         result = SongResult(singer: singer, title: title, score: avg, votes: _votes.length);
       } else if (autoScore) {
-        result = SongResult(singer: singer, title: title, score: 40 + (40 * stay.clamp(0.0, 1.0)).round() + _random.nextInt(20), votes: 0);
+        final (none, whole, luck) = switch (scoreLevel) { ScoreLevel.easy => (55, 85, 15), ScoreLevel.normal => (40, 80, 20), ScoreLevel.hard => (25, 60, 30) };
+        result = SongResult(singer: singer, title: title, score: none + ((whole - none) * stay.clamp(0.0, 1.0)).round() + _random.nextInt(luck), votes: 0);
       }
     }
     if (result != null) stats.scores.add(result.score);
@@ -302,6 +334,7 @@ class PartyRules extends ChangeNotifier {
   /// The party is over: the singers, the votes and the last score are forgotten (the settings stay).
   void reset() {
     singers.clear();
+    locked = false;
     lastResult = null;
     _songTitle = null;
     _singer = null;
@@ -323,16 +356,27 @@ class PartyRules extends ChangeNotifier {
       allowFirst = p.getBool('${_prefix}first') ?? allowFirst;
       scoring = p.getBool('${_prefix}scoring') ?? scoring;
       autoScore = p.getBool('${_prefix}auto') ?? autoScore;
+      scoreLevel = ScoreLevel.values.asNameMap()[p.getString('${_prefix}scoreLevel')] ?? scoreLevel;
+      countBreaks = p.getBool('${_prefix}countBreaks') ?? countBreaks;
+      speakAlways = p.getBool('${_prefix}speakAlways') ?? speakAlways;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
+      countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
       endAtWords = p.getBool('${_prefix}endAtWords') ?? endAtWords;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       announce = p.getBool('${_prefix}announce') ?? announce;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
       keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
-      suggestRecent = p.getBool('${_prefix}suggestRecent') ?? suggestRecent;
+      idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
+      final pages = p.getString('${_prefix}idlePages');
+      if (pages != null) {
+        idlePages = {for (final k in IdleKind.values) if (pages.split(',').contains(k.name)) k};
+      } else if (p.getBool('${_prefix}suggestRecent') == false) {
+        idlePages = {...IdleKind.values}..remove(IdleKind.recent); // the switch there was before
+      }
+      topVotedOnly = p.getBool('${_prefix}topVoted') ?? topVotedOnly;
       port = p.getInt('${_prefix}port') ?? port;
       hideButtons = p.getInt('${_prefix}hide') ?? hideButtons;
       bgvRotate = p.getBool('${_prefix}bgv') ?? bgvRotate;
@@ -354,16 +398,22 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}first', allowFirst);
       await p.setBool('${_prefix}scoring', scoring);
       await p.setBool('${_prefix}auto', autoScore);
+      await p.setString('${_prefix}scoreLevel', scoreLevel.name);
+      await p.setBool('${_prefix}countBreaks', countBreaks);
+      await p.setBool('${_prefix}speakAlways', speakAlways);
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
+      await p.setBool('${_prefix}countToWords', countToWords);
       await p.setBool('${_prefix}endAtWords', endAtWords);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);
       await p.setString('${_prefix}keyMemory', keyMemory.name);
       await p.setInt('${_prefix}suggest', suggestAfter);
-      await p.setBool('${_prefix}suggestRecent', suggestRecent);
+      await p.setInt('${_prefix}idlePage', idlePage);
+      await p.setString('${_prefix}idlePages', idlePages.map((k) => k.name).join(','));
+      await p.setBool('${_prefix}topVoted', topVotedOnly);
       await p.setInt('${_prefix}port', port);
       await p.setInt('${_prefix}hide', hideButtons);
       await p.setBool('${_prefix}bgv', bgvRotate);

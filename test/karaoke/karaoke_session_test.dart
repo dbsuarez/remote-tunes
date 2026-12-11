@@ -77,8 +77,9 @@ class FakeKaraokeEngine implements KaraokeEngine {
 }
 
 /// A song of 5 lines of two words each, a beat (480 ticks) a word.
-MidiFile song() => MidiFile.parse(smf(metas: [
-      for (var i = 0; i < 10; i++) (i * 480, 5, '${i % 2 == 0 && i > 0 ? '/' : ''}w$i '),
+/// Ten words, the first at tick [from].
+MidiFile song([int from = 0]) => MidiFile.parse(smf(metas: [
+      for (var i = 0; i < 10; i++) (from + i * 480, 5, '${i % 2 == 0 && i > 0 ? '/' : ''}w$i '),
     ]));
 
 void main() {

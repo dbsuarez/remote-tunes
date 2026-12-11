@@ -22,6 +22,8 @@ class MainActivity : AudioServiceActivity() {
     private var keepAliveSupport: KeepAliveSupport? = null
     private var screenSupport: ScreenSupport? = null
     private var speechSupport: SpeechSupport? = null
+    private var thumbSupport: ThumbSupport? = null
+    private var directSupport: DirectSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +78,8 @@ class MainActivity : AudioServiceActivity() {
         keepAliveSupport = KeepAliveSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         screenSupport = ScreenSupport(this, flutterEngine.dartExecutor.binaryMessenger)
         speechSupport = SpeechSupport(this, flutterEngine.dartExecutor.binaryMessenger)
+        thumbSupport = ThumbSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        directSupport = DirectSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -108,6 +112,10 @@ class MainActivity : AudioServiceActivity() {
         screenSupport = null
         speechSupport?.dispose()
         speechSupport = null
+        directSupport?.dispose()
+        directSupport = null
+        thumbSupport?.dispose()
+        thumbSupport = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

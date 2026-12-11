@@ -1,9 +1,12 @@
 /// The invitation shown to the host: a QR code to scan, the room code and the address, and how many guests have joined.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'direct_connect.dart';
 import 'party_server.dart';
 
 class PartyInviteSheet extends StatefulWidget {
@@ -19,9 +22,9 @@ class PartyInviteSheet extends StatefulWidget {
 }
 
 class _PartyInviteSheetState extends State<PartyInviteSheet> {
-  late final Future<List<String>> _urls = () async {
+  late final Future<bool> _running = () async {
     await widget.server.start(wanted: widget.port);
-    return widget.server.urls();
+    return true;
   }();
 
   @override
@@ -30,40 +33,32 @@ class _PartyInviteSheetState extends State<PartyInviteSheet> {
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-        child: FutureBuilder<List<String>>(
-          future: _urls,
+        child: FutureBuilder<bool>(
+          future: _running,
           builder: (context, snap) {
             if (snap.hasError) return const Text('The party could not start.', key: Key('party-error'));
             if (!snap.hasData) return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()));
-            final urls = snap.data!;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('Join the karaoke', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 4),
-                const Text('Scan to join and pick your songs. Everyone needs to be on the same Wi-Fi.', textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                if (urls.isEmpty)
-                  const Text('This phone is not on a Wi-Fi network, so guests cannot reach it.', key: Key('party-no-network'))
-                else
-                  Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.all(12),
-                    child: QrImageView(key: const Key('party-qr'), data: urls.first, size: 220),
-                  ),
+                const SizedBox(height: 12),
+                JoinCodes(server: widget.server, size: 220),
                 const SizedBox(height: 12),
                 Text(widget.server.room, key: const Key('party-room'), style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 4, color: theme.colorScheme.primary)),
-                for (final u in urls) SelectableText(u, key: const Key('party-url'), style: theme.textTheme.bodySmall),
                 const SizedBox(height: 8),
                 ValueListenableBuilder<int>(
                   valueListenable: widget.server.guestCount,
                   builder: (_, n, __) => Text(n == 0 ? 'Nobody has joined yet' : '$n joined', key: const Key('party-count'), style: theme.textTheme.titleMedium),
                 ),
+                const DirectConnectTile(),
                 const SizedBox(height: 12),
                 OutlinedButton(
                   key: const Key('party-stop'),
                   onPressed: () async {
                     await widget.server.stop();
+                    unawaited(DirectConnect.instance.stop());
                     if (context.mounted) Navigator.pop(context);
                   },
                   child: const Text('Stop inviting'),

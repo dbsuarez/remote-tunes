@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/backdrop_fit.dart';
+import 'package:remote_tunes/features/karaoke/lyric_look.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -159,6 +160,9 @@ void main() {
   });
 
   testWidgets('the words as two lines at the bottom: no dark over the whole screen, only a band, and the pairs of lines follow the song', (tester) async {
+    LyricLook.current.value = const LyricLook(style: LyricStyle.original, flow: false);
+    addTearDown(() => LyricLook.current.value = const LyricLook());
+    SharedPreferences.setMockInitialValues({karaokeLyricStyleKey: 'original', karaokeLyricFlowKey: false});
     backdrop = const StageBackdrop(kind: BackdropKind.plain, layout: StageLayout.twoLines, dim: 0.6, holdMs: 0);
     await open(tester);
     expect(find.byKey(const Key('stage-two-lines')), findsOneWidget);
@@ -187,6 +191,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('bd-layout-two')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bd-layout-two')));
+    await tester.pumpAndSettle(); // the choices of the two lines make the sheet longer
     await tester.ensureVisible(find.byKey(const Key('bd-done')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('bd-done')));

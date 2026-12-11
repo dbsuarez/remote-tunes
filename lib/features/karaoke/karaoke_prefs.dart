@@ -3,6 +3,7 @@ library;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'lyric_look.dart';
 import 'stage_backdrop.dart';
 
 /// Opening Karaoke goes straight to the party screen (off: the list of songs). On unless the owner turned it off.
@@ -33,11 +34,12 @@ Future<Map<String, Object?>> tvLook() async {
     scroll = (await SharedPreferences.getInstance()).getBool(karaokeTvScrollKey) ?? false;
   } catch (_) {}
   final b = await StageBackdrop.load();
-  return {'l': (scroll ? StageLayout.scroll : StageLayout.twoLines).name, 'e': b.effect.name, 'h': b.holdMs, 'd': b.dim};
+  return {'l': (scroll ? StageLayout.scroll : StageLayout.twoLines).name, 'e': b.effect.name, 'h': b.holdMs, 'd': b.dim, ...(await LyricLook.load()).toJson()};
 }
 
 Future<({bool use, bool send})> tvBgvSettings() async {
   try {
+    await StageBackdrop.loadBgvFolders();
     final p = await SharedPreferences.getInstance();
     return (use: p.getBool(karaokeTvBgvKey) ?? true, send: p.getBool(karaokeTvBgvSendKey) ?? false);
   } catch (_) {

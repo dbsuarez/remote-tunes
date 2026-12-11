@@ -95,6 +95,8 @@ void main() {
     'party-select': ((d) => d..phone = 'P'..party = {'kind': 'idle'}, []),
     'party-typed': ((d) => d..phone = 'P'..party = {'kind': 'idle', 'typed': '001234', 't': _long, 'a': _who}, []),
     'party-list': ((d) => d..phone = 'P'..party = {'kind': 'idle', 'heading': 'TRY ONE OF THESE', 'rows': [for (var i = 0; i < 8; i++) {'n': 1000 + i, 't': _long, 'a': _who}]}, []),
+    'party-scores': ((d) => d..phone = 'P'..party = {'kind': 'idle', 'heading': 'TOP SCORES', 'ranked': true, 'rows': [for (var i = 0; i < 8; i++) {'n': i + 1, 't': _who, 'a': _long, 'e': '100'}]}, []),
+    'party-join': ((d) => d..phone = 'P'..party = {'kind': 'idle', 'heading': 'SCAN TO JOIN', 'qr': 'http://192.168.18.62:8080/?r=ABCD', 'rows': const []}, []),
     'party-next': ((d) => sing(d).party = next, []),
     'party-wait': ((d) => sing(d).party = {'kind': 'wait', 'title': _long, 'artist': _who}, []),
     'party-count': ((d) => sing(d).party = {'kind': 'count', 'n': 3}, []),

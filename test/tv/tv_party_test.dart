@@ -4,6 +4,7 @@ import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/tv/tv_display_screen.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
+import 'package:remote_tunes/features/karaoke/lyric_look.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 import 'package:remote_tunes/features/tv/tv_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,6 +76,15 @@ void main() {
     expect(tv.display.look.layout, StageLayout.scroll);
   });
 
+  test('the TV shows the words the way the phone does', () async {
+    await phone.load(song().bytes);
+    expect(tv.display.lyricLook, const LyricLook());
+    await LyricLook.choose(style: LyricStyle.original, flow: false);
+    addTearDown(() => LyricLook.current.value = const LyricLook());
+    await phone.load(song().bytes);
+    expect(tv.display.lyricLook, const LyricLook(style: LyricStyle.original, flow: false));
+  });
+
   test('an engine that let the TV go says no more to it', () async {
     await phone.release();
     expect(phone.isLost, isTrue);
@@ -133,7 +143,7 @@ void main() {
     server.display.party = {'kind': 'idle', 'heading': 'TRY ONE OF THESE', 'rows': [{'n': 7, 't': 'Boom Boom', 'a': 'Vengaboys'}]};
     server.display.changed();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(const Key('tv-party-select')), findsOneWidget);
+    expect(find.byKey(const Key('tv-party-select')), findsNothing, reason: 'the list has the whole screen');
     expect(find.text('Boom Boom'), findsOneWidget);
     server.display.party = {'kind': 'score', 'singer': 'Ana', 'title': 'Boom Boom', 'score': 91, 'votes': 2};
     server.display.changed();

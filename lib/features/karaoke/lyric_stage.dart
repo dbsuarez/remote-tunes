@@ -12,8 +12,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backdrop_fit.dart';
+import 'backdrop_picker.dart';
 import 'lyric_font.dart';
+import 'lyric_look.dart';
 import 'stage_backdrop.dart';
+import 'sung_text.dart';
 
 class StageWord {
   const StageWord(this.ms, this.text);
@@ -126,7 +129,11 @@ class LyricStage extends StatefulWidget {
     this.embedded = false,
     this.onExpand,
     this.onSeek,
+    this.look,
   });
+
+  /// How the words look (null: as this phone's owner chose).
+  final LyricLook? look;
 
   final List<StageLine> lines;
 
@@ -201,6 +208,7 @@ class _LyricStageState extends State<LyricStage> {
   void initState() {
     super.initState();
     unawaited(LyricFont.ensureLoaded());
+    unawaited(LyricLook.load());
     SharedPreferences.getInstance().then((p) {
       final name = p.getString(_tapModeKey);
       // An older version only had on/off: off stays off; on becomes the new double tap.
@@ -307,8 +315,8 @@ class _LyricStageState extends State<LyricStage> {
                 // Like a karaoke screen: two lines at the bottom, the rest of the screen left to the picture or video.
                 ? (widget.lines.isEmpty
                     ? Center(child: Text(widget.emptyText, key: const Key('stage-empty'), style: const TextStyle(color: Colors.white70, fontSize: 18)))
-                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, effect: widget.backdrop.effect, hold: Duration(milliseconds: widget.backdrop.holdMs), lead: widget.lineLead, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double)))
-                : StageWords(lines: widget.lines, position: widget.position, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double),
+                    : Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: widget.lines, position: widget.position, dim: widget.backdrop.dim, effect: widget.backdrop.effect, look: widget.look, hold: Duration(milliseconds: widget.backdrop.holdMs), lead: widget.lineLead, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double)))
+                : StageWords(lines: widget.lines, position: widget.position, look: widget.look, lead: widget.lineLead, empty: widget.emptyText, onSeek: _tapSeek == _SeekTap.off ? null : widget.onSeek, doubleTap: _tapSeek == _SeekTap.double),
             ),
           ),
         ),
@@ -502,7 +510,10 @@ class _LyricStageState extends State<LyricStage> {
 /// dark band), the lines already sung stay above it a little dimmer, the ones to come are below, and each turns smoothly.
 /// A line that has been sung stays lit until the next one starts.
 class StageWords extends StatefulWidget {
-  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1, this.onSeek, this.doubleTap = false});
+  const StageWords({super.key, required this.lines, required this.position, this.lead = const Duration(milliseconds: 800), this.empty = '', this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look});
+
+  /// How the words look (null: as this phone's owner chose).
+  final LyricLook? look;
 
   final List<StageLine> lines;
   final ValueListenable<int> position;
@@ -524,7 +535,8 @@ class StageWords extends StatefulWidget {
   State<StageWords> createState() => _StageWordsState();
 }
 
-class _StageWordsState extends State<StageWords> {
+class _StageWordsState extends State<StageWords> with TickerProviderStateMixin {
+  late final LyricClock _clock;
   final _keys = <int, GlobalKey>{};
   int _active = -1; // the line sung now (or last): lit
   int _focus = 0; // the line scrolled to the middle
@@ -534,9 +546,15 @@ class _StageWordsState extends State<StageWords> {
   @override
   void initState() {
     super.initState();
+    _clock = LyricClock(this, widget.position);
+    LyricLook.current.addListener(_redraw);
     widget.position.addListener(_follow);
     _follow();
   }
+
+  void _redraw() => setState(() {});
+
+  LyricLook get _look => widget.look ?? LyricLook.current.value;
 
   @override
   void didUpdateWidget(StageWords old) {
@@ -544,6 +562,7 @@ class _StageWordsState extends State<StageWords> {
     if (old.position != widget.position) {
       old.position.removeListener(_follow);
       widget.position.addListener(_follow);
+      _clock.follow(widget.position);
     }
     if (old.lines != widget.lines) {
       _keys.clear();
@@ -555,6 +574,8 @@ class _StageWordsState extends State<StageWords> {
   @override
   void dispose() {
     widget.position.removeListener(_follow);
+    LyricLook.current.removeListener(_redraw);
+    _clock.dispose();
     super.dispose();
   }
 
@@ -583,11 +604,11 @@ class _StageWordsState extends State<StageWords> {
   Widget build(BuildContext context) {
     final lines = widget.lines;
     final size = MediaQuery.sizeOf(context);
-    final big = (size.shortestSide * 0.085).clamp(26.0, 58.0) * (size.width < 700 ? 0.8 : 1.0) * widget.fontScale;
+    final big = (size.shortestSide * 0.085).clamp(26.0, 58.0) * (size.width < 700 ? 0.8 : 1.0) * widget.fontScale * _look.size;
     if (lines.isEmpty) {
       return Center(child: Text(widget.empty, key: const Key('stage-empty'), style: TextStyle(fontSize: big * 0.6, color: Colors.white70)));
     }
-    final accent = Theme.of(context).colorScheme.primary;
+    final accent = _look.shownColour == 0 ? Theme.of(context).colorScheme.primary : Color(_look.shownColour);
     // Moves the line for the middle to the middle, smoothly, after this frame.
     if (_focus != _scrolledTo) {
       _scrolledTo = _focus;
@@ -623,6 +644,7 @@ class _StageWordsState extends State<StageWords> {
     final distance = (i - reference).abs();
     final opacity = isActive ? 1.0 : (i < reference ? (0.62 - 0.1 * (distance - 1)).clamp(0.18, 0.62) : (0.6 - 0.1 * (distance - 1)).clamp(0.18, 0.6));
     final words = line.words;
+    final lines = widget.lines;
     final lit = isActive ? _lit : (i < reference ? words.length : 0);
     final key = _keys.putIfAbsent(i, GlobalKey.new);
     final tap = widget.onSeek;
@@ -645,13 +667,16 @@ class _StageWordsState extends State<StageWords> {
               duration: const Duration(milliseconds: 450),
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: isActive ? 0.32 : 0), borderRadius: BorderRadius.circular(22)),
-              child: _Outlined(
+              child: isActive && _look.flow
+                  ? _Flowing(key: const Key('stage-current'), lines: lines, at: i, clock: _clock, machine: false, look: _look, fontSize: big, accent: accent)
+                  : _Outlined(
                 key: i == (active >= 0 ? active : _focus) ? const Key('stage-current') : null,
                 spans: [
                   for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? (isActive ? accent : Colors.white) : Colors.white)),
                 ],
                 fontSize: big,
                 weight: FontWeight.w800,
+                edge: _look.outline / LyricLook.usualOutline,
               ),
             ),
           ),
@@ -665,8 +690,11 @@ class _StageWordsState extends State<StageWords> {
 /// The words the way a karaoke screen shows them: two rows at the bottom, the one being sung lit word by word and the one
 /// after it on the other row; odd lines stay on the top row, even ones on the bottom row, each replaced once it is sung. Only a band behind the lines is dark ([dim]), so the picture
 /// or video above can be watched.
-class StageTwoLines extends StatelessWidget {
-  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.hold = const Duration(milliseconds: StageBackdrop.defaultHoldMs), this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false});
+class StageTwoLines extends StatefulWidget {
+  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.hold = const Duration(milliseconds: StageBackdrop.defaultHoldMs), this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look});
+
+  /// How the words look (null: as this phone's owner chose).
+  final LyricLook? look;
 
   /// How a line comes in when it replaces the one sung.
   final LyricEffect effect;
@@ -687,10 +715,45 @@ class StageTwoLines extends StatelessWidget {
   final bool doubleTap;
 
   @override
-  Widget build(BuildContext context) {
+  State<StageTwoLines> createState() => _StageTwoLinesState();
+}
+
+class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateMixin {
+  late final LyricClock _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = LyricClock(this, widget.position);
+  }
+
+  @override
+  void didUpdateWidget(StageTwoLines old) {
+    super.didUpdateWidget(old);
+    if (old.position != widget.position) {
+      _clock.follow(widget.position);
+    }
+  }
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<LyricLook>(
+        valueListenable: LyricLook.current,
+        builder: (context, chosen, _) => _rows(context, widget.look ?? chosen),
+      );
+
+  Widget _rows(BuildContext context, LyricLook look) {
+    final StageTwoLines(:lines, :position, :dim, :effect, :hold, :lead, :fontScale, :onSeek, :doubleTap) = widget;
     final size = MediaQuery.sizeOf(context);
-    final big = (size.shortestSide * 0.075).clamp(22.0, 50.0) * (size.width < 700 ? 0.85 : 1.0) * fontScale;
-    final accent = Theme.of(context).colorScheme.primary;
+    // A karaoke machine's letters are large; a bigger screen asks for hardly more.
+    final usual = look.machine ? (size.shortestSide * 0.118 * (size.width < 700 ? 0.85 : 1.0) * fontScale.clamp(0.5, 1.08)).clamp(22.0, 120.0) : (size.shortestSide * 0.075).clamp(22.0, 50.0) * (size.width < 700 ? 0.85 : 1.0) * fontScale;
+    final big = usual * look.size;
+    final accent = look.shownColour != 0 ? Color(look.shownColour) : (look.machine ? const Color(machinePink) : Theme.of(context).colorScheme.primary);
     if (lines.isEmpty) return const SizedBox.shrink();
     return ValueListenableBuilder<int>(
       valueListenable: position,
@@ -728,11 +791,14 @@ class StageTwoLines extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: tap == null || doubleTap ? null : () => tap(lines[i].startMs ~/ 1000),
             onDoubleTap: tap == null || !doubleTap ? null : () => tap(lines[i].startMs ~/ 1000),
-            child: _Outlined(
+            child: look.machine || look.flow
+                ? _Flowing(key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null, lines: lines, at: i, clock: look.flow ? _clock : position, steps: !look.flow, machine: look.machine, look: look, fontSize: big, accent: accent)
+                : _Outlined(
               key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null,
               spans: [for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? accent : Colors.white))],
               fontSize: big,
               weight: FontWeight.w800,
+              edge: look.outline / LyricLook.usualOutline,
             ),
           );
         }
@@ -746,18 +812,75 @@ class StageTwoLines extends StatelessWidget {
               child: KeyedSubtree(key: ValueKey(i), child: line(i)),
             );
 
-        return Container(
-          key: const Key('stage-two-lines'),
-          width: double.infinity,
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          decoration: BoxDecoration(color: Colors.black.withValues(alpha: dim), borderRadius: BorderRadius.circular(20)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [row(top), const SizedBox(height: 6), row(bottom)],
-          ),
+        final split = look.place == LyricPlace.split;
+        // Room for what is at the top of the screen (the buttons, what plays now).
+        final topRoom = size.shortestSide * 0.17;
+        Widget placed(int i) => Align(
+              alignment: look.place != LyricPlace.sides ? Alignment.center : (i.isEven ? Alignment.centerLeft : Alignment.centerRight),
+              heightFactor: 1,
+              child: row(i),
+            );
+
+        if (look.machine) {
+          // Straight on the picture: the edge of the letters keeps them readable.
+          Widget fixed(int i) => ConstrainedBox(constraints: BoxConstraints(minHeight: big * 1.35), child: placed(i));
+          return Padding(
+            key: const Key('stage-two-lines'),
+            padding: EdgeInsets.fromLTRB(16, split ? topRoom : 0, 16, size.shortestSide * 0.04),
+            child: Column(mainAxisSize: split ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [fixed(top), SizedBox(height: split ? 0 : big * 0.15), fixed(bottom)]),
+          );
+        }
+        Widget band(List<Widget> rows, {Key? key}) => Container(
+              key: key,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(color: Colors.black.withValues(alpha: dim), borderRadius: BorderRadius.circular(20)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+            );
+        return Padding(
+          key: split ? const Key('stage-two-lines') : null,
+          padding: EdgeInsets.fromLTRB(16, split ? topRoom : 0, 16, 16),
+          child: split
+              ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [band([placed(top)]), band([placed(bottom)])])
+              : band([placed(top), const SizedBox(height: 6), placed(bottom)], key: const Key('stage-two-lines')),
         );
       },
+    );
+  }
+}
+
+/// A line whose colour flows through its letters (or goes a word at a time with [steps]): as on a karaoke machine, or in the
+/// app's own colours.
+class _Flowing extends StatelessWidget {
+  const _Flowing({super.key, required this.lines, required this.at, required this.clock, required this.machine, required this.look, required this.fontSize, required this.accent, this.steps = false});
+
+  final List<StageLine> lines;
+  final int at;
+  final ValueListenable<num> clock;
+  final bool machine;
+  final bool steps;
+  final double fontSize;
+  final Color accent;
+
+  final LyricLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final pieces = sungPieces([for (final w in lines[at].words) (ms: w.ms, text: w.text)], at + 1 < lines.length ? lines[at + 1].startMs : null);
+    final dark = Colors.black.withValues(alpha: 0.85);
+    return ValueListenableBuilder<String?>(
+      valueListenable: LyricFont.family,
+      builder: (context, family, _) => SungText(
+        pieces: steps ? [for (final p in pieces) (text: p.text, fromMs: p.fromMs, toMs: p.fromMs)] : pieces,
+        clock: clock,
+        style: TextStyle(fontSize: fontSize, fontWeight: family == null ? FontWeight.w800 : FontWeight.w400, fontFamily: family ?? (machine ? machineLyricFont : null), height: 1.2),
+        // A light colour keeps the black edge: a white one would not set it off.
+        sung: machine ? (fill: accent, edge: accent.computeLuminance() < 0.5 ? Colors.white : Colors.black) : (fill: accent, edge: dark),
+        unsung: machine ? (fill: Colors.white, edge: Colors.black) : (fill: Colors.white, edge: dark),
+        edgeWidth: (machine ? fontSize * 0.13 : (fontSize * 0.09).clamp(2.0, 5.0)) * look.outline / LyricLook.usualOutline,
+        shadow: look.shadow,
+        shrink: machine,
+      ),
     );
   }
 }
@@ -783,7 +906,10 @@ Widget _comeIn(LyricEffect effect, Widget child, Animation<double> animation) {
 /// Words with a thin dark outline and a shadow: readable on a bright picture or a busy video. A long line goes on to as many
 /// lines as it needs: the words are never cut short.
 class _Outlined extends StatelessWidget {
-  const _Outlined({super.key, required this.spans, required this.fontSize, required this.weight});
+  const _Outlined({super.key, required this.spans, required this.fontSize, required this.weight, this.edge = 1});
+
+  /// How thick the outline is (1: as usual, 0: none).
+  final double edge;
 
   final List<TextSpan> spans;
   final double fontSize;
@@ -792,7 +918,7 @@ class _Outlined extends StatelessWidget {
   Widget build(BuildContext context) {
     final stroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (fontSize * 0.09).clamp(2.0, 5.0)
+      ..strokeWidth = (fontSize * 0.09).clamp(2.0, 5.0) * edge
       ..strokeJoin = StrokeJoin.round
       ..color = Colors.black.withValues(alpha: 0.85);
     TextSpan root(TextStyle base) => TextSpan(style: base, children: spans);
@@ -804,7 +930,7 @@ class _Outlined extends StatelessWidget {
         return Stack(
           alignment: Alignment.center,
           children: [
-            Text.rich(root(base.copyWith(foreground: stroke)), textAlign: TextAlign.center),
+            if (edge > 0) Text.rich(root(base.copyWith(foreground: stroke)), textAlign: TextAlign.center),
             Text.rich(
               root(base.copyWith(shadows: const [Shadow(blurRadius: 8, color: Colors.black54)])),
               textAlign: TextAlign.center,
@@ -858,46 +984,9 @@ class _BackdropSheetState extends State<BackdropSheet> {
     required String title,
     required String emptyText,
     required BackdropKind kind,
-    required IconData icon,
     required String listKey,
   }) async {
-    final base = root.replaceAll(RegExp(r'[\\/]'), '/');
-    String folderOf(String path) {
-      final rel = path.replaceAll(RegExp(r'[\\/]'), '/').replaceFirst(base, '').replaceFirst(RegExp('^/'), '');
-      final i = rel.lastIndexOf('/');
-      return i < 0 ? '' : rel.substring(0, i);
-    }
-
-    final chosen = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: files.isEmpty
-            ? Text(emptyText)
-            : SizedBox(
-                width: double.maxFinite,
-                child: ListView.builder(
-                  key: Key(listKey),
-                  shrinkWrap: true,
-                  itemCount: files.length,
-                  itemBuilder: (_, i) {
-                    final path = files[i];
-                    final folder = folderOf(path);
-                    return ListTile(
-                      key: ValueKey('$listKey-$i'),
-                      dense: true,
-                      selected: _b.kind == kind && _b.path == path,
-                      leading: Icon(icon),
-                      title: Text(path.split(RegExp(r'[\\/]')).last, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: folder.isEmpty ? null : Text(folder),
-                      onTap: () => Navigator.pop(ctx, path),
-                    );
-                  },
-                ),
-              ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-      ),
-    );
+    final chosen = await pickBackdropFile(context, files: files, root: root, title: title, emptyText: emptyText, video: kind == BackdropKind.video, listKey: listKey, current: _b.kind == kind ? _b.path : null);
     if (chosen != null) _use(_b.copyWith(kind: kind, path: chosen, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
   }
 
@@ -907,7 +996,6 @@ class _BackdropSheetState extends State<BackdropSheet> {
         title: 'Background videos',
         emptyText: 'No videos found in ${widget.bgvFolder}. Put them there (folders inside are read too).',
         kind: BackdropKind.video,
-        icon: Icons.movie_rounded,
         listKey: 'bgv-list',
       );
 
@@ -917,7 +1005,6 @@ class _BackdropSheetState extends State<BackdropSheet> {
         title: 'Background pictures',
         emptyText: 'No pictures found in ${widget.bgpFolder}. Put them there (folders inside are read too).',
         kind: BackdropKind.picture,
-        icon: Icons.image_rounded,
         listKey: 'bgp-list',
       );
 
@@ -1038,8 +1125,16 @@ class _BackdropSheetState extends State<BackdropSheet> {
               max: 0.9,
               onChanged: (v) => _use(_b.copyWith(dim: v)),
             ),
-            Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'Only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 4),
+            Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'With the Original look, only the band behind the two lines is dark: the picture or video is seen as it is.' : 'A darker background makes the words easier to read on a bright picture or video.', style: theme.textTheme.bodySmall),
+            const SizedBox(height: 12),
+            const ExpansionTile(
+              key: Key('bd-words'),
+              tilePadding: EdgeInsets.zero,
+              shape: Border(),
+              leading: Icon(Icons.lyrics_outlined),
+              title: Text('How the words look'),
+              children: [LyricLookTiles()],
+            ),
             // The fonts are in a folder of the phone; a browser has none.
             if (!kIsWeb) ListTile(
               key: const Key('bd-font'),

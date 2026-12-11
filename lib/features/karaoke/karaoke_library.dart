@@ -16,7 +16,8 @@ import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
 import 'karaoke_shelf.dart';
 import 'karaoke_prefs.dart';
-import 'party_panels.dart' show showPartySettings;
+import 'direct_connect.dart';
+import 'party_settings.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
 import 'party_invite.dart';
@@ -120,6 +121,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     _playlists.dispose();
     _reservations.dispose();
     _party.dispose();
+    unawaited(DirectConnect.instance.stop());
     _rules.dispose();
     _playing.dispose();
     _search.dispose();
@@ -141,6 +143,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     songbook: PartySongbook(KaraokeShelf.songs),
     onReport: (by, song, reason) => unawaited(SongReports.instance.add(by: by, number: song.number, title: song.title, artist: song.artist, reason: reason)),
     nowPlaying: () => _singingNow,
+    remember: true,
   );
 
   PartySong? _partySong(int n) {

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/backdrop_picker.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
@@ -65,8 +66,16 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('bd-bgv')));
     await tester.tap(find.byKey(const Key('bd-bgv')));
     await tester.pumpAndSettle();
-    expect(find.text('005.vob'), findsOneWidget);
-    expect(find.text('Event'), findsOneWidget, reason: 'its folder under it');
+    expect(find.textContaining('005'), findsOneWidget);
+    expect(find.byType(GridView), findsOneWidget);
+    await tester.tap(find.byKey(const Key('backdrop-folder-View')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('005'), findsNothing, reason: 'it is in the other folder');
+    await tester.tap(find.byKey(const Key('backdrop-folder-all')));
+    await tester.tap(find.byKey(const Key('backdrop-view')));
+    await tester.pumpAndSettle();
+    expect(find.byType(GridView), findsNothing, reason: 'now a list');
+    expect((await SharedPreferences.getInstance()).getBool(backdropAsListKey), isTrue);
     await tester.tap(find.byKey(const ValueKey('bgv-list-0')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('bd-done')));

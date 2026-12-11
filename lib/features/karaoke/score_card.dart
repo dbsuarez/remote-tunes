@@ -77,7 +77,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
               child: GestureDetector(
                 key: const Key('party-result'),
                 onTap: widget.onTap,
-                child: Container(
+                child: _badged(r.badge, t, still, Container(
                   padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 20),
                   decoration: BoxDecoration(color: const Color(0xDD14141A), borderRadius: BorderRadius.circular(28), border: Border.all(color: _pink, width: 3)),
                   child: Column(
@@ -111,12 +111,47 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
                       if (widget.hint.isNotEmpty) Text(widget.hint, style: const TextStyle(color: Colors.white38, fontSize: 12)),
                     ],
                   ),
-                ),
+                )),
               ),
             ),
           ],
         );
       },
+    );
+  }
+
+  /// [card] with a gold ribbon on its top edge, which pops up when the number has counted up.
+  Widget _badged(String? badge, double t, bool still, Widget card) {
+    if (badge == null) return card;
+    final pop = still ? 1.0 : Curves.elasticOut.transform(((t - _countShare) / 0.2).clamp(0.0, 1.0));
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: [
+        card,
+        Positioned(
+          top: -24,
+          child: Transform.rotate(
+            angle: -0.04,
+            child: Transform.scale(
+              scale: pop,
+              child: Container(
+                key: const Key('party-badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                decoration: BoxDecoration(color: const Color(0xFFFFC107), borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3))]),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.star_rounded, color: Color(0xFF5A1030), size: 24),
+                    const SizedBox(width: 6),
+                    Text(badge, style: const TextStyle(color: Color(0xFF5A1030), fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

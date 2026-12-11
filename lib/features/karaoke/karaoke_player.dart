@@ -14,6 +14,7 @@ import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'song_pack.dart' show readSongBytes;
 import 'karaoke_session.dart';
+import 'lyric_look.dart';
 import 'lyric_stage.dart';
 import 'midi_file.dart';
 import '../tv/tv_karaoke_engine.dart';
@@ -136,6 +137,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
       _stageLines = [
         for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
       ];
+      if (_resumeAt == 0) unawaited(LyricLook.nextSong());
       _position.value = 0;
       session.addListener(() {
         if (session.key != _toldKey) {

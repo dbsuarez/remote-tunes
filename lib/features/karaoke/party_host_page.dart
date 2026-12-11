@@ -140,10 +140,10 @@ const partyHostPage = r'''<!DOCTYPE html>
         box.appendChild(row);
       });
       if (!(j.songs || []).length) box.appendChild(el('p', 'sub', 'Nothing found.'));
-    });
+    }).catch(function () { say('The main phone cannot be reached.'); });
   }
 
-  function poll() { api('hstate').then(function (j) { if (j.error) say(j.error); else render(j); }).catch(function () {}); }
+  function poll() { api('hstate').then(function (j) { if (j.error) say(j.error); else render(j); }).catch(function () { say('The main phone cannot be reached.'); }); }
   poll();
   setInterval(poll, 2000);
 })();

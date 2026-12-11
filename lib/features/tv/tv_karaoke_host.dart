@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../karaoke/lyric_look.dart';
 import '../karaoke/party_server.dart' show PartySong;
 import 'cast_ports.dart';
 import 'tv_protocol.dart';
@@ -149,6 +150,7 @@ class TvKaraokeHost {
     }
     await _tellBackground();
     final bytes = await readBytes(song.path);
+    await LyricLook.nextSong();
     final shown = await look?.call();
     if (_closed || link.isLost) return;
     final wait = Completer<void>();

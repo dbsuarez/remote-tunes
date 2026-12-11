@@ -13,10 +13,12 @@ import 'karaoke_engine.dart';
 import 'karaoke_reservations.dart';
 import 'karaoke_session.dart';
 import 'key_memory.dart';
+import 'lyric_look.dart';
 import 'lyric_stage.dart';
 import 'midi_file.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_history.dart';
 import 'score_sound.dart';
 import 'song_pack.dart' show readSongBytes;
 import 'soundfont_store.dart';
@@ -43,6 +45,23 @@ enum PartyMoment {
   score,
 }
 
+/// This long without a word is a break.
+const longBreakMs = 10000;
+
+/// The first word after each long break, in ms of the song.
+List<int> wordsAfterBreaks(List<StageLine> lines) {
+  final found = <int>[];
+  int? last;
+  for (final line in lines) {
+    for (final w in line.words) {
+      if (w.text.trim().isEmpty) continue;
+      if (last != null && w.ms - last >= longBreakMs) found.add(w.ms);
+      last = w.ms;
+    }
+  }
+  return found;
+}
+
 class PartyFlow extends ChangeNotifier {
   PartyFlow({
     required this.phone,
@@ -51,6 +70,7 @@ class PartyFlow extends ChangeNotifier {
     required this.reservations,
     required this.rules,
     required this.byPath,
+    required this.history,
     required this.say,
     required this.onMoment,
     required this.announceFor,
@@ -70,6 +90,9 @@ class PartyFlow extends ChangeNotifier {
   final KaraokeReservations reservations;
   final PartyRules rules;
   final Map<String, PartySong> byPath;
+
+  /// Where what was sung is kept.
+  final PartyHistory history;
 
   /// Shows a short message.
   final void Function(String text) say;
@@ -93,6 +116,9 @@ class PartyFlow extends ChangeNotifier {
   PartySong? get song => _song;
   List<StageLine> _lines = const [];
   List<StageLine> get lines => _lines;
+
+  /// The first word after each long stretch of music, in ms of the song.
+  List<int> _breaks = const [];
   bool _loading = false;
   bool get loading => _loading;
   SongResult? _result;
@@ -298,6 +324,7 @@ class PartyFlow extends ChangeNotifier {
       if (_gone || run != _run) return;
       final session = KaraokeSession(engine: tv() ?? phone, file: file);
       // Where this song (or this singer) was left, in key and speed.
+      await LyricLook.nextSong();
       final mem = await KeyMemory.recall(rules.keyMemory, song: path, singer: who);
       if (_gone || run != _run) return;
       if (mem != null) {
@@ -311,6 +338,7 @@ class PartyFlow extends ChangeNotifier {
               StageWord((file.secondsAt(w.tick) * 1000).round(), w.text),
           ]),
       ];
+      _breaks = wordsAfterBreaks(_lines);
       _follow(session);
       _session = session;
       rules.startSong(title: title, singer: who);
@@ -327,12 +355,15 @@ class PartyFlow extends ChangeNotifier {
         announcing.value = null;
       }
       if (rules.countdown) {
-        for (var n = 3; n >= 1; n--) {
+        // Counting to the first word, only what does not fit in the song's own intro comes before the music.
+        final intro = _countsToWords ? firstWordMs! / session.tempo : 0;
+        final before = 3 - (intro ~/ 1000).clamp(0, 3);
+        for (var n = 3; n > 3 - before; n--) {
           if (_gone || !identical(_session, session)) return;
           count.value = n;
           await Future<void>.delayed(const Duration(seconds: 1));
         }
-        count.value = 0;
+        if (before == 3) count.value = 0; // else the song goes on with the next number
         if (_gone || !identical(_session, session)) return;
       }
       final sound = session.engine;
@@ -360,6 +391,25 @@ class PartyFlow extends ChangeNotifier {
     }
   }
 
+  /// When the first word is sung, in ms of the song (null: no words).
+  int? get firstWordMs => _lines.firstOrNull?.startMs;
+
+  /// The 3-2-1 goes on over the music. A song whose words come at once is counted in before it.
+  bool get _countsToWords => rules.countdown && rules.countToWords && (firstWordMs ?? 0) >= 1000;
+
+  /// The last three seconds before the first word, and before the words come back after a long break.
+  void _countIn(KaraokeSession session, int at) {
+    if (!session.playing) return;
+    var n = 0;
+    if (rules.countdown) {
+      for (final word in [if (_countsToWords) firstWordMs!, if (rules.countBreaks) ..._breaks]) {
+        final left = (word - at) / session.tempo;
+        if (left > 0 && left <= 3000) n = (left / 1000).ceil();
+      }
+    }
+    if (count.value != n) count.value = n;
+  }
+
   /// The stage follows [session]: where the song is, and when it has ended.
   void _follow(KaraokeSession session) {
     session.addListener(() {
@@ -368,6 +418,7 @@ class PartyFlow extends ChangeNotifier {
       if (at - _lastMs > 2500 && _lastMs > 0) _skippedMs += at - _lastMs;
       _lastMs = at;
       position.value = at;
+      _countIn(session, at);
       if (session.done && !_finishing) {
         _finish();
       } else if (rules.endAtWords && !_finishing && session.playing && _lines.isNotEmpty && _lines.last.words.isNotEmpty) {
@@ -399,7 +450,14 @@ class PartyFlow extends ChangeNotifier {
     onMoment(PartyMoment.ended);
     final sung = _lines.isEmpty || _lines.last.words.isEmpty ? 0 : _lines.last.words.last.ms;
     final stay = sung <= 0 ? 1.0 : (1 - _skippedMs / sung).clamp(0.0, 1.0);
-    final result = rules.finishSong(stay: stay);
+    final singer = rules.singerNow;
+    var result = rules.finishSong(stay: stay);
+    if ((_song, result) case (final s?, final r?)) {
+      result = r.withBadge(history.badgeFor(path: s.path, singer: r.singer, score: r.score, votes: r.votes, votedOnly: rules.topVotedOnly));
+    }
+    if (_song case final s? when singer != null) {
+      unawaited(history.add(path: s.path, title: s.title, artist: s.artist, singer: singer, score: result?.score, votes: result?.votes ?? 0));
+    }
     if (!_gone) now.value = null;
     onNow?.call(null);
     // The score card comes a moment after the song ends (the setting), so the last words can be taken in.

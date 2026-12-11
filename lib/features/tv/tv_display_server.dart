@@ -15,6 +15,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/theme/skin.dart';
 import '../karaoke/karaoke_engine.dart';
+import '../karaoke/lyric_look.dart';
 import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
@@ -71,6 +72,9 @@ class TvDisplay extends ChangeNotifier {
 
   /// The song of the phone's music that is playing on the TV, or null.
   TvCast? cast;
+
+  /// How the words of a karaoke song look (the phone's choice).
+  LyricLook lyricLook = const LyricLook();
 
   /// Its words with the time each line is sung, in milliseconds (empty: none found).
   List<(int, String)> castLines = const [];
@@ -385,6 +389,7 @@ class TvDisplayServer {
             ..songTitle = (m['title'] as String?) ?? ''
             ..songArtist = (m['artist'] as String?) ?? ''
             ..look = StageBackdrop.fromJson({'l': StageLayout.twoLines.name, if (look is Map) ...look})
+            ..lyricLook = LyricLook.fromJson(look)
             ..playing = false
             ..done = false
             ..tick = 0

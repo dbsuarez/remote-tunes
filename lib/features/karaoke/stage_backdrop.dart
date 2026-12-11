@@ -141,6 +141,40 @@ class StageBackdrop {
   /// The videos in [folder] and the folders under it, sorted by path (empty when there is no such folder).
   static List<String> bgvVideos([String folder = defaultBgvFolder]) => _filesUnder(folder, videoExtensions);
 
+  /// The folder of the BGV folder a video is in ('' for one that is in no folder of its own).
+  static String folderOf(String path, [String root = defaultBgvFolder]) {
+    String slashes(String p) => p.replaceAll(r'\', '/');
+    final base = slashes(root), p = slashes(path);
+    final rel = p.startsWith(base) ? p.substring(base.length).replaceFirst(RegExp('^/'), '') : p;
+    final i = rel.lastIndexOf('/');
+    return i < 0 ? '' : rel.substring(0, i);
+  }
+
+  /// The folders of videos that take turns (empty: all of them). See [onlyChosen].
+  static Set<String> bgvFolders = const {};
+  static const _foldersKey = 'karaoke_bgv_folders';
+
+  static Future<void> loadBgvFolders() async {
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_foldersKey);
+      bgvFolders = raw == null ? const {} : {for (final f in jsonDecode(raw) as List) '$f'};
+    } catch (_) {}
+  }
+
+  static Future<void> chooseBgvFolders(Set<String> folders) async {
+    bgvFolders = folders;
+    try {
+      await (await SharedPreferences.getInstance()).setString(_foldersKey, jsonEncode(folders.toList()));
+    } catch (_) {}
+  }
+
+  /// Those of [videos] in the folders chosen (all of them when none of those has any).
+  static List<String> onlyChosen(List<String> videos) {
+    if (bgvFolders.isEmpty) return videos;
+    final some = [for (final v in videos) if (bgvFolders.contains(folderOf(v))) v];
+    return some.isEmpty ? videos : some;
+  }
+
   /// The pictures in [folder] and the folders under it.
   static List<String> bgpPictures([String folder = defaultBgpFolder]) => _filesUnder(folder, pictureExtensions);
 

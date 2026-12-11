@@ -108,6 +108,8 @@ void main() {
       // A picture or video file behind the lyrics is only chosen on the phone (the sideways player turns on only there:
       // the web page never sets its `landscape` switch).
       'lib/features/karaoke/stage_backdrop.dart',
+      // Choosing a background from the phone's folders: the web page has none, so it shows only that there are none.
+      'lib/features/karaoke/backdrop_picker.dart',
       // The fonts' folder is read only when a font was chosen or is being chosen, which the web page does not offer (and reading it
       // there gives an empty list, not an error).
       'lib/features/karaoke/lyric_font.dart',

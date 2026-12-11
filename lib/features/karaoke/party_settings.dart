@@ -1,0 +1,487 @@
+/// The settings of Karaoke, in tabs: the party, the lyrics (with a sample of them), the queue, the scores, the videos and the sound.
+library;
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'karaoke_prefs.dart';
+import 'karaoke_session.dart' show karaokeWhenLockedKey;
+import 'lyric_font.dart';
+import 'lyric_look.dart';
+import 'lyric_preview.dart';
+import 'party_history.dart';
+import 'party_panels.dart';
+import 'party_rules.dart';
+import 'party_suggest.dart' show IdleKind;
+import 'score_sound.dart';
+import 'stage_backdrop.dart';
+
+enum SettingsTab {
+  party('Party', Icons.celebration_rounded),
+  lyrics('Lyrics', Icons.lyrics_rounded),
+  queue('Queue', Icons.queue_music_rounded),
+  scoring('Scoring', Icons.star_rounded),
+  videos('Videos', Icons.movie_rounded),
+  sound('Sound', Icons.volume_up_rounded);
+
+  const SettingsTab(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+/// Opens the settings. [onSounds] opens the choice of sounds (the settings close first).
+Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCallback? onSounds}) => showDialog<void>(
+      context: context,
+      builder: (ctx) => Theme(
+        data: partyTheme(ctx),
+        child: Dialog(
+          insetPadding: const EdgeInsets.all(12),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 860, maxHeight: 680),
+            child: _Settings(
+              rules: rules,
+              onSounds: onSounds == null
+                  ? null
+                  : () {
+                      Navigator.pop(ctx);
+                      onSounds();
+                    },
+            ),
+          ),
+        ),
+      ),
+    );
+
+class _Settings extends StatefulWidget {
+  const _Settings({required this.rules, this.onSounds});
+
+  final PartyRules rules;
+  final VoidCallback? onSounds;
+
+  @override
+  State<_Settings> createState() => _SettingsState();
+}
+
+class _SettingsState extends State<_Settings> {
+  SettingsTab _tab = SettingsTab.party;
+
+  /// The folders of background videos there are.
+  late final List<String> _folders = {for (final v in StageBackdrop.bgvVideos()) StageBackdrop.folderOf(v)}.toList()..sort();
+
+  bool _startParty = true;
+  bool _locked = false;
+  bool _tvBgv = true;
+  bool _tvSend = false;
+  bool _tvScroll = false;
+  String _score = '';
+  String _cheer = '';
+
+  @override
+  void initState() {
+    super.initState();
+    StageBackdrop.loadBgvFolders().then((_) {
+      if (mounted) setState(() {});
+    });
+    startInPartyMode().then((v) async {
+      var locked = false;
+      try {
+        locked = (await SharedPreferences.getInstance()).getBool(karaokeWhenLockedKey) ?? false;
+      } catch (_) {}
+      final tv = await tvBgvSettings();
+      final scroll = (await tvLook())['l'] == StageLayout.scroll.name;
+      final score = await chosenScoreSound();
+      final cheer = await cheerSounds.chosen();
+      if (mounted) {
+        setState(() {
+          _score = score;
+          _cheer = cheer;
+          _startParty = v;
+          _locked = locked;
+          _tvBgv = tv.use;
+          _tvSend = tv.send;
+          _tvScroll = scroll;
+        });
+      }
+    });
+  }
+
+  String _labelOf(SoundFolder source, String choice, String folderName) {
+    if (choice == scoreSoundNone) return 'None';
+    final files = source.files();
+    if (files.isEmpty) return 'No sounds in RemoteTunes/$folderName';
+    return files.contains(choice) ? choice : '${files.first} (first one)';
+  }
+
+  String get _scoreLabel => _labelOf(scoreSounds, _score, 'Score');
+  String get _cheerLabel => _labelOf(cheerSounds, _cheer, 'Applause');
+
+  /// A choice of one of the sounds of a folder (with a button to listen to each), or none. Returns what was picked.
+  Future<String?> _pickSound(String title, SoundFolder source, String current) async {
+    final files = source.files();
+    final preview = ScoreSound(source: source);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final name in files)
+            ListTile(
+              key: Key('score-$name'),
+              leading: Icon(name == current || (current != scoreSoundNone && !files.contains(current) && name == files.first) ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+              title: Text(name),
+              trailing: IconButton(
+                key: Key('score-play-$name'),
+                tooltip: 'Listen',
+                icon: const Icon(Icons.play_arrow_rounded),
+                onPressed: () => preview.playFile('${source.folder}/$name'),
+              ),
+              onTap: () => Navigator.pop(context, name),
+            ),
+          if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put sounds (.mp3, .wav, .ogg, .m4a) in that folder of RemoteTunes.')),
+          ListTile(
+            key: const Key('score-none'),
+            leading: Icon(current == scoreSoundNone ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+            title: const Text('None'),
+            onTap: () => Navigator.pop(context, scoreSoundNone),
+          ),
+        ],
+      ),
+    );
+    await preview.dispose();
+    return picked;
+  }
+
+  Future<void> _pickScoreSound() async {
+    final picked = await _pickSound('Score sound', scoreSounds, _score);
+    if (picked == null) return;
+    await scoreSounds.choose(picked);
+    if (mounted) setState(() => _score = picked);
+  }
+
+  Future<void> _pickCheerSound() async {
+    final picked = await _pickSound('Cheer sound', cheerSounds, _cheer);
+    if (picked == null) return;
+    await cheerSounds.choose(picked);
+    if (mounted) setState(() => _cheer = picked);
+  }
+
+  Future<void> _set(String key, bool v) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(key, v);
+    } catch (_) {}
+  }
+
+  Widget _tabs() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(children: [
+          for (final t in SettingsTab.values)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                key: Key('st-${t.name}'),
+                avatar: Icon(t.icon, size: 18, color: Colors.white),
+                label: Text(t.label),
+                selected: _tab == t,
+                showCheckmark: false,
+                selectedColor: partyPink,
+                onSelected: (_) => setState(() => _tab = t),
+              ),
+            ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    const title = Text('SETTINGS', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700));
+    final close = TextButton(key: const Key('ps-close'), onPressed: () => Navigator.pop(context), child: const Text('CLOSE'));
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+            // Held sideways, there is little height: one row for it all.
+            child: Row(children: [if (wide) title else const Expanded(child: title), if (wide) Expanded(child: _tabs()), close]),
+          ),
+          if (!wide) Align(alignment: Alignment.centerLeft, child: _tabs()),
+          const Divider(height: 1),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: widget.rules,
+              builder: (context, _) => LayoutBuilder(builder: (context, box) => _tab == SettingsTab.lyrics ? _lyrics(context, box) : _page(_rows(_tab))),
+            ),
+          ),
+        ],
+      );
+  }
+
+  /// What a tab holds, scrolling.
+  Widget _page(List<Widget> rows) => SingleChildScrollView(
+        key: ValueKey(_tab),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
+      );
+
+  /// The sample of the words stays in view: beside the choices, or above them on a narrow screen.
+  Widget _lyrics(BuildContext context, BoxConstraints box) {
+    const preview = LyricPreview(key: Key('lyric-preview'));
+    if (box.maxWidth >= 560) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Expanded(child: Padding(padding: EdgeInsets.fromLTRB(16, 16, 0, 16), child: Center(child: preview))),
+          Expanded(child: _page(_rows(SettingsTab.lyrics))),
+        ],
+      );
+    }
+    return Column(children: [
+      const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: preview),
+      Expanded(child: _page(_rows(SettingsTab.lyrics))),
+    ]);
+  }
+
+  PartyRules get rules => widget.rules;
+
+  static const _help = TextStyle(color: Colors.white60);
+
+  List<Widget> _rows(SettingsTab tab) => switch (tab) {
+        SettingsTab.party => [
+            _own('ks-start-party', 'Start on Party Mode', 'Opening Karaoke goes straight to the party screen. Off: the list of songs.', _startParty, karaokeStartPartyKey, (v) => _startParty = v),
+            _own('ks-locked', 'Keep playing when the phone is locked', 'Off: the song waits until you come back.', _locked, karaokeWhenLockedKey, (v) => _locked = v),
+            _toggle('ps-announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
+            if (rules.announce) _toggle('ps-announce-speak', 'Say it aloud', 'The phone\'s own voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
+            _toggle('ps-countdown', 'Countdown 3-2-1', 'So the singer knows when to start.', rules.countdown, (v) => rules.countdown = v),
+            if (rules.countdown) ...[
+              _toggle('ps-count-words', 'Count to the first word', 'The 3-2-1 ends when the singing starts. Off: it comes before the music starts.', rules.countToWords, (v) => rules.countToWords = v),
+              _toggle('ps-count-breaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after 10 seconds or more of music.', rules.countBreaks, (v) => rules.countBreaks = v),
+            ],
+            _step('ps-suggest', 'Idle screens after', 'With nothing typed for this long, the screens below take turns instead of "Select a Song". Any key or tap brings it back.', rules.suggestAfter, PartyRules.suggestTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.suggestAfter = v),
+            if (rules.suggestAfter > 0) ...[
+              _step('ps-idle-page', 'Each idle screen stays', 'Then the next one takes its place.', rules.idlePage, PartyRules.idlePageTimes, (v) => '$v s', (v) => rules.idlePage = v),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final k in IdleKind.values)
+                    FilterChip(
+                      key: Key('ps-idle-${k.name}'),
+                      label: Text(k.label),
+                      selected: rules.idlePages.contains(k),
+                      selectedColor: partyPink,
+                      onSelected: (on) {
+                        rules.idlePages = on ? {...rules.idlePages, k} : ({...rules.idlePages}..remove(k));
+                        rules.changed();
+                      },
+                    ),
+                ],
+              ),
+            ],
+            _step('ps-hide', 'Hide the buttons', 'After this long without a touch. A tap on the screen shows them again.', rules.hideButtons, PartyRules.hideTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.hideButtons = v),
+            _chips('ps-keymem', 'Remember key and speed', 'So the next time a song (or a singer) starts where it was left.', rules.keyMemory, const [(KeyMemoryMode.off, 'off', 'Off'), (KeyMemoryMode.song, 'song', 'Per song'), (KeyMemoryMode.singer, 'singer', 'Per singer')], (v) => rules.keyMemory = v),
+            _open('ks-reports', Icons.flag_outlined, 'Reported songs', 'Songs that guests or you said were wrong, to fix later.', () => showReportedSongs(context)),
+          ],
+        SettingsTab.lyrics => [
+            const LyricLookTiles(),
+            ListTile(
+              key: const Key('ks-lyric-font'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.text_fields_rounded),
+              title: const Text('Lyrics font'),
+              subtitle: FutureBuilder<String>(future: lyricFontLabel(), builder: (_, s) => Text('The letters of the words. ${s.data ?? ''}', style: _help)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await showLyricFontDialog(context);
+                if (mounted) setState(() {});
+              },
+            ),
+            _own('ks-tv-scroll', 'Whole song on the TV', 'Off: two rows of words on the TV. On: all the words, scrolling. It shows from the next song.', _tvScroll, karaokeTvScrollKey, (v) => _tvScroll = v),
+          ],
+        SettingsTab.queue => [
+            SegmentedButton<QueueMode>(
+              key: const Key('ps-mode'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: QueueMode.fair, label: Text('Fair queue', key: Key('ps-mode-fair'))),
+                ButtonSegment(value: QueueMode.normal, label: Text('Normal queue', key: Key('ps-mode-normal'))),
+              ],
+              selected: {rules.mode},
+              onSelectionChanged: (v) => rules.setMode(v.first),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
+              child: Text(
+                rules.mode == QueueMode.fair ? 'Everyone gets a turn before anyone sings again: whoever has sung fewest goes first.' : 'Songs are sung strictly in the order they were reserved.',
+                key: const Key('ps-mode-help'),
+                style: _help,
+              ),
+            ),
+            _toggle('ps-lock', 'Lock the room', 'No new guests can join. Those already here can go on. It opens again for the next party.', rules.locked, (v) => rules.locked = v),
+            _step('ps-limit', 'Reservation limit', 'Songs one singer can have waiting.', rules.limit, const [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], (v) => v < 0 ? 'No limit' : '$v', (v) => rules.limit = v),
+            _step('ps-cooldown', 'Cooldown', 'Seconds to wait after singing before reserving again.', rules.cooldown, [for (var s = 0; s <= 300; s += 15) s], (v) => v == 0 ? 'None' : '$v s', (v) => rules.cooldown = v),
+            _toggle('ps-dups', 'Prevent duplicates', 'A singer cannot reserve the same song twice.', rules.preventDuplicates, (v) => rules.preventDuplicates = v),
+            _toggle('ps-first', 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
+            _toggle('ps-remove', 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
+            _step('ps-port', 'Guest page port', 'The number after the address in the invite. Applies the next time the party starts; a busy one is skipped.', rules.port, PartyRules.ports, (v) => '$v', (v) => rules.port = v),
+          ],
+        SettingsTab.scoring => [
+            _toggle('ps-scoring', 'Score the songs', 'Guests who are not singing give a score from 0 to 100.', rules.scoring, (v) => rules.scoring = v),
+            _toggle('ps-auto', 'Auto score when no one votes', 'Otherwise no score is shown.', rules.autoScore, (v) => rules.autoScore = v),
+            if (rules.autoScore)
+              _chips('ps-level', 'How generous the auto score is', 'For a song sung to its end: Easy 85 to 99, Normal 80 to 99, Hard 60 to 89.', rules.scoreLevel, const [(ScoreLevel.easy, 'easy', 'Easy'), (ScoreLevel.normal, 'normal', 'Normal'), (ScoreLevel.hard, 'hard', 'Hard')], (v) => rules.scoreLevel = v),
+            _toggle('ps-end-at-words', 'Score right after the last words', 'A few seconds after the last words the song ends and the score shows. Off: it waits for the music file to end (some files play on a long time).', rules.endAtWords, (v) => rules.endAtWords = v),
+            _step('ps-score-delay', 'Score shows after', 'How long after the song ends the score card comes.', rules.scoreDelay, PartyRules.scoreDelays, (v) => v == 0 ? 'At once' : '$v s', (v) => rules.scoreDelay = v),
+            _toggle('ps-top-voted', 'Top scores: from guests only', 'Off: scores the app makes up count too.', rules.topVotedOnly, (v) => rules.topVotedOnly = v),
+            const _ClearScores(),
+          ],
+        SettingsTab.videos => [
+            _toggle('ps-bgv', 'Rotate the BGV', 'The videos in RemoteTunes/BGV take turns behind the words.', rules.bgvRotate, (v) => rules.bgvRotate = v),
+            if (rules.bgvRotate) _step('ps-bgv', 'Change', 'How long a video stays.', rules.bgvEvery, PartyRules.bgvTimes, (v) => v == 0 ? 'Each song' : (v < 60 ? '$v s' : '${v ~/ 60} min'), (v) => rules.bgvEvery = v),
+            if (_folders.length > 1) ...[
+              const SizedBox(height: 8),
+              const Text('Videos that take turns'),
+              const Text('Pick one kind or several. It shows from the next video.', style: _help),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilterChip(key: const Key('ps-folder-all'), label: const Text('All'), selected: StageBackdrop.bgvFolders.isEmpty, selectedColor: partyPink, onSelected: (_) => _useFolders(const {})),
+                  for (final f in _folders)
+                    FilterChip(
+                      key: Key('ps-folder-$f'),
+                      label: Text(f.isEmpty ? 'Other' : f),
+                      selected: StageBackdrop.bgvFolders.contains(f),
+                      selectedColor: partyPink,
+                      onSelected: (on) => _useFolders(on ? {...StageBackdrop.bgvFolders, f} : ({...StageBackdrop.bgvFolders}..remove(f))),
+                    ),
+                ],
+              ),
+            ],
+            _own('ks-tv-bgv', 'Background videos on the TV', 'The videos of RemoteTunes/BGV play behind the words on the TV too, a new one with each song.', _tvBgv, karaokeTvBgvKey, (v) => _tvBgv = v),
+            if (_tvBgv) _own('ks-tv-bgv-send', 'Send the videos to the TV', 'Off: the TV plays each video from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
+          ],
+        SettingsTab.sound => [
+            if (widget.onSounds != null) _open('ks-sounds', Icons.piano_rounded, 'Sounds', 'The sound font the songs are played with.', widget.onSounds!),
+            _chips('ps-speak', 'Keypad voice', 'Says each number as you type it. "When idle" stays quiet while a song plays or waits.', !rules.speakNumbers ? 'off' : (rules.speakAlways ? 'always' : 'idle'), const [('idle', 'idle', 'When idle'), ('always', 'always', 'Always'), ('off', 'off', 'Off')], (v) {
+              rules.speakNumbers = v != 'off';
+              rules.speakAlways = v == 'always';
+            }),
+            _open('ks-score-sound', Icons.celebration_rounded, 'Score sound', _scoreLabel, _pickScoreSound),
+            _open('ks-cheer-sound', Icons.celebration_outlined, 'Cheer sound', 'After a score of 80 or more. $_cheerLabel', _pickCheerSound),
+          ],
+      };
+
+  Future<void> _useFolders(Set<String> folders) async {
+    await StageBackdrop.chooseBgvFolders(folders);
+    if (mounted) setState(() {});
+  }
+
+  Widget _switch(String key, String label, String help, bool value, ValueChanged<bool> on) => SwitchListTile(
+        key: Key(key),
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        subtitle: Text(help, style: _help),
+        value: value,
+        activeThumbColor: partyPink,
+        onChanged: on,
+      );
+
+  /// A switch of the party's rules.
+  Widget _toggle(String key, String label, String help, bool value, ValueChanged<bool> on) => _switch(key, label, help, value, (v) {
+        on(v);
+        rules.changed();
+      });
+
+  /// A switch of Karaoke as a whole, kept under [pref].
+  Widget _own(String key, String label, String help, bool value, String pref, ValueChanged<bool> on) => _switch(key, label, help, value, (v) {
+        setState(() => on(v));
+        _set(pref, v);
+      });
+
+  /// A number that goes through [all] with a minus and a plus.
+  Widget _step(String key, String label, String help, int now, List<int> all, String Function(int) show, ValueChanged<int> on) {
+    void to(int by) {
+      final i = all.indexOf(now);
+      on(all[(i < 0 ? 0 : i + by).clamp(0, all.length - 1)]);
+      rules.changed();
+    }
+
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
+      subtitle: Text(help, style: _help),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(key: Key('$key-minus'), icon: const Icon(Icons.remove_circle_outline_rounded), onPressed: () => to(-1)),
+        SizedBox(width: 64, child: Text(show(now), key: Key('$key-value'), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
+        IconButton(key: Key('$key-plus'), icon: const Icon(Icons.add_circle_outline_rounded), onPressed: () => to(1)),
+      ]),
+    );
+  }
+
+  Widget _chips<T>(String key, String label, String help, T now, List<(T, String, String)> all, ValueChanged<T> on) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label),
+            Text(help, style: _help.copyWith(fontSize: 13)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (value, id, name) in all)
+                  ChoiceChip(
+                    key: Key('$key-$id'),
+                    label: Text(name),
+                    selected: now == value,
+                    showCheckmark: false,
+                    selectedColor: partyPink,
+                    onSelected: (_) {
+                      on(value);
+                      rules.changed();
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  /// A line that opens something else.
+  Widget _open(String key, IconData icon, String label, String help, VoidCallback on) => ListTile(
+        key: Key(key),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon),
+        title: Text(label),
+        subtitle: Text(help, style: _help),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: on,
+      );
+}
+
+/// Forgets the top scores and what was sung.
+class _ClearScores extends StatelessWidget {
+  const _ClearScores();
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        key: const Key('ps-clear-scores'),
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.delete_outline_rounded),
+        title: const Text('Clear the scores'),
+        subtitle: const Text('The top scores and the songs sung at past parties.', style: TextStyle(color: Colors.white60)),
+        onTap: () async {
+          final yes = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Clear the scores?'),
+              content: const Text('All top scores and the list of songs sung are deleted. This cannot be undone.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                FilledButton(key: const Key('ps-clear-scores-yes'), onPressed: () => Navigator.pop(ctx, true), child: const Text('Clear')),
+              ],
+            ),
+          );
+          if (yes == true) await PartyHistory.forgetAll();
+        },
+      );
+}

@@ -6,6 +6,7 @@ import 'dart:async';
 import '../tv/tv_karaoke_engine.dart';
 import 'party_flow.dart';
 import 'party_server.dart';
+import 'party_suggest.dart';
 
 class PartyTv {
   PartyTv({required this.onChanged, required this.onAsked, required this.onLeft, required this.say});
@@ -88,24 +89,19 @@ class PartyTv {
   }
 }
 
-/// What the TV shows while the party is at this step: the [typed] number (and the song it [found]) and the [list] offered are those
+/// What the TV shows while the party is at this step: the [typed] number (and the song it [found]) and the idle [page] are those
 /// of the screen that asks to select a song.
-Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? found, ({List<PartySong> songs, bool recent})? list}) {
+Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? found, IdlePage? page}) {
   switch (flow.step) {
     case PartyStep.score:
       final r = flow.result!;
-      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes};
+      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge};
     case PartyStep.select:
       return {
         'kind': 'idle',
         if (typed.isNotEmpty) 'typed': typed,
         if (found != null) ...{'t': found.title, 'a': found.artist},
-        if (list != null) ...{
-          'heading': list.recent ? 'RECENTLY PLAYED' : 'TRY ONE OF THESE',
-          'rows': [
-            for (final s in list.songs) {'n': s.number, 't': s.title, 'a': s.artist},
-          ],
-        },
+        if (page != null) ...page.toJson(),
       };
     case PartyStep.next:
       final next = flow.announcing.value!;

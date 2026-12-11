@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../karaoke/karaoke_playlists.dart';
 import '../karaoke/key_memory.dart';
+import '../karaoke/party_history.dart';
 import '../youtube/youtube_lists.dart';
 
 /// The owner's own lists: they go with the playlists, not with the settings.
@@ -42,6 +43,12 @@ Future<({int lists, int settings})> restoreBackupPrefs(SharedPreferences prefs, 
   if (settings) {
     for (final MapEntry(:key, :value) in saved.entries) {
       if (!isBackedUpPref(key)) continue;
+      // The scores of past parties: joined, so those made since are not lost.
+      if (key == partyHistoryKey && value is String) {
+        await prefs.setString(key, PartyHistory.join(prefs.getString(key), value));
+        applied++;
+        continue;
+      }
       final here = prefs.get(key);
       // A value of another kind would break the screen that reads it.
       if (here != null && !_sameKind(here, value)) continue;

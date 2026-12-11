@@ -18,7 +18,6 @@ import '../karaoke/lyric_stage.dart';
 import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/party_rules.dart' show SongResult;
-import '../karaoke/party_server.dart' show PartySong;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_stage.dart' show PartyStroked;
 import '../karaoke/party_suggest.dart';
@@ -365,7 +364,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
               child: AnimatedPadding(
                 duration: const Duration(milliseconds: 200),
                 padding: EdgeInsets.only(bottom: _bar ? _barRoom : 0),
-                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale),
+                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, look: d.lyricLook, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale),
               ),
             ),
         if (singing && rows && d.party == null && title.isNotEmpty)
@@ -391,6 +390,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
             introTitle: title,
             introArtist: artist,
             emptyText: 'This song has no words in it.',
+            look: d.lyricLook,
           ),
         ),
         if (singing && d.kNext.isNotEmpty)
@@ -543,9 +543,10 @@ class _PartyOverlay extends StatelessWidget {
       'count' => PartyStroked(text('n'), key: const Key('tv-party-count'), size: 320, color: const Color(0xFFFFC107)),
       _ => null,
     };
-    if (over != null) return IgnorePointer(child: Center(child: over));
-    final rows = party['rows'] as List? ?? const [];
+    // The countdown stays clear of the words below it.
+    if (over != null) return IgnorePointer(child: Align(alignment: Alignment(0, party['kind'] == 'count' ? -0.45 : 0), child: over));
     final typed = text('typed');
+    final page = score || typed.isNotEmpty ? null : IdlePage.fromJson(party);
     return ColoredBox(
       key: const Key('tv-party'),
       color: Colors.black.withValues(alpha: score ? 0.82 : 0.35),
@@ -557,11 +558,17 @@ class _PartyOverlay extends StatelessWidget {
                   width: 1920 / 2.2,
                   height: 1080 / 2.2,
                   child: PartyScoreCard(
-                    result: SongResult(singer: '${party['singer'] ?? ''}', title: '${party['title'] ?? ''}', score: (party['score'] as num?)?.toInt() ?? 0, votes: (party['votes'] as num?)?.toInt() ?? 0),
+                    result: SongResult(singer: '${party['singer'] ?? ''}', title: '${party['title'] ?? ''}', score: (party['score'] as num?)?.toInt() ?? 0, votes: (party['votes'] as num?)?.toInt() ?? 0, badge: party['badge'] as String?),
                     hint: '',
                     onTap: () {},
                   ),
                 ),
+              )
+            // Nobody types: a page over the whole screen.
+            : page != null
+            ? AnimatedSwitcher(
+                duration: const Duration(milliseconds: 500),
+                child: IdlePageView(key: ValueKey('${party['heading']}${party['rows']}'), page: page),
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -572,22 +579,6 @@ class _PartyOverlay extends StatelessWidget {
                     PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),
                     if (text('t').isNotEmpty) _SongName(title: text('t'), artist: text('a')),
                   ],
-                  if (rows.isNotEmpty) Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(
-                        width: 1500,
-                        child: PartySuggestions(
-                          heading: '${party['heading'] ?? ''}',
-                          size: 34,
-                          songs: [
-                            for (final r in rows)
-                              PartySong(number: ((r as Map)['n'] as num).toInt(), title: '${r['t']}', artist: '${r['a']}', path: ''),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
       ),

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
@@ -54,6 +55,7 @@ class PartyServer {
     this.rules,
     this.maxGuests = 100,
     this.addressesOf = localIpv4Addresses,
+    this.remember = false,
     Random? random,
   }) : _random = random ?? Random.secure();
 
@@ -90,7 +92,7 @@ class PartyServer {
   PartyHostControl? hostControl;
 
   /// The secret of the host's page (not the room code: guests know that). Only the host's link has it.
-  late final String hostKey = List.generate(12, (_) => 'abcdefghijkmnpqrstuvwxyz23456789'[_random.nextInt(32)]).join();
+  late String hostKey = List.generate(12, (_) => 'abcdefghijkmnpqrstuvwxyz23456789'[_random.nextInt(32)]).join();
 
   /// The addresses of the host's page (the link the host opens on a second phone).
   Future<List<String>> hostUrls() async => [for (final a in await addressesOf()) 'http://$a:$port/host?r=$room&k=$hostKey'];
@@ -100,21 +102,85 @@ class PartyServer {
   final ValueNotifier<int> guestCount = ValueNotifier(0);
 
   /// The code in the address: a request without it is turned away.
-  late final String room = _makeRoom();
+  late String room = _makeRoom();
 
   String _makeRoom() {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
     return '${List.generate(3, (_) => letters[_random.nextInt(letters.length)]).join()}-${1000 + _random.nextInt(9000)}';
   }
 
+  /// Keeps the code and the guests when the app closes and opens again, so that nobody has to scan again. Ended with [stop], or after
+  /// [rememberFor].
+  final bool remember;
+  static const rememberFor = Duration(hours: 12);
+  static const _prefsKey = 'karaoke_party_session';
+  bool _looked = false;
+
+  /// The port of the party taken up again: the guests' pages are still looking there.
+  int? _port;
+
+  /// Takes the party that was going on before the app closed. False: there is none.
+  Future<bool> _recall() async {
+    if (!remember || _looked) return false;
+    _looked = true;
+    try {
+      final text = (await SharedPreferences.getInstance()).getString(_prefsKey);
+      if (text == null) return false;
+      final m = jsonDecode(text) as Map<String, dynamic>;
+      final age = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(m['at'] as int));
+      if (age.isNegative || age > rememberFor) return false;
+      final names = (m['guests'] as Map<String, dynamic>).cast<String, String>();
+      room = m['room'] as String;
+      hostKey = m['key'] as String;
+      _port = m['port'] as int?;
+      _guests.addAll(names);
+      guestCount.value = _guests.length;
+      names.values.forEach(rules?.addSinger ?? (_) {});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _keep() async {
+    if (!remember) return;
+    try {
+      final text = jsonEncode({'room': room, 'key': hostKey, 'port': port, 'guests': _guests, 'at': DateTime.now().millisecondsSinceEpoch});
+      await (await SharedPreferences.getInstance()).setString(_prefsKey, text);
+    } catch (_) {/* the party goes on; only a restart makes a new code */}
+  }
+
+  Future<void> _forget() async {
+    if (!remember) return;
+    try {
+      await (await SharedPreferences.getInstance()).remove(_prefsKey);
+    } catch (_) {/* it runs out by itself */}
+  }
+
+  /// Opens again for the guests of a party that was not ended (when the app was closed or updated in between).
+  Future<void> resume({int wanted = 8080}) async {
+    if (_http == null && await _recall()) await start(wanted: wanted);
+  }
+
   bool get running => _http != null;
   int get port => _http?.port ?? 0;
 
   /// Starts serving (on [wanted] or the next free port; 0 takes any).
-  Future<void> start({int wanted = 8080}) async {
+  Future<void> start({int wanted = 8080}) => _starting ??= _start(wanted).whenComplete(() => _starting = null);
+
+  Future<void>? _starting;
+
+  Future<void> _start(int wanted) async {
     if (_http != null) return;
+    await _recall();
     final handler = const Pipeline().addMiddleware(_cors()).addHandler(_handle);
     HttpServer? server;
+    final before = _port;
+    if (before != null && before > 0) {
+      try {
+        server = await shelf_io.serve(handler, InternetAddress.anyIPv4, before);
+      } on SocketException {/* taken: the next free one */}
+    }
     for (var p = wanted; p < wanted + 10 && server == null; p++) {
       try {
         server = await shelf_io.serve(handler, InternetAddress.anyIPv4, wanted == 0 ? 0 : p);
@@ -124,6 +190,7 @@ class PartyServer {
     }
     server ??= await shelf_io.serve(handler, InternetAddress.anyIPv4, 0);
     _http = server;
+    await _keep();
   }
 
   Future<void> stop() async {
@@ -132,6 +199,8 @@ class PartyServer {
     await s?.close(force: true);
     _guests.clear();
     guestCount.value = 0;
+    _looked = true;
+    await _forget();
   }
 
   void dispose() {
@@ -161,7 +230,7 @@ class PartyServer {
     }
     if (path.isEmpty) return Response.ok(partyPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
     if (!path.startsWith('api/')) return Response.notFound('Not found');
-    if (request.url.queryParameters['r'] != room) return _json({'error': 'Wrong room. Scan the code again.'}, 403);
+    if (request.url.queryParameters['r'] != room) return _json({'error': 'The party has a new code. Scan the QR code again.', 'gone': true}, 403);
     final api = path.substring(4);
     Map<String, dynamic> body = const {};
     if (request.method == 'POST') {
@@ -258,6 +327,7 @@ class PartyServer {
   }
 
   Response _join(Map<String, dynamic> body) {
+    if (rules?.locked ?? false) return _json({'error': 'The host has locked the room.'}, 403);
     if (_guests.length >= maxGuests) return _json({'error': 'The party is full.'}, 409);
     var name = (body['name'] as String? ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (name.isEmpty) return _json({'error': 'Type your name first.'}, 400);
@@ -272,6 +342,7 @@ class PartyServer {
     _guests[token] = unique;
     guestCount.value = _guests.length;
     rules?.addSinger(unique);
+    unawaited(_keep());
     return _json({'token': token, 'name': unique});
   }
 

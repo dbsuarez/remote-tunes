@@ -212,6 +212,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('SETTINGS'), findsOneWidget);
       expect(find.byKey(const Key('ks-start-party')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('st-sound')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('st-sound')));
+      await tester.pump();
       expect(find.byKey(const Key('ks-sounds')), findsOneWidget);
       await tester.tap(find.byKey(const Key('ps-close')));
       await tester.pumpAndSettle();

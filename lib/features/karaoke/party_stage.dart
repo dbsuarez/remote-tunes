@@ -12,7 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/screen_awake.dart';
 import '../tv/tv_karaoke_engine.dart';
+import 'backdrop_picker.dart';
 import 'lyric_font.dart';
+import 'lyric_look.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
@@ -20,9 +22,11 @@ import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
 import 'party_flow.dart';
 import 'party_invite.dart';
+import 'direct_connect.dart';
 import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_history.dart';
 import 'party_suggest.dart';
 import 'party_tv.dart';
 import 'score_card.dart';
@@ -134,6 +138,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     reservations: _res,
     rules: _rules,
     byPath: _byPath,
+    history: _history,
     say: _say,
     onMoment: _moment,
     announceFor: widget.announceFor,
@@ -157,10 +162,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   bool _chrome = true;
   Timer? _chromeTimer;
 
-  // The idle list: seconds the select screen has been left alone and the songs shown (null: none).
+  // The idle pages: seconds the select screen has been left alone (or the page has shown), which page is on (null: none).
   int _idle = 0;
   Timer? _idleTimer;
-  final ValueNotifier<({List<PartySong> songs, bool recent})?> _suggest = ValueNotifier(null);
+  IdleKind? _idleKind;
+  final ValueNotifier<IdlePage?> _suggest = ValueNotifier(null);
+  final _history = PartyHistory();
+
+  /// Where guests join (null: nobody is invited yet).
+  String? _joinAt;
 
   /// Something the stage shows has changed.
   void _redraw() {
@@ -179,10 +189,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         _chrome = true;
         _armHide();
       case PartyMoment.opened:
-        _startInfo();
         if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue)) _rotateBgv();
         _bgvDue = false;
       case PartyMoment.singing:
+        _startInfo();
         _armHide();
       case PartyMoment.score:
         _chrome = true;
@@ -201,7 +211,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
 
     _tv.show(
-      partyOnTv(_flow, typed: _digits.value, found: _typed, list: _suggest.value),
+      partyOnTv(_flow, typed: _digits.value, found: _typed, page: _suggest.value),
       // The video behind the words here plays behind them there too (a picture of this phone's does not go: the TV has its own).
       video: backdrop.kind == BackdropKind.video ? backdrop.path : null,
       title: _flow.song?.title,
@@ -266,6 +276,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       if (tv != null) _tv.use(tv);
     });
     unawaited(LyricFont.ensureLoaded());
+    unawaited(LyricLook.load());
+    unawaited(_history.load());
+    unawaited(StageBackdrop.loadBgvFolders());
+    unawaited(widget.server.resume(wanted: widget.port).catchError((_) {}));
     widget.server.hostControl = PartyHostControl(
       togglePlay: () async {
         final s = _flow.session;
@@ -280,9 +294,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     });
   }
 
-  /// Something was typed: the idle list goes and the wait starts again.
+  /// Something was typed or tapped: the idle page goes and the wait starts again.
   void _touched() {
     _idle = 0;
+    _idleKind = null;
     if (_suggest.value != null) _suggest.value = null;
   }
 
@@ -292,17 +307,62 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _touched();
       return;
     }
-    if (_suggest.value != null) return;
-    if (++_idle < _rules.suggestAfter) return;
-    final recent = _rules.suggestRecent ? [for (final p in _flow.recent) if (_byPath[p] != null) _byPath[p]!] : <PartySong>[];
-    final rows = ((MediaQuery.sizeOf(context).height - 330) / 42).floor().clamp(3, 8);
-    if (recent.isNotEmpty) {
-      _suggest.value = (songs: recent.take(rows).toList(), recent: true);
+    if (++_idle < (_suggest.value == null ? _rules.suggestAfter : _rules.idlePage)) return;
+    _idle = 0;
+    // Asked now, for the next time round.
+    if (!widget.server.running) {
+      _joinAt = null;
+    } else {
+      // Not the address on the phone's own network: who looks at this page is not on it yet.
+      final net = DirectConnect.instance.network;
+      final directUrl = net == null ? '' : 'http://${net.ip}:${widget.server.port}/?r=${widget.server.room}';
+      unawaited(widget.server.urls().then((u) => _joinAt = u.where((a) => a != directUrl).firstOrNull).catchError((_) => _joinAt = null));
+    }
+    // The next page that has something to show.
+    final from = _idleKind == null ? 0 : _idleKind!.index + 1;
+    for (var i = 0; i < IdleKind.values.length; i++) {
+      final kind = IdleKind.values[(from + i) % IdleKind.values.length];
+      final page = _rules.idlePages.contains(kind) ? _idlePage(kind) : null;
+      if (page == null) continue;
+      _idleKind = kind;
+      _suggest.value = page;
       return;
     }
-    if (widget.songs.isEmpty) return;
-    final all = [...widget.songs]..shuffle(Random());
-    _suggest.value = (songs: all.take(rows).toList(), recent: false);
+    _touched();
+  }
+
+  /// The idle page of [kind] as it is now (null: it has nothing to show).
+  IdlePage? _idlePage(IdleKind kind) {
+    const most = IdlePage.most;
+    IdleRow songRow(PartySong s, [String end = '']) => (n: s.number, title: s.title, sub: s.artist, end: end);
+    IdlePage? of(List<IdleRow> rows, {bool ranked = false}) => rows.isEmpty ? null : IdlePage(heading: kind.heading, rows: rows, ranked: ranked);
+    List<IdleRow> placed(List<(String, String, String)> rows) => [for (var i = 0; i < rows.length; i++) (n: i + 1, title: rows[i].$1, sub: rows[i].$2, end: rows[i].$3)];
+    switch (kind) {
+      case IdleKind.recent:
+        return of([
+          for (final p in {..._flow.recent, ..._history.recentPaths()})
+            if (_byPath[p] case final s?) songRow(s),
+        ].take(most).toList());
+      case IdleKind.latest:
+        return of(placed([for (final s in _history.latest(most)) (s.singer, s.title, '${s.score}')]), ranked: true);
+      case IdleKind.singers:
+        // One singer alone is no contest.
+        final rows = _rules.leaderboard();
+        if (rows.length < 2) return null;
+        return of(placed([for (final r in rows.take(most)) (r.name, '${r.sung} ${r.sung == 1 ? 'song' : 'songs'}, best ${r.best}', '${r.average}')]), ranked: true);
+      case IdleKind.top:
+        return of(placed([for (final s in _history.top(most, votedOnly: _rules.topVotedOnly)) (s.singer, s.title, '${s.score}')]), ranked: true);
+      case IdleKind.most:
+        return of([
+          for (final (:song, :times) in _history.mostSung(most * 2))
+            if (_byPath[song.path] case final s?) songRow(s, '×$times'),
+        ].take(most).toList());
+      case IdleKind.tryThese:
+        return of([for (final s in ([...widget.songs]..shuffle(_random)).take(most)) songRow(s)]);
+      case IdleKind.join:
+        final at = _joinAt;
+        return at == null ? null : IdlePage(heading: kind.heading, qr: at);
+    }
   }
 
   @override
@@ -373,6 +433,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _startBgv() async {
     await backdropLoaded;
     await _rules.load();
+    await StageBackdrop.loadBgvFolders();
     if (!mounted || !_rules.bgvRotate) return;
     String? last;
     try {
@@ -384,7 +445,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// Puts another video of the BGV folder behind the words (not the same as now; the choice kept for the stage is not changed).
   void _rotateBgv({String? also}) {
     if (!mounted) return;
-    final all = widget.bgvList();
+    final all = StageBackdrop.onlyChosen(widget.bgvList());
     if (all.isEmpty) return;
     final others = all.where((p) => p != backdrop.path && p != also).toList();
     if (others.isEmpty) return;
@@ -393,6 +454,33 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     setState(
       () => backdrop = backdrop.copyWith(kind: BackdropKind.video, path: next),
     );
+  }
+
+  /// Another video now (the owner asked: during a song too).
+  void _nextBgv() {
+    _poke();
+    if (StageBackdrop.onlyChosen(widget.bgvList()).where((p) => p != backdrop.path).isEmpty) {
+      return _say('Put videos in RemoteTunes/BGV to change the background.');
+    }
+    _rotateBgv();
+    backdrop.save();
+    _mirror();
+  }
+
+  Future<void> _pickBgv() async {
+    final chosen = await pickBackdropFile(
+      context,
+      files: widget.bgvList(),
+      root: StageBackdrop.defaultBgvFolder,
+      title: 'Background videos',
+      emptyText: 'No videos found in ${StageBackdrop.defaultBgvFolder}. Put them there (folders inside are read too).',
+      video: true,
+      listKey: 'bgv-list',
+      current: backdrop.kind == BackdropKind.video ? backdrop.path : null,
+    );
+    if (chosen == null || !mounted) return;
+    changeBackdrop(backdrop.copyWith(kind: BackdropKind.video, path: chosen, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
+    _mirror();
   }
 
   String? _toast;
@@ -425,8 +513,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _digits.value = typed.length > 6
         ? typed.substring(typed.length - 6)
         : typed;
-    // The number is said only while there is no song playing or queued (it would talk over the song).
-    if (_rules.speakNumbers && _quiet) {
+    // Unless asked for always, the number is said only while there is no song playing or queued (it would talk over the song).
+    if (_rules.speakNumbers && (_rules.speakAlways || _quiet)) {
       final say = widget.speakDigit ?? (_voice ??= VoiceNumbers()).speak;
       say(d);
     }
@@ -541,6 +629,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   void _poke() {
+    _touched();
     // A tap on the stage, outside the panels, closes them.
     if (_left || _side != _Side.none) {
       setState(() {
@@ -616,6 +705,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     await _flow.end();
     _res.clear();
     await widget.server.stop();
+    unawaited(DirectConnect.instance.stop());
     // The night's scores are shown before everything is forgotten.
     if (mounted && _rules.leaderboard().isNotEmpty) await showLeaderboard(context, _rules, title: "TONIGHT'S SCORES");
     _rules.reset();
@@ -682,6 +772,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   key: const Key('party-join-panel'),
                   server: widget.server,
                   hostName: _rules.hostName,
+                  locked: _rules.locked,
                   port: widget.port,
                 ),
               ),
@@ -731,10 +822,24 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             onTap: _poke,
           ),
         ),
-        if (!singing) Center(child: _selectScreen(context, size)),
+        if (!singing)
+          ValueListenableBuilder<IdlePage?>(
+            valueListenable: _suggest,
+            builder: (context, page, _) => IgnorePointer(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 500),
+                layoutBuilder: (now, before) => Stack(fit: StackFit.expand, children: [...before, if (now != null) now]),
+                child: page == null ? Center(key: const ValueKey('select'), child: _selectScreen(context, size)) : KeyedSubtree(key: ValueKey(page), child: IdlePageView(page: page)),
+              ),
+            ),
+          ),
         if (singing && _flow.result == null) ...[
-          if (s != null && _flow.lines.isNotEmpty)
-            Align(
+          // The words come when the music does, and not while the song's name is in the middle.
+          if (s != null && !_flow.loading && _flow.lines.isNotEmpty)
+            ValueListenableBuilder<int>(
+              valueListenable: _flow.position,
+              builder: (_, ms, words) => ms < _introMs ? const SizedBox.shrink() : words!,
+              child: Align(
               alignment: Alignment.bottomCenter,
               child: StageTwoLines(
                 lines: _flow.lines,
@@ -744,6 +849,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 hold: Duration(milliseconds: backdrop.holdMs),
                 fontScale: 1.0,
               ),
+              ),
             ),
           if (s != null && !_flow.loading && _flow.lines.isEmpty)
             const Center(
@@ -752,7 +858,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           if (_flow.loading)
             const Center(child: CircularProgressIndicator(color: partyPink)),
           // The name and the artist of the song, in the middle, as it starts.
-          if (s != null && !_flow.loading && _flow.song != null) _intro(_flow.song!),
+          if (s != null && !_flow.loading && _introMs > 0 && _flow.song != null) _intro(_flow.song!),
           _announcement(),
           _countdown(),
         ],
@@ -824,6 +930,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     required Key k,
     required IconData icon,
     required VoidCallback onTap,
+    VoidCallback? onLongPress,
     String? tooltip,
   }) => Material(
     color: const Color(0xE6202228),
@@ -832,8 +939,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       key: k,
       customBorder: const CircleBorder(),
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Tooltip(
         message: tooltip ?? '',
+        excludeFromSemantics: tooltip == null,
+        // A tooltip comes on a long press: not where that does something.
+        triggerMode: onLongPress == null ? null : TooltipTriggerMode.manual,
         child: SizedBox(
           width: 40,
           height: 40,
@@ -883,7 +994,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         ] else
           const Spacer(),
         const SizedBox(width: 8),
-        if (showButtons) _invitePill(),
+        if (showButtons) ...[
+          // Another background video at once; held, all of them to choose from.
+          // (With a panel open there is no room for it: the keypad has its own.)
+          if (!_left && _side == _Side.none) ...[
+            _round(k: const Key('party-bgv'), icon: Icons.wallpaper_rounded, onTap: _nextBgv, onLongPress: _pickBgv),
+            const SizedBox(width: 8),
+          ],
+          _invitePill(),
+        ],
       ],
     );
   }
@@ -891,7 +1010,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   static const _yellow = Color(0xFFFFC107);
 
   /// How long the song's name stays in the middle of the screen as it starts.
-  static const _introMs = 8000;
+  /// Not at all when "Next up" has said it already; and it is gone well before the first word.
+  int get _introMs {
+    if (_rules.announce) return 0;
+    final first = _flow.firstWordMs;
+    final ms = first == null ? 8000 : min(8000, first - 4000);
+    return ms < 1500 ? 0 : ms;
+  }
 
   /// "Next up": who sings what, before the song starts.
   Widget _announcement() => IgnorePointer(
@@ -920,7 +1045,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       valueListenable: _flow.count,
       builder: (_, n, __) => n == 0
           ? const SizedBox.shrink()
-          : Center(
+          : Align(
+              // Above the words.
+              alignment: const Alignment(0, -0.35),
               child: PartyStroked(
                 '$n',
                 size: 140,
@@ -973,7 +1100,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// Seconds the song has been going, less the time its name is in the middle (the line starts when that is over).
   /// 3, 2, 1 before a song (0: not counting).
-  final _info = ValueNotifier<int>(-(_introMs ~/ 1000));
+  final _info = ValueNotifier<int>(-1);
   Timer? _infoTimer;
 
   /// Each item shows this long, then the line is empty this long before the next.
@@ -1226,19 +1353,6 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                       ],
                     ),
             ),
-            if (digits.isEmpty)
-              // Never taller than what the digits leave: it shrinks to fit.
-              Flexible(
-                child: ValueListenableBuilder(
-                  valueListenable: _suggest,
-                  builder: (_, list, __) => AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 400),
-                    child: list == null
-                        ? const SizedBox.shrink()
-                        : FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: min(900.0, size.width * 0.92), child: PartySuggestions(songs: list.songs, heading: list.recent ? 'RECENTLY PLAYED' : 'TRY ONE OF THESE', size: (big * 0.2).clamp(12.0, 24.0)))),
-                  ),
-                ),
-              ),
           ],
         );
       },

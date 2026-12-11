@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/direct_connect.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_invite.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
@@ -43,5 +45,69 @@ void main() {
     await open(tester, server);
     expect(find.byKey(const Key('party-no-network')), findsOneWidget);
     expect(find.byKey(const Key('party-qr')), findsNothing);
+  });
+
+  group('Direct Connect', () {
+    final calls = <String>[];
+    var refuse = <String>[];
+    var allow = true;
+    setUp(() {
+      calls.clear();
+      refuse = [];
+      allow = true;
+      DirectConnect.instance = DirectConnect(ask: (what) async {
+        calls.add('ask $what');
+        return allow;
+      });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/direct'), (call) async {
+        calls.add(call.method);
+        if (call.method == 'stop') return null;
+        if (refuse.isNotEmpty) throw PlatformException(code: refuse.removeAt(0), message: 'nearby');
+        return {'ssid': 'DIRECT-RT-Karaoke', 'pass': '12345678', 'ip': '192.168.49.1'};
+      });
+    });
+    tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/direct'), null));
+
+    testWidgets('on with no Wi-Fi: first the code of the network, then that of the page; off again', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      addTearDown(tester.view.reset);
+      refuse = ['permission'];
+      final server = make(() async => const []);
+      addTearDown(() => tester.runAsync(server.stop));
+      await open(tester, server);
+      await tester.tap(find.byKey(const Key('direct-switch')));
+      await tester.pumpAndSettle();
+      expect(calls, ['start', 'ask nearby', 'start']);
+      expect(find.byKey(const Key('party-no-network')), findsNothing);
+      expect(find.byKey(const Key('party-qr')), findsOneWidget);
+      expect(find.textContaining('DIRECT-RT-Karaoke'), findsOneWidget);
+      expect(find.textContaining('12345678'), findsOneWidget);
+      expect(find.byKey(const Key('party-url')), findsNothing);
+      await tester.tap(find.byKey(const Key('direct-step-page')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('http://192.168.49.1:'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('direct-switch')));
+      await tester.pumpAndSettle();
+      expect(calls.last, 'stop');
+      expect(find.byKey(const Key('party-no-network')), findsOneWidget);
+    });
+
+    test('why it cannot be turned on is said', () async {
+      final d = DirectConnect.instance;
+      for (final (code, word) in const [('wifi_off', 'Wi-Fi'), ('location_off', 'Location'), ('unsupported', 'hotspot'), ('failed', 'Try again')]) {
+        refuse = [code];
+        await d.start();
+        expect(d.network, isNull);
+        expect(d.busy, isFalse);
+        expect(d.problem, contains(word));
+      }
+      refuse = ['permission'];
+      allow = false;
+      await d.start();
+      expect(d.problem, contains('nearby devices'));
+      await d.start();
+      expect(d.problem, isNull);
+      expect(DirectConnect.codeFor(d.network!), 'WIFI:T:WPA;S:DIRECT-RT-Karaoke;P:12345678;;');
+    });
   });
 }

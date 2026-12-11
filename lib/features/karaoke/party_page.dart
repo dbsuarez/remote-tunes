@@ -10,6 +10,7 @@ const partyPage = r'''<!DOCTYPE html>
 <title>Karaoke</title>
 <style>
   :root { color-scheme: dark; --bg:#10161b; --card:#1a232b; --ink:#eef3f6; --dim:#8da0ad; --accent:#2ec4b6; --warn:#ff6b6b; }
+  [hidden] { display:none !important; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--ink); }
   header { padding:14px 16px; background:var(--card); position:sticky; top:0; z-index:2; }
@@ -30,6 +31,8 @@ const partyPage = r'''<!DOCTYPE html>
   .msg.ok { color:var(--accent); }
   .toast { position:fixed; left:12px; right:12px; bottom:16px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:14px; background:#3a1d1d; color:#ffd2cc; border:1px solid #7a3a34; font-size:16px; font-weight:600; box-shadow:0 6px 24px rgba(0,0,0,.5); z-index:5; }
   .toast.ok { background:#10372f; color:#baf5e8; border-color:#1f6f5e; }
+  button.star { font-size:24px; line-height:1; padding:6px 10px; }
+  button.star.on { color:#ffd43b; border-color:#ffd43b; background:rgba(255,212,59,.16); }
   button.done { background:#1f6f5e; color:#baf5e8; }
   button:disabled { opacity:.7; }
   .tabs { display:flex; gap:8px; margin:10px 0; }
@@ -41,11 +44,13 @@ const partyPage = r'''<!DOCTYPE html>
   .pager { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:12px 0; color:var(--dim); font-size:14px; }
   .pager button { background:var(--card); color:var(--ink); }
   .pager button:disabled { opacity:.35; }
+  .alert { margin-top:10px; padding:12px 14px; border-radius:12px; background:#5c1f1f; color:#ffe1dc; font-size:15px; font-weight:700; }
+  .alert.wait { background:#4a3a12; color:#ffe9b0; }
   h2 { font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:18px 0 4px; }
 </style>
 </head>
 <body>
-<header><h1>Karaoke</h1><div class="sub" id="sub">Join and pick your songs</div></header>
+<header><h1>Karaoke</h1><div class="sub" id="sub">Join and pick your songs</div><div class="alert" id="alert" role="alert" hidden></div></header>
 <main>
   <section id="join">
     <p>Your name, so everyone knows whose song is next.</p>
@@ -89,7 +94,27 @@ const partyPage = r'''<!DOCTYPE html>
   function api(path, body) {
     var url = '/api/' + path + (path.indexOf('?') < 0 ? '?' : '&') + 'r=' + encodeURIComponent(room);
     var opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
-    return fetch(url, opt).then(function (r) { return r.json().then(function (j) { j.status = r.status; return j; }); });
+    // A phone that moved to another network can leave a request hanging: give up on it, and say so.
+    var stop = window.AbortController ? new AbortController() : null, late = null;
+    if (stop) { opt.signal = stop.signal; late = setTimeout(function () { stop.abort(); }, 8000); }
+    return fetch(url, opt).then(function (r) { return r.json().then(function (j) {
+      clearTimeout(late); j.status = r.status;
+      if (j.gone) notice('gone'); else notice('');
+      return j;
+    }); }).catch(function (e) { clearTimeout(late); misses++; if (body || misses >= 2) notice('away'); throw e; });
+  }
+  // What is wrong with the party itself stays at the top until it is right again (a toast would be missed).
+  var problem = '', misses = 0;
+  function notice(what) {
+    if (what !== 'away') misses = 0;
+    if (what === problem) return;
+    var was = problem; problem = what;
+    var a = $('alert'); a.hidden = !what; a.className = 'alert' + (what === 'away' ? ' wait' : '');
+    a.textContent = what === 'gone' ? 'The party has a new code. Scan the QR code on the screen again to go on.'
+      : what === 'away' ? 'The karaoke cannot be reached. Check that your Wi-Fi is the same as before. Trying again…' : '';
+    if (what === 'gone') { $('app').hidden = true; $('join').hidden = true; }
+    else if (was === 'gone') show(!!token);
+    if (what) { try { if (navigator.vibrate) navigator.vibrate([80, 60, 80]); } catch (e) {} }
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   var toastTimer = null;
@@ -143,9 +168,14 @@ const partyPage = r'''<!DOCTYPE html>
   function songRows(box, songs) {
     songs.forEach(function (s) {
       var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Reserve');
-      var star = el('button', 'ghost', favs()[s.number] ? '★' : '☆');
-      star.title = 'Favourite';
-      star.onclick = function () { toggleFav(s); star.textContent = favs()[s.number] ? '★' : '☆'; };
+      var star = el('button', 'ghost star');
+      function paint() {
+        var on = !!favs()[s.number];
+        star.textContent = on ? '★' : '☆'; star.className = 'ghost star' + (on ? ' on' : '');
+        star.title = on ? 'Take out of favourites' : 'Favourite'; star.setAttribute('aria-pressed', on);
+      }
+      paint();
+      star.onclick = function () { toggleFav(s); paint(); say(favs()[s.number] ? 'Added to favourites' : 'Taken out of favourites', true); };
       t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
       row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(star); row.appendChild(b);
       b.onclick = function () { reserve(s.number, b); };
@@ -160,9 +190,10 @@ const partyPage = r'''<!DOCTYPE html>
     var box = $('results'); box.textContent = '';
     if (!q) return;
     api('songs?q=' + encodeURIComponent(q)).then(function (j) {
+      box.textContent = '';
       songRows(box, j.songs || []);
-      if (!(j.songs || []).length) box.appendChild(el('p', 'sub', 'Nothing found.'));
-    });
+      if (!(j.songs || []).length) box.appendChild(el('p', 'sub', j.error || 'Nothing found.'));
+    }).catch(function () { box.textContent = ''; box.appendChild(el('p', 'msg', 'The karaoke cannot be reached. Try again.')); });
   }
 
   // The songbook: by title or by artist, a letter at a time, a page at a time.
@@ -199,6 +230,7 @@ const partyPage = r'''<!DOCTYPE html>
   $('next').onclick = function () { if (book.page < book.pages - 1) { book.page++; leaf(true); } };
   function leaf(scroll) {
     api('browse?by=' + book.by + '&letter=' + encodeURIComponent(book.letter) + '&page=' + book.page).then(function (j) {
+      if (j.error) { say(j.error); return; }
       book.pages = j.pages || 1;
       var letters = j.letters || [];
       // The first time (or after switching), open at the first letter that has songs.
@@ -215,7 +247,7 @@ const partyPage = r'''<!DOCTYPE html>
       $('pageinfo').textContent = 'Page ' + (book.page + 1) + ' of ' + book.pages + ' · ' + j.total + ' songs';
       $('prev').disabled = book.page <= 0; $('next').disabled = book.page >= book.pages - 1;
       if (scroll) window.scrollTo({ top: $('tab-book').getBoundingClientRect().top + window.scrollY - 70 });
-    });
+    }).catch(function () { say('The karaoke cannot be reached. Try again.'); });
   }
 
   // A guest puts their own songs in the order they want (never ahead of other people's turns, only among their own).

@@ -167,7 +167,8 @@ void main() {
       expect(find.byKey(const Key('land-title')), findsOneWidget, reason: 'the controls are still there');
       // The bar on the lyrics: bigger, not closed.
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // the song plays on: the words do not settle before the bar hides
       await tester.tap(find.byKey(const Key('stage-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('land-title')), findsNothing, reason: 'the whole screen is the words');
@@ -207,7 +208,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.byKey(const Key('stage-tap')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400)); // the song plays on: the words do not settle before the bar hides
       await tester.tap(find.byKey(const Key('stage-backdrop')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('bd-picture')), findsOneWidget);

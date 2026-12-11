@@ -8,7 +8,7 @@ class TvTo {
   TvTo._();
   // cast, castStop, load and stop also carry `serial`, a count (see `TvLink`).
   static const hello = 'hello'; // name, pin or token
-  static const load = 'load'; // bytes (base64), title, artist, look (l, e, h, d: how the words are shown, see `tvLook`)
+  static const load = 'load'; // bytes (base64), title, artist, look (l, e, h, d, s, w: how the words are shown, see `tvLook`)
   static const play = 'play';
   static const pause = 'pause';
   static const stop = 'stop';
@@ -33,7 +33,7 @@ class TvTo {
   static const ytStop = 'ytStop';
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
-  static const party = 'party'; // kind: idle (heading, rows [{n, t, a}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, t, a (the number being typed and its song): what the party stage shows between songs, shown over the TV's screen
+  static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, t, a (the number being typed and its song): what the party stage shows between songs, shown over the TV's screen
   static const logAsk = 'logAsk'; // the phone wants the TV's log (answered with `log`)
   static const logSaved = 'logSaved'; // ok, message: what became of the log the TV sent
   static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again

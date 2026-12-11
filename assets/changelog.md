@@ -3,6 +3,21 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.102 — Lyrics like a karaoke machine
+
+- **New look for the two rows of words:** big white letters with a black edge that turn pink, with no dark box behind them. It is now the default; *Original* brings the old look back.
+- **Smooth colour:** the colour flows through the words instead of jumping a word at a time, on the phone and the TV. You can turn it off. Both are in the karaoke settings and in the background window. On the TV they need this version there too.
+- **Background videos and pictures:** choose them from thumbnails, as a grid or a list (top right), one folder at a time.
+- **Party screen:** the new button at the top right changes the background video at once. Hold it to see them all.
+- **The start of a song is tidy:** the 3-2-1 now counts down to the first word (or before the music, as it was: a setting), the words wait for *Next up* to go, and the song's name is not shown twice.
+- **Idle screens:** when nobody types for a while, *Select a Song* makes way for full-screen pages that take turns: recently played, latest scores, singers tonight, top scores, most sung, songs to try and the QR code to join. Choose the pages and the times in the party settings.
+- **Top scores** are kept from one party to the next, and are in the backup. A score that beats the singer's best gets a *New best!* badge.
+- **Guests are told what is wrong:** when the code has changed or the phone cannot be reached, their page says so at the top instead of finding nothing. The code and the guests also stay when the app closes and opens again, until you end the session. A favourite song's star is now bright yellow.
+- **Direct Connect:** for a place with no Wi-Fi. Guests join the phone's own Wi-Fi: turn it on with the antenna button in *Join Karaoke*, then they scan two codes.
+- **Party settings in tabs,** with a live preview of the lyrics: colour (or another one for each song), size, outline, shadow and position.
+- **3-2-1 after long breaks** in the music, not only at the start.
+- **More party settings:** which folders the background videos come from, *Easy*, *Normal* or *Hard* scoring, a keypad voice that always speaks, and a lock that lets no new guests in.
+
 ## 1.0.101 — The update that could not be built
 
 - **1.0.98, 1.0.99 and 1.0.100 never reached your phone** because building them failed. This version has everything from all three.

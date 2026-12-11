@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
@@ -84,6 +85,66 @@ void main() {
     expect(page, contains("say(j.error || 'Could not reserve.')"));
   });
 
+  group('the app closes and opens again', () {
+    PartyServer make(int seed) => PartyServer(
+          reservations: KaraokeReservations(),
+          search: (_, __) => const [],
+          byNumber: (_) => null,
+          nowPlaying: () => null,
+          addressesOf: () async => const [],
+          random: Random(seed),
+          remember: true,
+        );
+
+    Future<Map<String, dynamic>> ask(PartyServer s, String path, {String? room, Object? body}) async {
+      final uri = Uri.parse('http://127.0.0.1:${s.port}/api/$path${path.contains('?') ? '&' : '?'}r=${room ?? s.room}');
+      final req = body == null ? await client.getUrl(uri) : await client.postUrl(uri);
+      req.persistentConnection = false;
+      if (body != null) req.write(jsonEncode(body));
+      return jsonDecode(await (await req.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
+    }
+
+    test('the code and the guests stay, so nobody scans again; ending the party forgets them', () async {
+      SharedPreferences.setMockInitialValues({});
+      final a = make(5);
+      await a.start(wanted: 0);
+      final token = (await ask(a, 'join', body: {'name': 'Ana'}))['token'];
+      await Future<void>.delayed(Duration.zero);
+      final room = a.room, port = a.port;
+      a.dispose();
+
+      final b = make(6);
+      await b.resume();
+      expect(b.running, isTrue);
+      expect((b.room, b.port), (room, port));
+      expect(b.guestCount.value, 1);
+      expect((await ask(b, 'state?token=$token')).containsKey('error'), isFalse);
+      await b.stop();
+      b.dispose();
+
+      final c = make(7);
+      await c.resume(wanted: 0);
+      expect(c.running, isFalse);
+      await c.start(wanted: 0);
+      expect(c.room, isNot(room));
+      c.dispose();
+    });
+
+    test('an old party is not taken up again, and an old code is told so', () async {
+      SharedPreferences.setMockInitialValues({
+        'karaoke_party_session': jsonEncode({'room': 'OLD-1234', 'key': 'k', 'guests': {}, 'at': DateTime.now().subtract(const Duration(hours: 13)).millisecondsSinceEpoch}),
+      });
+      final s = make(5);
+      await s.resume(wanted: 0);
+      expect(s.running, isFalse);
+      await s.start(wanted: 0);
+      final old = await ask(s, 'songs?q=a', room: 'OLD-1234');
+      expect(old['gone'], isTrue);
+      expect(old['error'], contains('new code'));
+      s.dispose();
+    });
+  });
+
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;
 
   test('a request that carries far too much is turned away', () async {
@@ -123,7 +184,7 @@ void main() {
   test('a request with the wrong room code is turned away', () async {
     final (status, body) = await call('songs?q=boom', room: 'XXX-0000');
     expect(status, 403);
-    expect(body['error'], contains('Wrong room'));
+    expect(body['error'], contains('new code'));
   });
 
   test('guests join with a name (the same name twice gets a number) and are counted', () async {

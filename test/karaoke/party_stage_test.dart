@@ -6,8 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/key_memory.dart';
+import 'package:remote_tunes/features/karaoke/party_settings.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
+import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
+import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
@@ -15,6 +18,8 @@ import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
+import 'midi_file_test.dart' show smf;
+import 'package:remote_tunes/features/karaoke/midi_file.dart';
 
 /// A server that does not open a port (the real one is tested over real sockets in party_server_test.dart).
 class _QuietServer extends PartyServer {
@@ -243,6 +248,7 @@ void main() {
   });
 
   testWidgets('PLAY sings the typed song: its name is on the screen, the guests are told, and the button reads PAUSE', (tester) async {
+    File(songs[0].path).writeAsBytesSync(song(480 * 32).bytes); // a long intro
     await open(tester);
     await openKeypad(tester);
     await type(tester, '1');
@@ -354,13 +360,18 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('party-suggest')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.byKey(const Key('party-select')), findsNothing, reason: 'the list has the whole screen');
     expect(tester.widget<Text>(find.byKey(const Key('party-suggest-heading'))).data, 'TRY ONE OF THESE');
     final first = songs.firstWhere((s) => find.byKey(Key('party-suggest-${s.number}')).evaluate().isNotEmpty);
     expect(find.descendant(of: find.byKey(Key('party-suggest-${first.number}')), matching: find.text(first.title)), findsOneWidget);
     // Typing a number puts it away, and it comes back after the wait.
     await openKeypad(tester);
     await type(tester, '1');
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
     expect(find.byKey(const Key('party-suggest')), findsNothing);
     // A song sung: the list is the songs played lately.
     await tester.tap(find.byKey(const Key('pk-play')));
@@ -376,6 +387,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.widget<Text>(find.byKey(const Key('party-suggest-heading'))).data, 'RECENTLY PLAYED');
     expect(find.byKey(Key('party-suggest-${songs[0].number}')), findsOneWidget);
+    // The pages take turns: the score just given, then the top scores; a tap brings the select screen back.
+    String heading() => tester.widget<Text>(find.byKey(const Key('party-suggest-heading'))).data!;
+    Future<void> turn() async {
+      await tester.pump(Duration(seconds: rules.idlePage));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+    }
+
+    await turn();
+    expect(heading(), 'LATEST SCORES');
+    await turn();
+    expect(heading(), 'TOP SCORES', reason: 'one singer is no contest, so that page is left out');
+    rules.idlePages = {IdleKind.tryThese};
+    await turn();
+    expect(heading(), 'TRY ONE OF THESE');
+    await tester.tapAt(const Offset(60, 200));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.byKey(const Key('party-select')), findsOneWidget);
+    expect(find.byKey(const Key('party-suggest')), findsNothing);
+    // Another party, later: the score is still there.
+    final kept = PartyHistory();
+    await kept.load();
+    expect(kept.top(5).single.title, songs[0].title);
     await finish(tester);
   });
 
@@ -846,6 +882,9 @@ void main() {
     await tester.tap(find.byKey(const Key('hp-settings')));
     await ui(tester);
     expect(rules.mode, QueueMode.fair);
+    await tester.ensureVisible(find.byKey(const Key('st-queue')));
+    await tester.tap(find.byKey(const Key('st-queue')));
+    await ui(tester);
     await tester.ensureVisible(find.byKey(const Key('ps-mode-normal')));
     await tester.tap(find.byKey(const Key('ps-mode-normal')));
     await ui(tester);
@@ -866,6 +905,9 @@ void main() {
     await tester.tap(find.byKey(const Key('ps-cooldown-plus')));
     await tester.pump();
     expect(rules.cooldown, 15);
+    await tester.ensureVisible(find.byKey(const Key('st-scoring')));
+    await tester.tap(find.byKey(const Key('st-scoring')));
+    await ui(tester);
     await tester.ensureVisible(find.byKey(const Key('ps-scoring')));
     await tester.tap(find.byKey(const Key('ps-scoring')));
     await tester.pump();
@@ -1044,6 +1086,26 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('the button at the top right changes the video at once, and held it shows them all', (tester) async {
+    videos = ['/bgv/a.mp4', '/bgv/b.mp4'];
+    await open(tester);
+    String? behind() => (tester.state(find.byType(PartyStageScreen)) as dynamic).backdrop.path as String?;
+    await tester.tap(find.byKey(const Key('party-bgv')));
+    await settle(tester, rounds: 3);
+    final first = behind();
+    expect(videos, contains(first));
+    await tester.tap(find.byKey(const Key('party-bgv')));
+    await settle(tester, rounds: 3);
+    expect(behind(), isNot(first));
+    await tester.longPress(find.byKey(const Key('party-bgv')));
+    await settle(tester, rounds: 6);
+    await tester.tap(find.byKey(ValueKey('bgv-list-${videos.indexOf(first!)}')));
+    await settle(tester, rounds: 6);
+    expect(behind(), first);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('a timed BGV change waits for the next song', (tester) async {
     videos = ['/bgv/a.mp4', '/bgv/b.mp4'];
     rules.bgvRotate = true;
@@ -1065,8 +1127,96 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('the 3-2-1 counts down to the first word, over the music; the words are not there before the music', (tester) async {
+    File(songs[0].path).writeAsBytesSync(song(480 * 10).bytes); // the first word after five seconds
+    rules
+      ..countdown = true
+      ..announce = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    expect(find.byKey(const Key('party-announce')), findsOneWidget);
+    expect(find.byKey(const Key('stage-two-lines')), findsNothing, reason: 'not under Next up');
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(engine.calls, contains('play'), reason: 'no waiting before the music');
+    expect(find.byKey(const Key('party-intro-title')), findsNothing, reason: 'Next up has just said it');
+    String? count() {
+      final f = find.byKey(const Key('party-countdown'));
+      return f.evaluate().isEmpty ? null : tester.widget<PartyStroked>(f).text;
+    }
+
+    Future<String?> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      return count();
+    }
+
+    expect(await at(1.5), isNull);
+    expect(find.byKey(const Key('stage-two-lines')), findsOneWidget);
+    expect(await at(2.5), '3');
+    expect(await at(3.5), '2');
+    expect(await at(4.5), '1');
+    expect(await at(5.1), isNull);
+    await finish(tester);
+  });
+
+  testWidgets('the 3-2-1 comes again when the words return after a long break (unless turned off)', (tester) async {
+    // Words at 0 and 1 s, then nothing until 16 s.
+    File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(0, 5, 'one '), (960, 5, 'two '), (960 * 16, 5, r'\three ')])).bytes);
+    rules.countdown = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    expect(engine.calls, contains('play'));
+    Future<String?> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      final f = find.byKey(const Key('party-countdown'));
+      return f.evaluate().isEmpty ? null : tester.widget<PartyStroked>(f).text;
+    }
+
+    expect(await at(8), isNull);
+    expect(await at(13.5), '3');
+    rules.countBreaks = false;
+    expect(await at(14.5), isNull);
+    rules.countBreaks = true;
+    expect(await at(15.5), '1');
+    expect(await at(16.2), isNull);
+    await finish(tester);
+  });
+
+  testWidgets('every tab of the settings opens and fits, on a phone held sideways or upright', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final size in const [Size(780, 360), Size(360, 780)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(onPressed: () => showPartySettings(context, rules, onSounds: () {}), child: const Text('go')))));
+      await tester.tap(find.text('go'));
+      await ui(tester);
+      for (final t in SettingsTab.values) {
+        await tester.ensureVisible(find.byKey(Key('st-${t.name}')));
+        await ui(tester);
+        await tester.tap(find.byKey(Key('st-${t.name}')));
+        await ui(tester);
+        expect(tester.takeException(), isNull, reason: '${t.name} $size');
+        expect(find.byKey(const Key('lyric-preview')).evaluate().isNotEmpty, t == SettingsTab.lyrics);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a countdown 3-2-1 comes before the song when it is on', (tester) async {
     rules.countdown = true;
+    rules.countToWords = false;
     await open(tester);
     await openKeypad(tester);
     await type(tester, '1');
@@ -1089,6 +1239,9 @@ void main() {
     await tester.tap(find.byKey(const Key('party-host-button')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('hp-settings')));
+    await ui(tester);
+    await tester.ensureVisible(find.byKey(const Key('st-videos')));
+    await tester.tap(find.byKey(const Key('st-videos')));
     await ui(tester);
     await tester.ensureVisible(find.byKey(const Key('ps-bgv')));
     expect(find.byKey(const Key('ps-bgv-value')), findsNothing);
@@ -1121,6 +1274,9 @@ void main() {
     await tester.pump();
     expect(tester.widget<SwitchListTile>(find.byKey(const Key('ks-start-party'))).value, isFalse);
     expect((await SharedPreferences.getInstance()).getBool('karaoke_start_party'), isFalse);
+    await tester.ensureVisible(find.byKey(const Key('st-sound')));
+    await tester.tap(find.byKey(const Key('st-sound')));
+    await ui(tester);
     expect(find.byKey(const Key('ks-sounds')), findsNothing, reason: 'no sounds page was given here');
     await finish(tester);
   });
@@ -1215,6 +1371,9 @@ void main() {
     await tester.tap(find.byKey(const Key('ps-countdown')));
     await tester.pump();
     expect(rules.countdown, isFalse);
+    await tester.ensureVisible(find.byKey(const Key('st-queue')));
+    await tester.tap(find.byKey(const Key('st-queue')));
+    await ui(tester);
     await tester.ensureVisible(find.byKey(const Key('ps-port-plus')));
     expect(tester.widget<Text>(find.byKey(const Key('ps-port-value'))).data, '8080');
     await tester.tap(find.byKey(const Key('ps-port-plus')));
@@ -1287,6 +1446,7 @@ void main() {
   });
 
   testWidgets('as a song starts its name and artist show in the middle of the screen, then fade', (tester) async {
+    File(songs[0].path).writeAsBytesSync(song(480 * 32).bytes); // a long intro
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
@@ -1305,6 +1465,7 @@ void main() {
   });
 
   testWidgets('the line at the top is not always there: it rotates now playing with the reserved songs, with gaps', (tester) async {
+    File(songs[0].path).writeAsBytesSync(song(480 * 32).bytes); // a long intro
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
