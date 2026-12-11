@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
+import '../../core/keep_alive.dart';
 import '../../core/network_addresses.dart';
 import 'karaoke_reservations.dart';
 import 'party_host_page.dart';
@@ -55,6 +56,7 @@ class PartyServer {
     this.songbook,
     this.allSongs,
     this.onReport,
+    this.keepAlive = const NoKeepAlive(),
     required this.nowPlaying,
     this.perGuest = 3,
     this.rules,
@@ -81,6 +83,9 @@ class PartyServer {
 
   /// The lists guests saved.
   late final PartySaved saved = PartySaved(byNumber: byNumber, songs: allSongs, onDisk: remember);
+
+  /// Keeps the app running with the phone locked, for as long as guests can come.
+  final KeepAlive keepAlive;
 
   /// The lists guests share, and those they gave to the host.
   late final PartyShared shared = PartyShared(onDisk: remember);
@@ -223,12 +228,14 @@ class PartyServer {
     }
     server ??= await shelf_io.serve(handler, InternetAddress.anyIPv4, 0);
     _http = server;
+    unawaited(keepAlive.hold('party', 'Karaoke party'));
     await _keep();
   }
 
   Future<void> stop() async {
     final s = _http;
     _http = null;
+    if (s != null) unawaited(keepAlive.release('party'));
     await s?.close(force: true);
     _guests.clear();
     guestCount.value = 0;
@@ -240,7 +247,10 @@ class PartyServer {
   void dispose() {
     final s = _http;
     _http = null;
-    if (s != null) unawaited(s.close(force: true));
+    if (s != null) {
+      unawaited(keepAlive.release('party'));
+      unawaited(s.close(force: true));
+    }
     _guests.clear();
     shared.dispose();
     guestCount.dispose();

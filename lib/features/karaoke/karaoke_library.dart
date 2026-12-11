@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/keep_alive.dart' as core;
 import '../library/folder_browser.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
@@ -151,6 +152,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     onReport: (by, song, reason) => unawaited(SongReports.instance.add(by: by, number: song.number, title: song.title, artist: song.artist, reason: reason)),
     nowPlaying: () => _singingNow,
     remember: true,
+    keepAlive: const core.KeepAlive(),
   )..takeList = _takeList;
 
   /// A list a guest gave becomes a playlist; its videos, a Tube-oke list of the same name.

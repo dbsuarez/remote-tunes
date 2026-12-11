@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.112 — Lock the phone, the party goes on
+
+- **The phone can be locked during a party.** Some phones stop an app a few seconds after the screen goes off, and then the TV and the guests lose it. While a party runs, or the phone is connected to a TV, the app now plays a silent sound that keeps it awake.
+
 ## 1.0.111 — Party sounds on the TV
 
 - **With a TV, its speakers do the talking:** the name of the next singer, the sound of the score, the cheer and the spoken numbers. *Voice and sounds on the TV*, in the party settings, puts them back on the phone. Both the phone and the TV need this version.

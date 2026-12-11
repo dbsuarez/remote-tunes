@@ -8,6 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -21,10 +24,14 @@ import io.flutter.plugin.common.MethodChannel
  * Keeps the app running with the screen locked while another device depends on it (a computer
  * playing this phone's songs, a TV linked to it). A foreground service with a notification, plus
  * the processor and the Wi-Fi kept awake: locks alone are not enough, Android stops the app anyway.
+ *
+ * Some makers' phones (Infinix, Tecno: XOS and HiOS) freeze even that seconds after it leaves the screen, unless it is playing
+ * sound. With a TV the sound is the TV's, so a sound nobody can hear is played here.
  */
 class KeepAliveService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var silence: AudioTrack? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -82,11 +89,45 @@ class KeepAliveService : Service() {
                 .apply { setReferenceCounted(false) }
             wifiLock?.acquire()
         }
+        try {
+            if (silence == null) silence = quiet()
+            silence?.play()
+        } catch (e: Exception) {
+            // Without it the phone may freeze the app, nothing worse.
+        }
+    }
+
+    /** One second, over and over, of a sound far too soft to hear. It does not ask for the audio focus: other music plays on. */
+    private fun quiet(): AudioTrack {
+        val rate = 48000
+        val samples = ShortArray(rate) { if ((it / 1200) % 2 == 0) 1 else -1 }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(rate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(samples.size * 2)
+            .build()
+        track.write(samples, 0, samples.size)
+        track.setLoopPoints(0, samples.size, -1)
+        return track
     }
 
     override fun onDestroy() {
         if (wakeLock?.isHeld == true) wakeLock?.release()
         if (wifiLock?.isHeld == true) wifiLock?.release()
+        silence?.release()
+        silence = null
         super.onDestroy()
     }
 
