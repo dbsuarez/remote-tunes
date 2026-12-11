@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.105 — No captions on YouTube videos
+
+- **YouTube captions start hidden**, in Tube-oke, the party and on the TV, so they don't cover the karaoke words. On the phone, the video's own CC button can bring them back.
+
 ## 1.0.104 — YouTube songs in the party
 
 - **Guests add karaoke videos from YouTube:** a new *YouTube* tab on their page. *Find it on YouTube* opens YouTube with their words; they copy the link of a video and paste it. With your own YouTube key they can also search right on the page.

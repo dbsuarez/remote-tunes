@@ -124,6 +124,15 @@ function again() {
   var d = player.getDuration();
   if (d > 0 && d - player.getCurrentTime() < 0.7) player.seekTo(0, true);
 }
+// Captions are off when a video begins: YouTube only lets them be asked for, so they are taken away as they come. One turned on by
+// hand later, with the CC button, stays.
+var quietId = '', quietAt = 0;
+function quiet() {
+  var id = (player.getVideoData() || {}).video_id || '', now = Date.now();
+  if (id !== quietId) { quietId = id; quietAt = now; }
+  if (now - quietAt > 6000) return;
+  try { player.unloadModule('captions'); player.unloadModule('cc'); } catch (e) {}
+}
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('p', {
     width: '100%', height: '100%',
@@ -132,9 +141,10 @@ function onYouTubeIframeAPIReady() {
       onReady: function () { ready = true; say({ready: true}); setInterval(tell, 500); setInterval(again, 250); if (wanted) play(wanted); },
       onStateChange: function (e) {
         // A list forgets that it repeats when it is loaded.
-        if (e.data === 1) player.setLoop(loop);
+        if (e.data === 1) { player.setLoop(loop); quiet(); }
         tell();
       },
+      onApiChange: function () { quiet(); },
       onError: function (e) {
         var d = player.getVideoData() || {};
         say({error: e.data, id: d.video_id || ''});
