@@ -58,6 +58,8 @@ class TvKaraokeEngine implements KaraokeEngine {
     if (party != null) _tell(TvTo.party, party);
     if (queue != null) _tell(TvTo.kqueue, queue);
     if (sendSong) _tell(TvTo.bgv, _bgv);
+    final yt = _yt;
+    if (yt != null && sendSong) _tell(TvTo.ytPlay, yt);
     final midi = _midi;
     if (midi == null) return;
     if (sendSong) {
@@ -79,6 +81,29 @@ class TvKaraokeEngine implements KaraokeEngine {
   KaraokeState _state = const KaraokeState();
   Completer<void>? _loading;
   final _asks = StreamController<String>.broadcast();
+  final _videos = StreamController<Map<String, Object?>>.broadcast();
+
+  /// How the party's video goes on the TV (see `TvFrom.yt`).
+  Stream<Map<String, Object?>> get videoEvents => _videos.stream;
+
+  // The video the TV was asked to play, to ask it again after a break.
+  Map<String, Object?>? _yt;
+
+  /// The TV plays a YouTube video of the party itself.
+  void playVideo(String id, String title, {int at = 0, bool paused = false}) {
+    _midi = null;
+    _tell(TvTo.ytPlay, _yt = {'name': title, 'ids': [id], 'party': true, 'at': at, 'paused': paused});
+  }
+
+  void pauseVideo(bool on) {
+    if (_yt != null) _yt = {..._yt!, 'paused': on};
+    _tell(TvTo.ytPause, {'on': on});
+  }
+
+  void stopVideo() {
+    _yt = null;
+    _tell(TvTo.ytStop);
+  }
 
   /// What the person pressed on the TV's remote that the phone must do (`TvFrom.ask`: next, previous, tempoUp, tempoDown, keyUp, keyDown).
   Stream<String> get asks => _asks.stream;
@@ -134,6 +159,11 @@ class TvKaraokeEngine implements KaraokeEngine {
       case TvFrom.ask:
         final what = m['what'];
         if (what is String) _asks.add(what);
+      case TvFrom.yt:
+        final yt = _yt;
+        if (yt == null) return;
+        if (m['at'] is num) _yt = {...yt, 'at': m['at'], 'paused': m['on'] == false};
+        _videos.add(m);
       case TvFrom.loaded:
         _loading?.complete();
         _loading = null;
@@ -163,6 +193,7 @@ class TvKaraokeEngine implements KaraokeEngine {
     _loading = wait;
     _state = const KaraokeState();
     _midi = midi;
+    _yt = null;
     _wantPlaying = false;
     // A failure may come before it is waited for.
     unawaited(wait.future.then((_) {}, onError: (Object _) {}));
@@ -225,5 +256,6 @@ class TvKaraokeEngine implements KaraokeEngine {
     }
     await _files?.stop();
     await _asks.close();
+    await _videos.close();
   }
 }

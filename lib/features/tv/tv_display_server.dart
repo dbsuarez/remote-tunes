@@ -21,6 +21,7 @@ import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import 'tv_log.dart';
+import '../youtube/youtube_player.dart';
 import 'tv_models.dart';
 import 'tv_protocol.dart';
 
@@ -459,6 +460,8 @@ class TvDisplayServer {
           display.typed.value = (m['q'] as String?) ?? '';
         case TvTo.ytPlay:
           await _ytPlay(m);
+        case TvTo.ytPause:
+          _ytOrders.add(m['on'] == true);
         case TvTo.ytStop:
           _ytStop();
         case TvTo.kqueue:
@@ -598,13 +601,36 @@ class TvDisplayServer {
         ..playing = false;
     }
     if (display.cast != null) await _castStop();
-    display.yt = TvYt(name: (m['name'] as String?) ?? 'Tube-oke', ids: ids, start: (m['start'] as num?)?.toInt() ?? 0, paused: m['paused'] == true);
+    display.yt = TvYt(name: (m['name'] as String?) ?? 'Tube-oke', ids: ids, start: (m['start'] as num?)?.toInt() ?? 0, paused: m['paused'] == true, at: (m['at'] as num?)?.toInt() ?? 0, party: m['party'] == true);
     display.error = null;
     display.changed();
   }
 
   /// The person ended the Tube-oke video on the TV.
-  void stopYt() => _ytStop();
+  void stopYt() {
+    final yt = display.yt;
+    if (yt != null && yt.party) _send(tvEncode(TvFrom.yt, {'id': yt.ids.first, 'stopped': true}));
+    _ytStop();
+  }
+
+  final _ytOrders = StreamController<bool>.broadcast();
+
+  /// The phone says the party's video must wait (true) or go on.
+  Stream<bool> get ytPauses => _ytOrders.stream;
+
+  /// The phone is told how the party's video goes.
+  void ytSaid(YtEvent e) {
+    final yt = display.yt;
+    if (yt == null || !yt.party) return;
+    _send(tvEncode(TvFrom.yt, {
+      'id': yt.ids.first,
+      if (e.isPlaying != null) 'on': e.isPlaying,
+      if (e.position != null) 'at': e.position,
+      if (e.ended) 'over': true,
+      if (e.problem != null) 'problem': e.problem,
+      if (e.code != null) 'code': e.code,
+    }));
+  }
 
   void _ytStop() {
     if (display.yt == null) return;

@@ -162,8 +162,10 @@ class _SongKeypadState extends State<SongKeypad> {
 
 /// The reserved songs: tap one to play it now, the arrow moves it up, the cross takes it out.
 class ReservationsSheet extends StatelessWidget {
-  const ReservationsSheet({super.key, required this.reservations, required this.onPlay});
+  const ReservationsSheet({super.key, required this.reservations, required this.onPlay, this.labelOf = songNameOf});
 
+  /// What a song is called.
+  final String Function(String path) labelOf;
   final KaraokeReservations reservations;
   final void Function(String path) onPlay;
 
@@ -199,7 +201,7 @@ class ReservationsSheet extends StatelessWidget {
                     itemBuilder: (_, i) => ListTile(
                       key: ValueKey('rs-$i'),
                       leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
-                      title: Text(songNameOf(items[i]), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      title: Text(labelOf(items[i]), maxLines: 1, overflow: TextOverflow.ellipsis),
                       onTap: () {
                         reservations.forget(items[i]);
                         Navigator.pop(context);

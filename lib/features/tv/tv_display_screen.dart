@@ -299,7 +299,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   /// What the TV shows: a Tube-oke video, music of the phone, a karaoke song, the home screen (the phone is there and has something to
   /// choose from) or the page that waits for a phone.
   Widget _body(TvDisplay d, MidiFile? file) {
-    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, registerBack: (f) => _closePanel = f);
+    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, registerBack: (f) => _closePanel = f);
     if (d.cast != null) return _castView(d);
     if (file != null || d.party != null) return _song(d);
     if (d.phone != null && d.rows != null) return TvHome(display: d, onAsk: _server.ask, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, registerBack: (f) => _closePanel = f);

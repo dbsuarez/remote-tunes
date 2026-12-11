@@ -84,7 +84,11 @@ class TvRow {
 
 /// A Tube-oke list the TV plays itself: the video ids (the TV runs the YouTube player).
 class TvYt {
-  const TvYt({required this.name, required this.ids, this.start = 0, this.paused = false});
+  const TvYt({required this.name, required this.ids, this.start = 0, this.paused = false, this.at = 0, this.party = false});
+
+  /// Seconds into the first video, and whether it is a song of a party (the phone is told how it goes).
+  final int at;
+  final bool party;
 
   final String name;
   final List<String> ids;

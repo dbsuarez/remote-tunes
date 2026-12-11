@@ -14,7 +14,7 @@ import 'package:remote_tunes/features/youtube/youtube_screen.dart';
 import 'package:remote_tunes/features/youtube/youtube_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Player implements YtPlayer {
+class FakeYtPlayer implements YtPlayer {
   final calls = <String>[];
   final said = StreamController<YtEvent>.broadcast();
 
@@ -136,7 +136,7 @@ void main() {
   });
 
   group('the screen', () {
-    late _Player player;
+    late FakeYtPlayer player;
     late _Browser browser;
     final screen = <String>[];
     var stopped = 0;
@@ -153,7 +153,7 @@ void main() {
       TiltWatcher.sensor = () => tilt.stream;
       SharedPreferences.setMockInitialValues({..._withKey});
       browser = _Browser();
-      player = _Player();
+      player = FakeYtPlayer();
       screen.clear();
       stopped = 0;
       carried = null;
@@ -207,7 +207,7 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
       carried = null;
-      player = _Player();
+      player = FakeYtPlayer();
       await open(tester);
       expect(player.calls, ['load ccccccccccc  @0']);
     });
@@ -292,7 +292,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       SharedPreferences.setMockInitialValues({..._withKey});
       carried = null;
-      player = _Player();
+      player = FakeYtPlayer();
       chosen = saved;
       await open(tester);
       await menu(tester, 'Import lists');
@@ -313,7 +313,7 @@ void main() {
       await open(tester);
       await type(tester, 'https://youtu.be/WRmBChQjZPs');
       await tester.pumpWidget(const SizedBox());
-      player = _Player();
+      player = FakeYtPlayer();
       await open(tester);
       expect(player.calls, ['load WRmBChQjZPs  @0']);
     });

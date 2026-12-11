@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.104 — YouTube songs in the party
+
+- **Guests add karaoke videos from YouTube:** a new *YouTube* tab on their page. *Find it on YouTube* opens YouTube with their words; they copy the link of a video and paste it. With your own YouTube key they can also search right on the page.
+- **One queue:** karaoke files and YouTube songs take turns, with the same rules and scores, on the phone or the TV. The host adds them with the red button in the host panel (*Songs*).
+- **Kept for next time:** each video that is sung goes once into your Tube-oke list *Party songs*. Settings for all of it are in the party settings, *Queue*. The TV needs this version too.
+
 ## 1.0.103 — Songs end properly
 
 - **The end of a song is not cut any more:** the music plays to its last note and rings out for a second before the score. Before, it was cut 4 seconds after the last word began. *Music after the last words* in the scoring settings makes it fade out sooner.

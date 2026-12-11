@@ -14,7 +14,11 @@ import 'tv_models.dart';
 import 'tv_widgets.dart';
 
 class TvYoutube extends StatefulWidget {
-  const TvYoutube({super.key, required this.yt, required this.skin, required this.onStop, this.makePlayer, this.registerBack, this.onNote});
+  const TvYoutube({super.key, required this.yt, required this.skin, required this.onStop, this.makePlayer, this.registerBack, this.onNote, this.onEvent, this.pauses});
+
+  /// Told all the player says, and what asks it to wait (true) or go on: for a party's video.
+  final void Function(YtEvent e)? onEvent;
+  final Stream<bool>? pauses;
 
   /// Told what happens, for the log.
   final void Function(String what)? onNote;
@@ -36,6 +40,7 @@ class TvYoutube extends StatefulWidget {
 class _TvYoutubeState extends State<TvYoutube> {
   late final YtPlayer _player;
   StreamSubscription<YtEvent>? _sub;
+  StreamSubscription<bool>? _pauses;
   final _focus = FocusNode(debugLabel: 'tv-yt');
   final _playFocus = FocusNode(debugLabel: 'tv-yt-play');
   Timer? _hide;
@@ -53,8 +58,9 @@ class _TvYoutubeState extends State<TvYoutube> {
     super.initState();
     _player = widget.makePlayer?.call() ?? WebViewYtPlayer();
     _sub = _player.events.listen(_heard);
+    _pauses = widget.pauses?.listen((on) => unawaited(on ? _player.pause() : _player.play()));
     widget.registerBack?.call(_closeBar);
-    unawaited(_player.load(YtRequest(videos: widget.yt.ids, start: widget.yt.start, paused: widget.yt.paused)));
+    unawaited(_player.load(YtRequest(videos: widget.yt.ids, start: widget.yt.start, at: widget.yt.at, paused: widget.yt.paused)));
     _showBar();
   }
 
@@ -63,6 +69,7 @@ class _TvYoutubeState extends State<TvYoutube> {
     widget.registerBack?.call(null);
     _hide?.cancel();
     _sub?.cancel();
+    _pauses?.cancel();
     _focus.dispose();
     _playFocus.dispose();
     _player.dispose();
@@ -71,6 +78,7 @@ class _TvYoutubeState extends State<TvYoutube> {
 
   void _heard(YtEvent e) {
     if (!mounted) return;
+    widget.onEvent?.call(e);
     if (e.problem != null) widget.onNote?.call('youtube: ${e.problem}');
     if (e.title != null && e.title!.isNotEmpty && e.title != _title) widget.onNote?.call('youtube: video ${(e.index ?? _index) + 1}, "${e.title}"');
     setState(() {
@@ -114,7 +122,7 @@ class _TvYoutubeState extends State<TvYoutube> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaTrackNext) {
-      unawaited(_player.next());
+      _next();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaTrackPrevious) {
@@ -128,6 +136,9 @@ class _TvYoutubeState extends State<TvYoutube> {
     if (_bar) _showBar();
     return KeyEventResult.ignored;
   }
+
+  // A party's next song is in the phone's queue, not in this list of one.
+  void _next() => widget.yt.party ? widget.onStop() : unawaited(_player.next());
 
   void _toggle() {
     unawaited(_playing ? _player.pause() : _player.play());
@@ -192,7 +203,7 @@ class _TvYoutubeState extends State<TvYoutube> {
               _btn(skin, const Key('tv-yt-back10'), Icons.replay_10_rounded, 'Back 10 s', () => _player.seek((_position - 10).clamp(0, _duration > 0 ? _duration : 1 << 30))),
               _btn(skin, const Key('tv-yt-play'), _playing ? Icons.pause_rounded : Icons.play_arrow_rounded, _playing ? 'Pause' : 'Play', _toggle, focusNode: _playFocus, big: true),
               _btn(skin, const Key('tv-yt-forward10'), Icons.forward_10_rounded, 'Forward 10 s', () => _player.seek(_position + 10)),
-              _btn(skin, const Key('tv-yt-next'), Icons.skip_next_rounded, 'Next', () => _player.next()),
+              _btn(skin, const Key('tv-yt-next'), Icons.skip_next_rounded, 'Next', _next),
               const SizedBox(width: 24),
               _btn(skin, const Key('tv-yt-stop'), Icons.stop_rounded, 'Stop', widget.onStop),
             ],

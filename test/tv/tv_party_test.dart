@@ -6,7 +6,9 @@ import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:remote_tunes/features/karaoke/lyric_look.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
+import 'package:remote_tunes/features/karaoke/party_video.dart';
 import 'package:remote_tunes/features/tv/tv_models.dart';
+import 'package:remote_tunes/features/youtube/youtube_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../karaoke/karaoke_session_test.dart' show FakeKaraokeEngine, song;
@@ -68,6 +70,30 @@ void main() {
     expect(tv.display.look.layout, StageLayout.twoLines);
     phone.tellQueue('Waterloo', ['000007  -  Boom (Ana)']);
     await until(() => tv.display.kNext.isNotEmpty);
+  });
+
+  test('a YouTube song of the party plays on the TV, which tells how it goes', () async {
+    final video = TvVideo('dQw4w9WgXcQ', phone, title: 'Never');
+    await video.start();
+    await until(() => tv.display.yt != null);
+    expect((tv.display.yt!.party, tv.display.yt!.ids.single), (true, 'dQw4w9WgXcQ'));
+    final waits = <bool>[];
+    tv.ytPauses.listen(waits.add);
+    await video.pause();
+    await until(() => waits.contains(true));
+    tv.ytSaid(const YtEvent(isPlaying: true, position: 12));
+    await until(() => video.started && video.position == 12);
+    tv.ytSaid(const YtEvent(isPlaying: false, position: 200, ended: true));
+    await until(() => video.ended);
+    await video.close();
+    await until(() => tv.display.yt == null);
+    // Stop on the remote.
+    final other = TvVideo('aaaaaaaaaaa', phone, title: 'Other');
+    await other.start();
+    await until(() => tv.display.yt != null);
+    tv.stopYt();
+    await until(() => other.stopped);
+    await other.close();
   });
 
   test('the owner can have the whole song on the TV instead of two rows', () async {

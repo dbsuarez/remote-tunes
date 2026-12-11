@@ -18,6 +18,13 @@ import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:remote_tunes/features/karaoke/party_video.dart';
+import 'package:remote_tunes/features/karaoke/party_youtube.dart';
+import 'package:remote_tunes/features/youtube/youtube_player.dart';
+
+import '../youtube_test.dart' show FakeYtPlayer;
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 import 'midi_file_test.dart' show smf;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
@@ -44,6 +51,8 @@ void main() {
   var cheers = 0;
   final spoken = <String>[];
   KaraokePlaylists? lists;
+  PartyYoutube? youtube;
+  late FakeYtPlayer video;
   Future<TvKaraokeEngine?> Function(BuildContext)? connectTv;
   TvKaraokeEngine? Function()? linkedTv;
 
@@ -65,6 +74,8 @@ void main() {
     cheers = 0;
     spoken.clear();
     lists = null;
+    youtube = null;
+    video = FakeYtPlayer();
     dir = Directory.systemTemp.createTempSync('party_stage');
     PartySong make(int n, String title, String artist) {
       final f = File('${dir.path}/$n.mid')..writeAsBytesSync(song().bytes);
@@ -121,6 +132,8 @@ void main() {
                   announceFor: const Duration(seconds: 2),
                   cheerAfter: const Duration(milliseconds: 500),
                   playlists: lists,
+                  youtube: youtube,
+                  makeVideo: (id) => PhoneVideo(id, makePlayer: () => video),
                   connectTv: connectTv,
                   linkedTv: linkedTv,
                   bgvList: () => videos,
@@ -346,6 +359,42 @@ void main() {
     await settle(tester, rounds: 3);
     expect(engine.calls, contains('stop'));
     expect(find.byKey(const Key('party-result')), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('a YouTube song is sung from the queue, scored at its end and kept; one that cannot play is passed over', (tester) async {
+    PartyYoutube.key = '';
+    youtube = PartyYoutube(
+      bundled: () async => null,
+      client: MockClient((r) async => http.Response('{"title":"Waterloo (Karaoke)","author_name":"Sing"}', 200)),
+    );
+    await open(tester);
+    await tester.runAsync(() => youtube!.fromLink('https://youtu.be/dQw4w9WgXcQ?si=x'));
+    res.reserve('yt:dQw4w9WgXcQ', by: 'Ana');
+    await settle(tester);
+    expect(find.byKey(const Key('party-video')), findsOneWidget);
+    expect(video.calls.first, startsWith('load dQw4w9WgXcQ'));
+    expect(rules.singerNow, 'Ana');
+    video.said.add(const YtEvent(isPlaying: true, position: 3));
+    await settle(tester);
+    video.said.add(const YtEvent(isPlaying: false, position: 200, ended: true));
+    await settle(tester);
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    expect(find.byKey(const Key('party-video')), findsNothing);
+    expect(youtube!.saved().single.title, 'Waterloo (Karaoke)');
+    // Another, that its owner does not let play: the next song comes.
+    await tester.tap(find.byKey(const Key('party-result')));
+    await settle(tester);
+    video = FakeYtPlayer();
+    res
+      ..reserve('yt:dQw4w9WgXcQ', by: 'Ben')
+      ..reserve(songs[0].path, by: 'Ana');
+    await settle(tester);
+    video.said.add(const YtEvent(problem: 'The owner of this video does not let other apps play it.', code: 150));
+    await settle(tester, rounds: 14);
+    expect(find.byKey(const Key('party-video')), findsNothing);
+    expect(engine.calls, contains('play'));
+    expect(youtube!.saved(), isEmpty);
     await finish(tester);
   });
 

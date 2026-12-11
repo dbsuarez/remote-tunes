@@ -129,7 +129,7 @@ class IdlePageView extends StatelessWidget {
   Widget _row(IdleRow r, int i, double height, double size) {
     final lead = page.ranked ? (i < 3 ? _places[i] : Colors.white70) : partyPink;
     return Container(
-      key: Key('party-suggest-${r.n}'),
+      key: r.n == 0 ? null : Key('party-suggest-${r.n}'),
       height: height,
       decoration: BoxDecoration(border: Border(top: i == 0 ? BorderSide.none : const BorderSide(color: Colors.white12))),
       child: Row(
@@ -139,7 +139,7 @@ class IdlePageView extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(page.ranked ? '${r.n}' : padNumber(r.n), style: TextStyle(color: lead, fontSize: size, fontWeight: FontWeight.w900, fontFeatures: const [FontFeature.tabularFigures()])),
+              child: Text(page.ranked ? '${r.n}' : (r.n == 0 ? '▶' : padNumber(r.n)), style: TextStyle(color: lead, fontSize: size, fontWeight: FontWeight.w900, fontFeatures: const [FontFeature.tabularFigures()])),
             ),
           ),
           SizedBox(width: size * 0.5),

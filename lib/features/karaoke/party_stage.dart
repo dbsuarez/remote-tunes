@@ -18,6 +18,7 @@ import 'lyric_look.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
+import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
 import 'party_flow.dart';
@@ -29,6 +30,9 @@ import 'party_server.dart';
 import 'party_history.dart';
 import 'party_suggest.dart';
 import 'party_tv.dart';
+import 'party_video.dart';
+import 'party_youtube.dart';
+import 'party_youtube_sheet.dart';
 import 'score_card.dart';
 import 'song_reports.dart';
 import 'voice_numbers.dart';
@@ -57,6 +61,8 @@ class PartyStageScreen extends StatefulWidget {
     this.linkedTv,
     this.playlists,
     this.speak,
+    this.youtube,
+    this.makeVideo,
     this.playCheer,
     this.announceFor = const Duration(seconds: 3),
     this.cheerAfter = const Duration(milliseconds: 2400),
@@ -107,6 +113,10 @@ class PartyStageScreen extends StatefulWidget {
   /// Plays the sound of the score (a test passes its own; the app plays the one chosen in settings).
   final Future<void> Function()? playScore;
 
+  /// The YouTube songs (null: not offered), and the player for them (null: YouTube's own).
+  final PartyYoutube? youtube;
+  final PartyVideo Function(String id)? makeVideo;
+
   /// How long the score stays up before the next song starts.
   final Duration afterScore;
 
@@ -144,6 +154,16 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     speak: widget.speak,
     playScore: widget.playScore,
     playCheer: widget.playCheer,
+    makeVideo: widget.makeVideo,
+    onVideo: (id, {required bad}) {
+      final yt = widget.youtube;
+      if (yt == null) return;
+      if (bad) {
+        unawaited(yt.drop(id));
+      } else if (_rules.youtubeKeep != YoutubeKeep.none) {
+        unawaited(yt.keep(id));
+      }
+    },
   );
   late final PartyTv _tv = PartyTv(
     onChanged: _redraw,
@@ -273,14 +293,18 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(LyricFont.ensureLoaded());
     unawaited(LyricLook.load());
     unawaited(_history.load());
+    widget.server.youtube = widget.youtube;
+    final yt = widget.youtube;
+    unawaited(yt?.load().then((_) {
+      for (final s in yt.saved()) {
+        _byPath[s.path] = s;
+      }
+    }));
     unawaited(widget.server.resume(wanted: widget.port).catchError((_) {}));
     widget.server.hostControl = PartyHostControl(
-      togglePlay: () async {
-        final s = _flow.session;
-        if (s != null && !s.loading && _flow.result == null) await s.togglePlay();
-      },
+      togglePlay: _flow.togglePlay,
       stop: _flow.stop,
-      playing: () => _flow.session?.playing ?? false,
+      playing: () => _flow.playing,
     );
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _idleTick();
@@ -364,6 +388,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
     widget.server.hostControl = null;
+    widget.server.youtube = null;
     _idleTimer?.cancel();
     _suggest.dispose();
     _digits.removeListener(_touched);
@@ -384,12 +409,29 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   void _changed() {
     if (!mounted) return;
+    _nameVideos();
     setState(() {});
     _syncRotation();
     _leaveOut();
     _flow.autoStart();
     _mirror();
   }
+
+  final _kept = <String>{};
+
+  /// The YouTube songs that were reserved get their names, and go in the list if that is wanted.
+  void _nameVideos() {
+    for (final path in _res.items) {
+      final id = ytIdOf(path);
+      final yt = widget.youtube;
+      if (id == null || yt == null || !_kept.add(id)) continue;
+      if (yt.known(id) case final s?) _byPath[path] = s;
+      if (_rules.youtubeKeep == YoutubeKeep.reserved) unawaited(yt.keep(id));
+    }
+  }
+
+  /// The host adds a YouTube song.
+  Future<void> _addVideo() => showPartyYoutube(context, widget.youtube!, onReserve: _reserve);
 
   // ---- rotating the background videos ----
 
@@ -577,10 +619,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   Future<void> _playButton() async {
-    final s = _flow.session;
-    if (s != null && !s.loading && !s.done && _flow.result == null) {
-      return s.togglePlay();
-    }
+    if (_flow.canPause) return _flow.togglePlay();
     final song = _typed;
     if (song != null) {
       _digits.value = '';
@@ -601,7 +640,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _list() => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _flow.start),
+    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _flow.start, labelOf: (p) => ytIdOf(p) == null ? songNameOf(p) : _byPath[p]?.title ?? 'YouTube video'),
   );
 
   Future<void> _background() async {
@@ -668,7 +707,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _lists() => showPartyPlaylists(
         context,
         playlists: widget.playlists!,
-        waiting: _res.items,
+        // (YouTube songs have a list of their own.)
+        waiting: [for (final p in _res.items) if (ytIdOf(p) == null) p],
         labelOf: (p) => _byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last,
         onAdd: (paths) {
           var added = 0;
@@ -764,6 +804,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onTv: widget.connectTv == null ? null : _toTv,
                   onLists: widget.playlists == null ? null : _lists,
                   onRemote: _remote,
+                  onYoutube: widget.youtube == null ? null : _addVideo,
                   tvName: _tv.engine?.tv,
                 ),
               ),
@@ -816,7 +857,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       onBackground: _background,
       onPlay: _playButton,
       onStop: _flow.stop,
-      playing: s != null && s.playing && _flow.result == null,
+      playing: _flow.playing,
       listCount: _res.length,
     );
   }
@@ -828,7 +869,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     return Stack(
       fit: StackFit.expand,
       children: [
-        StageBackdropView(backdrop: backdrop),
+        if (_flow.video?.view case final video?)
+          // (Taps are for the stage: the buttons come back.)
+          ColoredBox(key: const Key('party-video'), color: Colors.black, child: IgnorePointer(child: video))
+        else
+          StageBackdropView(backdrop: backdrop),
+        if (_flow.video != null && _flow.video!.view == null)
+          Center(child: Padding(padding: const EdgeInsets.all(48), child: PartyStroked('${_flow.song?.title ?? ''}\non ${_tv.engine?.tv ?? 'the TV'}', size: 26))),
         // A tap brings the buttons back while a song is on.
         Positioned.fill(
           child: GestureDetector(

@@ -51,7 +51,13 @@ Future<void> openInYouTube(String id) => launchUrl(Uri.parse('https://www.youtub
 
 /// What the player says: where it is, or why a video could not be played. [videos] comes only when the list changed.
 class YtEvent {
-  const YtEvent({this.title, this.author, this.videoId, this.problem, this.position, this.duration, this.isPlaying, this.index, this.videos});
+  const YtEvent({this.title, this.author, this.videoId, this.problem, this.position, this.duration, this.isPlaying, this.index, this.videos, this.ended = false, this.code});
+
+  /// The video has come to its end.
+  final bool ended;
+
+  /// The player's number of the [problem], when it is the player's.
+  final int? code;
 
   final String? title;
   final String? author;
@@ -108,7 +114,7 @@ function tell() {
   if (!d.video_id) return;
   var s = player.getPlayerState(), list = player.getPlaylist() || [d.video_id];
   var m = {id: d.video_id, title: d.title, by: d.author, t: Math.floor(player.getCurrentTime() || 0),
-    d: Math.floor(player.getDuration() || 0), on: s === 1 || s === 3, i: Math.max(0, player.getPlaylistIndex())};
+    d: Math.floor(player.getDuration() || 0), on: s === 1 || s === 3, i: Math.max(0, player.getPlaylistIndex()), over: s === 0};
   if (list.join() !== sent) { sent = list.join(); m.list = list; }
   say(m);
 }
@@ -253,6 +259,8 @@ class WebViewYtPlayer implements YtPlayer {
       isPlaying: m['on'] as bool?,
       index: (m['i'] as num?)?.toInt(),
       videos: (m['list'] as List?)?.cast<String>(),
+      ended: m['over'] == true,
+      code: error is num ? error.toInt() : null,
       problem: error == null ? null : ytProblemFor(error, asPlaylist: _asPlaylist),
     ));
   }

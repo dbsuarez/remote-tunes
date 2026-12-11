@@ -28,7 +28,7 @@ ThemeData partyTheme(BuildContext context) {
   );
 }
 
-String padNumber(int n) => n.toString().padLeft(6, '0');
+String padNumber(int n) => n == 0 ? 'YouTube' : n.toString().padLeft(6, '0');
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The host panel
@@ -52,7 +52,11 @@ class PartyHostPanel extends StatefulWidget {
     this.tvName,
     this.onLists,
     this.onRemote,
+    this.onYoutube,
   });
+
+  /// Opens the YouTube songs (null: not offered).
+  final VoidCallback? onYoutube;
 
   /// Shows the link for the host's page on a second phone (null: not offered).
   final VoidCallback? onRemote;
@@ -382,7 +386,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
             ),
           ),
         ),
-        Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 4), child: Row(children: [chip(_Sort.number, 'No.'), chip(_Sort.title, 'Title'), chip(_Sort.artist, 'Artist')])),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 4), child: Row(children: [chip(_Sort.number, 'No.'), chip(_Sort.title, 'Title'), chip(_Sort.artist, 'Artist'), if (widget.onYoutube != null) Expanded(child: Align(alignment: Alignment.centerRight, child: IconButton(key: const Key('hp-youtube'), tooltip: 'YouTube songs', icon: const Icon(Icons.smart_display_rounded, color: Color(0xFFFF4040)), onPressed: widget.onYoutube)))])),
         Expanded(
           child: ListView.builder(
             key: const Key('hp-songs'),

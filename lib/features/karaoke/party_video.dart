@@ -1,0 +1,132 @@
+/// A YouTube song being sung in a party: the video in YouTube's own player, on this phone or on the TV.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../tv/tv_karaoke_engine.dart';
+import '../youtube/youtube_player.dart';
+
+/// Videos YouTube will never play here: taken away or not for other apps.
+const _neverPlays = {100, 101, 150};
+
+abstract class PartyVideo extends ChangeNotifier {
+  PartyVideo(this.id);
+
+  final String id;
+
+  /// What to show on this screen (null: it plays somewhere else).
+  Widget? get view;
+
+  bool playing = true;
+
+  /// It has begun, or has come to its end.
+  bool started = false;
+  bool ended = false;
+
+  /// Why it cannot be played (null: it can); [never]: not another time either.
+  String? problem;
+  bool never = false;
+
+  /// Seconds into the video.
+  int position = 0;
+  bool _closed = false;
+
+  Future<void> start({int at = 0, bool paused = false});
+  Future<void> play();
+  Future<void> pause();
+
+  Future<void> toggle() async {
+    playing ? await pause() : await play();
+    playing = !playing;
+    if (!_closed) notifyListeners();
+  }
+
+  /// Ends it and lets the player go.
+  @mustCallSuper
+  Future<void> close() async => _closed = true; // (Not disposed of: it may be in the middle of telling that it ended.)
+
+  void _heard({bool? on, int? at, bool over = false, String? wrong, int? code}) {
+    if (_closed || ended || problem != null) return;
+    if (on != null) playing = on;
+    if (on == true) started = true;
+    if (at != null) position = at;
+    if (over && started) ended = true;
+    if (wrong != null) {
+      problem = wrong;
+      never = _neverPlays.contains(code);
+    }
+    notifyListeners();
+  }
+}
+
+class PhoneVideo extends PartyVideo {
+  PhoneVideo(super.id, {YtPlayer Function()? makePlayer}) : _player = (makePlayer ?? WebViewYtPlayer.new)() {
+    _sub = _player.events.listen((e) => _heard(on: e.isPlaying, at: e.position, over: e.ended, wrong: e.problem, code: e.code));
+  }
+
+  final YtPlayer _player;
+  late final StreamSubscription<YtEvent> _sub;
+
+  @override
+  Widget get view => _player.view;
+
+  @override
+  Future<void> start({int at = 0, bool paused = false}) => _player.load(YtRequest(videos: [id], at: at, paused: paused));
+
+  @override
+  Future<void> play() => _player.play();
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    unawaited(_sub.cancel());
+    _player.dispose();
+    await super.close();
+  }
+}
+
+class TvVideo extends PartyVideo {
+  TvVideo(super.id, this.tv, {required this.title}) {
+    _sub = tv.videoEvents.listen((m) {
+      if (m['id'] != null && m['id'] != id) return;
+      if (m['stopped'] == true) {
+        stopped = true;
+        if (!_closed) notifyListeners();
+        return;
+      }
+      _heard(on: m['on'] as bool?, at: (m['at'] as num?)?.toInt(), over: m['over'] == true, wrong: m['problem'] as String?, code: (m['code'] as num?)?.toInt());
+    });
+  }
+
+  final TvKaraokeEngine tv;
+  final String title;
+  late final StreamSubscription<Map<String, Object?>> _sub;
+
+  /// Stop was pressed on the TV's remote.
+  bool stopped = false;
+
+  @override
+  Widget? get view => null;
+
+  @override
+  Future<void> start({int at = 0, bool paused = false}) async => tv.playVideo(id, title, at: at, paused: paused);
+
+  @override
+  Future<void> play() async => tv.pauseVideo(false);
+
+  @override
+  Future<void> pause() async => tv.pauseVideo(true);
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    tv.stopVideo();
+    unawaited(_sub.cancel());
+    await super.close();
+  }
+}

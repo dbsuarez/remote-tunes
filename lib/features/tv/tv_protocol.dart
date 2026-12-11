@@ -30,6 +30,8 @@ class TvTo {
   static const list = 'list'; // kind, id, offset, total, cards: a page of a list of the library (see `TvCatalogue.list`)
   static const searchText = 'searchText'; // q: what the phone typed for the TV's search box
   static const ytPlay = 'ytPlay'; // name, ids, start, paused: a Tube-oke list the TV plays itself
+  // ... with `party` (a song of a party) and `at` (seconds into it) too: the TV then tells how it goes with `TvFrom.yt`.
+  static const ytPause = 'ytPause'; // on: a party's video waits, or goes on
   static const ytStop = 'ytStop';
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
@@ -48,6 +50,7 @@ class TvFrom {
   static const loaded = 'loaded';
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
+  static const yt = 'yt'; // id, on, at (seconds), over, problem, code | id, stopped (Stop on the remote): how a party's video goes
   static const log = 'log'; // name, version, system, lines, playback: the TV's log; asked: the phone asked for it (else the person pressed Send log on the TV)
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
   // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.

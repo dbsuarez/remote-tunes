@@ -16,6 +16,9 @@ import 'party_suggest.dart' show IdleKind;
 enum QueueMode { fair, normal }
 
 /// How generous the app is when it makes up the score.
+/// Which YouTube songs of a party go into the list kept for the next one.
+enum YoutubeKeep { sung, reserved, none }
+
 enum ScoreLevel { easy, normal, hard }
 
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
@@ -138,6 +141,10 @@ class PartyRules extends ChangeNotifier {
   /// This many seconds without a word is a long break.
   int breakSeconds = 10;
   static const breakTimes = [5, 8, 10, 15, 20, 30];
+
+  /// Guests may add YouTube songs.
+  bool youtube = true;
+  YoutubeKeep youtubeKeep = YoutubeKeep.sung;
 
   /// How many seconds the music plays on after the last word before it fades out and the score comes (0: to its end). The silence
   /// that many files end with is never waited for.
@@ -369,6 +376,8 @@ class PartyRules extends ChangeNotifier {
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
+      youtube = p.getBool('${_prefix}youtube') ?? youtube;
+      youtubeKeep = YoutubeKeep.values.asNameMap()[p.getString('${_prefix}youtubeKeep')] ?? youtubeKeep;
       endAfterWords = p.getInt('${_prefix}endAfterWords') ?? endAfterWords;
       breakSeconds = p.getInt('${_prefix}breakSeconds') ?? breakSeconds;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
@@ -412,6 +421,8 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);
+      await p.setBool('${_prefix}youtube', youtube);
+      await p.setString('${_prefix}youtubeKeep', youtubeKeep.name);
       await p.setInt('${_prefix}endAfterWords', endAfterWords);
       await p.setInt('${_prefix}breakSeconds', breakSeconds);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);

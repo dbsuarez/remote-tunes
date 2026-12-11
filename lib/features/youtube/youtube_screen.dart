@@ -25,7 +25,7 @@ import 'youtube_session.dart';
 import '../tv/tv_log.dart';
 
 const _screen = MethodChannel('remotetunes/screen');
-const _kKey = 'rt.youtube.key';
+const _kKey = ytKeyKey;
 
 /// Whether searching is done on YouTube's site (else with the key).
 const _kBrowser = 'rt.youtube.browser';

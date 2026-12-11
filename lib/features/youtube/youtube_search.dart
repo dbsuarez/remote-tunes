@@ -6,6 +6,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../tv/tv_log.dart';
 
+/// Where the owner's key is kept.
+const ytKeyKey = 'rt.youtube.key';
+
 class YtResult {
   const YtResult({required this.title, required this.channel, this.videoId, this.playlistId, this.thumbnail});
 
@@ -80,6 +83,9 @@ class YouTubeSearch {
     } while (page != null && ids.length < 200);
     return ids.take(200).toList();
   }
+
+  /// Whether YouTube takes the key (hardly uses any of what a key may ask in a day). Throws a [YtProblem] that says why not.
+  Future<void> check() => _ask(Uri.https('www.googleapis.com', '/youtube/v3/videos', {'part': 'id', 'id': 'jNQXAC9IVRw', 'key': key}));
 
   Future<Map<dynamic, dynamic>> _ask(Uri uri) async {
     final http.Response response;

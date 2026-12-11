@@ -18,6 +18,8 @@ import 'lyric_stage.dart';
 import 'midi_file.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_video.dart';
+import 'party_youtube.dart';
 import 'party_history.dart';
 import 'score_sound.dart';
 import 'song_pack.dart' show readSongBytes;
@@ -89,6 +91,8 @@ class PartyFlow extends ChangeNotifier {
     this.speak,
     this.playScore,
     this.playCheer,
+    this.makeVideo,
+    this.onVideo,
   });
 
   /// What makes the sound: the TV when there is one, else this phone.
@@ -106,6 +110,12 @@ class PartyFlow extends ChangeNotifier {
   final void Function(String text) say;
   final void Function(PartyMoment moment) onMoment;
 
+  /// Makes the player of a YouTube song on this phone (a test has its own).
+  final PartyVideo Function(String id)? makeVideo;
+
+  /// A YouTube song was sung to its end ([bad] false), or can never be played.
+  final void Function(String id, {required bool bad})? onVideo;
+
   // See [PartyStageScreen] for these.
   final Duration announceFor, cheerAfter, afterScore;
   final ValueChanged<String?>? onNow;
@@ -120,6 +130,27 @@ class PartyFlow extends ChangeNotifier {
 
   KaraokeSession? _session;
   KaraokeSession? get session => _session;
+
+  /// The YouTube song being sung (then there is no [session]).
+  PartyVideo? _video;
+  PartyVideo? get video => _video;
+
+  bool get playing => _result == null && (_video?.playing ?? _session?.playing ?? false);
+
+  /// Whether what is being sung can be made to wait, or to go on.
+  bool get canPause {
+    if (_result != null) return false;
+    if (_video != null) return !_loading;
+    final s = _session;
+    return s != null && !s.loading && !s.done;
+  }
+
+  Future<void> togglePlay() async {
+    if (_result != null) return;
+    if (_video case final v?) return v.toggle();
+    final s = _session;
+    if (s != null && !s.loading) await s.togglePlay();
+  }
   PartySong? _song;
   PartySong? get song => _song;
   List<StageLine> _lines = const [];
@@ -197,6 +228,12 @@ class PartyFlow extends ChangeNotifier {
     _advance?.cancel();
     unawaited(_cheerSound?.dispose());
     unawaited(_scoreSound?.dispose());
+    final v = _video;
+    _video = null;
+    if (v != null) {
+      rules.cancelSong();
+      unawaited(v.close());
+    }
     final s = _session;
     if (s != null) {
       rules.cancelSong();
@@ -212,6 +249,11 @@ class PartyFlow extends ChangeNotifier {
 
   /// The song being sung on [tv] (which is gone, or let go) goes on from this phone, from where it was.
   Future<void> carryOnFrom(KaraokeEngine tv) async {
+    if (_video case final TvVideo v when identical(v.tv, tv) && !_finishing) {
+      final at = v.position, paused = !v.playing;
+      unawaited(v.close());
+      return _playVideo(_makeVideo(v.id), at: at, paused: paused);
+    }
     final old = _session;
     // One still being got ready finds out by itself (see [_begin]); one that has ended needs nothing.
     if (old == null || !identical(old.engine, tv) || old.loading || _finishing) return;
@@ -251,7 +293,7 @@ class PartyFlow extends ChangeNotifier {
   /// Stop ends the song being sung (no score) and the next reserved one starts; with none waiting the select screen comes back.
   Future<void> stop() async {
     _advance?.cancel();
-    if (_session == null && _result == null && !_starting) return;
+    if (_session == null && _video == null && _pending == null && _result == null && !_starting) return;
     // Waiting for the score: it shows now. On the score card it just goes on.
     if (_pending != null) return _reveal(_pending);
     if (_result != null) return next();
@@ -279,6 +321,9 @@ class PartyFlow extends ChangeNotifier {
       count.value = 0;
       announcing.value = null;
     }
+    final v = _video;
+    _video = null;
+    if (v != null) unawaited(v.close());
     final s = _session;
     _session = null;
     if (s == null) return;
@@ -314,7 +359,7 @@ class PartyFlow extends ChangeNotifier {
         ? (reservations.singerOf(path) ?? rules.hostName)
         : rules.hostName;
     reservations.forget(path);
-    if (_session != null) rules.cancelSong();
+    if (_session != null || _video != null) rules.cancelSong();
     await _teardown();
     if (_gone || run != _run) return;
     _skippedMs = 0;
@@ -336,6 +381,7 @@ class PartyFlow extends ChangeNotifier {
     _tell();
     position.value = 0;
     try {
+      if (ytIdOf(path) case final id?) return await _beginVideo(id, path, title, who, song?.artist ?? '', run);
       final bytes = await readSongBytes(path);
       final file = MidiFile.parse(
         Uint8List.fromList(bytes),
@@ -409,6 +455,65 @@ class PartyFlow extends ChangeNotifier {
       _tell();
       if (_session case final s?) tv()?.tellKey(s.key);
     }
+  }
+
+  PartyVideo _makeVideo(String id) => (makeVideo ?? PhoneVideo.new)(id);
+
+  /// A YouTube song: the video brings its own words, so there is no 3-2-1, no key and nothing behind it.
+  Future<void> _beginVideo(String id, String path, String title, String who, String artist, int run) async {
+    rules.startSong(title: title, singer: who);
+    onMoment(PartyMoment.opened);
+    now.value = (title: title, singer: who);
+    onNow?.call(path);
+    _tell();
+    if (rules.announce) {
+      announcing.value = (singer: who, title: title, artist: artist);
+      if (rules.announceSpeak) unawaited((speak ?? sayAloud)('Next up: $who, $title'));
+      await Future<void>.delayed(announceFor);
+      if (_gone || run != _run) return;
+      announcing.value = null;
+    }
+    final on = tv();
+    await _playVideo(on == null ? _makeVideo(id) : TvVideo(id, on, title: title));
+    if (_gone || run != _run) return;
+    onMoment(PartyMoment.singing);
+  }
+
+  Future<void> _playVideo(PartyVideo v, {int at = 0, bool paused = false}) async {
+    _video = v;
+    // On the TV there is nothing to wait for here.
+    _loading = v.view != null;
+    var was = v.playing;
+    v.addListener(() {
+      if (_gone || !identical(_video, v)) return;
+      if (v.problem case final problem?) {
+        if (v.never) onVideo?.call(v.id, bad: true);
+        say(problem);
+        unawaited(stop());
+        return;
+      }
+      if (v is TvVideo && v.stopped) {
+        unawaited(stop());
+        return;
+      }
+      if (v.ended) {
+        onVideo?.call(v.id, bad: false);
+        // At once: the player would show other videos now.
+        _video = null;
+        unawaited(v.close());
+        _finish();
+        _tell();
+        return;
+      }
+      position.value = v.position * 1000;
+      if ((_loading && v.started) || was != v.playing) {
+        was = v.playing;
+        if (v.started) _loading = false;
+        _tell();
+      }
+    });
+    _tell();
+    await v.start(at: at, paused: paused);
   }
 
   /// When the first word is sung, in ms of the song (null: no words).

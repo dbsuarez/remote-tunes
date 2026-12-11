@@ -3,6 +3,9 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:remote_tunes/features/karaoke/party_youtube.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
@@ -143,6 +146,54 @@ void main() {
       expect(old['error'], contains('new code'));
       s.dispose();
     });
+  });
+
+  test('guests add YouTube songs: by a link, by the host\'s key, or one kept from before', () async {
+    SharedPreferences.setMockInitialValues({
+      'rt.youtube.key': 'k',
+      'rt.youtube.lists': jsonEncode({'lists': [{'name': ytPartyList, 'videos': ['aaaaaaaaaaa']}]}),
+      'rt.youtube.titles': jsonEncode({'aaaaaaaaaaa': ['Old Song (Karaoke)', 'Sing']}),
+    });
+    var searches = 0;
+    final yt = PartyYoutube(
+      bundled: () async => null,
+      client: MockClient((r) async {
+        if (r.url.host == 'www.googleapis.com') {
+          searches++;
+          return http.Response(jsonEncode({'items': [{'id': {'videoId': 'bbbbbbbbbbb'}, 'snippet': {'title': 'Found', 'channelTitle': 'Sing'}}]}), 200);
+        }
+        return http.Response(jsonEncode({'title': 'Linked', 'author_name': 'Sing'}), 200);
+      }),
+    );
+    await yt.load();
+    final (_, me) = await call('join', body: {'name': 'Ana'});
+    final token = me['token'];
+    expect((await call('state?token=$token')).$2['youtube'], isNull, reason: 'the stage is not open');
+    server.youtube = yt;
+    expect((await call('state?token=$token')).$2['youtube'], {'search': true});
+    expect((await call('yt?q=old')).$2['songs'], [{'video': 'aaaaaaaaaaa', 'title': 'Old Song (Karaoke)', 'artist': 'Sing'}]);
+    expect((await call('ytfind', body: {'token': 'nobody', 'q': 'x'})).$1, 401);
+    expect(((await call('ytfind', body: {'token': token, 'q': 'found'})).$2['songs'] as List).single['video'], 'bbbbbbbbbbb');
+    expect((await call('ytfind', body: {'token': token, 'q': 'found'})).$1, 429, reason: 'not all at once');
+    expect((await yt.find('Found')).length, 1);
+    expect(searches, 1, reason: 'the same words again do not use up another search');
+    await Future<void>.delayed(const Duration(milliseconds: 1600));
+    final (_, linked) = await call('ytlink', body: {'token': token, 'url': 'look: https://www.youtube.com/watch?list=RD1&v=ccccccccccc'});
+    expect((linked['songs'] as List).single['title'], 'Linked');
+    expect((await call('reserve', body: {'token': token, 'video': 'ccccccccccc'})).$2['title'], 'Linked');
+    expect((await call('reserve', body: {'token': token, 'video': 'zzzzzzzzzzz'})).$1, 404, reason: 'never looked up');
+    expect(res.items, ['yt:ccccccccccc']);
+    expect(((await call('state?token=$token')).$2['queue'] as List).single['video'], 'ccccccccccc');
+    expect((await call('remove', body: {'token': token, 'video': 'ccccccccccc'})).$2['ok'], isTrue);
+    expect(res.isEmpty, isTrue);
+  });
+
+  test('links to videos are known however they are copied', () {
+    for (final l in ['https://youtu.be/dQw4w9WgXcQ?si=abc', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDx', 'https://m.youtube.com/watch?app=desktop&v=dQw4w9WgXcQ', 'https://youtube.com/shorts/dQw4w9WgXcQ']) {
+      expect(PartyYoutube.videoIn(l), 'dQw4w9WgXcQ', reason: l);
+    }
+    expect(PartyYoutube.videoIn('https://example.com/watch?v=dQw4w9WgXcQ'), isNull);
+    expect(PartyYoutube.videoIn('waterloo'), isNull);
   });
 
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;

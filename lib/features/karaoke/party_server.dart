@@ -18,6 +18,8 @@ import 'party_host_page.dart';
 import 'party_page.dart';
 import 'party_songbook.dart';
 import 'party_rules.dart';
+import 'party_youtube.dart';
+import '../youtube/youtube_search.dart' show YtProblem;
 
 /// A song a guest can ask for.
 class PartySong {
@@ -87,6 +89,9 @@ class PartyServer {
   static const _maxBody = 8 * 1024;
 
   HttpServer? _http;
+
+  /// The YouTube songs: set by the party stage while it is open (null: guests are not offered any).
+  PartyYoutube? youtube;
 
   /// Set by the party stage while it is open: lets the host's page pause and skip.
   PartyHostControl? hostControl;
@@ -258,6 +263,12 @@ class PartyServer {
         return _join(body);
       case 'songs':
         return _songs(request.url.queryParameters['q'] ?? '');
+      case 'yt':
+        return _ytSaved(request.url.queryParameters['q'] ?? '');
+      case 'ytfind':
+        return _ytFind(body, (yt) => yt.find('${body['q'] ?? ''}'));
+      case 'ytlink':
+        return _ytFind(body, (yt) async => [await yt.fromLink('${body['url'] ?? ''}')]);
       case 'browse':
         return _browse(request.url.queryParameters);
       case 'state':
@@ -376,7 +387,8 @@ class PartyServer {
         () {
           final song = _songOf(path);
           final by = reservations.singerOf(path);
-          return {'number': song?.number ?? 0, 'title': song?.title ?? path, 'singer': by, 'mine': by == me};
+          final video = ytIdOf(path);
+          return {'number': song?.number ?? 0, if (video != null) 'video': video, 'title': song?.title ?? path, 'singer': by, 'mine': by == me};
         }(),
     ];
     final now = nowPlaying();
@@ -396,12 +408,48 @@ class PartyServer {
       'queue': queue,
       'guests': _guests.length,
       'limit': limit,
+      'youtube': _yt == null ? null : {'search': _yt!.canSearch},
       'canRemove': r?.guestsRemove ?? true,
       'last': r?.lastResult == null ? null : {'title': r!.lastResult!.title, 'singer': r.lastResult!.singer, 'score': r.lastResult!.score, 'tier': r.lastResult!.tier.title, 'line': r.lastResult!.tier.line},
     });
   }
 
+  /// The YouTube songs, when guests may add them.
+  PartyYoutube? get _yt => rules == null || rules!.youtube ? youtube : null;
+
+  Map<String, Object?> _ytJson(PartySong s) => {'video': ytIdOf(s.path), 'title': s.title, 'artist': s.artist};
+
+  Response _ytSaved(String words) => _json({'songs': [for (final s in (_yt?.saved(words) ?? const <PartySong>[]).take(60)) _ytJson(s)]});
+
+  /// When each guest asked YouTube for something last.
+  final _askedAt = <String, DateTime>{};
+
+  Future<Response> _ytFind(Map<String, dynamic> body, Future<List<PartySong>> Function(PartyYoutube yt) how) async {
+    final token = body['token'];
+    if (_guests[token] == null) return _json({'error': 'Join first.'}, 401);
+    final yt = _yt;
+    if (yt == null) return _json({'error': 'The host does not take YouTube songs now.'}, 403);
+    final last = _askedAt[token], now = DateTime.now();
+    if (last != null && now.difference(last).inMilliseconds < 1500) return _json({'error': 'A moment, please. Then try again.'}, 429);
+    _askedAt[token as String] = now;
+    try {
+      return _json({'songs': [for (final s in await how(yt)) _ytJson(s)]});
+    } on YtProblem catch (e) {
+      return _json({'error': e.message.replaceFirst('Your key has used up its searches for today. Pasted links still play.', 'Today\'s YouTube searches are used up. Find it on YouTube and paste the link.')}, 409);
+    }
+  }
+
+  /// The song a guest means: one of the list by its number, or a video.
+  PartySong? _wanted(Map<String, dynamic> body) {
+    final video = body['video'];
+    if (video is String) return _yt?.known(video);
+    final number = body['number'];
+    return number is int ? byNumber(number) : null;
+  }
+
   PartySong? _songOf(String path) {
+    final video = ytIdOf(path);
+    if (video != null) return youtube?.known(video) ?? PartySong(number: 0, title: 'YouTube video', artist: '', path: path);
     final tail = path.split(RegExp(r'[\\/]')).last;
     final n = int.tryParse(path.startsWith('pack:') ? path.substring(5) : (RegExp(r'^(\d{6}) - ').firstMatch(tail)?.group(1) ?? ''));
     return n == null ? null : byNumber(n);
@@ -410,8 +458,7 @@ class PartyServer {
   Response _reserve(Map<String, dynamic> body) {
     final me = _guests[body['token']];
     if (me == null) return _json({'error': 'Join first.'}, 401);
-    final number = body['number'];
-    final song = number is int ? byNumber(number) : null;
+    final song = _wanted(body);
     if (song == null) return _json({'error': 'That song is not in the list.'}, 404);
     final r = rules;
     if (r != null) {
@@ -430,8 +477,7 @@ class PartyServer {
   Response _remove(Map<String, dynamic> body) {
     final me = _guests[body['token']];
     if (me == null) return _json({'error': 'Join first.'}, 401);
-    final number = body['number'];
-    final song = number is int ? byNumber(number) : null;
+    final song = _wanted(body);
     if (rules != null && !rules!.guestsRemove) return _json({'error': 'The host does not let guests take songs out.'}, 403);
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     final at = reservations.items.indexOf(song.path);
@@ -442,9 +488,8 @@ class PartyServer {
   Response _move(Map<String, dynamic> body) {
     final me = _guests[body['token']];
     if (me == null) return _json({'error': 'Join first.'}, 401);
-    final number = body['number'];
     final dir = body['dir'];
-    final song = number is int ? byNumber(number) : null;
+    final song = _wanted(body);
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     if (!reservations.moveOwn(song.path, dir is num && dir < 0 ? -1 : 1, me)) return _json({'error': 'It cannot go further that way.'}, 409);
     return _json({'ok': true});

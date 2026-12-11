@@ -23,6 +23,7 @@ import 'karaoke_reservations.dart';
 import 'party_invite.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_youtube.dart';
 import 'party_songbook.dart';
 import 'song_reports.dart';
 import 'party_stage.dart';
@@ -135,6 +136,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   /// The party: guests join from a web page and reserve songs (started from the Invite button).
   late final PartyRules _rules = PartyRules(reservations: _reservations);
 
+  final _youtube = PartyYoutube();
+
   late final PartyServer _party = PartyServer(
     reservations: _reservations,
     rules: _rules,
@@ -199,6 +202,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         port: _rules.port,
         songs: _partySongs(),
         onNow: (p) => _singingNow = p,
+        youtube: _youtube,
         onSounds: _sounds,
         connectTv: _connectTv,
         linkedTv: widget.linkedTv,
