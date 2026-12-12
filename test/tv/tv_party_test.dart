@@ -189,6 +189,18 @@ void main() {
     expect(find.byKey(const Key('party-score')), findsOneWidget);
     await tester.pump(const Duration(seconds: 7));
     expect(tester.widget<Text>(find.byKey(const Key('party-score'))).data, '91');
+    // The party ended: the recap has the whole screen.
+    server.display.party = {
+      'kind': 'recap', 'at': 0, 'songs': 3, 'singers': 2, 'minutes': 40,
+      'star': {'name': 'Ana', 'average': 90}, 'best': {'singer': 'Ana', 'title': 'Boom Boom', 'score': 91},
+      'ranks': [{'name': 'Ana', 'sung': 2, 'best': 91, 'average': 90}],
+    };
+    server.display.changed();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('tv-party-recap')), findsOneWidget);
+    expect(find.byKey(const Key('recap-star')), findsOneWidget);
+    expect(find.text('3 songs • 2 singers • 40 min'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

@@ -169,7 +169,7 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
   applyEqualizerWhenMusicBegins(equalizer, localEngine);
   // Bass boost and stereo width: apart from the equalizer, and nothing is attached to the sound until
   // one of them is switched on.
-  final effects = SoundEffectsController(backend: backend, store: SettingsEqStore(settingsRepo));
+  final effects = SoundEffectsController(backend: backend, store: SettingsEqStore(settingsRepo), rooms: backend is StudioEngine);
   unawaited(effects.init());
   applyEffectsWhenMusicBegins(effects, localEngine);
 

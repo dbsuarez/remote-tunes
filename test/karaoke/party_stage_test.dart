@@ -10,6 +10,7 @@ import 'package:remote_tunes/features/karaoke/key_memory.dart';
 import 'package:remote_tunes/features/karaoke/party_settings.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
+import 'package:remote_tunes/features/karaoke/party_recap.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show StageLine, StageWord;
 import 'package:remote_tunes/features/karaoke/party_flow.dart';
@@ -1247,6 +1248,41 @@ void main() {
     });
     await ui(tester);
     expect(res.isEmpty, isTrue);
+    expect(find.byKey(const Key('go')), findsOneWidget, reason: 'back where it started');
+    await finish(tester);
+  });
+
+  testWidgets('ending the party shows the recap of the night, keeps it as the last party, then leaves', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 88);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byKey(const Key('party-result')));
+    await settle(tester, rounds: 4);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-end')));
+    await ui(tester);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const Key('end-yes')));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    });
+    await ui(tester);
+    expect(find.byKey(const Key('party-recap')), findsOneWidget);
+    expect(find.byKey(const Key('recap-best')), findsOneWidget);
+    expect(find.textContaining('1 song • 1 singer'), findsOneWidget);
+    final kept = await tester.runAsync(PartyRecap.last);
+    expect(kept?.songs, 1);
+    expect(kept?.best?.score, 88);
+    await tester.tap(find.byKey(const Key('recap-close')));
+    await ui(tester);
+    expect(find.byKey(const Key('party-recap')), findsNothing);
     expect(find.byKey(const Key('go')), findsOneWidget, reason: 'back where it started');
     await finish(tester);
   });

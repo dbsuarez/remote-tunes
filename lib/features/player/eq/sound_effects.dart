@@ -12,9 +12,13 @@ import 'equalizer_controller.dart' show EqStore;
 /// everything else work exactly as they did. Bass and width are a strength from 0 to 100 percent; the room
 /// is one of [roomNames] (0 is no room).
 class SoundEffectsController extends ChangeNotifier {
-  SoundEffectsController({required AudioBackend backend, required EqStore store})
+  SoundEffectsController({required AudioBackend backend, required EqStore store, this.rooms = true})
       : _backend = backend,
         _store = store;
+
+  /// Whether the room sound is used. Only the studio engine's room works: Android's own does nothing on many phones, so
+  /// with the usual engine the room is not sent (the choice is kept for when the studio engine is on).
+  final bool rooms;
 
   final AudioBackend _backend;
   final EqStore _store;
@@ -50,7 +54,7 @@ class SoundEffectsController extends ChangeNotifier {
   bool get roomWorks => _works.reverb;
 
   /// Anything on at all.
-  bool get anyOn => _bass > 0 || _width > 0 || _room > 0;
+  bool get anyOn => _bass > 0 || _width > 0 || (rooms && _room > 0);
 
   /// Reads what was kept and asks the phone what it has. Nothing is attached to the sound unless one
   /// of the strengths is above 0.
@@ -87,10 +91,10 @@ class SoundEffectsController extends ChangeNotifier {
 
   Future<void> _apply() async {
     try {
-      _works = await _backend.setSoundEffects(bass: _bass * 10, width: _width * 10, reverb: _room);
+      _works = await _backend.setSoundEffects(bass: _bass * 10, width: _width * 10, reverb: rooms ? _room : 0);
       _applied = anyOn;
     } catch (_) {
-      _works = (bass: _bass == 0, width: _width == 0, reverb: _room == 0);
+      _works = (bass: _bass == 0, width: _width == 0, reverb: !rooms || _room == 0);
     }
     notifyListeners();
   }
@@ -116,6 +120,7 @@ class SoundEffectsController extends ChangeNotifier {
   }
 
   Future<void> setRoom(int room) async {
+    if (!rooms) return;
     _room = room.clamp(0, roomNames.length - 1);
     notifyListeners();
     await _apply();

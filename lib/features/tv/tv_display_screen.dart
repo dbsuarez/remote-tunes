@@ -21,6 +21,7 @@ import '../karaoke/midi_file.dart';
 import '../karaoke/party_rules.dart' show SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_flow.dart' show PartyPause;
+import '../karaoke/party_recap.dart' show PartyRecap, PartyRecapView;
 import '../karaoke/party_stage.dart' show GetReadyBanner, PartyPauseCard, PartyStroked;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
@@ -619,6 +620,17 @@ class _PartyOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The party ended: the night in one screen.
+    if (party['kind'] == 'recap') {
+      final recap = PartyRecap.fromJson(party);
+      if (recap != null) {
+        return ColoredBox(
+          key: const Key('tv-party-recap'),
+          color: Colors.black.withValues(alpha: 0.88),
+          child: Center(child: Transform.scale(scale: 2, child: PartyRecapView(recap: recap))),
+        );
+      }
+    }
     final score = party['kind'] == 'score';
     String text(String k) => '${party[k] ?? ''}';
     final Widget? over = switch (party['kind']) {

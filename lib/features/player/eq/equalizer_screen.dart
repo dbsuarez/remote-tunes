@@ -496,14 +496,16 @@ class SoundEffectsCard extends StatelessWidget {
               children: [
                 Expanded(child: Text('Room sound', style: theme.textTheme.titleSmall)),
                 Text(
-                  !controller.roomAvailable
+                  !controller.rooms
+                      ? 'Only with the studio engine.'
+                      : !controller.roomAvailable
                       ? "This phone doesn't have it."
                       : !controller.roomWorks
                           ? 'This phone refused it, so it is not working.'
                           : SoundEffectsController.roomNames[controller.room],
                   key: const Key('fx-room-note'),
                   style: theme.textTheme.bodySmall?.copyWith(
-                      color: controller.roomAvailable && controller.roomWorks
+                      color: !controller.rooms || (controller.roomAvailable && controller.roomWorks)
                           ? theme.colorScheme.onSurfaceVariant
                           : theme.colorScheme.error),
                 ),
@@ -517,15 +519,17 @@ class SoundEffectsCard extends StatelessWidget {
                   ChoiceChip(
                     key: Key('fx-room-$i'),
                     label: Text(name),
-                    selected: controller.room == i,
-                    onSelected: controller.roomAvailable ? (_) => controller.setRoom(i) : null,
+                    selected: controller.rooms && controller.room == i,
+                    onSelected: controller.rooms && controller.roomAvailable ? (_) => controller.setRoom(i) : null,
                   ),
               ],
             ),
             const SizedBox(height: 4),
             Text(
-              'Makes the music sound as if it were played in a room or a hall. It depends on the phone: some take it and '
-              'change nothing, and the amount cannot be set.',
+              controller.rooms
+                  ? 'Makes the music sound as if it were played in a room or a hall.'
+                  : 'Makes the music sound as if it were played in a room or a hall. Android\'s own room sound does nothing on '
+                      'many phones, so it is only offered with the studio engine (Settings > Studio engine).',
               style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
             if (controller.anyOn)

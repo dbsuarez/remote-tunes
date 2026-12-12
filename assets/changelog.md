@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.127 — The party recap
+
+- **When a party ends, the night shows in one screen**, on the phone and on the TV: how many songs and singers and how long it went on, the star of the night (best average), the best song, who sang the most, the song sung most, and the top five singers. Tap to close. It replaces the plain list of scores.
+- **Last party:** the recap is kept. See it again in Karaoke settings > *Last party*.
+- **Room sound only with the studio engine:** Android's own room sound does nothing on many phones, so with the usual engine the rooms are greyed out and nothing is sent. A room you chose is kept for when the studio engine is on.
+
 ## 1.0.126 — The cheer comes with the confetti
 
 - **The cheer plays from a score of 70**, the same as the confetti (it used to wait for 80). Put a sound in RemoteTunes/Applause and pick it in Karaoke settings > *Cheer sound*.

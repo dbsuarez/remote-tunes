@@ -10,6 +10,7 @@ import 'lyric_font.dart';
 import 'lyric_look.dart';
 import 'lyric_preview.dart';
 import 'party_history.dart';
+import 'party_recap.dart' show showLastPartyRecap;
 import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
@@ -359,6 +360,14 @@ class _SettingsState extends State<_Settings> {
               _toggle('ps-confetti-always', 'Confetti for every score', 'Not only for 70 and up: everyone gets some.', rules.confettiAlways, (v) => rules.confettiAlways = v),
             ],
             _toggle('ps-top-voted', 'Top scores: from guests only', 'Off: scores the app makes up count too.', rules.topVotedOnly, (v) => rules.topVotedOnly = v),
+            ListTile(
+              key: const Key('ps-last-party'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.celebration_rounded),
+              title: const Text('Last party'),
+              subtitle: const Text('The recap shown when the last party ended: the star, the best song, who sang the most.', style: TextStyle(color: Colors.white60)),
+              onTap: () => showLastPartyRecap(context),
+            ),
             const _ClearScores(),
           ],
         SettingsTab.videos => [

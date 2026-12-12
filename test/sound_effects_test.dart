@@ -158,6 +158,22 @@ void main() {
       expect(fx.room, 0);
     });
 
+    testWidgets('with the usual engine the rooms are greyed out and no room is sent', (tester) async {
+      await store.write('sound_effects', '{"bass":0,"width":0,"reverb":4}');
+      final fx = SoundEffectsController(backend: backend, store: store, rooms: false);
+      await fx.init();
+      await fx.reapply();
+      expect(backend.effectCalls, isEmpty, reason: 'a room kept from the studio engine is not sent to Android');
+      expect(fx.anyOn, isFalse);
+      await show(tester, fx);
+      expect(tester.widget<Text>(find.byKey(const Key('fx-room-note'))).data, 'Only with the studio engine.');
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('fx-room-4'))).onSelected, isNull);
+      expect(tester.widget<ChoiceChip>(find.byKey(const Key('fx-room-4'))).selected, isFalse);
+      await fx.setBass(30);
+      expect(backend.effectCalls.last.reverb, 0);
+      expect(fx.room, 4, reason: 'kept for when the studio engine is on');
+    });
+
     testWidgets('an effect the phone lacks is switched off and says so', (tester) async {
       backend.effectsAvailable = (bass: false, width: true, reverb: true);
       final fx = make();

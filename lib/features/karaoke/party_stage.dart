@@ -30,6 +30,7 @@ import 'party_panels.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_history.dart';
+import 'party_recap.dart';
 import 'party_suggest.dart';
 import 'party_tv.dart';
 import 'party_video.dart';
@@ -192,6 +193,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   final ValueNotifier<IdlePage?> _suggest = ValueNotifier(null);
   final _history = PartyHistory();
 
+  /// When the party began, and how many songs the history had then: the recap is about what came after.
+  final _openedAt = DateTime.now();
+  int? _historyFrom;
+  bool _recapOnTv = false;
+
   /// Where guests join (null: nobody is invited yet).
   String? _joinAt;
 
@@ -226,7 +232,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// The TV is told what the stage shows.
   void _mirror() {
-    if (!mounted || _tv.engine == null) return;
+    // The recap stays on the TV until the party closes.
+    if (!mounted || _tv.engine == null || _recapOnTv) return;
     String line(String path) {
       final s = _byPath[path];
       final by = _res.singerOf(path);
@@ -311,7 +318,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     });
     unawaited(LyricFont.ensureLoaded());
     unawaited(LyricLook.load());
-    unawaited(_history.load());
+    unawaited(_history.load().then((_) => _historyFrom ??= _history.all.length));
     widget.server.youtube = widget.youtube;
     widget.server.playlists = widget.playlists;
     widget.server.overview = _overview;
@@ -826,8 +833,18 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.clear();
     await widget.server.stop();
     unawaited(DirectConnect.instance.stop());
-    // The night's scores are shown before everything is forgotten.
-    if (mounted && _rules.leaderboard().isNotEmpty) await showLeaderboard(context, _rules, title: "TONIGHT'S SCORES");
+    // The night in one screen, on the phone and the TV, before everything is forgotten (and kept as the last party's).
+    await _history.load();
+    final tonight = _history.all.skip(_historyFrom ?? _history.all.length).toList();
+    if (mounted && tonight.isNotEmpty) {
+      final recap = PartyRecap.of(tonight, _rules.leaderboard(), from: _openedAt, to: DateTime.now());
+      unawaited(recap.save());
+      if (_tv.engine case final tv?) {
+        _recapOnTv = true;
+        tv.tellParty({'kind': 'recap', ...recap.toJson()});
+      }
+      await showPartyRecap(context, recap);
+    }
     _rules.reset();
     if (mounted) Navigator.of(context).pop();
   }
