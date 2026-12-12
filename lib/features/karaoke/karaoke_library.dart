@@ -39,6 +39,7 @@ import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_playlist_file.dart';
 import '../backup/backup_screen.dart' show writeNewFile;
+import 'last_queue.dart';
 import 'machine_numbers.dart';
 import 'song_pack.dart';
 import 'soundfont_store.dart';
@@ -124,6 +125,9 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   void initState() {
     super.initState();
     _playlists.load();
+    // Read before anything is written: the first change of this run must not wipe what the last one left.
+    _kept = LastQueue.read();
+    _reservations.addListener(_keepQueue);
     unawaited(_party.shared.load());
     unawaited(_scan());
   }
@@ -131,6 +135,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   @override
   void dispose() {
     _playlists.dispose();
+    _reservations.removeListener(_keepQueue);
     _reservations.dispose();
     _party.dispose();
     unawaited(DirectConnect.instance.stop());
@@ -273,8 +278,61 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   /// The TV to sing on: the one the music is linked to, or one chosen from the list.
   Future<TvKaraokeEngine?> _connectTv(BuildContext context) async => widget.linkedTv?.call() ?? await connectToTv(context);
 
+  /// The waiting list goes to disk at every change, so it outlives the app being closed in the middle of a party.
+  void _keepQueue() {
+    // An empty list is only written once this run kept songs: until then the kept queue is the last party's.
+    if (_reservations.isEmpty && !_keptSome) return;
+    _keptSome = true;
+    unawaited(LastQueue.keep(_reservations));
+  }
+
+  bool _keptSome = false;
+  Future<KeptQueue?> _kept = Future.value();
+
+  /// A queue left from a party that closed by itself: brought back, as the setting says (asked, at once, or not). True when it came
+  /// back (it then waits for Start the queue).
+  Future<bool> _offerLastQueue() async {
+    final kept = await _kept;
+    _kept = Future.value(); // asked once a run
+    if (kept == null || !mounted) return false;
+    await _rules.load();
+    if (!mounted) return false;
+    // A song must still be in the list (a file of MyKarMid, or a pack song, whose path is no file); a YouTube song plays from its
+    // video id alone.
+    final known = _songs.toSet();
+    bool still(String path) => ytIdOf(path) != null || known.contains(path);
+    final songs = [for (final e in kept.entries) if (still(e.path) && !_reservations.items.contains(e.path)) e];
+    if (songs.isEmpty || _rules.lastQueue == LastQueueMode.never) {
+      if (_reservations.isEmpty) await LastQueue.forget();
+      return false;
+    }
+    if (_rules.lastQueue == LastQueueMode.ask) {
+      final t = TimeOfDay.fromDateTime(kept.at).format(context);
+      final back = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          key: const Key('lq-dialog'),
+          title: const Text('Bring back the last queue?'),
+          content: Text('${songs.length == 1 ? '1 song was' : '${songs.length} songs were'} waiting when the app closed (last changed at $t).'),
+          actions: [
+            TextButton(key: const Key('lq-fresh'), onPressed: () => Navigator.pop(ctx, false), child: const Text('START FRESH')),
+            FilledButton(key: const Key('lq-back'), onPressed: () => Navigator.pop(ctx, true), child: const Text('BRING BACK')),
+          ],
+        ),
+      );
+      if (back != true) {
+        if (_reservations.isEmpty) await LastQueue.forget();
+        return false;
+      }
+    }
+    return _reservations.putBack(songs) > 0;
+  }
+
   Future<void> _startParty() async {
     await widget.beforePlaying?.call();
+    if (!mounted) return;
+    final restored = await _offerLastQueue();
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PartyStageScreen(
@@ -284,6 +342,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         rules: _rules,
         server: _party,
         port: _rules.port,
+        holdQueue: restored,
         songs: _partySongs(),
         onNow: (p) => _singingNow = p,
         youtube: _youtube,

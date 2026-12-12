@@ -41,7 +41,7 @@ class _TvYoutubeState extends State<TvYoutube> {
   late final YtPlayer _player;
   StreamSubscription<YtEvent>? _sub;
   StreamSubscription<bool>? _pauses;
-  final _focus = FocusNode(debugLabel: 'tv-yt');
+  final _focus = FocusNode(debugLabel: 'tv-yt', skipTraversal: true); // only listens: the arrows must not land on it
   final _playFocus = FocusNode(debugLabel: 'tv-yt-play');
   Timer? _hide;
   bool _bar = false;

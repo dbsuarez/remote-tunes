@@ -327,6 +327,109 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the remote: the arrows never fall off the buttons, and they leave the search box again', (tester) async {
+    await open(tester);
+    server.display
+      ..phone = 'Dan phone'
+      ..rows = const [TvRow(title: 'Recently played', cards: [TvCard(kind: 'song', id: '1', title: 'Song', sub: 'Artist')])];
+    server.display.changed();
+    await tester.pump();
+    await tester.pump();
+    bool on(String key) {
+      final f = FocusManager.instance.primaryFocus;
+      var found = false;
+      f?.context?.visitAncestorElements((e) => !(found = e.widget.key == Key(key)));
+      return found;
+    }
+
+    Future<void> press(LogicalKeyboardKey k) async {
+      await tester.sendKeyEvent(k);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await press(LogicalKeyboardKey.arrowUp);
+    expect(on('tv-tab-home'), isTrue);
+    await press(LogicalKeyboardKey.arrowRight);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(on('tv-tab-karaoke'), isTrue, reason: 'not the whole screen: the ring would vanish');
+    await press(LogicalKeyboardKey.select);
+    server.display.lists['karaoke|']!
+      ..cards.addAll([for (var i = 0; i < 5; i++) TvCard(kind: 'ksong', id: '$i', title: 'Song $i', sub: '00000$i')])
+      ..total = 5
+      ..loading = false;
+    server.display.changed();
+    await tester.pump();
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(on('tv-karaoke-search'), isTrue);
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(on('tv-karaoke-item-0'), isTrue, reason: 'down leaves the search box');
+    await press(LogicalKeyboardKey.arrowDown);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(on('tv-karaoke-reserve-1'), isTrue);
+    await press(LogicalKeyboardKey.arrowLeft);
+    await press(LogicalKeyboardKey.arrowUp);
+    await press(LogicalKeyboardKey.arrowUp);
+    expect(on('tv-karaoke-search') || on('tv-karaoke-type-on-phone'), isTrue, reason: 'up from the first song: the row above');
+    if (on('tv-karaoke-type-on-phone')) await press(LogicalKeyboardKey.arrowLeft);
+    expect(on('tv-karaoke-search'), isTrue);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(on('tv-karaoke-type-on-phone'), isTrue, reason: 'right leaves an empty box');
+    await press(LogicalKeyboardKey.arrowLeft);
+    await press(LogicalKeyboardKey.arrowUp);
+    expect(on('tv-tab-library') || on('tv-tab-karaoke'), isTrue, reason: 'up leaves it for the tabs');
+    await close(tester);
+  });
+
+  testWidgets('a keyboard on the TV: a number opens the Karaoke tab and goes into its box; Enter reserves that number', (tester) async {
+    await open(tester);
+    server.display
+      ..phone = 'Dan phone'
+      ..rows = const [TvRow(title: 'Recently played', cards: [TvCard(kind: 'song', id: '1', title: 'Song', sub: 'Artist')])];
+    server.display.changed();
+    await tester.pump();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-karaoke')), findsOneWidget);
+    final box = tester.widget<TextField>(find.byKey(const Key('tv-karaoke-search')));
+    expect(box.controller!.text, '3');
+    expect(box.focusNode!.hasFocus, isTrue, reason: 'the rest is typed in the box itself');
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpad4, platform: 'android'); // in the box: the box types it (in a test, nothing)
+    box.controller!.text = '3416';
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(server.display.karaokeFromTv, isTrue);
+    expect(server.log.lines.last, allOf(contains('kreserve'), contains('3416')));
+    expect(find.byKey(const Key('tv-karaoke-said')), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a keyboard on the TV during a party of the phone: numbers, Enter and Backspace go to its keypad; what is typed shows over a song', (tester) async {
+    await open(tester);
+    server.display
+      ..phone = 'Dan phone'
+      ..partyOn = true
+      ..party = const {'kind': 'idle'};
+    server.display.changed();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
+    expect(server.log.lines.last, contains('digit7'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(server.log.lines.last, contains('digit7'), reason: 'nothing typed yet on the phone: Enter is not sent');
+    server.display.party = const {'kind': 'typing', 'typed': '7', 'title': 'Imagine', 'artist': 'John Lennon'};
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-party-typing')), findsOneWidget);
+    expect(find.text('000007'), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    expect(server.log.lines.last, contains('kdel'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    expect(server.log.lines.last, contains('kres'));
+    await close(tester);
+  });
+
   testWidgets('karaoke on the TV: the songs of the phone, OK sings one, the small button reserves it, Back goes home', (tester) async {
     await open(tester);
     server.display

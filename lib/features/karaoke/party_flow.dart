@@ -73,6 +73,25 @@ List<int> wordsAfterBreaks(List<StageLine> lines, int breakMs) {
   return found;
 }
 
+/// The stretches of music without words (from, to: ms of the song) the instrumental timer counts down: before the first word, and each
+/// break of [breakMs] or more. A break starts a little after its last word ([after]: that word is still being sung).
+List<(int, int)> musicStretches(List<StageLine> lines, int breakMs, {int after = 1500}) {
+  final found = <(int, int)>[];
+  int? last;
+  for (final line in lines) {
+    for (final w in line.words) {
+      if (w.text.trim().isEmpty) continue;
+      if (last == null) {
+        if (w.ms >= breakMs) found.add((0, w.ms));
+      } else if (w.ms - last >= breakMs) {
+        found.add((last + after, w.ms));
+      }
+      last = w.ms;
+    }
+  }
+  return found;
+}
+
 class PartyFlow extends ChangeNotifier {
   PartyFlow({
     required this.phone,
@@ -126,6 +145,12 @@ class PartyFlow extends ChangeNotifier {
   final now = ValueNotifier<({String title, String singer})?>(null);
   final position = ValueNotifier<int>(0);
   final count = ValueNotifier<int>(0);
+
+  /// The instrumental timer: the seconds of music left before the words, of how many (null: words are being sung, or it is off).
+  final instrumental = ValueNotifier<({int left, int of})?>(null);
+  List<(int, int)> _stretches = const [];
+  int _stretchesFor = -1;
+  List<StageLine>? _stretchesOf;
   final announcing = ValueNotifier<({String singer, String title, String artist})?>(null);
 
   KaraokeSession? _session;
@@ -285,8 +310,19 @@ class PartyFlow extends ChangeNotifier {
   int _run = 0;
 
   /// Nothing is being sung and a song is waiting (it was just reserved): it plays at once.
+  /// A queue brought back from the last party waits for the host (Start the queue) instead of starting by itself: the TV may need
+  /// to be linked again first. Any song started by hand lets it go.
+  bool held = false;
+
+  /// Start the queue: the songs that wait start, the next one now.
+  void release() {
+    held = false;
+    _tell();
+    autoStart();
+  }
+
   void autoStart() {
-    if (_song != null || _starting || _result != null) return;
+    if (held || _song != null || _starting || _result != null) return;
     final waiting = reservations.next;
     if (waiting != null) unawaited(start(waiting));
   }
@@ -320,6 +356,7 @@ class PartyFlow extends ChangeNotifier {
     onMoment(PartyMoment.ended);
     if (!_gone) {
       count.value = 0;
+      instrumental.value = null;
       announcing.value = null;
     }
     final v = _video;
@@ -340,6 +377,7 @@ class PartyFlow extends ChangeNotifier {
 
   /// Sings the song at [path] now (the one being sung stops).
   Future<void> start(String path) async {
+    held = false;
     final run = ++_run;
     _starting = true;
     try {
@@ -534,6 +572,28 @@ class PartyFlow extends ChangeNotifier {
       }
     }
     if (count.value != n) count.value = n;
+    _musicLeft(session, at, n);
+  }
+
+  /// The ring in the corner while only music plays (the 3-2-1 takes over from it).
+  void _musicLeft(KaraokeSession session, int at, int counting) {
+    ({int left, int of})? ring;
+    if (rules.instrumentalTimer && counting == 0) {
+      final ms = rules.breakSeconds * 1000;
+      if (_stretchesFor != ms || !identical(_stretchesOf, _lines)) {
+        _stretchesFor = ms;
+        _stretchesOf = _lines;
+        _stretches = musicStretches(_lines, ms);
+      }
+      for (final (from, to) in _stretches) {
+        if (at >= from && at < to) {
+          final left = ((to - at) / session.tempo / 1000).ceil();
+          ring = (left: left, of: ((to - from) / session.tempo / 1000).ceil());
+          break;
+        }
+      }
+    }
+    if (instrumental.value != ring) instrumental.value = ring;
   }
 
   /// The stage follows [session]: where the song is, and when it has ended.

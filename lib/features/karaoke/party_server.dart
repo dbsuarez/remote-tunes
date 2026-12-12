@@ -16,6 +16,9 @@ import 'package:qr_flutter/qr_flutter.dart' show QrCode, QrErrorCorrectLevel, Qr
 
 import '../../core/keep_alive.dart';
 import '../../core/network_addresses.dart';
+import 'direct_connect.dart' show DirectConnect;
+import 'karaoke_playlist_file.dart';
+import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
 import 'party_host_page.dart';
 import 'party_page.dart';
@@ -66,10 +69,12 @@ class PartyServer {
     this.rules,
     this.maxGuests = 100,
     this.addressesOf = localIpv4Addresses,
+    bool Function()? directOn,
     this.remember = false,
     Random? random,
     DateTime Function()? clock,
-  })  : _random = random ?? Random.secure(),
+  })  : _directOn = directOn ?? (() => DirectConnect.instance.network != null),
+        _random = random ?? Random.secure(),
         _now = clock ?? DateTime.now;
 
   final DateTime Function() _now;
@@ -110,6 +115,15 @@ class PartyServer {
   /// The party's rules (queue mode, limits, scoring). Without them the guests are held only to [perGuest].
   final PartyRules? rules;
   final Future<List<String>> Function() addressesOf;
+
+  /// Whether Direct Connect (the phone's own Wi-Fi network) is on.
+  final bool Function() _directOn;
+
+  /// Android gives the phone this address on a Wi-Fi network it makes itself (Wi-Fi Direct).
+  static const directPrefix = '192.168.49.';
+
+  /// The addresses guests can use: the phone's own network only while Direct Connect is on (Android can leave it up after).
+  Future<List<String>> _addresses() async => [for (final a in await addressesOf()) if (_directOn() || !a.startsWith(directPrefix)) a];
   final Random _random;
 
   /// How many can join, and how much a request may carry: more than a party needs.
@@ -124,6 +138,9 @@ class PartyServer {
   /// The YouTube songs: set by the party stage while it is open (null: guests are not offered any).
   PartyYoutube? youtube;
 
+  /// The host's saved playlists, for the host's page to drop one into the queue (set by the stage; null: none offered).
+  KaraokePlaylists? playlists;
+
   /// Set by the party stage while it is open: what the guests' overview shows (most sung, top scores and so on), as the
   /// stage's own pages between songs have it. Without it the overview has none of them.
   List<({IdleKind kind, IdlePage page})> Function()? overview;
@@ -135,7 +152,7 @@ class PartyServer {
   late String hostKey = List.generate(12, (_) => 'abcdefghijkmnpqrstuvwxyz23456789'[_random.nextInt(32)]).join();
 
   /// The addresses of the host's page (the link the host opens on a second phone).
-  Future<List<String>> hostUrls() async => [for (final a in await addressesOf()) 'http://$a:$port/host?r=$room&k=$hostKey'];
+  Future<List<String>> hostUrls() async => [for (final a in await _addresses()) 'http://$a:$port/host?r=$room&k=$hostKey'];
   final Map<String, String> _guests = {};
 
   /// When each guest's page last asked how the party is (it asks every few seconds while it is open).
@@ -228,12 +245,7 @@ class PartyServer {
     await _recall();
     final handler = const Pipeline().addMiddleware(_cors()).addHandler(_handle);
     HttpServer? server;
-    final before = _port;
-    if (before != null && before > 0) {
-      try {
-        server = await shelf_io.serve(handler, InternetAddress.anyIPv4, before);
-      } on SocketException {/* taken: the next free one */}
-    }
+    // The usual port first, so the address is the one guests know (and the printed codes show); the next free one when it is taken.
     for (var p = wanted; p < wanted + 10 && server == null; p++) {
       try {
         server = await shelf_io.serve(handler, InternetAddress.anyIPv4, wanted == 0 ? 0 : p);
@@ -243,13 +255,26 @@ class PartyServer {
     }
     server ??= await shelf_io.serve(handler, InternetAddress.anyIPv4, 0);
     _http = server;
+    // A party taken up again that was on another port: the pages its guests have open are still looking there, so it stays open
+    // too, until the party ends.
+    final before = _port;
+    if (before != null && before > 0 && before != server.port) {
+      try {
+        _before = await shelf_io.serve(handler, InternetAddress.anyIPv4, before);
+      } on SocketException {/* taken: those pages are scanned again */}
+    }
     unawaited(keepAlive.hold('party', 'Karaoke party'));
     await _keep();
   }
 
+  /// The port of a party taken up again, kept open beside the usual one (see [_start]).
+  HttpServer? _before;
+
   Future<void> stop() async {
     final s = _http;
     _http = null;
+    unawaited(_before?.close(force: true));
+    _before = null;
     if (s != null) unawaited(keepAlive.release('party'));
     await s?.close(force: true);
     _guests.clear();
@@ -262,6 +287,8 @@ class PartyServer {
   void dispose() {
     final s = _http;
     _http = null;
+    unawaited(_before?.close(force: true));
+    _before = null;
     if (s != null) {
       unawaited(keepAlive.release('party'));
       unawaited(s.close(force: true));
@@ -278,7 +305,7 @@ class PartyServer {
   String get joinPath => askCode ? '/?r=$room' : '/';
 
   /// The addresses a guest can open (one for each network the phone is on).
-  Future<List<String>> urls() async => [for (final a in await addressesOf()) 'http://$a:$port$joinPath'];
+  Future<List<String>> urls() async => [for (final a in await _addresses()) 'http://$a:$port$joinPath'];
 
   Middleware _cors() => (inner) => (request) async {
         final response = await inner(request);
@@ -320,6 +347,7 @@ class PartyServer {
     }
     if (api.startsWith('h') && api != 'join' && _hostApis.contains(api)) {
       if (request.url.queryParameters['k'] != hostKey) return _json({'error': 'That is not the host.'}, 403);
+      if (api == 'hlistfile') return _listFile(request.url.queryParameters['id']);
       return _hostApi(api, body);
     }
     switch (api) {
@@ -372,11 +400,13 @@ class PartyServer {
     return Response.notFound('Not found');
   }
 
-  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hclear', 'hadd'};
+  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile'};
 
   /// The host's page: what is going on, and the buttons that run the party.
   Future<Response> _hostApi(String api, Map<String, dynamic> body) async {
     final items = reservations.items;
+    String? said;
+    String? savedId;
     int? index() {
       final i = body['index'];
       return i is int && i >= 0 && i < items.length ? i : null;
@@ -409,6 +439,30 @@ class PartyServer {
         final host = rules?.hostName;
         if (reservations.reserve(song.path, by: host) == 0) return _json({'error': 'That song is waiting already.'}, 409);
         if (host != null) rules?.addSinger(host);
+      case 'haddlist':
+        final list = playlists?.lists.where((l) => l.id == body['id']).firstOrNull;
+        if (list == null) return _json({'error': 'That playlist is gone.'}, 404);
+        final host = rules?.hostName;
+        var added = 0;
+        for (final path in list.songs) {
+          if (_songOf(path) != null && reservations.reserve(path, by: host) > 0) added++;
+        }
+        if (added == 0) return _json({'error': 'Those songs are waiting already.'}, 409);
+        if (host != null) rules?.addSinger(host);
+        said = '$added song${added == 1 ? '' : 's'} of "${list.name}" added to the queue.';
+      case 'hsavequeue':
+        final lists = playlists;
+        if (lists == null) return _json({'error': 'Playlists cannot be saved here.'}, 409);
+        final name = '${body['name'] ?? ''}'.trim();
+        if (name.isEmpty) return _json({'error': 'Give the playlist a name.'}, 400);
+        // (YouTube songs have a list of their own.)
+        final songs = [for (final p in items) if (ytIdOf(p) == null) p];
+        if (songs.isEmpty) return _json({'error': 'No songs are waiting.'}, 409);
+        if (!lists.loaded) await lists.load();
+        final made = await lists.create(name, songs);
+        if (made == null) return _json({'error': 'No more playlists can be made (${KaraokePlaylists.mostLists} at most).'}, 409);
+        said = 'Saved "$name" (${songs.length} song${songs.length == 1 ? '' : 's'}).';
+        savedId = made.id;
     }
     final now = nowPlaying();
     final r = rules;
@@ -421,6 +475,25 @@ class PartyServer {
       'fair': reservations.fair,
       'guests': _guests.length,
       'board': [for (final b in r?.leaderboard() ?? const []) {'name': b.name, 'average': b.average, 'best': b.best, 'sung': b.sung}],
+      if (playlists case final p?) 'lists': [for (final l in p.lists) if (l.songs.isNotEmpty) {'id': l.id, 'name': l.name, 'count': l.songs.length}],
+      'said': ?said,
+      'savedId': ?savedId,
+    });
+  }
+
+  /// A playlist as a file for the phone the host's page is on (to import into its own karaoke): each song with its name, so that phone
+  /// finds it even where it has another path or number.
+  Future<Response> _listFile(String? id) async {
+    final list = playlists?.lists.where((l) => l.id == id).firstOrNull;
+    if (list == null) return _json({'error': 'That playlist is gone.'}, 404);
+    final bytes = exportKaraokePlaylists([list], (path) {
+      final s = _songOf(path);
+      return s == null ? (title: path.split(RegExp(r'[\\/]')).last.replaceFirst(RegExp(r'\.[^.]+$'), ''), artist: '') : (title: s.title, artist: s.artist);
+    });
+    final file = list.name.replaceAll(RegExp(r'[^\w\- ]+'), '').trim();
+    return Response.ok(bytes, headers: {
+      'content-type': 'application/json',
+      'content-disposition': 'attachment; filename="karaoke playlist - ${file.isEmpty ? 'list' : file}.json"',
     });
   }
 

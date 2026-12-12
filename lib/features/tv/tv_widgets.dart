@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/skin.dart';
 
@@ -68,4 +69,44 @@ class _TvFocusState extends State<TvFocus> {
       ),
     );
   }
+}
+
+/// A text box the remote can leave: up and down always go on to what is above or below, left and right once the cursor is at the
+/// start or the end of the words. Without it a text box keeps the arrows for its cursor and the ring could never get out.
+class TvLeaveWithArrows extends StatelessWidget {
+  const TvLeaveWithArrows({super.key, required this.controller, required this.child});
+
+  final TextEditingController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+          final at = controller.selection;
+          final TraversalDirection? go = switch (event.logicalKey) {
+            LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+            LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+            LogicalKeyboardKey.arrowLeft when !at.isValid || (at.isCollapsed && at.baseOffset <= 0) => TraversalDirection.left,
+            LogicalKeyboardKey.arrowRight when !at.isValid || (at.isCollapsed && at.baseOffset >= controller.text.length) => TraversalDirection.right,
+            _ => null,
+          };
+          if (go == null) return KeyEventResult.ignored;
+          FocusManager.instance.primaryFocus?.focusInDirection(go);
+          return KeyEventResult.handled;
+        },
+        child: child,
+      );
+}
+
+/// The digit of a number key (the row above the letters, or the number pad), or null.
+String? tvDigitOf(LogicalKeyboardKey k) {
+  const row = [LogicalKeyboardKey.digit0, LogicalKeyboardKey.digit1, LogicalKeyboardKey.digit2, LogicalKeyboardKey.digit3, LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit5, LogicalKeyboardKey.digit6, LogicalKeyboardKey.digit7, LogicalKeyboardKey.digit8, LogicalKeyboardKey.digit9];
+  const pad = [LogicalKeyboardKey.numpad0, LogicalKeyboardKey.numpad1, LogicalKeyboardKey.numpad2, LogicalKeyboardKey.numpad3, LogicalKeyboardKey.numpad4, LogicalKeyboardKey.numpad5, LogicalKeyboardKey.numpad6, LogicalKeyboardKey.numpad7, LogicalKeyboardKey.numpad8, LogicalKeyboardKey.numpad9];
+  final i = row.indexOf(k);
+  if (i >= 0) return '$i';
+  final j = pad.indexOf(k);
+  return j >= 0 ? '$j' : null;
 }

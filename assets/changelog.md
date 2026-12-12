@@ -3,6 +3,21 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.118 — The queue comes back, the TV remote, and a lock for a phone party
+
+- **The party lock without a TV keeps the screen on:** when the phone or tablet *is* the party screen, locking leaves the lyrics in sight and only stops touches. Hold the lock button to unlock, as before. With a TV, the phone still goes black and dim.
+- **The queue survives the app closing:** the waiting songs are kept on the phone. If the app closes during a party (an update, or Android stopping it), the next party asks *Bring back the last queue?* and the songs come back with who asked for them, numbered pack songs too. They wait for **Start the queue** on the stage, so the TV can be linked first. Playing any song by hand starts the party as usual. Ending the party lets the queue go, and a queue more than a day old is not offered. Party settings → Queue → *The last queue*: *Ask*, *Always bring back* or *Never*.
+- **Swiping the app away closes it for real during a party.** Before, the old party stayed in the background holding its address, so the next party moved to another one (8081) and guests who knew the old address could not get in.
+- **The invitation shows the phone's own network (192.168.49.1) only while Direct Connect is on.** Android can leave that network up after; the address was useless then.
+- **A keyboard remote's number keys choose songs on the TV.** During a phone's party on the TV they type on the party keypad (*Enter* reserves, *Backspace* takes a digit back), and the number shows on the TV, also over the words while a song is sung. On the TV's own Karaoke tab a number (or a letter there) goes straight into the search box; *Enter* reserves that number, or the first song found.
+- **The song's name under a typed number now shows on the TV.** It used to make the TV drop what the phone sent, so the TV could stay a digit behind.
+- **The party keeps its usual address (8080) after a restart.** A party taken up again on another port keeps that one open too until it ends, for the guests' pages still open there.
+- **The host's companion page has tabs and playlists:** *Queue*, *Add*, *Playlists* and *Scores*. Under *Playlists*, *Add all* puts one of the main phone's playlists in the queue. *Save the queue as a playlist* keeps the waiting songs as a playlist on the main phone and saves a file of it on the companion phone (in Download); *Save file* does the same for any playlist. In the companion phone's own karaoke: *Playlists*, *Import playlists*.
+- **Instrumental timer:** while only music plays (before the first word, and in a long break), a ring in the corner counts down the seconds until the words, on the phone and on the TV. The 3-2-1 takes over at the end. Party settings, Party: *Instrumental timer*; *A long break is* sets how long counts as a break.
+- **TV remote: the ring no longer vanishes.** Pressing an arrow could put it on nothing you could see (for example Right from *Library* to reach *Karaoke*), so the next press seemed to do nothing. Now it always goes to a button.
+- **TV remote: the search boxes let go.** Once the ring was in the Karaoke or Search box, no arrow got it out again. Now up and down always leave the box, and left and right leave it at the start or end of the words.
+- **The host's song list follows *Type Reyna numbers*:** with it on, the SONGS tab shows the Reyna numbers and sorts by them. Songs without one show a dash and come last.
+
 ## 1.0.117 — Karaoke on the home screen, and Reyna songbooks
 
 - **Hold the RemoteTunes icon** on the home screen: the shortcuts are now *Ambience*, *Karaoke*, *Cloud Library* and *Audio Books*. *Online Library* left the list to make room (home screens show four); it is still in the Library.

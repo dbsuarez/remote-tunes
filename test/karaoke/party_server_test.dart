@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -7,6 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:remote_tunes/features/karaoke/party_youtube.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_playlist_file.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
@@ -109,8 +112,8 @@ void main() {
           remember: true,
         );
 
-    Future<Map<String, dynamic>> ask(PartyServer s, String path, {String? room, Object? body}) async {
-      final uri = Uri.parse('http://127.0.0.1:${s.port}/api/$path${path.contains('?') ? '&' : '?'}r=${room ?? s.room}');
+    Future<Map<String, dynamic>> ask(PartyServer s, String path, {String? room, Object? body, int? port}) async {
+      final uri = Uri.parse('http://127.0.0.1:${port ?? s.port}/api/$path${path.contains('?') ? '&' : '?'}r=${room ?? s.room}');
       final req = body == null ? await client.getUrl(uri) : await client.postUrl(uri);
       req.persistentConnection = false;
       if (body != null) req.write(jsonEncode(body));
@@ -129,11 +132,14 @@ void main() {
       final b = make(6);
       await b.resume();
       expect(b.running, isTrue);
-      expect((b.room, b.port), (room, port));
+      expect(b.room, room);
+      expect(b.port, isNot(port), reason: 'the usual port again (the old one was only taken by chance)');
       expect(b.guestCount.value, 1);
       expect((await ask(b, 'state?token=$token')).containsKey('error'), isFalse);
+      expect((await ask(b, 'state?token=$token', port: port)).containsKey('error'), isFalse, reason: 'the pages still open on the old port reach it too');
       await b.stop();
       b.dispose();
+      await expectLater(ask(b, 'state?token=$token', port: port), throwsA(isA<SocketException>()), reason: 'ended: the old port is closed too');
 
       final c = make(7);
       await c.resume(wanted: 0);
@@ -340,6 +346,40 @@ void main() {
     expect((await call('hadd?k=$k', body: {'number': 21})).$1, 409, reason: 'waiting already');
     await call('hclear?k=$k', body: const {});
     expect(res.isEmpty, isTrue);
+
+    // The host's playlists: listed (not the empty ones), and one drops its songs into the queue under the host's name.
+    SharedPreferences.setMockInitialValues({});
+    final lists = KaraokePlaylists();
+    await lists.load();
+    final friday = (await lists.create('Friday', ['pack:000021', 'pack:000022']))!;
+    await lists.create('Empty', const []);
+    expect((await call('hstate?k=$k')).$2.containsKey('lists'), isFalse, reason: 'none offered without the stage');
+    server.playlists = lists;
+    expect(((await call('hstate?k=$k')).$2['lists'] as List).map((l) => l['name']), ['Friday']);
+    res.reserve('pack:000022', by: 'Ana');
+    final added = await call('haddlist?k=$k', body: {'id': friday.id});
+    expect(added.$2['said'], contains('1 song of "Friday"'));
+    expect(res.items, ['pack:000022', 'pack:000021']);
+    expect((await call('haddlist?k=$k', body: {'id': friday.id})).$1, 409);
+    expect((await call('haddlist?k=$k', body: {'id': 'gone'})).$1, 404);
+    expect((await call('haddlist?k=nope', body: {'id': friday.id})).$1, 403);
+
+    // The queue saved as a playlist on this phone, then got as a file for the host's own phone (each song with its name).
+    expect((await call('hsavequeue?k=$k', body: {'name': ' '})).$1, 400);
+    final saved = await call('hsavequeue?k=$k', body: {'name': 'Tonight'});
+    expect(saved.$2['said'], 'Saved "Tonight" (2 songs).');
+    final id = saved.$2['savedId'] as String;
+    expect(lists.lists.firstWhere((l) => l.id == id).songs, ['pack:000022', 'pack:000021']);
+    final req = await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}/api/hlistfile?id=$id&r=${server.room}&k=$k'));
+    final file = await req.close();
+    expect(file.headers.value('content-disposition'), contains('karaoke playlist - Tonight.json'));
+    final read = readKaraokePlaylists(Uint8List.fromList(await file.fold<List<int>>([], (a, b) => a..addAll(b))))!;
+    expect(read.single.name, 'Tonight');
+    expect(read.single.songs, hasLength(2));
+    expect(read.single.songs.every((x) => x.title.isNotEmpty), isTrue);
+    final denied = await (await client.getUrl(Uri.parse('http://127.0.0.1:${server.port}/api/hlistfile?id=$id&r=${server.room}&k=nope'))).close();
+    expect(denied.statusCode, 403);
+    await denied.drain<void>();
   });
 
   test('a guest can report the song being sung, only when one is', () async {

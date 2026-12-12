@@ -35,7 +35,7 @@ class TvTo {
   static const ytStop = 'ytStop';
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
-  static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, t, a (the number being typed and its song): what the party stage shows between songs, shown over the TV's screen
+  static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, title, artist (the number being typed and its song; not t: that is the kind), typing (typed, title, artist) is a number typed while a song is sung, and music (left, of) the instrumental timer (typing may have left, of too): what the party stage shows between songs, shown over the TV's screen
   static const say = 'say'; // text: said aloud by the TV's own voice (answered with `unsaid` when it has none)
   static const sound = 'sound'; // path, port, key: a sound of the phone (after a song) to play
   static const hush = 'hush'; // that sound stops

@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_reservations.dart';
+import 'last_queue.dart' show LastQueueMode;
 import 'party_suggest.dart' show IdleKind;
 
 enum QueueMode { fair, normal }
@@ -134,6 +135,9 @@ class PartyRules extends ChangeNotifier {
   /// The keypads take another machine's numbers (a Platinum songbook's, from `machine-numbers.csv`) instead of ours.
   bool machineNumbers = false;
 
+  /// A queue left from a party that closed by itself: asked about, brought back at once, or let go.
+  LastQueueMode lastQueue = LastQueueMode.ask;
+
   /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
   int hideButtons = 5;
 
@@ -158,6 +162,9 @@ class PartyRules extends ChangeNotifier {
 
   /// ... and to the words after a long break in the song.
   bool countBreaks = true;
+
+  /// A ring in the corner counts down the seconds of music before the words (at the start, and after a long break).
+  bool instrumentalTimer = true;
 
   /// This many seconds without a word is a long break.
   int breakSeconds = 10;
@@ -405,6 +412,7 @@ class PartyRules extends ChangeNotifier {
       autoScore = p.getBool('${_prefix}auto') ?? autoScore;
       scoreLevel = ScoreLevel.values.asNameMap()[p.getString('${_prefix}scoreLevel')] ?? scoreLevel;
       countBreaks = p.getBool('${_prefix}countBreaks') ?? countBreaks;
+      instrumentalTimer = p.getBool('${_prefix}instrumentalTimer') ?? instrumentalTimer;
       speakAlways = p.getBool('${_prefix}speakAlways') ?? speakAlways;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       guestsStop = p.getBool('${_prefix}guestStop') ?? guestsStop;
@@ -412,6 +420,7 @@ class PartyRules extends ChangeNotifier {
       shareLists = p.getBool('${_prefix}shareLists') ?? shareLists;
       askCode = p.getBool('${_prefix}askCode') ?? askCode;
       machineNumbers = p.getBool('${_prefix}machineNumbers') ?? machineNumbers;
+      lastQueue = LastQueueMode.values.asNameMap()[p.getString('${_prefix}lastQueue')] ?? lastQueue;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
@@ -458,6 +467,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}auto', autoScore);
       await p.setString('${_prefix}scoreLevel', scoreLevel.name);
       await p.setBool('${_prefix}countBreaks', countBreaks);
+      await p.setBool('${_prefix}instrumentalTimer', instrumentalTimer);
       await p.setBool('${_prefix}speakAlways', speakAlways);
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}guestStop', guestsStop);
@@ -465,6 +475,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}shareLists', shareLists);
       await p.setBool('${_prefix}askCode', askCode);
       await p.setBool('${_prefix}machineNumbers', machineNumbers);
+      await p.setString('${_prefix}lastQueue', lastQueue.name);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);

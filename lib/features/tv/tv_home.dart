@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme/skin.dart';
 import 'tv_display_server.dart';
@@ -49,6 +50,29 @@ class _TvHomeState extends State<TvHome> {
   final _text = TextEditingController();
   Timer? _wait;
   String _asked = '';
+
+  final _karaokeTab = GlobalKey<TvKaraokeState>();
+
+  /// A keyboard on the TV: a number typed anywhere opens the Karaoke tab and goes into its box (so does any letter while that tab is
+  /// open). A text box that has the ring types for itself.
+  KeyEventResult _typed(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || widget.display.partyOn) return KeyEventResult.ignored;
+    final inBox = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+    if (inBox) return KeyEventResult.ignored;
+    final c = tvDigitOf(event.logicalKey) ?? (_karaoke && event.character != null && RegExp(r'^[a-zA-Z]$').hasMatch(event.character!) ? event.character : null);
+    if (c == null) return KeyEventResult.ignored;
+    if (!_karaoke) {
+      setState(() {
+        _karaoke = true;
+        _library = false;
+        _searching = false;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _karaokeTab.currentState?.typeFromKeys(c));
+    } else {
+      _karaokeTab.currentState?.typeFromKeys(c);
+    }
+    return KeyEventResult.handled;
+  }
 
   /// What the banner says: the card the arrows are on.
   TvCard? _focused;
@@ -116,7 +140,11 @@ class _TvHomeState extends State<TvHome> {
     final d = widget.display;
     final skin = d.skin;
     final ink = tvInk(skin);
-    return ColoredBox(
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _typed,
+      child: ColoredBox(
       key: const Key('tv-home'),
       color: skin.background,
       child: Padding(
@@ -164,7 +192,7 @@ class _TvHomeState extends State<TvHome> {
             ),
             if (d.logSaid != null) Align(alignment: Alignment.centerRight, child: Text(d.logSaid!, key: const Key('tv-log-said'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 24))),
             const SizedBox(height: 24),
-            Expanded(child: _karaoke ? TvKaraoke(display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id) => widget.onAsk(what, {'id': id})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
+            Expanded(child: _karaoke ? TvKaraoke(key: _karaokeTab, display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id) => widget.onAsk(what, {'id': id})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
             if (d.cast case final cast? when widget.onNowPlaying != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 20),
@@ -191,6 +219,7 @@ class _TvHomeState extends State<TvHome> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -269,7 +298,7 @@ class _TvHomeState extends State<TvHome> {
         Row(
           children: [
             Expanded(
-              child: TextField(
+              child: TvLeaveWithArrows(controller: _text, child: TextField(
                 key: const Key('tv-search'),
                 controller: _text,
                 autofocus: true,
@@ -286,7 +315,7 @@ class _TvHomeState extends State<TvHome> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(skin.cardRadius), borderSide: BorderSide.none),
                   focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(skin.cardRadius), borderSide: BorderSide(color: skin.primary, width: 4)),
                 ),
-              ),
+              )),
             ),
             const SizedBox(width: 18),
             TvFocus(

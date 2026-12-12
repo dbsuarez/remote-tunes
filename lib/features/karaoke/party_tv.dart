@@ -91,7 +91,7 @@ class PartyTv {
 
 /// What the TV shows while the party is at this step: the [typed] number (and the song it [found]) and the idle [page] are those
 /// of the screen that asks to select a song.
-Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? found, IdlePage? page}) {
+Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? found, IdlePage? page, ({int left, int of})? ring}) {
   switch (flow.step) {
     case PartyStep.score:
       final r = flow.result!;
@@ -100,7 +100,7 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
       return {
         'kind': 'idle',
         if (typed.isNotEmpty) 'typed': typed,
-        if (found != null) ...{'t': found.title, 'a': found.artist},
+        if (found != null) ...{'title': found.title, 'artist': found.artist},
         if (page != null) ...page.toJson(),
       };
     case PartyStep.next:
@@ -110,7 +110,11 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
       return {'kind': 'count', 'n': flow.count.value};
     case PartyStep.opening:
       return {'kind': 'wait', 'title': flow.song!.title, 'artist': flow.song!.artist};
+    // A number typed while a song is sung shows over the top of the TV (the words stay in sight).
     case PartyStep.singing || PartyStep.ending:
-      return {'kind': 'none'};
+      // And the instrumental timer (the seconds of music left before the words).
+      final timer = ring == null ? const <String, Object?>{} : {'left': ring.left, 'of': ring.of};
+      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer};
+      return ring == null ? {'kind': 'none'} : {'kind': 'music', ...timer};
   }
 }

@@ -15,6 +15,7 @@ import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
 import 'score_sound.dart';
 import 'backdrop_picker.dart';
+import 'last_queue.dart' show LastQueueMode;
 import 'machine_numbers.dart';
 import 'party_youtube_sheet.dart';
 import 'stage_backdrop.dart';
@@ -261,8 +262,9 @@ class _SettingsState extends State<_Settings> {
             if (rules.countdown) ...[
               _toggle('ps-count-words', 'Count to the first word', 'The 3-2-1 ends when the singing starts. Off: it comes before the music starts.', rules.countToWords, (v) => rules.countToWords = v),
               _toggle('ps-count-breaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after a long stretch of music.', rules.countBreaks, (v) => rules.countBreaks = v),
-              if (rules.countBreaks) _step('ps-break-length', 'A long break is', 'This long without words, or more.', rules.breakSeconds, PartyRules.breakTimes, (v) => '$v s', (v) => rules.breakSeconds = v),
             ],
+            _toggle('ps-music-ring', 'Instrumental timer', 'While only music plays (before the first word, and in a long break), a ring in the corner counts down the seconds until the words.', rules.instrumentalTimer, (v) => rules.instrumentalTimer = v),
+            if (rules.instrumentalTimer || (rules.countdown && rules.countBreaks)) _step('ps-break-length', 'A long break is', 'This long without words, or more.', rules.breakSeconds, PartyRules.breakTimes, (v) => '$v s', (v) => rules.breakSeconds = v),
             _step('ps-suggest', 'Idle screens after', 'With nothing typed for this long, the screens below take turns instead of "Select a Song". Any key or tap brings it back.', rules.suggestAfter, PartyRules.suggestTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.suggestAfter = v),
             if (rules.suggestAfter > 0) ...[
               _step('ps-idle-page', 'Each idle screen stays', 'Then the next one takes its place.', rules.idlePage, PartyRules.idlePageTimes, (v) => '$v s', (v) => rules.idlePage = v),
@@ -326,6 +328,7 @@ class _SettingsState extends State<_Settings> {
             _toggle('ps-lock', 'Lock the room', 'No new guests can join. Those already here can go on. It opens again for the next party.', rules.locked, (v) => rules.locked = v),
             _step('ps-limit', 'Reservation limit', 'Songs one singer can have waiting.', rules.limit, const [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], (v) => v < 0 ? 'No limit' : '$v', (v) => rules.limit = v),
             _step('ps-cooldown', 'Cooldown', 'Seconds to wait after singing before reserving again.', rules.cooldown, [for (var s = 0; s <= 300; s += 15) s], (v) => v == 0 ? 'None' : '$v s', (v) => rules.cooldown = v),
+            _chips('ps-last-queue', 'The last queue', 'When the app closed during a party (an update, or Android stopping it), the songs that were waiting can come back at the next party.', rules.lastQueue, const [(LastQueueMode.ask, 'ask', 'Ask'), (LastQueueMode.always, 'always', 'Always bring back'), (LastQueueMode.never, 'never', 'Never')], (v) => rules.lastQueue = v),
             _toggle('ps-dups', 'Prevent duplicates', 'A singer cannot reserve the same song twice.', rules.preventDuplicates, (v) => rules.preventDuplicates = v),
             _toggle('ps-first', 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             _toggle('ps-remove', 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),

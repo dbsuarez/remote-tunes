@@ -38,24 +38,42 @@ const partyHostPage = r'''<!DOCTYPE html>
   .toast { position:fixed; left:12px; right:12px; bottom:16px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:14px; background:#3a1d1d; color:#ffd2cc; border:1px solid #7a3a34; font-weight:600; z-index:5; }
   .board .row b { font-size:16px; }
   .rank { width:24px; font-weight:800; color:var(--dim); }
+  nav { display:flex; gap:6px; margin-top:10px; }
+  nav button { flex:1; padding:9px 4px; background:transparent; color:var(--dim); border:1px solid #2b3945; font-size:14px; }
+  nav button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  section[hidden] { display:none; }
 </style>
 </head>
 <body>
-<header><h1>HOST</h1><div class="sub" id="sub">Running the party from here</div></header>
+<header><h1>HOST</h1><div class="sub" id="sub">Running the party from here</div>
+  <nav><button class="on" data-tab="tQueue">Queue</button><button data-tab="tAdd">Add</button><button data-tab="tLists">Playlists</button><button data-tab="tBoard">Scores</button></nav>
+</header>
 <main>
   <div class="now" id="now"></div>
   <div class="bar"><button class="pink" id="play">Pause</button><button id="skip">Skip to next</button></div>
 
-  <h2>Coming up</h2>
-  <div id="queue"></div>
-  <p><button class="danger" id="clear">Clear the queue</button></p>
+  <section id="tQueue">
+    <h2>Coming up</h2>
+    <div id="queue"></div>
+    <p><button id="savequeue" hidden>Save the queue as a playlist</button> <button class="danger" id="clear">Clear the queue</button></p>
+  </section>
 
-  <h2>Add a song</h2>
-  <input id="q" placeholder="Search a title, an artist or a number" type="search">
-  <div id="results"></div>
+  <section id="tAdd" hidden>
+    <h2>Add a song</h2>
+    <input id="q" placeholder="Search a title, an artist or a number" type="search">
+    <div id="results"></div>
+  </section>
 
-  <h2>Leaderboard</h2>
-  <div class="board" id="board"></div>
+  <section id="tLists" hidden>
+    <h2>Playlists</h2>
+    <div id="lists"></div>
+    <p class="sub" id="listsHelp">Add all puts a playlist in the queue. Save file keeps it on this phone (in Download): in this phone's karaoke, Playlists, Import playlists.</p>
+  </section>
+
+  <section id="tBoard" hidden>
+    <h2>Leaderboard</h2>
+    <div class="board" id="board"></div>
+  </section>
 </main>
 <div class="toast" id="toast" hidden></div>
 <script>
@@ -110,6 +128,20 @@ const partyHostPage = r'''<!DOCTYPE html>
       row.appendChild(x);
       box.appendChild(row);
     });
+    var lists = j.lists || [];
+    var lb = $('lists'); lb.textContent = '';
+    if (!lists.length) lb.appendChild(el('p', 'sub', 'lists' in j ? 'No playlists yet. Save the queue as one.' : 'Playlists are on the main phone only.'));
+    lists.forEach(function (l) {
+      var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Add all'), f = el('button', 'ghost', 'Save file');
+      t.appendChild(el('b', '', l.name)); t.appendChild(el('span', '', l.count + ' song' + (l.count === 1 ? '' : 's')));
+      row.appendChild(t); row.appendChild(f); row.appendChild(b);
+      b.onclick = function () { act('haddlist', { id: l.id }); };
+      f.onclick = function () { download(l.id); };
+      lb.appendChild(row);
+    });
+    if (j.said) say(j.said);
+    $('savequeue').hidden = !('lists' in j) || !j.queue.length;
+    if (j.savedId) download(j.savedId);
     var board = $('board'); board.textContent = '';
     if (!j.board.length) board.appendChild(el('p', 'sub', 'Nobody has been scored yet.'));
     j.board.forEach(function (b, i) {
@@ -121,6 +153,24 @@ const partyHostPage = r'''<!DOCTYPE html>
     });
   }
 
+  // A playlist as a file on this phone: the browser keeps it (in Download).
+  function download(id) {
+    var a = document.createElement('a');
+    a.href = '/api/hlistfile?id=' + encodeURIComponent(id) + '&r=' + encodeURIComponent(room) + '&k=' + encodeURIComponent(key);
+    a.download = '';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  $('savequeue').onclick = function () {
+    var name = prompt('Name the playlist', 'Party ' + new Date().toLocaleDateString());
+    if (name && name.trim()) act('hsavequeue', { name: name.trim() });
+  };
+  // The tabs: one part of the page at a time (what is singing stays above them).
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
+    b.onclick = function () {
+      Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (x) { x.classList.toggle('on', x === b); $(x.dataset.tab).hidden = x !== b; });
+      window.scrollTo(0, 0);
+    };
+  });
   $('play').onclick = function () { act('hplay'); };
   $('skip').onclick = function () { act('hstop'); };
   $('clear').onclick = function () { if (confirm('Clear the whole queue?')) act('hclear'); };

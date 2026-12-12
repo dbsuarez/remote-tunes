@@ -11,6 +11,7 @@ import 'package:remote_tunes/features/karaoke/party_settings.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show StageLine, StageWord;
 import 'package:remote_tunes/features/karaoke/party_flow.dart';
 import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
@@ -30,6 +31,7 @@ import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 import 'midi_file_test.dart' show smf;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
+import 'package:remote_tunes/features/karaoke/party_lock.dart';
 
 /// A server that does not open a port (the real one is tested over real sockets in party_server_test.dart).
 class _QuietServer extends PartyServer {
@@ -107,7 +109,7 @@ void main() {
 
   var scoreSounds = 0;
 
-  Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9)}) async {
+  Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9), bool holdQueue = false}) async {
     tester.view.physicalSize = const Size(1000, 500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -127,6 +129,7 @@ void main() {
                   songs: songs,
                   onNow: nowPlaying.add,
                   afterScore: afterScore,
+                  holdQueue: holdQueue,
                   speakDigit: said.add,
                   playScore: () async => scoreSounds++,
                   speak: (t) async => spoken.add(t),
@@ -245,6 +248,34 @@ void main() {
     await tester.tap(find.byKey(const Key('pk-res')));
     await settle(tester);
     expect(rules.songNow, 'Hark the Herald');
+    await finish(tester);
+  });
+
+  testWidgets('a queue brought back waits for Start the queue: a guest\'s song waits too, and a song played by hand lets it go', (tester) async {
+    res.reserve(songs[2].path, by: 'Ana');
+    await open(tester, holdQueue: true);
+    await settle(tester);
+    expect(rules.songNow, isNull, reason: 'nothing starts by itself');
+    expect(find.byKey(const Key('party-start-queue')), findsOneWidget);
+    res.reserve(songs[1].path, by: 'Ben');
+    await settle(tester);
+    expect(rules.songNow, isNull);
+    await tester.tap(find.byKey(const Key('party-start-queue')));
+    await settle(tester);
+    expect(rules.songNow, 'Waterloo');
+    expect(rules.singerNow, 'Ana');
+    expect(find.byKey(const Key('party-start-queue')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a queue brought back: a song played from the keypad lets it go, the queue follows that song', (tester) async {
+    res.reserve(songs[2].path, by: 'Ana');
+    await open(tester, holdQueue: true);
+    await settle(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    expect(rules.songNow, 'Boom Boom');
+    expect(find.byKey(const Key('party-start-queue')), findsNothing);
     await finish(tester);
   });
 
@@ -542,14 +573,19 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('the party lock: black and dim, only holding its button unlocks, and the party goes on', (tester) async {
+  testWidgets('the party lock with no TV: the stage stays in sight, touches are kept out, only holding its button unlocks', (tester) async {
     final dims = <double?>[];
     ScreenDim.apply = (v) async => dims.add(v);
     await open(tester);
     await tester.tap(find.byKey(const Key('party-lock')));
     await ui(tester);
     expect(find.byKey(const Key('party-lock-screen')), findsOneWidget);
-    expect(dims, [0.01]);
+    expect(dims, isEmpty, reason: 'this screen is the party: not dimmed');
+    expect(find.byKey(const Key('party-select')), findsOneWidget, reason: 'the stage is still drawn under the lock');
+    // A touch on the stage does not reach it.
+    await tester.tap(find.byKey(const Key('party-select')), warnIfMissed: false);
+    await ui(tester);
+    expect(find.byKey(const Key('party-lock-screen')), findsOneWidget);
 
     // Back and a tap do not unlock.
     await tester.binding.handlePopRoute();
@@ -573,8 +609,26 @@ void main() {
     await hold.up();
     await ui(tester);
     expect(find.byKey(const Key('party-lock-screen')), findsNothing);
-    expect(dims, [0.01, null]);
+    expect(dims, isEmpty);
     await finish(tester);
+  });
+
+  testWidgets('the party lock for a TV party: this screen goes black and dim, and comes back on unlocking', (tester) async {
+    final dims = <double?>[];
+    ScreenDim.apply = (v) async => dims.add(v);
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => TextButton(onPressed: () => PartyLock.show(context), child: const Text('lock')))));
+    await tester.tap(find.text('lock'));
+    await tester.pump();
+    expect(dims, [0.01]);
+    expect(tester.widget<Material>(find.descendant(of: find.byType(PartyLock), matching: find.byType(Material)).first).color, Colors.black);
+    final hold = await tester.startGesture(tester.getCenter(find.byKey(const Key('party-unlock'))));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1600));
+    await hold.up();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PartyLock), findsNothing);
+    expect(dims, [0.01, null]);
   });
 
   testWidgets('connected to a TV, the stage tells it what it shows between songs (the list, then the score)', (tester) async {
@@ -635,6 +689,29 @@ void main() {
     await tester.tap(find.byKey(const Key('hp-tv')));
     await settle(tester);
   }
+
+  testWidgets('the number keys of a keyboard on the TV type on the party keypad: the TV shows them, Enter reserves', (tester) async {
+    final (tv, _, _) = await withTv(tester);
+    await open(tester);
+    await tapTv(tester);
+    for (final what in ['digit1', 'digit4', 'kdel', 'digit4', 'digit5']) {
+      tv.ask(what);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump();
+    }
+    expect(digits(tester), '000145');
+    for (var i = 0; i < 20 && tv.display.party?['typed'] != '145'; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(tv.display.party?['typed'], '145', reason: 'the TV shows what is typed');
+    expect(tv.display.party?['title'], 'Hark the Herald', reason: 'and the song it stands for');
+    tv.ask('kres');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+    await settle(tester);
+    expect(rules.songNow, 'Hark the Herald', reason: 'nothing was playing: reserved, it plays');
+    await finish(tester);
+  });
 
   testWidgets('a TV connected while a song is sung: Stop stops the song where it plays, on the phone', (tester) async {
     final (_, sound, _) = await withTv(tester);
@@ -965,6 +1042,23 @@ void main() {
     await ui(tester);
     expect(find.textContaining('waiting already'), findsWidgets);
     expect(res.length, 1);
+    await finish(tester);
+  });
+
+  testWidgets('with the other machine\'s numbers on, the host song list shows and sorts by them, a dash for songs it lacks', (tester) async {
+    MachineNumbers.current = MachineNumbers.parse('name,Reyna\n3416,145\n2000,21\n');
+    addTearDown(() => MachineNumbers.current = null);
+    rules.machineNumbers = true;
+    await open(tester);
+    await tester.tap(find.byKey(const Key('party-host-button')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hp-tab-songs')));
+    await ui(tester);
+    double top(int n) => tester.getTopLeft(find.byKey(ValueKey('hp-song-$n'))).dy;
+    expect(find.descendant(of: find.byKey(const ValueKey('hp-song-145')), matching: find.text('3416')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('hp-song-21')), matching: find.text('2000')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('hp-song-1')), matching: find.text(noMachineNumber)), findsOneWidget);
+    expect(top(21) < top(145) && top(145) < top(1), isTrue, reason: 'by Reyna number: 2000, 3416, then the one without');
     await finish(tester);
   });
 
@@ -1328,6 +1422,47 @@ void main() {
     expect(await at(15.5), '1');
     expect(await at(16.2), isNull);
     await finish(tester);
+  });
+
+  testWidgets('the instrumental timer: a ring counts down the seconds of music before the words, the 3-2-1 takes over, and it can be turned off', (tester) async {
+    // The first word at 12 s, then 13 s, then nothing until 30 s.
+    File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(960 * 12, 5, 'one '), (960 * 13, 5, 'two '), (960 * 30, 5, r'\three ')])).bytes);
+    rules.countdown = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    Future<String?> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      await tester.pump(const Duration(milliseconds: 500)); // a ring that goes fades out
+      final f = find.byKey(const Key('instrumental-left'));
+      return f.evaluate().isEmpty ? null : tester.widget<Text>(f).data;
+    }
+
+    expect(await at(2), '10', reason: 'the music before the first word');
+    expect(await at(8), '4');
+    expect(await at(10.5), isNull, reason: 'the 3-2-1 to the first word takes over');
+    expect(await at(12.5), isNull, reason: 'words are being sung');
+    expect(await at(20), '10', reason: 'a long break: it starts a moment after the last word');
+    expect(find.byKey(const Key('party-countdown')), findsNothing);
+    expect(await at(27.5), isNull, reason: 'the 3-2-1 takes over');
+    expect(find.byKey(const Key('party-countdown')), findsOneWidget);
+    rules.instrumentalTimer = false;
+    expect(await at(20), isNull, reason: 'turned off');
+    await finish(tester);
+  });
+
+  test('the stretches of music the instrumental timer counts: before the first word and after long breaks', () {
+    StageLine line(List<(int, String)> words) => StageLine([for (final w in words) StageWord(w.$1, w.$2)]);
+    final lines = [line([(12000, 'one '), (13000, 'two ')]), line([(30000, 'three ')]), line([(33000, 'four ')])];
+    expect(musicStretches(lines, 10000), [(0, 12000), (14500, 30000)]);
+    expect(musicStretches(lines, 20000), isEmpty);
   });
 
   testWidgets('every tab of the settings opens and fits, on a phone held sideways or upright', (tester) async {

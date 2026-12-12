@@ -16,6 +16,7 @@ import 'backdrop_picker.dart';
 import 'lyric_font.dart';
 import 'lyric_look.dart';
 import 'karaoke_engine.dart';
+import 'instrumental_ring.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
 import 'karaoke_library.dart' show songNameOf;
@@ -69,7 +70,11 @@ class PartyStageScreen extends StatefulWidget {
     this.announceFor = const Duration(seconds: 3),
     this.cheerAfter = const Duration(milliseconds: 2400),
     this.afterScore = const Duration(seconds: 9),
+    this.holdQueue = false,
   });
+
+  /// The queue was brought back from the last party: it waits for Start the queue.
+  final bool holdQueue;
 
   final KaraokeEngine engine;
   final SoundfontStore store;
@@ -228,8 +233,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
 
     _tv.show(
-      partyOnTv(_flow, typed: _digits.value, found: _typed, page: _suggest.value),
-      // The video behind the words here plays behind them there too (a picture of this phone's does not go: the TV has its own).
+      partyOnTv(_flow, typed: _digits.value, found: _typed, page: _suggest.value, ring: _flow.instrumental.value),
+      // (The song's name is 'title' and 'artist': 't' is the kind of every message.)
+    // The video behind the words here plays behind them there too (a picture of this phone's does not go: the TV has its own).
       video: backdrop.kind == BackdropKind.video ? backdrop.path : null,
       title: _flow.song?.title,
       waiting: [for (final p in _res.items) line(p)],
@@ -262,6 +268,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         unawaited(_flow.key(1));
       case 'keyDown':
         unawaited(_flow.key(-1));
+      // The number keys of a keyboard on the TV: they type as the keypad does.
+      case 'kdel':
+        _delete();
+      case 'kres':
+        _reserveTyped(first: false);
+      case final d when d.length == 6 && d.startsWith('digit') && '0123456789'.contains(d[5]):
+        _press(d[5]);
     }
   }
 
@@ -277,6 +290,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     ]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(ScreenAwake.during(() => _awake.future));
+    _flow.held = widget.holdQueue;
     _rules.addListener(_changed);
     _res.addListener(_changed);
     _gifts = widget.server.shared.gifts.length;
@@ -287,7 +301,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _armHide();
     _digits.addListener(_touched);
     _flow.addListener(_redraw);
-    for (final shown in [_digits, _flow.announcing, _flow.count, _suggest]) {
+    for (final shown in [_digits, _flow.announcing, _flow.count, _flow.instrumental, _suggest]) {
       shown.addListener(_mirror);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -298,6 +312,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(LyricLook.load());
     unawaited(_history.load());
     widget.server.youtube = widget.youtube;
+    widget.server.playlists = widget.playlists;
     widget.server.overview = _overview;
     final yt = widget.youtube;
     unawaited(yt?.load().then((_) {
@@ -401,6 +416,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.removeListener(_changed);
     widget.server.hostControl = null;
     widget.server.youtube = null;
+    widget.server.playlists = null;
     widget.server.overview = null;
     widget.server.shared.removeListener(_given);
     _idleTimer?.cancel();
@@ -935,6 +951,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               ),
             ),
           ),
+        // A queue brought back from the last party: it starts when the host says (above the select screen, which takes no touch).
+        if (!singing && _flow.held && !_res.isEmpty)
+          ValueListenableBuilder<String>(
+            valueListenable: _digits,
+            builder: (_, typed, __) => typed.isNotEmpty ? const SizedBox.shrink() : Align(alignment: const Alignment(0, 0.6), child: _startQueue((size.shortestSide * 0.2).clamp(48.0, 120.0))),
+          ),
         if (singing && _flow.result == null) ...[
           // The words come when the music does, and not while the song's name is in the middle.
           if (s != null && !_flow.loading && _flow.lines.isNotEmpty)
@@ -963,6 +985,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           if (s != null && !_flow.loading && _introMs > 0 && _flow.song != null) _intro(_flow.song!),
           _announcement(),
           _countdown(),
+          _musicRing(),
         ],
         if (_flow.result != null) Positioned.fill(child: PartyScoreCard(result: _flow.result!, onTap: _flow.next)),
         SafeArea(
@@ -1079,7 +1102,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             icon: Icons.lock_outline_rounded,
             tooltip: 'Party lock',
             // With no TV the phone plays the videos itself: they go on being drawn.
-            onTap: () => unawaited(PartyLock.show(context, seeThrough: _tv.engine == null)),
+            onTap: () => unawaited(PartyLock.show(context, blackout: _tv.engine != null)),
           ),
         ],
         if (singing && song != null) ...[
@@ -1151,6 +1174,20 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 ),
         ),
       );
+
+  /// The instrumental timer, in the corner below the buttons.
+  Widget _musicRing() => IgnorePointer(
+    child: ValueListenableBuilder<({int left, int of})?>(
+      valueListenable: _flow.instrumental,
+      builder: (_, ring, __) => Align(
+        alignment: const Alignment(0.95, -0.55),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 400),
+          child: ring == null ? const SizedBox.shrink() : InstrumentalRing(key: const Key('party-music-ring'), left: ring.left, of: ring.of),
+        ),
+      ),
+    ),
+  );
 
   Widget _countdown() => IgnorePointer(
     child: ValueListenableBuilder<int>(
@@ -1403,6 +1440,18 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   );
 
   /// "Select a Song" and the number typed (with the song's name and artist under it once it is a real song).
+  /// The queue brought back from the last party waits for this.
+  Widget _startQueue(double big) => FilledButton.icon(
+        key: const Key('party-start-queue'),
+        style: FilledButton.styleFrom(backgroundColor: partyPink, foregroundColor: Colors.white, padding: EdgeInsets.symmetric(horizontal: big * 0.3, vertical: big * 0.12)),
+        onPressed: () {
+          _flow.release();
+          setState(() {});
+        },
+        icon: Icon(Icons.play_arrow_rounded, size: big * 0.3),
+        label: Text('Start the queue (${_res.length} waiting)', style: TextStyle(fontSize: big * 0.2, fontWeight: FontWeight.w800)),
+      );
+
   Widget _selectScreen(BuildContext context, Size size) {
     final big = (size.shortestSide * 0.2).clamp(48.0, 120.0);
     return ValueListenableBuilder<String>(

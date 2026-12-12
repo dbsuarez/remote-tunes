@@ -22,11 +22,12 @@ class TvKaraoke extends StatefulWidget {
   final Duration searchDelay;
 
   @override
-  State<TvKaraoke> createState() => _TvKaraokeState();
+  State<TvKaraoke> createState() => TvKaraokeState();
 }
 
-class _TvKaraokeState extends State<TvKaraoke> {
+class TvKaraokeState extends State<TvKaraoke> {
   final _text = TextEditingController();
+  final _box = FocusNode(debugLabel: 'tv-karaoke-box');
   Timer? _wait;
   String _q = '';
   String _said = '';
@@ -45,7 +46,37 @@ class _TvKaraokeState extends State<TvKaraoke> {
     widget.display.typed.removeListener(_phoneTyped);
     _wait?.cancel();
     _text.dispose();
+    _box.dispose();
     super.dispose();
+  }
+
+  /// A key of a keyboard on the TV was typed somewhere else on the screen: it goes into the box, and the box takes the rest.
+  void typeFromKeys(String c) {
+    final q = '${_text.text}$c';
+    _text.value = TextEditingValue(text: q, selection: TextSelection.collapsed(offset: q.length));
+    _box.requestFocus();
+    _changed(q);
+  }
+
+  /// Enter in the box: a number reserves that song (it sings at once when nothing does), words the first song found.
+  void _submitted(String text) {
+    final q = text.trim();
+    final String id;
+    final String title;
+    if (RegExp(r'^\d+$').hasMatch(q)) {
+      id = '${int.parse(q)}';
+      final shown = widget.display.lists[_key]?.cards.where((c) => c.id == id).firstOrNull;
+      title = shown?.title ?? 'song $q';
+    } else {
+      final first = widget.display.lists[_key]?.cards.firstOrNull;
+      if (first == null) return;
+      id = first.id;
+      title = first.title;
+    }
+    widget.onSing('kreserve', id);
+    setState(() => _said = 'Reserved: $title');
+    _text.clear();
+    _changed('');
   }
 
   void _phoneTyped() {
@@ -88,10 +119,12 @@ class _TvKaraokeState extends State<TvKaraoke> {
       children: [
         Row(children: [
           Expanded(
-            child: TextField(
+            child: TvLeaveWithArrows(controller: _text, child: TextField(
               key: const Key('tv-karaoke-search'),
               controller: _text,
+              focusNode: _box,
               onChanged: _changed,
+              onSubmitted: _submitted,
               textInputAction: TextInputAction.search,
               style: TextStyle(color: ink, fontSize: 34),
               cursorColor: skin.primary,
@@ -104,7 +137,7 @@ class _TvKaraokeState extends State<TvKaraoke> {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(skin.cardRadius), borderSide: BorderSide.none),
                 focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(skin.cardRadius), borderSide: BorderSide(color: skin.primary, width: 4)),
               ),
-            ),
+            )),
           ),
           const SizedBox(width: 18),
           TvFocus(

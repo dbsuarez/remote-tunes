@@ -131,9 +131,14 @@ class KeepAliveService : Service() {
         super.onDestroy()
     }
 
-    /** Swiped away from the recent apps: what was being served is gone with it. */
+    /**
+     * Swiped away from the recent apps: what was being served is gone with it. The process goes too: left alive, it kept the
+     * party's (or the TV link's) door open with nobody behind it, so the next start had to take another port and the guests,
+     * who remember the old address, could not get in.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
         stopSelf()
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     companion object {

@@ -64,6 +64,9 @@ class TvDisplay extends ChangeNotifier {
   /// What the party stage on the phone shows between songs (the idle list or the score), drawn over the TV's screen; null: nothing.
   Map<String, Object?>? party;
 
+  /// A party on the phone uses this TV (it has told what its stage shows): the number keys of a keyboard type on its keypad.
+  bool partyOn = false;
+
   /// The home screen opens on the Karaoke tab (the last song was chosen there).
   bool lastKaraoke = false;
 
@@ -354,6 +357,7 @@ class TvDisplayServer {
       ..lists.clear()
       ..file = null
       ..karaokeFromTv = false
+      ..partyOn = false
       ..lastKaraoke = false
       ..lastTab = null
       ..libraryAt = const []
@@ -485,7 +489,8 @@ class TvDisplayServer {
             ..kNext = [for (final x in (m['next'] as List? ?? const [])) '$x'];
           display.changed();
         case TvTo.party:
-          display.party = const {'idle', 'score', 'wait', 'next', 'count'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
+          display.party = const {'idle', 'score', 'wait', 'next', 'count', 'typing', 'music'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
+          display.partyOn = true;
           display.karaokeFromTv = false;
           display.changed();
         case TvTo.bgv:
@@ -922,6 +927,7 @@ class TvDisplayServer {
       ..kNow = null
       ..kNext = const []
       ..party = null
+      ..partyOn = false
       ..karaokeFromTv = false;
     display.changed();
   }

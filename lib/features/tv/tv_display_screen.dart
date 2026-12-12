@@ -36,6 +36,8 @@ import 'tv_now_playing.dart';
 import 'tv_protocol.dart';
 import 'tv_youtube.dart';
 import 'tv_log.dart';
+import 'tv_widgets.dart' show tvDigitOf;
+import '../karaoke/instrumental_ring.dart';
 
 /// How far the arrows and the fast keys move the song.
 const tvSkipSeconds = 10.0;
@@ -67,7 +69,9 @@ class TvDisplayScreen extends StatefulWidget {
 
 class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHolder {
   late final TvDisplayServer _server;
-  final _keys = FocusNode(debugLabel: 'tv-keys');
+  // It only listens for the remote's keys: the arrows must never land on it (it is the size of the screen, so it would be the
+  // nearest thing in every direction and the ring would vanish).
+  final _keys = FocusNode(debugLabel: 'tv-keys', skipTraversal: true);
   final _playFocus = FocusNode(debugLabel: 'tv-play');
   final _awake = Completer<void>();
   bool _ownsServer = false;
@@ -225,6 +229,23 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _server.ask('previous');
       return KeyEventResult.handled;
     }
+    // A keyboard's number keys during a party of the phone: they type on its keypad, Enter reserves, Backspace takes one back.
+    if (_display.partyOn && !_display.karaokeFromTv) {
+      final digit = tvDigitOf(k);
+      if (digit != null) {
+        _server.ask('digit$digit');
+        return KeyEventResult.handled;
+      }
+      final typing = '${_display.party?['typed'] ?? ''}'.isNotEmpty;
+      if (typing && (k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.numpadEnter || k == LogicalKeyboardKey.select)) {
+        _server.ask('kres');
+        return KeyEventResult.handled;
+      }
+      if (typing && (k == LogicalKeyboardKey.backspace || k == LogicalKeyboardKey.delete)) {
+        _server.ask('kdel');
+        return KeyEventResult.handled;
+      }
+    }
     // While a song is on, the first press of an arrow or OK only brings the bar; the bar's buttons take it from there.
     if (playing && !_bar && (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter)) {
       _show();
@@ -334,7 +355,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       fit: StackFit.expand,
                       children: [
                         _body(d, file),
-                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['title']}-${d.party!['score']}'), party: d.party!),
+                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!),
                         if (_sure)
                           const Align(
                             alignment: Alignment.topCenter,
@@ -612,6 +633,29 @@ class _PartyOverlay extends StatelessWidget {
       'count' => PartyStroked(text('n'), key: const Key('tv-party-count'), size: 320, color: const Color(0xFFFFC107)),
       _ => null,
     };
+    // While a song is sung: a number being typed (at the top, clear of the words) and the instrumental timer (in the corner).
+    if (party['kind'] == 'typing' || party['kind'] == 'music') {
+      final left = (party['left'] as num?)?.toInt();
+      return IgnorePointer(
+        child: Stack(fit: StackFit.expand, children: [
+          if (party['kind'] == 'typing')
+            Align(
+              alignment: const Alignment(0, -0.85),
+              child: Container(
+                key: const Key('tv-party-typing'),
+                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(28)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  PartyStroked(text('typed').padLeft(6, '0'), size: 110, color: partyPink),
+                  if (text('title').isNotEmpty) _SongName(title: text('title'), artist: text('artist')),
+                ]),
+              ),
+            ),
+          if (left != null)
+            Align(alignment: const Alignment(0.93, -0.82), child: InstrumentalRing(key: const Key('tv-music-ring'), left: left, of: (party['of'] as num?)?.toInt() ?? left, size: 170)),
+        ]),
+      );
+    }
     // The countdown stays clear of the words below it.
     if (over != null) return IgnorePointer(child: Align(alignment: Alignment(0, party['kind'] == 'count' ? -0.45 : 0), child: over));
     final typed = text('typed');
@@ -646,7 +690,7 @@ class _PartyOverlay extends StatelessWidget {
                   const SizedBox(height: 12),
                   if (typed.isNotEmpty) ...[
                     PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),
-                    if (text('t').isNotEmpty) _SongName(title: text('t'), artist: text('a')),
+                    if (text('title').isNotEmpty) _SongName(title: text('title'), artist: text('artist')),
                   ],
                 ],
               ),

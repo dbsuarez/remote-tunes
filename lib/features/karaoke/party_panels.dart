@@ -106,7 +106,10 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
   _Sort _sort = _Sort.number;
   String _words = '';
   List<PartySong> _shown = const [];
-  final Map<_Sort, List<PartySong>> _sorted = {};
+  final Map<(_Sort, bool), List<PartySong>> _sorted = {};
+
+  /// The songs show (and sort by) another machine's numbers while the keypads take them.
+  bool get _machine => widget.rules.machineNumbers && MachineNumbers.current != null;
 
   @override
   void initState() {
@@ -121,9 +124,19 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
     super.dispose();
   }
 
-  List<PartySong> _inOrder(_Sort sort) => _sorted.putIfAbsent(sort, () {
+  List<PartySong> _inOrder(_Sort sort) => _sorted.putIfAbsent((sort, _machine), () {
         final list = [...widget.songs];
         switch (sort) {
+          case _Sort.number when _machine:
+            // Their numbers first, in order; the songs that have none after them, by ours.
+            int theirs(PartySong s) {
+              final t = MachineNumbers.current!.theirsOf(s.number);
+              return t.isEmpty ? 1 << 40 : t.first;
+            }
+            list.sort((a, b) {
+              final c = theirs(a).compareTo(theirs(b));
+              return c != 0 ? c : a.number.compareTo(b.number);
+            });
           case _Sort.number:
             list.sort((a, b) => a.number.compareTo(b.number));
           case _Sort.title:
@@ -421,7 +434,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                         width: 84,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: partyPink.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(8)),
-                        child: Text(padNumber(s.number), style: const TextStyle(color: partyPink, fontWeight: FontWeight.w800, fontSize: 15)),
+                        child: Text(shownNumber(s.number, machine: _machine), style: const TextStyle(color: partyPink, fontWeight: FontWeight.w800, fontSize: 15)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

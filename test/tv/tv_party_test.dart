@@ -147,8 +147,13 @@ void main() {
     expect(find.byKey(const Key('tv-party-count')), findsOneWidget);
     await show({'kind': 'wait', 'title': 'Boom', 'artist': ''});
     expect(find.byKey(const Key('tv-party-wait')), findsOneWidget);
-    await show({'kind': 'idle', 'typed': '145', 't': 'Hark', 'a': 'Choir'});
+    await show({'kind': 'idle', 'typed': '145', 'title': 'Hark', 'artist': 'Choir'});
     expect(find.byKey(const Key('tv-party-typed')), findsOneWidget);
+    expect(find.textContaining('Hark'), findsWidgets, reason: 'the song the number stands for');
+    await show({'kind': 'music', 'left': 12, 'of': 20});
+    expect(find.byKey(const Key('tv-music-ring')), findsOneWidget, reason: 'the instrumental timer');
+    expect(find.text('12'), findsOneWidget);
+    expect(find.byKey(const Key('tv-party-select')), findsNothing, reason: 'the song goes on under it');
     server.display
       ..file = null
       ..rows = const [];

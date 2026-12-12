@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_library.dart';
+import 'package:remote_tunes/features/karaoke/last_queue.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_player.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlist_ui.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
@@ -121,13 +123,14 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, Size size = const Size(500, 1200), bool opened = false}) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, Size size = const Size(500, 1200), bool opened = false, void Function()? before}) async {
       await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
       for (final name in ['Alpha Song', 'Bravo Song', 'Charlie Song']) {
         File('${mine.path}${Platform.pathSeparator}$name.kar').writeAsBytesSync(song().bytes);
       }
+      before?.call();
       await tester.pumpWidget(ProviderScope(
         child: MaterialApp(
           home: KaraokeLibraryScreen(
@@ -243,6 +246,114 @@ void main() {
       expect(find.byKey(const Key('karaoke-list')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
+    });
+
+    group('the last queue', () {
+      // A queue kept by a party that closed by itself: Bravo (asked for by Ana), Charlie, and a song that is gone.
+      void kept({String? mode, Duration ago = const Duration(minutes: 20)}) => SharedPreferences.setMockInitialValues({
+            if (mode != null) 'party_lastQueue': mode,
+            LastQueue.key: jsonEncode({
+              'at': DateTime.now().subtract(ago).millisecondsSinceEpoch,
+              'songs': [
+                {'p': songPath(2, 'Bravo Song'), 'by': 'Ana'},
+                {'p': songPath(3, 'Charlie Song')},
+                {'p': '${mine.path}${Platform.pathSeparator}gone.kar'},
+              ],
+            }),
+          });
+
+      Future<void> party(WidgetTester tester, {String? mode, Duration ago = const Duration(minutes: 20)}) async {
+        await openLibrary(tester, startInParty: true, size: const Size(1000, 500), before: () => kept(mode: mode, ago: ago));
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+      }
+
+      Future<List<String>> waiting(WidgetTester tester) async {
+        await tester.tap(find.byKey(const Key('party-host-button')));
+        await tester.pump(const Duration(milliseconds: 400));
+        return [for (var i = 0; find.byKey(ValueKey('hp-queue-$i')).evaluate().isNotEmpty; i++) i.toString()];
+      }
+
+      Future<void> stop(WidgetTester tester) async {
+        // The party is ended (the song stops, the queue is cleared), as the host would.
+        if (find.byKey(const Key('hp-end')).evaluate().isEmpty) {
+          await tester.tap(find.byKey(const Key('party-host-button')));
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+        await tester.tap(find.byKey(const Key('hp-end')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byKey(const Key('end-yes')));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        expect((await SharedPreferences.getInstance()).getString(LastQueue.key), isNull, reason: 'ended: nothing to bring back');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 4));
+        // The song that started is let go of before its folder is taken away.
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+      }
+
+      testWidgets('asked: BRING BACK puts the songs that are still there back, with who asked, and they wait for Start the queue', (tester) async {
+        await party(tester);
+        expect(find.byKey(const Key('lq-dialog')), findsOneWidget);
+        expect(find.textContaining('2 songs were waiting'), findsOneWidget, reason: 'the song that is gone does not count');
+        await tester.tap(find.byKey(const Key('lq-back')));
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        // It waits for the host (the TV may need linking first): nothing starts by itself.
+        expect(find.byKey(const Key('party-select')), findsOneWidget);
+        expect(find.byKey(const Key('party-start-queue')), findsOneWidget);
+        expect(find.textContaining('2 waiting'), findsOneWidget);
+        // Start the queue: Bravo is sung, Charlie waits.
+        await tester.tap(find.byKey(const Key('party-start-queue')));
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        expect(find.byKey(const Key('party-start-queue')), findsNothing);
+        expect(await waiting(tester), hasLength(1));
+        expect(find.descendant(of: find.byKey(const ValueKey('hp-queue-0')), matching: find.textContaining('Charlie Song')), findsOneWidget);
+        await stop(tester);
+      });
+
+      testWidgets('asked: START FRESH starts with an empty queue, and the kept one is let go', (tester) async {
+        await party(tester);
+        await tester.tap(find.byKey(const Key('lq-fresh')));
+        for (var i = 0; i < 5; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        expect(await waiting(tester), isEmpty);
+        expect((await SharedPreferences.getInstance()).getString(LastQueue.key), isNull);
+        await stop(tester);
+      });
+
+      testWidgets('"Always bring back": no question, the songs are back', (tester) async {
+        await party(tester, mode: 'always');
+        expect(find.byKey(const Key('lq-dialog')), findsNothing);
+        expect(find.byKey(const Key('party-start-queue')), findsOneWidget);
+        expect(await waiting(tester), hasLength(2), reason: 'it waits for Start the queue');
+        await stop(tester);
+      });
+
+      testWidgets('"Never": no question and an empty queue', (tester) async {
+        await party(tester, mode: 'never');
+        expect(find.byKey(const Key('lq-dialog')), findsNothing);
+        expect(await waiting(tester), isEmpty);
+        await stop(tester);
+      });
+
+      testWidgets('a queue more than a day old is from another party: no question', (tester) async {
+        await party(tester, ago: const Duration(days: 2));
+        expect(find.byKey(const Key('lq-dialog')), findsNothing);
+        expect(await waiting(tester), isEmpty);
+        await stop(tester);
+      });
     });
 
     testWidgets('with Start on Party Mode off the list of songs stays', (tester) async {

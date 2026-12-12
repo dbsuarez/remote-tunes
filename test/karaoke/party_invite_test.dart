@@ -18,6 +18,16 @@ class _QuietServer extends PartyServer {
 PartyServer make(Future<List<String>> Function() addresses) => _QuietServer(addresses);
 
 void main() {
+  test('the address on the phone\'s own Wi-Fi network is only given while Direct Connect is on', () async {
+    var on = false;
+    final server = PartyServer(reservations: KaraokeReservations(), search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => null, addressesOf: () async => ['192.168.100.11', '192.168.49.1'], directOn: () => on);
+    expect((await server.urls()).join(' '), allOf(contains('192.168.100.11'), isNot(contains('192.168.49.1'))));
+    expect((await server.hostUrls()).join(' '), isNot(contains('192.168.49.1')));
+    on = true;
+    expect((await server.urls()).join(' '), allOf(contains('192.168.100.11'), contains('192.168.49.1')));
+    server.dispose();
+  });
+
   Future<void> open(WidgetTester tester, PartyServer server) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PartyInviteSheet(server: server, port: 0))));
     for (var i = 0; i < 10; i++) {
