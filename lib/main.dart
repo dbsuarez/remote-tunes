@@ -5,7 +5,6 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
@@ -23,6 +22,7 @@ import 'providers/connection_providers.dart';
 import 'providers/library_providers.dart';
 import 'providers/providers.dart' show settingsProvider;
 import 'providers/recent_links.dart';
+import 'core/app_orientation.dart';
 
 /// Nothing network-related (Supabase, discovery, audio) starts here: Local mode
 /// must work with no internet (docs/00_PROJECT_OVERVIEW.md). Those start only
@@ -47,8 +47,8 @@ Future<void> main() async {
     runApp(ProviderScope(child: TvApp(name: device.name)));
     return;
   }
-  // Phones stay upright (the manifest locks it too).
-  SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  // Phones and tablets turn with the phone (the setting can keep them upright: read again once the settings are in).
+  AppOrientation.start(followPhone: true);
   runApp(
     ProviderScope(
       overrides: [

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'party_panels.dart' show padNumber, partyPink;
+import '../../core/widgets/tap_to_copy.dart';
 
 /// What can take a turn, in this order.
 enum IdleKind {
@@ -100,10 +101,13 @@ class IdlePageView extends StatelessWidget {
                 Expanded(
                   child: page.qr != null
                       ? Center(
-                          child: Container(
-                            color: Colors.white,
-                            padding: EdgeInsets.all(gap * 0.4),
-                            child: QrImageView(key: const Key('party-idle-qr'), data: page.qr!, size: max(40, min(room * 0.85, w * 0.6)), padding: EdgeInsets.zero),
+                          child: TapToCopy(
+                            text: page.qr!,
+                            child: Container(
+                              color: Colors.white,
+                              padding: EdgeInsets.all(gap * 0.4),
+                              child: QrImageView(key: const Key('party-idle-qr'), data: page.qr!, size: max(40, min(room * 0.85, w * 0.6)), padding: EdgeInsets.zero),
+                            ),
                           ),
                         )
                       : Column(

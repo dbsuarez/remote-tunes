@@ -6,13 +6,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show DeviceOrientation, SystemChrome;
 
 import '../../core/screen_awake.dart';
 import '../karaoke/lyric_stage.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../karaoke/stage_lyrics.dart';
 import 'lyrics_view.dart' show LyricsController, LyricsTick;
+import '../../core/app_orientation.dart';
 
 class NowPlayingLyricsStage extends StatefulWidget {
   const NowPlayingLyricsStage({super.key, required this.controller, required this.tick, this.onSeek, this.onToggle, this.onPrevious, this.onNext, this.cover, this.queuePanel});
@@ -56,7 +56,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
   void initState() {
     super.initState();
     // Full-screen lyrics follow the phone when it is turned, upright or sideways.
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    AppOrientation.hold(this, AppOrientation.turnable);
     unawaited(ScreenAwake.during(() => _awake.future));
     widget.tick.addListener(_onTick);
     _onTick();
@@ -72,7 +72,7 @@ class _NowPlayingLyricsStageState extends State<NowPlayingLyricsStage> with Stag
     widget.tick.removeListener(_onTick);
     _clock.dispose();
     if (!_awake.isCompleted) _awake.complete();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    AppOrientation.release(this);
     super.dispose();
   }
 

@@ -23,6 +23,7 @@ Future<void> runCloudUpload(
     builder: (_) => PopScope(
       canPop: false,
       child: AlertDialog(
+        scrollable: true, // a phone on its side is low
         title: const Text('Uploading'),
         content: ValueListenableBuilder(
           valueListenable: progress,

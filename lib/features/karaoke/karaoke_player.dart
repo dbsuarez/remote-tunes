@@ -23,6 +23,7 @@ import '../tv/tv_picker.dart';
 import 'stage_backdrop.dart';
 import 'soundfont_store.dart';
 import '../../core/widgets/playback_widgets.dart';
+import '../../core/app_orientation.dart';
 
 class KaraokePlayerScreen extends StatefulWidget {
   const KaraokePlayerScreen({super.key, required this.path, required this.engine, required this.store, this.bytes, this.songs = const [], this.queue = const [], this.pickFile, this.onSong, this.connectTv, this.reservations, this.recorder});
@@ -146,12 +147,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   @override
   void initState() {
     super.initState();
-    // The app is upright; this screen may be turned.
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    // This screen always turns with the phone (also when the app is kept upright).
+    AppOrientation.hold(this, AppOrientation.turnable);
     unawaited(ScreenAwake.during(() => _awake.future));
     WidgetsBinding.instance.addObserver(this);
     widget.reservations?.addListener(_reservationsChanged);
@@ -336,7 +333,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     WidgetsBinding.instance.removeObserver(this);
     if (_full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _position.dispose();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    AppOrientation.release(this);
     final s = _session;
     if (s != null) unawaited(_engine.stop().catchError((_) {}));
     s?.dispose();

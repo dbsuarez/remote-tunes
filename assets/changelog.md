@@ -3,6 +3,25 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.122 — Sideways, on a phone and a tablet, and party fixes
+
+- **Guests can connect with mobile data on.** With mobile data on, the party's QR code could hold the mobile network's address, which no guest can reach. Mobile data (and a VPN) are now left out, and the Wi-Fi address comes first, then the phone's hotspot and Direct Connect. This also fixes the address for the TV, the computer page and Remote playback.
+- **Tap a QR code to copy its link**, to paste it in a chat for a guest who cannot scan: the party invitation, the host remote and the QR on the stage between songs. *Link copied* shows on the code. On Direct Connect's Wi-Fi step it copies the Wi-Fi password.
+- **The picture behind the words (BGP) shows on the TV too**, like the videos (BGV). Party settings: *Background on the TV* (was *Background videos on the TV*) and *Send them to the TV*.
+- **Send log tells more about the TV background:** when it was not sent (the setting is off) and when the TV cannot play a video or show a picture, and why.
+- **The song again in a long break:** while only music plays in the middle of a song, the song's name, the singer and who is next show above the words, on the phone and on the TV, until a few seconds before the words come back. Party settings: *The song again in a long break* (on at first); *A long break is* sets how long counts.
+- **The whole app turns with the phone.** Turn the phone or tablet on its side and every screen turns with it; before, the app was kept upright. To keep it upright as before, switch off *Settings → Playback and sound → Turn the screen with the phone*. With it off, the karaoke, the party stage and the full-screen lyrics still turn, as they always did.
+- **Tabs on the left when sideways.** On a sideways screen the bottom tabs (Now Playing, Library, Search, Queue) move to a rail on the left, so the songs get the full height.
+- **Now Playing side by side.** On a wide screen the cover sits on the left and the title, words and controls on the right, instead of a squeezed cover over a squeezed row of buttons.
+- **On a phone, turning it is enough.** Turning the phone sideways opens the big sideways player on Now Playing, and plays a Tube-oke video full screen (also when the video starts while the phone is already sideways). Standing it up goes back. A tablet stays on the normal screens, because sideways is its usual way.
+- **Tablet fix:** a tablet held sideways no longer jumps into the full-screen player or Tube-oke full screen by itself. The tilt sensor reads a sideways-made tablet as turned, so the screen's shape is used instead.
+- **Settings-style pages stay readable on a wide screen.** Settings, Help, What's new, Skins, Backup, Diagnostics, Music folders, Tag clean-up, Play on a computer and Remote playback keep their text in a centered column instead of one line across the whole tablet.
+- **The equalizer in two halves when wide:** the sliders on the left (taller), the presets and the rest on the right, with no scrolling past the sliders.
+- **Shorter top bars on a sideways phone**, so there is more room for the page.
+- **Pop-ups that fit:** dialogs that could run past the bottom of a sideways phone now scroll (Ambience, the cloud upload, karaoke tags, folder choice, album art), and so does the Insights offer.
+- **Turning keeps your place:** the page under the tabs stays as it was when the phone turns (a list stays scrolled where it was), and the sideways player closes again when the phone stands up.
+- **Help** has a *Sideways* part.
+
 ## 1.0.121 — Add a playlist in the order you want
 
 - **Add all asks for the order:** adding a whole playlist to the party queue now asks *As listed*, *Shuffle* or *A–Z* (by title). This is on the host companion page (Add all) and in the app's Set Lists. Before, it always went in as listed.

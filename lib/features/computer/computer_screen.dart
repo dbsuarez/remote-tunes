@@ -6,6 +6,7 @@ import '../cloud/cloud_config_store.dart';
 import '../cloud/cloud_models.dart';
 import '../../providers/providers.dart';
 import 'computer_share.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// Kept for as long as the app runs: leaving the screen does not switch it off.
 final computerShareProvider = ChangeNotifierProvider<ComputerShare>((ref) {
@@ -42,7 +43,7 @@ class ComputerScreen extends ConsumerWidget {
     final big = theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, color: theme.colorScheme.primary);
     return Scaffold(
       appBar: AppBar(title: const Text('Play on a computer')),
-      body: ListView(
+      body: ReadableWidth(child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
           const Text(
@@ -106,7 +107,7 @@ class ComputerScreen extends ConsumerWidget {
             Text(share.problem!, key: const Key('computer-problem'), style: TextStyle(color: theme.colorScheme.error)),
           ],
         ],
-      ),
+      )),
     );
   }
 }

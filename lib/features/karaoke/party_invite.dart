@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'direct_connect.dart';
 import 'party_server.dart';
+import '../../core/widgets/tap_to_copy.dart';
 
 class PartyInviteSheet extends StatefulWidget {
   const PartyInviteSheet({super.key, required this.server, this.port = 8080});
@@ -112,10 +113,13 @@ class _PartyHostLinkSheetState extends State<PartyHostLinkSheet> {
                 if (urls.isEmpty)
                   const Text('This phone is not on a Wi-Fi network.', key: Key('host-link-no-network'))
                 else
-                  Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.all(12),
-                    child: QrImageView(key: const Key('host-link-qr'), data: urls.first, size: 220),
+                  TapToCopy(
+                    text: urls.first,
+                    child: Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(12),
+                      child: QrImageView(key: const Key('host-link-qr'), data: urls.first, size: 220),
+                    ),
                   ),
                 const SizedBox(height: 8),
                 for (final u in urls) SelectableText(u, key: const Key('host-link-url'), style: theme.textTheme.bodySmall),

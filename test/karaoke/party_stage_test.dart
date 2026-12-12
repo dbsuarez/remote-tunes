@@ -1492,6 +1492,34 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('in a long break the song, the singer and who is next show again, not at the start, gone before the words', (tester) async {
+    File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(960 * 12, 5, 'one '), (960 * 13, 5, 'two '), (960 * 30, 5, r'\three ')])).bytes);
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    Future<bool> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      await tester.pump(const Duration(milliseconds: 700)); // one that goes fades out
+      return find.byKey(const Key('party-pause')).evaluate().isNotEmpty;
+    }
+
+    expect(await at(2), isFalse, reason: 'before the first word the song\'s name shows anyway');
+    expect(await at(12.5), isFalse, reason: 'words are being sung');
+    expect(await at(20), isTrue, reason: 'a long break');
+    expect(find.descendant(of: find.byKey(const Key('party-pause')), matching: find.text(songs[0].title)), findsWidgets);
+    expect(await at(27), isFalse, reason: 'gone a few seconds before the words');
+    rules.breakCard = false;
+    expect(await at(20), isFalse, reason: 'turned off');
+    await finish(tester);
+  });
+
   test('the stretches of music the instrumental timer counts: before the first word and after long breaks', () {
     StageLine line(List<(int, String)> words) => StageLine([for (final w in words) StageWord(w.$1, w.$2)]);
     final lines = [line([(12000, 'one '), (13000, 'two ')]), line([(30000, 'three ')]), line([(33000, 'four ')])];

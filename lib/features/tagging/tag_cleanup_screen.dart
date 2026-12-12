@@ -9,6 +9,7 @@ import 'tag_cleanup.dart';
 import 'tag_cleanup_service.dart';
 import 'tag_review_screen.dart';
 import '../../core/format.dart';
+import '../../core/widgets/readable_width.dart';
 
 final tagCleanupServiceProvider = Provider<TagCleanupService>((ref) {
   return TagCleanupService(
@@ -159,7 +160,7 @@ class _TagCleanupScreenState extends ConsumerState<TagCleanupScreen> {
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Scaffold(
       appBar: AppBar(title: const Text('Tag cleanup')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: r == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(
@@ -274,7 +275,7 @@ class _TagCleanupScreenState extends ConsumerState<TagCleanupScreen> {
                     ),
                 ],
               ),
-      ),
+      )),
     );
   }
 }

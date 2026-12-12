@@ -20,7 +20,8 @@ import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/party_rules.dart' show SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
-import '../karaoke/party_stage.dart' show PartyStroked;
+import '../karaoke/party_flow.dart' show PartyPause;
+import '../karaoke/party_stage.dart' show PartyPauseCard, PartyStroked;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/score_sound.dart';
@@ -38,6 +39,7 @@ import 'tv_youtube.dart';
 import 'tv_log.dart';
 import 'tv_widgets.dart' show tvDigitOf;
 import '../karaoke/instrumental_ring.dart';
+import '../../core/app_orientation.dart';
 
 /// How far the arrows and the fast keys move the song.
 const tvSkipSeconds = 10.0;
@@ -114,7 +116,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    AppOrientation.hold(this, AppOrientation.sideways);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(ScreenAwake.during(() => _awake.future));
     final given = widget.server;
@@ -169,7 +171,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     _playFocus.dispose();
     unawaited(_sound.dispose());
     if (!_awake.isCompleted) _awake.complete();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    AppOrientation.release(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     if (_ownsServer) {
       unawaited(_advertiser?.stop());
@@ -436,7 +438,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     final file = d.file;
     final title = d.songTitle.isNotEmpty ? d.songTitle : file?.title ?? '';
     final artist = d.songTitle.isNotEmpty ? d.songArtist : file?.artist ?? '';
-    final behind = (d.bgv == null ? backdrop : backdrop.copyWith(kind: BackdropKind.video, path: d.bgv)).copyWith(layout: d.look.layout, effect: d.look.effect, holdMs: d.look.holdMs, dim: d.look.dim);
+    final behind = (d.bgv == null ? backdrop : backdrop.copyWith(kind: d.bgvPicture ? BackdropKind.picture : BackdropKind.video, path: d.bgv, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0)).copyWith(layout: d.look.layout, effect: d.look.effect, holdMs: d.look.holdMs, dim: d.look.dim);
     final singing = file != null && !_between(d);
     final rows = behind.layout == StageLayout.twoLines;
     return Stack(
@@ -653,6 +655,16 @@ class _PartyOverlay extends StatelessWidget {
             ),
           if (left != null)
             Align(alignment: const Alignment(0.93, -0.82), child: InstrumentalRing(key: const Key('tv-music-ring'), left: left, of: (party['of'] as num?)?.toInt() ?? left, size: 170)),
+          // A long break in the singing: the song, the singer and who is next (not while a number is typed: that has the top).
+          if (party['pause'] case final Map<String, Object?> p when party['kind'] == 'music')
+            Align(
+              alignment: const Alignment(0, -0.4),
+              child: PartyPauseCard(
+                key: const Key('tv-party-pause'),
+                scale: 2,
+                pause: PartyPause(title: '${p['title'] ?? ''}', artist: '${p['artist'] ?? ''}', singer: '${p['singer'] ?? ''}', next: p['next'] as String?),
+              ),
+            ),
         ]),
       );
     }

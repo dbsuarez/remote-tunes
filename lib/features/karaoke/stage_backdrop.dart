@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
+import '../tv/tv_log.dart' show logProblem;
 import 'camera_backdrop.dart';
 
 /// `camera`: the live picture of the phone's camera, `path` 'front' or 'back'.
@@ -330,7 +331,7 @@ class StageBackdropView extends StatelessWidget {
       BackdropKind.aurora => const _Aurora(),
       BackdropKind.plain => const ColoredBox(color: Colors.black),
       BackdropKind.asset => Image.asset(backdrop.path!, fit: fit, errorBuilder: (_, __, ___) => const _Aurora()),
-      BackdropKind.picture => Image.file(File(backdrop.path!), fit: fit, errorBuilder: (_, __, ___) => const _Aurora()),
+      BackdropKind.picture => _picture(backdrop.path!, fit, const _Aurora()),
       BackdropKind.video => _LoopingVideo(key: ValueKey(backdrop.path), path: backdrop.path!, fit: fit),
       BackdropKind.camera => CameraBackdrop(front: backdrop.path != 'back', fallback: const _Aurora()),
     };
@@ -460,7 +461,9 @@ class _PoolEntry {
         await c.setVolume(0);
         await c.setLooping(true);
         await c.play();
-      } catch (_) {
+      } catch (e) {
+        // Kept for Send log (an address is not written down: it holds the key).
+        logProblem('playing the background video ${path.startsWith('http') ? 'from the phone' : path.split(RegExp(r'[\\/]')).last}', e);
         await c.dispose();
         _VideoPool._entries.remove(path);
         rethrow;
@@ -574,9 +577,24 @@ class _BackdropMediaViewState extends State<BackdropMediaView> {
     final b = widget.backdrop;
     return switch (b.kind) {
       BackdropKind.asset => Image.asset(b.path!, fit: BoxFit.fill, errorBuilder: (_, __, ___) => const SizedBox()),
-      BackdropKind.picture => Image.file(File(b.path!), fit: BoxFit.fill, errorBuilder: (_, __, ___) => const SizedBox()),
+      BackdropKind.picture => _picture(b.path!, BoxFit.fill, const SizedBox()),
       BackdropKind.video => _LoopingVideo(key: ValueKey(b.path), path: b.path!, fit: BoxFit.fill, onSize: widget.onSize),
       _ => const SizedBox(),
     };
   }
 }
+
+/// A picture from a file, or (the TV shows the phone's picture as it goes) from an address. One that cannot be shown is written
+/// down once for Send log, and [fallback] shows instead.
+Widget _picture(String path, BoxFit fit, Widget fallback) {
+  Widget failed(Object e) {
+    if (_badPictures.add(path)) logProblem('showing the background picture ${path.startsWith('http') ? 'from the phone' : path.split(RegExp(r'[\\/]')).last}', e);
+    return fallback;
+  }
+
+  return path.startsWith('http')
+      ? Image.network(path, fit: fit, gaplessPlayback: true, errorBuilder: (_, e, __) => failed(e))
+      : Image.file(File(path), fit: fit, gaplessPlayback: true, errorBuilder: (_, e, __) => failed(e));
+}
+
+final _badPictures = <String>{};

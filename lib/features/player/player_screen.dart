@@ -13,6 +13,7 @@ import '../../providers/shell_providers.dart';
 import '../external/external_limits.dart';
 import 'playback_engine.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/readable_width.dart';
 import '../../core/widgets/status_pill.dart';
 import '../../providers/connection_providers.dart';
 import 'server/player_server.dart';
@@ -727,7 +728,7 @@ class RemotePlaybackScreen extends ConsumerWidget {
     final on = ref.watch(remotePlaybackProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Remote playback')),
-      body: SafeArea(child: on ? const _RemoteOn() : const _RemoteOff()),
+      body: SafeArea(child: ReadableWidth(child: on ? const _RemoteOn() : const _RemoteOff())),
     );
   }
 }

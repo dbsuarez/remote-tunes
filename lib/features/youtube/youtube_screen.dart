@@ -23,6 +23,7 @@ import 'youtube_player.dart';
 import 'youtube_search.dart';
 import 'youtube_session.dart';
 import '../tv/tv_log.dart';
+import '../../core/app_orientation.dart';
 
 const _screen = MethodChannel('remotetunes/screen');
 const _kKey = ytKeyKey;
@@ -113,7 +114,6 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _tell('keepOn', true);
-    _tilt.start();
     unawaited(_start());
   }
 
@@ -253,6 +253,8 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
       _problem = null;
       _browsing = false;
     });
+    // Already on its side when the first video starts: full screen at once, not at the next turn.
+    if (AppOrientation.followPhone && _phoneSideways == true) _tilted(true);
     await session.load(request);
   }
 
@@ -490,7 +492,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     return _play(YtRequest(videos: videos, start: videos.indexOf(r.videoId!)));
   }
 
-  /// The app is held upright elsewhere, so the turn is read from the phone's own sense of it.
+  /// The turn is read from the phone's own sense of it (the app may be kept upright).
   void _tilted(bool sideways) {
     if (!mounted) return;
     if (!sideways) {
@@ -500,15 +502,37 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     }
   }
 
+  /// A phone on its side (not a tablet, which is sideways by nature) plays the video full screen. When the app turns with
+  /// the phone the screen's shape tells it; when it is kept upright, the phone's sensor does.
+  bool? _phoneSideways;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!AppOrientation.followPhone) {
+      _tilt.start();
+      return;
+    }
+    _tilt.stop();
+    final size = MediaQuery.sizeOf(context);
+    final sideways = size.width > size.height && size.shortestSide < 600;
+    if (sideways == _phoneSideways) return;
+    final was = _phoneSideways;
+    _phoneSideways = sideways;
+    if (was == null && !sideways) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tilted(sideways));
+  }
+
   void _setFull(bool full) {
     setState(() => _full = full);
     if (!full) return _upright();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    // Turned with the app, it turns back the same way (held sideways it could not be stood up again).
+    AppOrientation.hold(this, AppOrientation.followPhone ? AppOrientation.turnable : AppOrientation.sideways);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   void _upright() {
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    AppOrientation.release(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 

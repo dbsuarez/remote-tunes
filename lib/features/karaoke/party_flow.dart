@@ -148,6 +148,10 @@ class PartyFlow extends ChangeNotifier {
 
   /// The instrumental timer: the seconds of music left before the words, of how many (null: words are being sung, or it is off).
   final instrumental = ValueNotifier<({int left, int of})?>(null);
+
+  /// A long break in the singing (not the music before the first word: the song's name shows then anyway): the song, who sings
+  /// it and who is next, shown again until the words come back. null: no break, or it is off.
+  final pause = ValueNotifier<PartyPause?>(null);
   List<(int, int)> _stretches = const [];
   int _stretchesFor = -1;
   List<StageLine>? _stretchesOf;
@@ -357,6 +361,7 @@ class PartyFlow extends ChangeNotifier {
     if (!_gone) {
       count.value = 0;
       instrumental.value = null;
+      pause.value = null;
       announcing.value = null;
     }
     final v = _video;
@@ -578,7 +583,8 @@ class PartyFlow extends ChangeNotifier {
   /// The ring in the corner while only music plays (the 3-2-1 takes over from it).
   void _musicLeft(KaraokeSession session, int at, int counting) {
     ({int left, int of})? ring;
-    if (rules.instrumentalTimer && counting == 0) {
+    PartyPause? card;
+    if ((rules.instrumentalTimer || rules.breakCard) && counting == 0) {
       final ms = rules.breakSeconds * 1000;
       if (_stretchesFor != ms || !identical(_stretchesOf, _lines)) {
         _stretchesFor = ms;
@@ -587,13 +593,30 @@ class PartyFlow extends ChangeNotifier {
       }
       for (final (from, to) in _stretches) {
         if (at >= from && at < to) {
-          final left = ((to - at) / session.tempo / 1000).ceil();
-          ring = (left: left, of: ((to - from) / session.tempo / 1000).ceil());
+          final leftMs = (to - at) / session.tempo;
+          if (rules.instrumentalTimer) ring = (left: (leftMs / 1000).ceil(), of: ((to - from) / session.tempo / 1000).ceil());
+          // Gone a few seconds before the words, so the singer looks at them again.
+          if (rules.breakCard && from > 0 && leftMs > 4000) card = _pauseCard();
           break;
         }
       }
     }
     if (instrumental.value != ring) instrumental.value = ring;
+    if (pause.value != card) pause.value = card;
+  }
+
+  PartyPause? _pauseCard() {
+    final s = _song, who = now.value;
+    if (s == null) return null;
+    final waiting = reservations.items;
+    String? next;
+    if (waiting.isNotEmpty) {
+      final p = waiting.first;
+      final title = byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last;
+      final by = reservations.singerOf(p);
+      next = by == null ? title : '$by  –  $title';
+    }
+    return PartyPause(title: s.title, artist: s.artist, singer: who?.singer ?? '', next: next);
   }
 
   /// The stage follows [session]: where the song is, and when it has ended.
@@ -783,4 +806,21 @@ class PartyFlow extends ChangeNotifier {
     );
     _rememberKey(s);
   }
+}
+
+/// What shows in a long break in the singing: the song, who sings it and who is next (null: nobody waits).
+@immutable
+class PartyPause {
+  const PartyPause({required this.title, required this.artist, required this.singer, this.next});
+
+  final String title, artist, singer;
+  final String? next;
+
+  Map<String, Object?> toJson() => {'title': title, 'artist': artist, 'singer': singer, if (next != null) 'next': next};
+
+  @override
+  bool operator ==(Object other) => other is PartyPause && other.title == title && other.artist == artist && other.singer == singer && other.next == next;
+
+  @override
+  int get hashCode => Object.hash(title, artist, singer, next);
 }

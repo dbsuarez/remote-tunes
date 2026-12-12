@@ -20,6 +20,7 @@ import 'backup_models.dart';
 import 'backup_service.dart';
 import 'match_by_hand.dart';
 import '../../core/format.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// Where backup files are saved to and read from (replaced in tests).
 abstract class BackupPicker {
@@ -435,7 +436,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final loaded = _loaded;
     return Scaffold(
       appBar: AppBar(title: const Text('Backup and restore')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -690,7 +691,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }

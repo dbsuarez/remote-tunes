@@ -61,6 +61,7 @@ class _TagsDialogState extends State<_TagsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // a phone on its side is low
         title: const Text('Title and artist'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

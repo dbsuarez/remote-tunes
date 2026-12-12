@@ -110,9 +110,11 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
                 ? s.tenGains
                 : List.filled(EqPreset.tenCenters.length, 0.0))
             : (s.gains.length == bands.count ? s.gains : List.filled(bands.count, 0.0));
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
+        return LayoutBuilder(builder: (context, box) {
+        // Wide (a tablet, or a phone on its side): the bands stay in sight on the left while the rest scrolls on the right.
+        final wide = box.maxWidth >= 760;
+        final slidersHeight = wide ? math.max(160.0, box.maxHeight - 190) : 280.0;
+        final top = <Widget>[
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Equalizer'),
@@ -171,7 +173,8 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
               ),
-            const SizedBox(height: 16),
+        ];
+        final bandsPart = <Widget>[
             // What the sound will look like: the bands and the Tone knobs together.
             Opacity(
               opacity: s.enabled ? 1 : 0.45,
@@ -201,7 +204,7 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
             Opacity(
               opacity: s.enabled ? 1 : 0.45,
               child: SizedBox(
-                height: 280,
+                height: slidersHeight,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -246,6 +249,8 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
                 label: const Text('Reset to flat'),
               ),
             ),
+        ];
+        final rest = <Widget>[
             const Divider(),
             // Preamp: the overall level before the bands.
             Row(
@@ -373,8 +378,23 @@ class _EqualizerViewState extends State<EqualizerView> with WidgetsBindingObserv
               value: c.savedForOutput,
               onChanged: c.setSavedForOutput,
             ),
+        ];
+        if (!wide) {
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [...top, const SizedBox(height: 16), ...bandsPart, ...rest],
+          );
+        }
+        return Row(
+          key: const Key('eq-wide'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: 5, child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 12, 8), children: bandsPart)),
+            const VerticalDivider(width: 1),
+            Expanded(flex: 4, child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [...top, ...rest])),
           ],
         );
+        });
       },
     );
   }

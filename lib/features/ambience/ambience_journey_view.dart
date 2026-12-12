@@ -575,6 +575,7 @@ Future<void> showJourneyStage(BuildContext context, Journey journey, int index, 
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true, // a phone on its side is low
       key: const Key('journey-stage-dialog'),
       title: Text('${s.name} (${_range(start, start + s.minutes)})'),
       content: Column(

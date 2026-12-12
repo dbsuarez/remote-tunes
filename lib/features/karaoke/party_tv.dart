@@ -63,10 +63,10 @@ class PartyTv {
   }
 
   /// The TV is told what the stage shows ([now], see [partyOnTv]), the video behind it and the queue: once each time they change.
-  void show(Map<String, Object?> now, {String? video, String? title, List<String> waiting = const []}) {
+  void show(Map<String, Object?> now, {String? video, String? picture, String? title, List<String> waiting = const []}) {
     final tv = _engine;
     if (tv == null) return;
-    unawaited(tv.tellVideo(video));
+    unawaited(tv.tellVideo(video ?? picture, picture: video == null && picture != null));
     final queue = (title, waiting).toString();
     if (queue != _shownQueue) {
       _shownQueue = queue;
@@ -114,7 +114,10 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
     case PartyStep.singing || PartyStep.ending:
       // And the instrumental timer (the seconds of music left before the words).
       final timer = ring == null ? const <String, Object?>{} : {'left': ring.left, 'of': ring.of};
-      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer};
-      return ring == null ? {'kind': 'none'} : {'kind': 'music', ...timer};
+      // And in a long break, the song, the singer and who is next (as 'pause', apart from the typed number's song).
+      final card = flow.pause.value;
+      final paused = card == null ? const <String, Object?>{} : {'pause': card.toJson()};
+      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused};
+      return ring == null && card == null ? {'kind': 'none'} : {'kind': 'music', ...timer, ...paused};
   }
 }

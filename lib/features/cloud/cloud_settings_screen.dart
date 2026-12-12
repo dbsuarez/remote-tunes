@@ -6,6 +6,7 @@ import 'cloud_config_store.dart';
 import 'cloud_models.dart';
 import 'cloud_pickers.dart';
 import 'r2_client.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// Settings > Lyrics and online > Cloud Library: where your cloud songs live, and the keys to upload.
 class CloudSettingsScreen extends ConsumerStatefulWidget {
@@ -186,7 +187,7 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Scaffold(
       appBar: AppBar(title: const Text('Cloud Library')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: !_loaded
             ? const Center(child: CircularProgressIndicator())
             : ListView(
@@ -325,7 +326,7 @@ class _CloudSettingsScreenState extends ConsumerState<CloudSettingsScreen> {
                     ),
                 ],
               ),
-      ),
+      )),
     );
   }
 }

@@ -243,7 +243,7 @@ Future<void> _offer(BuildContext context, String title, List<int> ids, InsightPl
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -383,6 +383,43 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
         ],
       );
     }
+    return LayoutBuilder(builder: (context, box) {
+      // Sideways (wide and low): the cover on the left, the rest beside it.
+      if (box.maxWidth > fill.height * 1.25 && box.maxWidth >= 560) {
+        final side = min(min(fill.height, box.maxWidth * 0.45), NowPlayingFill.largest).floorToDouble();
+        return SizedBox(
+          key: const Key('now-playing-wide'),
+          height: fill.height,
+          child: Row(
+            children: [
+              SizedBox(width: side, child: Center(child: fill.art(side))),
+              const SizedBox(width: 24),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (fill.above != null) fill.above!,
+                        ...words,
+                        const SizedBox(height: 4),
+                        fill.transport,
+                        seek,
+                        if (fill.underCover != null) fill.underCover!,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return _tall(fill, words, seek, short);
+    });
+  }
+
+  Widget _tall(NowPlayingFill fill, List<Widget> words, Widget seek, bool short) {
     return FillMiddle(
       height: fill.height,
       top: fill.above ?? const SizedBox.shrink(),

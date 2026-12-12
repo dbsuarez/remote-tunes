@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'guide_doc.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// A short guide to what the app does and how to use the parts that are not
 /// obvious.
@@ -19,6 +20,10 @@ class HelpScreen extends StatefulWidget {
     (
       'Playing your music',
       'Library tab > + adds songs or a whole folder. Tap a song to play it. Now Playing has the controls, the lyrics (the button on the cover), the queue (swipe up the handle) and, behind ⋮, the sleep timer and more.'
+    ),
+    (
+      'Sideways',
+      'Turn the phone or tablet and the app turns with it: the tabs move to the left side and Now Playing puts the cover beside the controls. On a phone, turning it opens the big sideways player and plays a Tube-oke video full screen. Settings > Playback > Turn the screen with the phone keeps the app upright instead.'
     ),
     (
       'Hear this phone somewhere else',
@@ -88,7 +93,7 @@ class _HelpScreenState extends State<HelpScreen> {
     final found = guide?.search(_query) ?? const <GuideSection>[];
     return Scaffold(
       appBar: AppBar(title: const Text('Help')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -156,7 +161,7 @@ class _HelpScreenState extends State<HelpScreen> {
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 }

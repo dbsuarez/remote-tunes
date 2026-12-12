@@ -41,6 +41,7 @@ class SettingKeys {
   static const queueSortRewrites = 'queue_sort_rewrites';
   static const swipeNowPlaying = 'swipe_now_playing';
   static const landscapeNowPlaying = 'landscape_now_playing';
+  static const turnWithPhone = 'turn_with_phone';
   static const lyricsStage = 'lyrics_stage_fullscreen';
   static const lyricsStagePortrait = 'lyrics_stage_portrait';
   static const stagePartsUpright = 'lyrics_stage_parts_upright';
@@ -124,6 +125,7 @@ class AppSettings {
     this.sleepMost = 120,
     this.swipeNowPlaying = false,
     this.landscapeNowPlaying = true,
+    this.turnWithPhone = true,
     this.lyricsStage = true,
     this.lyricsStagePortrait = true,
     this.stagePartsUpright,
@@ -209,6 +211,9 @@ class AppSettings {
 
   /// Turning the phone on its side opens the sideways Now Playing.
   final bool landscapeNowPlaying;
+
+  /// The app's screens turn with the phone, sideways too (off: they stay upright, as before 1.0.122).
+  final bool turnWithPhone;
 
   /// The full-screen lyrics of Now Playing are the new view (the one of the karaoke screens, with backgrounds) rather than the old one.
   final bool lyricsStage;
@@ -325,6 +330,7 @@ class AppSettings {
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
       swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
       landscapeNowPlaying: m[SettingKeys.landscapeNowPlaying] != 'false',
+      turnWithPhone: m[SettingKeys.turnWithPhone] != 'false',
       lyricsStage: m[SettingKeys.lyricsStage] != 'false',
       lyricsStagePortrait: m[SettingKeys.lyricsStagePortrait] != 'false',
       stagePartsUpright: m[SettingKeys.stagePartsUpright],
@@ -515,6 +521,7 @@ class SettingsRepository {
 
   Future<void> setSwipeNowPlaying(bool v) => _put(SettingKeys.swipeNowPlaying, v.toString());
   Future<void> setLandscapeNowPlaying(bool v) => _put(SettingKeys.landscapeNowPlaying, v.toString());
+  Future<void> setTurnWithPhone(bool v) => _put(SettingKeys.turnWithPhone, v.toString());
   Future<void> setLyricsStage(bool v) => _put(SettingKeys.lyricsStage, v.toString());
   Future<void> setLyricsStagePortrait(bool v) => _put(SettingKeys.lyricsStagePortrait, v.toString());
   Future<void> setStagePartsUpright(String v) => _put(SettingKeys.stagePartsUpright, v);

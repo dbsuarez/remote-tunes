@@ -110,6 +110,7 @@ class _AlbumArtDialogState extends ConsumerState<AlbumArtDialog> {
         );
       case _Phase.working:
         return AlertDialog(
+          scrollable: true, // a phone on its side is low
           title: const Text('Finding covers…'),
           content: Column(
             mainAxisSize: MainAxisSize.min,

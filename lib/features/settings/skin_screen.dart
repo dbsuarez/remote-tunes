@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/haptics.dart';
 import '../../core/theme/skin.dart';
 import '../../providers/providers.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// Pick a skin, add one by pasting its JSON, copy one to share, remove one.
 class SkinScreen extends ConsumerWidget {
@@ -29,7 +30,7 @@ class SkinScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -67,7 +68,7 @@ class SkinScreen extends ConsumerWidget {
               ),
           ],
         ),
-      ),
+      )),
     );
   }
 

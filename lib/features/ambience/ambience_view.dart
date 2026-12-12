@@ -2892,6 +2892,7 @@ class _MaxDialogState extends State<_MaxDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // a phone on its side is low
         title: const Text('Maximum volume'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -3411,6 +3412,7 @@ class _BoostDialogState extends State<_BoostDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // a phone on its side is low
         title: Text('Loudness of ${widget.sound.name}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

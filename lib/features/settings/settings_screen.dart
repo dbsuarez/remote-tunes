@@ -31,6 +31,7 @@ import '../online/online_setup.dart';
 import '../karaoke/lyric_stage.dart' show StageParts;
 import '../tv/stay_connected.dart';
 import 'stage_parts_panel.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// One setting (or a few that belong together), with the words people look it up by.
 class _Entry {
@@ -243,6 +244,22 @@ final List<_Group> _groups = [
           subtitle: const Text('Swipe left for the next song, right for the previous one. The screen edges still open the library and the queue.'),
           value: c.s.swipeNowPlaying,
           onChanged: c.repo.setSwipeNowPlaying,
+        ),
+      ),
+      _Entry(
+        id: 'turn-with-phone',
+        title: 'Turn the screen with the phone',
+        keywords: 'landscape sideways rotate turn portrait upright orientation tablet screen',
+        build: (c) => SwitchListTile(
+          key: const Key('turn-with-phone'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.screen_rotation_alt_rounded),
+          title: const Text('Turn the screen with the phone'),
+          subtitle: Text(c.s.turnWithPhone
+              ? 'Every screen turns sideways when the phone or tablet does.'
+              : 'The app stays upright. The karaoke, the party and the full-screen lyrics still turn.'),
+          value: c.s.turnWithPhone,
+          onChanged: c.repo.setTurnWithPhone,
         ),
       ),
       _Entry(
@@ -1382,7 +1399,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(
@@ -1512,7 +1529,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             );
           },
         ),
-      ),
+      )),
     );
   }
 }
@@ -1531,7 +1548,7 @@ class _GroupPage extends ConsumerWidget {
     final repo = ref.read(settingsRepositoryProvider);
     return Scaffold(
       appBar: AppBar(title: Text(group.title)),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(
@@ -1552,7 +1569,7 @@ class _GroupPage extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

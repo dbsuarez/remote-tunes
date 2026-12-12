@@ -41,6 +41,7 @@ import 'voice_numbers.dart';
 import 'machine_numbers.dart';
 import 'soundfont_store.dart';
 import 'stage_backdrop.dart';
+import '../../core/app_orientation.dart';
 
 enum _Side { none, keypad, join }
 
@@ -235,8 +236,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _tv.show(
       partyOnTv(_flow, typed: _digits.value, found: _typed, page: _suggest.value, ring: _flow.instrumental.value),
       // (The song's name is 'title' and 'artist': 't' is the kind of every message.)
-    // The video behind the words here plays behind them there too (a picture of this phone's does not go: the TV has its own).
+    // The video or picture behind the words here shows behind them there too (the camera and the moving colours do not go: the
+    // TV has its own).
       video: backdrop.kind == BackdropKind.video ? backdrop.path : null,
+      picture: backdrop.kind == BackdropKind.picture ? backdrop.path : null,
       title: _flow.song?.title,
       waiting: [for (final p in _res.items) line(p)],
     );
@@ -284,10 +287,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    AppOrientation.hold(this, AppOrientation.sideways);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(ScreenAwake.during(() => _awake.future));
     _flow.held = widget.holdQueue;
@@ -301,7 +301,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _armHide();
     _digits.addListener(_touched);
     _flow.addListener(_redraw);
-    for (final shown in [_digits, _flow.announcing, _flow.count, _flow.instrumental, _suggest]) {
+    for (final shown in [_digits, _flow.announcing, _flow.count, _flow.instrumental, _flow.pause, _suggest]) {
       shown.addListener(_mirror);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -431,7 +431,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _flow.dispose();
     _tv.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    AppOrientation.release(this);
     _digits.dispose();
     if (!_awake.isCompleted) _awake.complete();
     super.dispose();
@@ -995,6 +995,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           _announcement(),
           _countdown(),
           _musicRing(),
+          _pauseCard(),
         ],
         if (_flow.result != null) Positioned.fill(child: PartyScoreCard(result: _flow.result!, onTap: _flow.next)),
         SafeArea(
@@ -1186,6 +1187,17 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                     ],
                   ),
                 ),
+        ),
+      );
+
+  /// In a long break in the singing: the song, the singer and who is next, above the words.
+  Widget _pauseCard() => IgnorePointer(
+        child: ValueListenableBuilder<PartyPause?>(
+          valueListenable: _flow.pause,
+          builder: (_, p, __) => AnimatedSwitcher(
+            duration: const Duration(milliseconds: 600),
+            child: p == null ? const SizedBox.shrink() : Align(alignment: const Alignment(0, -0.35), child: PartyPauseCard(key: const Key('party-pause'), pause: p)),
+          ),
         ),
       );
 
@@ -1720,4 +1732,34 @@ class _PartyMarqueeState extends State<PartyMarquee>
       },
     );
   }
+}
+
+/// A long break in the singing: the song's name, who sings it and who is next ([scale]: larger on a TV).
+class PartyPauseCard extends StatelessWidget {
+  const PartyPauseCard({super.key, required this.pause, this.scale = 1});
+
+  final PartyPause pause;
+  final double scale;
+
+  static const _yellow = Color(0xFFFFC107);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16 * scale),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PartyStroked(pause.title, size: 40 * scale, maxLines: 2),
+            if (pause.artist.isNotEmpty) PartyStroked(pause.artist, size: 26 * scale, color: _yellow),
+            if (pause.singer.isNotEmpty) ...[
+              SizedBox(height: 6 * scale),
+              PartyStroked('Sung by ${pause.singer}', size: 26 * scale, color: partyPink),
+            ],
+            if (pause.next != null) ...[
+              SizedBox(height: 10 * scale),
+              PartyStroked('Next: ${pause.next}', key: const Key('party-pause-next'), size: 20 * scale, weight: FontWeight.w700),
+            ],
+          ],
+        ),
+      );
 }

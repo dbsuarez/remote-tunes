@@ -168,6 +168,9 @@ class PartyRules extends ChangeNotifier {
 
   /// This many seconds without a word is a long break.
   int breakSeconds = 10;
+
+  /// In a long break in the singing the song's name, the singer and who is next show again.
+  bool breakCard = true;
   static const breakTimes = [5, 8, 10, 15, 20, 30];
 
   /// Guests may add YouTube songs.
@@ -428,6 +431,7 @@ class PartyRules extends ChangeNotifier {
       youtubeKeep = YoutubeKeep.values.asNameMap()[p.getString('${_prefix}youtubeKeep')] ?? youtubeKeep;
       endAfterWords = p.getInt('${_prefix}endAfterWords') ?? endAfterWords;
       breakSeconds = p.getInt('${_prefix}breakSeconds') ?? breakSeconds;
+      breakCard = p.getBool('${_prefix}breakCard') ?? breakCard;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       announce = p.getBool('${_prefix}announce') ?? announce;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
@@ -483,6 +487,7 @@ class PartyRules extends ChangeNotifier {
       await p.setString('${_prefix}youtubeKeep', youtubeKeep.name);
       await p.setInt('${_prefix}endAfterWords', endAfterWords);
       await p.setInt('${_prefix}breakSeconds', breakSeconds);
+      await p.setBool('${_prefix}breakCard', breakCard);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);

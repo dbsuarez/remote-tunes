@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../../providers/library_providers.dart';
 import 'import_actions.dart';
 import 'import_service.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// The folders that were added, with a button that rescans them all.
 class MusicFoldersScreen extends ConsumerStatefulWidget {
@@ -73,7 +74,7 @@ class _MusicFoldersScreenState extends ConsumerState<MusicFoldersScreen> {
     final books = [for (final f in folders ?? const <MusicFolder>[]) if (f.audiobooks) f];
     return Scaffold(
       appBar: AppBar(title: const Text('Music folders')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: folders == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(
@@ -143,7 +144,7 @@ class _MusicFoldersScreenState extends ConsumerState<MusicFoldersScreen> {
                   for (final f in books) _folderTile(context, f),
                 ],
               ),
-      ),
+      )),
     );
   }
 }

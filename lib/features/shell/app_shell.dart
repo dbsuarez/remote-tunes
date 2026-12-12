@@ -58,6 +58,7 @@ import '../player/local_now_playing.dart';
 import '../player/player_core.dart';
 import '../music/local_music_source.dart';
 import '../controller/controller_views.dart' show ExternalModeSwitch;
+import '../../core/app_orientation.dart';
 
 /// The music player: Now Playing, Library, Search and Queue, with a mini player
 /// under every tab but the first. It plays this phone's own music, or (after
@@ -301,6 +302,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
 
     final settings = ref.watch(settingsProvider).valueOrNull;
+    // The screens turn with the phone, or stay upright (the setting).
+    if (settings != null) AppOrientation.setFollowPhone(settings.turnWithPhone);
     final nowPlayingOptions = NowPlayingOptions(
       swipeSongs: settings?.swipeNowPlaying ?? false,
       landscape: settings?.landscapeNowPlaying ?? true,
@@ -336,6 +339,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     final size = ref.watch(songListSizeProvider);
     final title = remote ? (conn.playerName ?? 'Player') : 'RemoteTunes';
 
+    // On its side the screen is low and wide: the tabs go to a rail at the side.
+    final view = MediaQuery.sizeOf(context);
+    final sideways = view.width > view.height && view.width >= 600;
     return Scaffold(
       // The menu opens with its button only: a swipe in from the left edge opens the
       // Library on Now Playing.
@@ -450,7 +456,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       body: SafeArea(
         child: active == null
             ? const Center(child: CircularProgressIndicator())
-            : Column(
+            : _withRail(sideways, Column(
                 children: [
                   // A card appears when a newer version is out (it also does the quiet
                   // check, about once a day).
@@ -490,34 +496,61 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                   if (_tab != 0) _MiniPlayer(active: active, onOpen: () => setState(() => _tab = 0)),
                 ],
-              ),
+              )),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          Haptics.selection();
-          setState(() {
-            _tab = i;
-            if (i == 3) _queueToken++;
-          });
-        },
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.play_circle_outline_rounded),
-              selectedIcon: Icon(Icons.play_circle_rounded),
-              label: 'Now Playing'),
-          NavigationDestination(
-              icon: Icon(Icons.library_music_outlined),
-              selectedIcon: Icon(Icons.library_music_rounded),
-              label: 'Library'),
-          NavigationDestination(
-              icon: Icon(Icons.search_rounded), selectedIcon: Icon(Icons.search_rounded), label: 'Search'),
-          NavigationDestination(
-              icon: Icon(Icons.queue_music_outlined),
-              selectedIcon: Icon(Icons.queue_music_rounded),
-              label: 'Queue'),
-        ],
-      ),
+      // Sideways the tabs are a rail at the side (see [_withRail]): the height is kept for the page.
+      bottomNavigationBar: sideways
+          ? null
+          : NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: _goTab,
+              destinations: [
+                for (final t in _tabs) NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selected), label: t.label),
+              ],
+            ),
+    );
+  }
+
+  static const _tabs = [
+    (icon: Icons.play_circle_outline_rounded, selected: Icons.play_circle_rounded, label: 'Now Playing'),
+    (icon: Icons.library_music_outlined, selected: Icons.library_music_rounded, label: 'Library'),
+    (icon: Icons.search_rounded, selected: Icons.search_rounded, label: 'Search'),
+    (icon: Icons.queue_music_outlined, selected: Icons.queue_music_rounded, label: 'Queue'),
+  ];
+
+  void _goTab(int i) {
+    Haptics.selection();
+    setState(() {
+      _tab = i;
+      if (i == 3) _queueToken++;
+    });
+  }
+
+  /// Sideways (a phone on its side, a tablet): the tabs at the left as a rail, the page beside them.
+  /// The page, with the tab rail on its left when sideways. The page keeps its place in the tree either way (the same
+  /// Row, the same key), so turning the phone does not build it afresh: lists keep their place, and Now Playing remembers
+  /// the sideways player it opened, to close it when the phone stands up.
+  Widget _withRail(bool sideways, Widget page) {
+    return Row(
+      children: [
+        if (sideways)
+          LayoutBuilder(
+            key: const ValueKey('rail-box'),
+            // A low screen (a phone on its side) shows only the chosen tab's name, so the four fit.
+            builder: (context, box) => NavigationRail(
+              key: const Key('shell-rail'),
+              selectedIndex: _tab,
+              onDestinationSelected: _goTab,
+              labelType: box.maxHeight >= 380 ? NavigationRailLabelType.all : NavigationRailLabelType.selected,
+              groupAlignment: 0,
+              destinations: [
+                for (final t in _tabs) NavigationRailDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selected), label: Text(t.label)),
+              ],
+            ),
+          ),
+        if (sideways) const VerticalDivider(key: ValueKey('rail-line'), width: 1),
+        Expanded(key: const ValueKey('page'), child: page),
+      ],
     );
   }
 }

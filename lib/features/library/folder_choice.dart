@@ -632,6 +632,7 @@ class _RuleDialogState extends State<_RuleDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // a phone on its side is low
       title: const Text('Leave out by name'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

@@ -84,4 +84,24 @@ void main() {
     phone.link.send(TvTo.bgv, const {});
     await until(() => tv.display.bgv == null);
   });
+
+  test('a picture (BGP) behind the words on the phone shows on the TV too, as a picture, served as one', () async {
+    final picture = File('${dir.path}/beach.jpg')..writeAsBytesSync(Uint8List.fromList([0xFF, 0xD8, 0xFF, ...List<int>.filled(300, 7)]));
+    await phone.tellVideo(picture.path, picture: true);
+    await until(() => tv.display.bgv != null);
+    expect(tv.display.bgvPicture, isTrue);
+    final got = await http.get(Uri.parse(tv.display.bgv!));
+    expect(got.statusCode, 200);
+    expect(got.headers['content-type'], 'image/jpeg');
+    expect(got.bodyBytes, picture.readAsBytesSync());
+    await phone.tellVideo(video.path);
+    await until(() => tv.display.bgv != null && !tv.display.bgvPicture);
+  });
+
+  test('with Background on the TV off, nothing is sent and the TV keeps its own', () async {
+    SharedPreferences.setMockInitialValues({'karaoke_tv_bgv': false});
+    await phone.tellVideo(video.path);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(tv.display.bgv, isNull);
+  });
 }

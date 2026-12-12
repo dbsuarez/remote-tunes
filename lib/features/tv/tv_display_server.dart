@@ -57,6 +57,9 @@ class TvDisplay extends ChangeNotifier {
   /// The video the phone chose to play behind the karaoke words: an address (streamed) or a file kept on the TV; null: the TV's own background.
   String? bgv;
 
+  /// [bgv] is a picture (BGP), not a video.
+  bool bgvPicture = false;
+
   /// The karaoke song that is singing and the ones waiting (as the phone wrote them).
   String? kNow;
   List<String> kNext = const [];
@@ -837,6 +840,7 @@ class TvDisplayServer {
   Future<void> _background(Map<String, Object?> m, String remote) async {
     final asked = ++_bgvAsked;
     final path = m['path'];
+    display.bgvPicture = m['kind'] == 'picture';
     if (path is! String || path.isEmpty) {
       display.bgv = null;
       display.changed();

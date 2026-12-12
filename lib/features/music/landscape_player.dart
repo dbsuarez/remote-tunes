@@ -20,6 +20,7 @@ import '../karaoke/stage_lyrics.dart';
 import '../karaoke/stage_backdrop.dart';
 import 'now_playing_controls.dart';
 import 'stage_queue_panel.dart';
+import '../../core/app_orientation.dart';
 
 /// Tells when the phone is turned on its side or stood up again, from its accelerometer. A turn counts only when it
 /// has lasted a moment, so a shake does not open anything. Lying flat says nothing.
@@ -86,7 +87,11 @@ class TiltWatcher {
 }
 
 class LandscapePlayer extends StatefulWidget {
-  const LandscapePlayer({super.key, required this.live, required this.onClose});
+  const LandscapePlayer({super.key, required this.live, required this.onClose, this.holdSideways = true});
+
+  /// The screen is held sideways while this is open (false: the app turns with the phone, and turning it upright closes
+  /// this, from Now Playing).
+  final bool holdSideways;
 
   /// The player as it is now (changes as the song goes on).
   final ValueNotifier<PlaybackSession> live;
@@ -108,14 +113,14 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
   void initState() {
     super.initState();
     _words.addListener(_wordsChanged);
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    _turnable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
   @override
   void dispose() {
     _words.dispose();
-    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    AppOrientation.release(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
@@ -140,9 +145,7 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
     _turnable();
   }
 
-  void _turnable() => SystemChrome.setPreferredOrientations(_full
-      ? const [DeviceOrientation.portraitUp, DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
-      : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+  void _turnable() => AppOrientation.hold(this, _full || !widget.holdSideways ? AppOrientation.turnable : AppOrientation.sideways);
 
   Widget _stage(PlaybackSession s, {required bool embedded}) {
     final p = s.state;
@@ -249,7 +252,11 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
                             onNext: s.next,
                           ),
                           const SizedBox(height: 4),
-                          Row(
+                          // Narrower than its six buttons (only for a moment, as it closes when the phone stands up):
+                          // shrunk to fit instead of running off the side.
+                          LayoutBuilder(
+                            builder: (context, box) {
+                              final buttons = Row(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
                               HapticButton(
@@ -285,6 +292,9 @@ class _LandscapePlayerState extends State<LandscapePlayer> with StageBackdropHol
                               VolumeButton(volume: p.volume, enabled: enabled, onChanged: s.setVolume),
                               IconButton(key: const Key('land-close'), tooltip: 'Back to upright', onPressed: widget.onClose, icon: const Icon(Icons.screen_rotation_alt_rounded)),
                             ],
+                          );
+                              return box.maxWidth >= 6 * 48 ? buttons : FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 6 * 48, child: buttons));
+                            },
                           ),
                           if (_lyricsOn && !_words.timed && _words.lines.isNotEmpty)
                             Padding(

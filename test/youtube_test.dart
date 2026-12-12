@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:remote_tunes/core/app_orientation.dart';
 import 'package:remote_tunes/core/models/enums.dart';
 import 'package:remote_tunes/features/music/landscape_player.dart';
 import 'package:remote_tunes/features/youtube/youtube_browser.dart';
@@ -387,7 +388,9 @@ void main() {
       expect(player.calls.last, 'playAt 1');
     });
 
-    testWidgets('turned on its side the video fills the screen, and stood up it is the player again', (tester) async {
+    testWidgets('kept upright, turned on its side the video fills the screen, and stood up it is the player again', (tester) async {
+      AppOrientation.setFollowPhone(false);
+      addTearDown(AppOrientation.reset);
       await open(tester);
       await type(tester, 'https://youtu.be/WRmBChQjZPs');
       Future<void> hold((double, double, double) reading) async {
@@ -403,6 +406,43 @@ void main() {
       await hold((0.5, 9.5, 1));
       expect(find.byType(AppBar), findsOneWidget);
       expect(find.byTooltip('Next'), findsOneWidget);
+    });
+
+    testWidgets('turning with the phone, the screen on its side fills with the video, and stood up it is the player again', (tester) async {
+      AppOrientation.reset();
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(412, 892);
+      await open(tester);
+      await type(tester, 'https://youtu.be/WRmBChQjZPs');
+      expect(find.byType(AppBar), findsOneWidget);
+      tester.view.physicalSize = const Size(892, 412);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsNothing);
+      expect(tester.getSize(find.byKey(const Key('yt-view'))), const Size(892, 412));
+      tester.view.physicalSize = const Size(412, 892);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+    });
+
+    testWidgets('a phone already on its side plays the first video full screen', (tester) async {
+      AppOrientation.reset();
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(892, 412);
+      await open(tester);
+      await type(tester, 'https://youtu.be/WRmBChQjZPs');
+      expect(find.byType(AppBar), findsNothing);
+    });
+
+    testWidgets('a tablet held sideways keeps the player and its bar', (tester) async {
+      AppOrientation.reset();
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 800);
+      await open(tester);
+      await type(tester, 'https://youtu.be/WRmBChQjZPs');
+      expect(find.byType(AppBar), findsOneWidget);
     });
 
     testWidgets('the Karaoke button looks for karaoke versions', (tester) async {

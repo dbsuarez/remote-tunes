@@ -11,6 +11,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'party_server.dart';
+import '../../core/widgets/tap_to_copy.dart';
 
 /// The phone's own network: its name, its password, and the phone's address on it.
 typedef DirectNetwork = ({String ssid, String pass, String ip});
@@ -179,10 +180,15 @@ class _JoinCodesState extends State<JoinCodes> {
   Widget build(BuildContext context) {
     final net = _direct.network;
     final faint = DefaultTextStyle.of(context).style.color?.withValues(alpha: 0.6);
-    Widget code(String data) => Container(
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-          padding: const EdgeInsets.all(10),
-          child: QrImageView(key: const Key('party-qr'), data: data, size: widget.size, padding: EdgeInsets.zero),
+    // Tapped, the code copies its link (or, for the Wi-Fi code, the password) to paste in a chat.
+    Widget code(String data, {String? copy, String note = 'Link copied'}) => TapToCopy(
+          text: copy ?? data,
+          note: note,
+          child: Container(
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
+            padding: const EdgeInsets.all(10),
+            child: QrImageView(key: const Key('party-qr'), data: data, size: widget.size, padding: EdgeInsets.zero),
+          ),
         );
     if (net == null) {
       final urls = _urls;
@@ -218,7 +224,7 @@ class _JoinCodesState extends State<JoinCodes> {
           onSelectionChanged: (v) => setState(() => _page = v.first),
         ),
         const SizedBox(height: 8),
-        code(_page ? url : DirectConnect.codeFor(net)),
+        _page ? code(url) : code(DirectConnect.codeFor(net), copy: net.pass, note: 'Password copied'),
         const SizedBox(height: 6),
         if (_page) ...[
           const Text('Then scan this to pick your songs.', textAlign: TextAlign.center),

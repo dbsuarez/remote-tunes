@@ -102,6 +102,12 @@ class _RemoteTunesAppState extends ConsumerState<RemoteTunesApp> with WidgetsBin
       darkTheme: skinTheme,
       themeMode: ThemeMode.dark,
       routerConfig: _router,
+      // A phone on its side is low: every top bar is a little shorter, to leave the page more room.
+      builder: (context, child) {
+        if (MediaQuery.sizeOf(context).height >= 500) return child!;
+        final theme = Theme.of(context);
+        return Theme(data: theme.copyWith(appBarTheme: theme.appBarTheme.copyWith(toolbarHeight: 48)), child: child!);
+      },
     );
   }
 }

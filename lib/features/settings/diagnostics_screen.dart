@@ -18,6 +18,7 @@ import '../group/group_models.dart';
 import '../group/group_native.dart';
 import '../group/group_providers.dart';
 import '../online_library/jamendo_key_store.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// Everything the Diagnostics screen shows. Holds no secrets: no keys, no
 /// session tokens, no room codes, no file names.
@@ -234,7 +235,7 @@ class DiagnosticsScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: async.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => const Center(
@@ -287,7 +288,7 @@ class DiagnosticsScreen extends ConsumerWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

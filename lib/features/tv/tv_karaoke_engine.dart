@@ -144,18 +144,19 @@ class TvKaraokeEngine implements KaraokeEngine {
   CastFileServer? _files;
   String? _video;
 
-  /// The video behind the words on the phone plays behind them on the TV too, when the owner wants that (null, or the setting is off:
-  /// the TV's own background).
-  Future<void> tellVideo(String? path) async {
+  /// The video (or, [picture], the picture) behind the words on the phone shows behind them on the TV too, when the owner wants
+  /// that (null, or the setting is off: the TV's own background).
+  Future<void> tellVideo(String? path, {bool picture = false}) async {
     if (_released || path == _video) return;
     _video = path;
     Map<String, Object?> said = const {};
     final set = await tvBgvSettings();
+    if (path != null && !set.use) TvLog.instance.add('background: not sent, Background on the TV is off');
     if (path != null && set.use) {
       try {
         final files = _files ??= CastFileServer(null);
         await files.start();
-        said = {...files.bgvAt(path), 'name': path.split(RegExp(r'[\\/]')).last, 'size': await File(path).length(), 'send': set.send};
+        said = {...files.bgvAt(path), 'name': path.split(RegExp(r'[\\/]')).last, 'size': await File(path).length(), 'send': set.send, if (picture) 'kind': 'picture'};
       } catch (e) {
         logProblem('sending the background video', e);
         // The song goes on without the video.

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'changelog.dart';
 import 'update_controller.dart';
 import 'update_service.dart';
+import '../../core/widgets/readable_width.dart';
 
 /// What changed in each version. The list is kept in the app (`assets/changelog.md`), so it is read here with no trip to
 /// GitHub; a version newer than the installed one that GitHub already has is added on top when the internet answers.
@@ -41,7 +42,7 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
     final installed = ref.watch(updateProvider).installed;
     return Scaffold(
       appBar: AppBar(title: const Text("What's new")),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: FutureBuilder<List<ReleaseNote>>(
           future: _releases,
           builder: (context, snap) {
@@ -112,7 +113,7 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
             );
           },
         ),
-      ),
+      )),
     );
   }
 }

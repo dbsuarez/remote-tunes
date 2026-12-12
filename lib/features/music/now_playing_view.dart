@@ -19,6 +19,7 @@ import 'now_playing_controls.dart';
 import 'sleep_timer_dialog.dart';
 import 'own_library.dart';
 import 'queue_peek.dart';
+import '../../core/app_orientation.dart';
 
 /// The Now Playing screen, the same on both phones: a big cover, the title in
 /// the accent color, favorite / shuffle / repeat / speed / sleep timer, the
@@ -126,10 +127,12 @@ class NowPlayingViewState extends State<NowPlayingView> {
     _watchTilt();
   }
 
+  /// With the app kept upright the turn is read from the phone's sensor. When the app turns with the phone, the screen's
+  /// own shape tells it instead (see [didChangeDependencies]): a tablet is sideways by nature, which the sensor reads wrong.
   void _watchTilt() {
-    if (widget.options.landscape && _tilt == null) {
+    if (widget.options.landscape && !AppOrientation.followPhone && _tilt == null) {
       _tilt = TiltWatcher(onChange: _tilted)..start();
-    } else if (!widget.options.landscape && _tilt != null) {
+    } else if ((!widget.options.landscape || AppOrientation.followPhone) && _tilt != null) {
       _tilt!.stop();
       _tilt = null;
     }
@@ -146,15 +149,32 @@ class NowPlayingViewState extends State<NowPlayingView> {
     }
   }
 
+  /// A phone (not a tablet: it has room for the page as it is) turned on its side, with the app turning too.
+  bool? _phoneSideways;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    final sideways = AppOrientation.followPhone && size.width > size.height && size.shortestSide < 600;
+    if (sideways == _phoneSideways) return;
+    final was = _phoneSideways;
+    _phoneSideways = sideways;
+    if (was == null && !sideways) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tilted(sideways));
+  }
+
   void _openSideways({bool byTilt = false}) {
     if (_sidewaysOpen) return;
     _sidewaysOpen = true;
     _openedByTilt = byTilt;
     _live.value = widget.session;
     final nav = Navigator.of(context, rootNavigator: true);
+    // Opened by turning the app with the phone: it turns back with it (it is not held sideways).
+    final turns = byTilt && AppOrientation.followPhone;
     nav
         .push(MaterialPageRoute<void>(
-          builder: (ctx) => LandscapePlayer(live: _live, onClose: () => Navigator.of(ctx).maybePop()),
+          builder: (ctx) => LandscapePlayer(live: _live, holdSideways: !turns, onClose: () => Navigator.of(ctx).maybePop()),
         ))
         .whenComplete(() => _sidewaysOpen = false);
   }

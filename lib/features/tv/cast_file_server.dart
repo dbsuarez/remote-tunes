@@ -63,7 +63,15 @@ class CastFileServer implements CastSource {
     if (id == null) return Response.notFound('No such song.');
     if (segs[1] == 'bgv') {
       if (id < 0 || id >= _videos.length) return Response.notFound('No such video.');
-      return audioFileResponse(request, File(_videos[id]), type: const ['mp3', 'wav', 'ogg', 'm4a'].contains(_videos[id].split('.').last.toLowerCase()) ? null : videoTypeOf(_videos[id]));
+      final ext = _videos[id].split('.').last.toLowerCase();
+      final type = switch (ext) {
+        'mp3' || 'wav' || 'ogg' || 'm4a' => null,
+        'jpg' || 'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        _ => videoTypeOf(_videos[id]),
+      };
+      return audioFileResponse(request, File(_videos[id]), type: type);
     }
     if (segs[1] == 'art') {
       final bytes = await library?.artThumbnail(id, size: 600);

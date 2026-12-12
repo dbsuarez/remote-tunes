@@ -264,7 +264,8 @@ class _SettingsState extends State<_Settings> {
               _toggle('ps-count-breaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after a long stretch of music.', rules.countBreaks, (v) => rules.countBreaks = v),
             ],
             _toggle('ps-music-ring', 'Instrumental timer', 'While only music plays (before the first word, and in a long break), a ring in the corner counts down the seconds until the words.', rules.instrumentalTimer, (v) => rules.instrumentalTimer = v),
-            if (rules.instrumentalTimer || (rules.countdown && rules.countBreaks)) _step('ps-break-length', 'A long break is', 'This long without words, or more.', rules.breakSeconds, PartyRules.breakTimes, (v) => '$v s', (v) => rules.breakSeconds = v),
+            _toggle('ps-break-card', 'The song again in a long break', 'In a long break in the singing, the song\'s name, the singer and who is next show again until the words come back.', rules.breakCard, (v) => rules.breakCard = v),
+            if (rules.instrumentalTimer || rules.breakCard || (rules.countdown && rules.countBreaks)) _step('ps-break-length', 'A long break is', 'This long without words, or more.', rules.breakSeconds, PartyRules.breakTimes, (v) => '$v s', (v) => rules.breakSeconds = v),
             _step('ps-suggest', 'Idle screens after', 'With nothing typed for this long, the screens below take turns instead of "Select a Song". Any key or tap brings it back.', rules.suggestAfter, PartyRules.suggestTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.suggestAfter = v),
             if (rules.suggestAfter > 0) ...[
               _step('ps-idle-page', 'Each idle screen stays', 'Then the next one takes its place.', rules.idlePage, PartyRules.idlePageTimes, (v) => '$v s', (v) => rules.idlePage = v),
@@ -381,8 +382,8 @@ class _SettingsState extends State<_Settings> {
               ),
               _open('ps-choose-videos', Icons.checklist_rounded, 'Choose videos one by one', '${StageBackdrop.onlyChosen(_videos).length} of ${_videos.length} take turns.', _chooseVideos),
             ],
-            _own('ks-tv-bgv', 'Background videos on the TV', 'The videos of RemoteTunes/BGV play behind the words on the TV too, a new one with each song.', _tvBgv, karaokeTvBgvKey, (v) => _tvBgv = v),
-            if (_tvBgv) _own('ks-tv-bgv-send', 'Send the videos to the TV', 'Off: the TV plays each video from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
+            _own('ks-tv-bgv', 'Background on the TV', 'The video (BGV) or picture (BGP) behind the words on this phone shows behind them on the TV too. Off: the TV keeps its own background.', _tvBgv, karaokeTvBgvKey, (v) => _tvBgv = v),
+            if (_tvBgv) _own('ks-tv-bgv-send', 'Send them to the TV', 'Off: the TV plays each video or picture from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
           ],
         SettingsTab.sound => [
             if (MachineNumbers.current case final m?)
