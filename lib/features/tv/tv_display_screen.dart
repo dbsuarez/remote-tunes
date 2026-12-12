@@ -135,6 +135,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         hush: _sound.stop,
         name: widget.name,
         logOf: () => tvLogPayload(widget.name),
+        versionOf: appVersionText,
         tokens: _tokens,
         onSkin: (skin) async => (await SharedPreferences.getInstance()).setString(_skinKey, jsonEncode(skinToTv(skin))),
         onTokens: (t) async => (await SharedPreferences.getInstance()).setStringList(_tokensKey, t.toList()),

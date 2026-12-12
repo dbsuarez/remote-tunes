@@ -8,6 +8,7 @@ import 'package:remote_tunes/features/player/server/player_library.dart';
 import 'package:remote_tunes/features/tv/cast_file_server.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
+import 'package:remote_tunes/features/tv/tv_log.dart';
 import 'package:remote_tunes/features/tv/tv_protocol.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -103,5 +104,10 @@ void main() {
     await phone.tellVideo(video.path);
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(tv.display.bgv, isNull);
+  });
+
+  test('a problem on the TV is told to the phone as it happens, so the phone\'s log has it', () async {
+    logProblem('playing the background video from the phone', 'PlatformException(VideoError, Source error)');
+    await until(() => TvLog.instance.lines.any((l) => l.contains('heard note') && l.contains('Source error')));
   });
 }

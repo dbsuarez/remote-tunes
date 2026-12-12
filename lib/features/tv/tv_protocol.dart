@@ -55,6 +55,7 @@ class TvFrom {
   static const error = 'error'; // message
   static const yt = 'yt'; // id, on, at (seconds), over, problem, code | id, stopped (Stop on the remote): how a party's video goes
   static const unsaid = 'unsaid'; // text: the TV has no voice to say it with
+  static const note = 'note'; // text: something went wrong on the TV (a phone writes it in its log, as it does every message)
   static const log = 'log'; // name, version, system, lines, playback: the TV's log; asked: the phone asked for it (else the person pressed Send log on the TV)
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
   // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.

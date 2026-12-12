@@ -625,9 +625,15 @@ void main() {
     await ui(tester);
     expect(find.byKey(const Key('party-lock-screen')), findsOneWidget);
 
-    // The button goes; the song a guest reserves meanwhile is sung.
+    // Only a small lock in the top right corner, not over the stage; it stays, faint. The song a guest reserves meanwhile is sung.
+    final lock = tester.getRect(find.byKey(const Key('party-unlock')));
+    final screen = tester.getSize(find.byKey(const Key('party-lock-screen')));
+    expect(lock.width, lessThanOrEqualTo(56));
+    expect(lock.right, greaterThan(screen.width - 70));
+    expect(lock.top, lessThan(70));
+    expect(find.text('Hold to unlock'), findsNothing, reason: 'no card over the party');
     await tester.pump(const Duration(seconds: 5));
-    expect(find.byKey(const Key('party-unlock')), findsNothing);
+    expect(find.byKey(const Key('party-unlock')), findsOneWidget);
     res.reserve(songs[1].path, by: 'Ana');
     await settle(tester);
     expect(rules.singerNow, 'Ana');

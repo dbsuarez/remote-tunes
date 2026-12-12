@@ -26,9 +26,15 @@ class TvLog {
   String? _same;
   int _times = 1;
 
+  /// [what] as it is written down: what follows the ? of an address (it can hold a key) is left out, on one line.
+  static String plain(String what) => what.replaceAllMapped(RegExp(r'(https?://[^\s?]+)\?\S*'), (m) => '${m[1]}?…').replaceAll(RegExp(r'\s+'), ' ');
+
+  /// On a TV with a phone connected: a problem is told to the phone too, so the phone's log has it even if the TV is gone
+  /// before Send log.
+  static void Function(String text)? onProblem;
+
   void add(String what) {
-    // What follows the ? of an address can hold a key.
-    final text = what.replaceAllMapped(RegExp(r'(https?://[^\s?]+)\?\S*'), (m) => '${m[1]}?…').replaceAll(RegExp(r'\s+'), ' ');
+    final text = plain(what);
     // The same thing over and over (an error in each frame) is one line, so it does not push out the rest.
     if (text == _same && _lines.isNotEmpty) {
       _lines[_lines.length - 1] = '${_lines.last.replaceFirst(RegExp(r' \(×\d+\)$'), '')} (×${++_times})';
@@ -84,7 +90,9 @@ class TvLog {
     if (v is String) {
       final uri = v.startsWith('http') ? Uri.tryParse(v) : null;
       if (uri != null) return '(address at ${uri.host})';
-      return '"${v.length > 80 ? '${v.substring(0, 80)}…' : v}"';
+      // A text (what went wrong on the TV, what is said) is kept longer: its end is often the reason.
+      final most = k == 'text' ? 240 : 80;
+      return '"${v.length > most ? '${v.substring(0, most)}…' : v}"';
     }
     if (v is List) {
       // The first few are enough to see what kind of text is in them.
@@ -98,4 +106,10 @@ class TvLog {
 }
 
 /// Something went wrong that the app goes on without: it is kept for Send log ([where]: what was being done).
-void logProblem(String where, Object error) => TvLog.instance.add('problem, $where: $error');
+void logProblem(String where, Object error) {
+  final text = 'problem, $where: $error';
+  TvLog.instance.add(text);
+  try {
+    TvLog.onProblem?.call(TvLog.plain(text));
+  } catch (_) {}
+}

@@ -143,6 +143,7 @@ class TvDisplayServer {
     this.hush,
     this.onSkin,
     this.logOf,
+    this.versionOf,
     TvLog? log,
     this.logWait = const Duration(seconds: 10),
     this.wrongWait = const Duration(seconds: 5),
@@ -161,6 +162,9 @@ class TvDisplayServer {
 
   /// What the TV sends when its log is wanted (null: only the lines).
   final Future<Map<String, Object?>> Function()? logOf;
+
+  /// This TV app's version, told to each phone that connects (for its log).
+  final Future<String> Function()? versionOf;
 
   /// How long the phone is given to say it kept the log.
   final Duration logWait;
@@ -225,6 +229,8 @@ class TvDisplayServer {
   int get port => _http?.port ?? 0;
 
   Future<int> start({int port = tvPort}) async {
+    // Problems here are told to the phone as they happen.
+    TvLog.onProblem = (text) => _send(tvEncode(TvFrom.note, {'text': text}));
     // The phone's address is where the music is fetched from.
     FutureOr<Response> handler(Request request) {
       final info = request.context['shelf.io.connection_info'];
@@ -283,7 +289,11 @@ class TvDisplayServer {
           final kept = same && (display.file != null || display.cast != null);
           _token = give;
           await _replacePhone(channel, (m['name'] as String?) ?? 'A phone');
-          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, 'holds': true, if (say != null && playSound != null) 'sounds': true, 'kept': kept, if (_heard != null) 'heard': _heard}));
+          String? version;
+          try {
+            version = await versionOf?.call();
+          } catch (_) {}
+          channel.sink.add(tvEncode(TvFrom.welcome, {'token': give, 'tv': name, if (version != null) 'version': version, 'holds': true, if (say != null && playSound != null) 'sounds': true, 'kept': kept, if (_heard != null) 'heard': _heard}));
           return;
         }
         if (!identical(_phone, channel)) return;
@@ -858,7 +868,11 @@ class TvDisplayServer {
       final dir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}tv_bgv')..createSync(recursive: true);
       final file = File('${dir.path}${Platform.pathSeparator}${size}_$name');
       if (!(file.existsSync() && (size == 0 || file.lengthSync() == size))) {
-        // Until the copy is there the TV goes on with what it has.
+        // Until the copy is there it plays from the phone as it goes (a big video takes minutes to copy on a slow TV).
+        if (asked == _bgvAsked) {
+          display.bgv = url;
+          display.changed();
+        }
         final part = File('${file.path}.part');
         final client = HttpClient();
         try {
@@ -957,6 +971,7 @@ class TvDisplayServer {
   }
 
   Future<void> stop() async {
+    TvLog.onProblem = null;
     _timer?.cancel();
     _timer = null;
     _logTimer?.cancel();

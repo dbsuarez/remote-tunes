@@ -156,6 +156,8 @@ class TvLink implements CastLink {
     Future<_Line> dial({String? pin, String? token}) => _Line.open(opener, Uri.parse('ws://$host:$port'), {'name': phoneName, if (pin != null) 'pin': pin, if (token != null) 'token': token}, timeout);
     final line = await dial(pin: pin, token: token);
     final link = TvLink._(dial, line, (line.welcome['tv'] as String?) ?? host, (line.welcome['token'] as String?) ?? '', line.welcome['holds'] == true, retryEvery, giveUpAfter, giveUpAway);
+    // (An older TV does not say.)
+    TvLog.instance.add('the TV runs ${line.welcome['version'] ?? 'an older version (before 1.0.124)'}');
     link._listen(line);
     return link;
   }

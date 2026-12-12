@@ -1,6 +1,7 @@
 /// Party lock: instead of locking the phone (Android may then stop the app, and the TV and the guests lose it), the screen takes no
 /// touches while the party goes on. With a TV showing the party the phone goes black and dim; on its own (a phone or tablet that is
-/// the screen) everything stays in sight and only the touches are kept out. Holding the button it shows brings the party back.
+/// the screen) everything stays in sight and only the touches are kept out, with a small lock in the corner. Holding the lock
+/// brings the party back.
 library;
 
 import 'dart:async';
@@ -67,6 +68,48 @@ class _PartyLockState extends State<PartyLock> with SingleTickerProviderStateMix
 
   static const _dim = Color(0x99FFFFFF);
 
+  /// On its own (no TV) the party stays in sight: only a small lock in the top right corner, faint until the screen is touched.
+  Widget _corner() => SafeArea(
+        child: Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 300),
+              opacity: _shown ? 1 : 0.45,
+              child: Tooltip(
+                message: 'Hold to unlock',
+                triggerMode: TooltipTriggerMode.manual,
+                child: Listener(
+                  key: const Key('party-unlock'),
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (_) => _held.forward(from: 0),
+                  onPointerUp: (_) => _letGo(),
+                  onPointerCancel: (_) => _letGo(),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Positioned.fill(
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: AnimatedBuilder(animation: _held, builder: (_, __) => CircularProgressIndicator(value: _held.value, strokeWidth: 3, color: Colors.white, backgroundColor: const Color(0x22FFFFFF))),
+                          ),
+                        ),
+                        const Icon(Icons.lock_rounded, key: Key('party-lock-small'), color: Colors.white, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: false,
@@ -80,13 +123,13 @@ class _PartyLockState extends State<PartyLock> with SingleTickerProviderStateMix
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) => _wake(),
             child: SizedBox.expand(
-              child: !_shown
+              child: !widget.blackout
+                  ? _corner()
+                  : !_shown
                   ? null
                   : Align(
-                      alignment: widget.blackout ? Alignment.center : const Alignment(0, 0.82),
-                      child: Container(
-                      padding: widget.blackout ? EdgeInsets.zero : const EdgeInsets.fromLTRB(20, 12, 20, 14),
-                      decoration: widget.blackout ? null : BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(20)),
+                      alignment: Alignment.center,
+                      child: SizedBox(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -116,8 +159,7 @@ class _PartyLockState extends State<PartyLock> with SingleTickerProviderStateMix
                           const SizedBox(height: 12),
                           const Text('Hold to unlock', style: TextStyle(color: _dim, fontSize: 18)),
                           const SizedBox(height: 6),
-                          Text(widget.blackout ? 'The party goes on. Leave the power button alone.' : 'Locked: touches do nothing. The party goes on.',
-                              style: const TextStyle(color: Color(0x99FFFFFF), fontSize: 14)),
+                          const Text('The party goes on. Leave the power button alone.', style: TextStyle(color: Color(0x99FFFFFF), fontSize: 14)),
                         ],
                       ),
                     ),

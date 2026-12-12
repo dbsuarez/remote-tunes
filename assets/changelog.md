@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.124 — Background videos on the TV at once, and a small party lock
+
+- **A background video shows on the TV straight away**, also with *Send them to the TV* on. The TV used to wait until it had copied the whole video (a big one takes minutes on a slow TV or Wi-Fi) and kept its own background until then. Now it plays the video from the phone while the copy comes, then goes on with the copy.
+- **The party lock without a TV is a small lock in the top right corner**, not a card over the party. It stays faint and brightens when the screen is touched; hold it to unlock, as before. With a TV the phone still goes black and dim.
+- **The phone's log has the TV's side too:** when something goes wrong on the TV (a video it cannot play, a picture it cannot show), the TV tells the phone at once, so the phone's log has it even when the TV is gone before *Send log*. The log also says which version the TV runs, and keeps the whole reason of a problem (it used to be cut short).
+
 ## 1.0.123 — Get ready, confetti your way, and the words after a break
 
 - **The next singer is called to get ready** near the end of a song: *GET READY*, their name and their song show at the top of the stage and the TV, and their own phone (the guest page) shows *Get ready! Your song is next.* and buzzes. With *Say it aloud* on, a voice calls them too. Party settings: *Call the next singer* (on at first) and *Call them* 15 to 60 seconds before the end (30 at first). A singer whose next song follows their own is not called.
