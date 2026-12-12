@@ -580,9 +580,8 @@ class PartyServer {
 
   /// The number guests see for our song [n] while the keypads take another machine's numbers (null: ours, as it is).
   String? _shown(int n) {
-    if (n <= 0 || !(rules?.machineNumbers ?? false)) return null;
-    final t = MachineNumbers.current?.theirsOf(n) ?? const <int>[];
-    return t.isEmpty ? null : '${t.first}';
+    if (n <= 0 || !(rules?.machineNumbers ?? false) || MachineNumbers.current == null) return null;
+    return shownNumber(n, machine: true);
   }
 
   Map<String, Object?> _ytJson(PartySong s) => {'video': ytIdOf(s.path), 'title': s.title, 'artist': s.artist};

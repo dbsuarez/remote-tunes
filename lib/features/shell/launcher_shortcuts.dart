@@ -6,14 +6,15 @@ const shortcutAmbience = 'ambience';
 const shortcutAudiobooks = 'audiobooks';
 const shortcutCloud = 'cloud';
 const shortcutOnline = 'online';
+const shortcutKaraoke = 'karaoke';
 
 /// The choices shown when the app's icon on the home screen is held.
 abstract class LauncherShortcuts {
   /// Calls [onChosen] with the shortcut the app was opened by, now or later.
   Future<void> listen(void Function(String type) onChosen);
 
-  /// Offers Ambience under [ambienceName], and the audio books, cloud and online libraries: four, as
-  /// many as home screens show. (The icon itself opens the player.)
+  /// Offers Ambience under [ambienceName], Karaoke, the Cloud Library and the audio books: four, as many as
+  /// home screens show. (The icon itself opens the player.)
   Future<void> set(String ambienceName);
 }
 
@@ -34,9 +35,9 @@ class PhoneLauncherShortcuts implements LauncherShortcuts {
     try {
       await _actions.setShortcutItems([
         ShortcutItem(type: shortcutAmbience, localizedTitle: ambienceName, icon: 'ic_shortcut_ambience'),
-        const ShortcutItem(type: shortcutAudiobooks, localizedTitle: 'Audio Books', icon: 'ic_shortcut_audiobooks'),
+        const ShortcutItem(type: shortcutKaraoke, localizedTitle: 'Karaoke', icon: 'ic_shortcut_karaoke'),
         const ShortcutItem(type: shortcutCloud, localizedTitle: 'Cloud Library', icon: 'ic_shortcut_cloud'),
-        const ShortcutItem(type: shortcutOnline, localizedTitle: 'Online Library', icon: 'ic_shortcut_online'),
+        const ShortcutItem(type: shortcutAudiobooks, localizedTitle: 'Audio Books', icon: 'ic_shortcut_audiobooks'),
       ]);
     } catch (_) {}
   }

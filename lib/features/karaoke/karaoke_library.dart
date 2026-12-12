@@ -458,7 +458,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                   case 'sounds':
                     _sounds();
                   case 'book':
-                    showSongbookDialog(context, songs: KaraokeShelf.songs(), partyName: _rules.partyName);
+                    showSongbookDialog(context, songs: KaraokeShelf.songs(), partyName: _rules.partyName, machineFirst: _rules.machineNumbers);
                   case 'files':
                     _addFiles();
                   case 'rescan':

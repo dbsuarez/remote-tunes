@@ -81,9 +81,16 @@ int ourNumberFor(int typed, {required bool machine}) {
   return m.ourOf(typed) ?? -1;
 }
 
-/// How a song's number is shown: six digits, or with [machine] on, their number when the song has one.
+/// What is shown for a song that has no number of theirs while the keypads take theirs: nothing to type (it is found by its title).
+const noMachineNumber = '—';
+
+/// How a song's number is shown: six digits, or with [machine] on, their number ([noMachineNumber] when it has none).
 String shownNumber(int ours, {required bool machine}) {
-  final t = machine ? MachineNumbers.current?.theirsOf(ours) ?? const <int>[] : const <int>[];
-  if (t.isNotEmpty) return '${t.first}';
-  return ours == 0 ? 'YouTube' : ours.toString().padLeft(6, '0');
+  if (ours == 0) return 'YouTube';
+  final m = MachineNumbers.current;
+  if (machine && m != null) {
+    final t = m.theirsOf(ours);
+    return t.isEmpty ? noMachineNumber : '${t.first}';
+  }
+  return ours.toString().padLeft(6, '0');
 }

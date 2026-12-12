@@ -49,7 +49,7 @@ All of these are in *Other screens: computer, TV, second phone, web*.
 - **Menu button, top left:** Now Playing, Lyrics, Library, Playlists, Search, Queue, then Ambience, Karaoke, Equalizer, Insights, Remote playback, Play on a computer, Skin settings, Settings, then What's new and Help. This is the quickest way to anything.
 - **The icon at the top** (*Where should the music play?*): a phone, a computer or a TV shows where the sound is; tap it to choose *This phone*, *A computer*, *A TV* or *Another phone*, and to switch *Let others control this phone* on. While you control another phone it shows that phone's name.
 - **Swipes on Now Playing:** from the **left edge** opens the Library; from the **right edge** raises the queue. (If Android's back gesture steals it, start a finger-width in from the edge.)
-- **Shortcuts:** hold the RemoteTunes icon on the phone's home screen to open **Ambience** (under your name for it), **Audio Books**, **Cloud Library** or **Online Library** directly (tapping the icon opens the player).
+- **Shortcuts:** hold the RemoteTunes icon on the phone's home screen to open **Ambience** (under your name for it), **Karaoke**, **Cloud Library** or **Audio Books** directly (tapping the icon opens the player).
 
 ---
 

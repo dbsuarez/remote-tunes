@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../backup/backup_screen.dart' show writeNewFile;
 import '../library/folder_browser.dart';
 import '../tv/tv_log.dart';
+import 'machine_numbers.dart';
 import 'party_rules.dart' show PartyRules;
 import 'party_server.dart' show PartySong;
 import 'songbook_pdf.dart';
@@ -26,13 +27,23 @@ BookSong bookSongOf(PartySong s) {
   return cut > 0 ? (number: s.number, title: s.title.substring(0, cut).trim(), artist: s.title.substring(cut + 3).trim()) : (number: s.number, title: s.title, artist: s.artist);
 }
 
-Future<void> showSongbookDialog(BuildContext context, {required List<PartySong> songs, String partyName = PartyRules.partyDefault}) =>
-    showDialog<void>(context: context, builder: (_) => SongbookDialog(songs: [for (final s in songs) bookSongOf(s)], partyName: partyName));
+/// The songs that have a number of [m]'s, under that number (the smallest when there are several); the others are left out.
+List<BookSong> withMachineNumbers(List<BookSong> songs, MachineNumbers m) => [
+      for (final s in songs)
+        if (m.theirsOf(s.number) case final t when t.isNotEmpty) (number: t.first, title: s.title, artist: s.artist),
+    ];
+
+/// [machineFirst]: the book starts on the other machine's numbers (the keypads take them now).
+Future<void> showSongbookDialog(BuildContext context, {required List<PartySong> songs, String partyName = PartyRules.partyDefault, bool machineFirst = false}) =>
+    showDialog<void>(context: context, builder: (_) => SongbookDialog(songs: [for (final s in songs) bookSongOf(s)], partyName: partyName, machineFirst: machineFirst));
 
 enum _Which { all, letter, artist }
 
 class SongbookDialog extends StatefulWidget {
-  const SongbookDialog({super.key, required this.songs, this.partyName = PartyRules.partyDefault, this.folder = defaultBookFolder, this.make = _makeAside, this.save});
+  const SongbookDialog({super.key, required this.songs, this.partyName = PartyRules.partyDefault, this.folder = defaultBookFolder, this.make = _makeAside, this.save, this.machineFirst = false});
+
+  /// Starts on the other machine's numbers (when there are any).
+  final bool machineFirst;
 
   final List<BookSong> songs;
   final String partyName;
@@ -50,6 +61,10 @@ class _SongbookDialogState extends State<SongbookDialog> {
   late String _name = '${widget.partyName} Songbook';
   late String _folder = widget.folder;
   BookOrder _order = BookOrder.title;
+
+  /// The other machine's numbers (null: there are none, the book has ours).
+  final MachineNumbers? _machine = MachineNumbers.current;
+  late bool _theirs = widget.machineFirst && _machine != null;
   _Which _which = _Which.all;
   String _letter = 'A';
   String _artist = '';
@@ -68,7 +83,7 @@ class _SongbookDialogState extends State<SongbookDialog> {
     _problem = null;
     _chosen = _which == _Which.artist && _artist.trim().isEmpty
         ? const []
-        : bookSongs(widget.songs, order: _order, letter: _which == _Which.letter ? _letter : '', artist: _which == _Which.artist ? _artist : '');
+        : bookSongs(_theirs ? withMachineNumbers(widget.songs, _machine!) : widget.songs, order: _order, letter: _which == _Which.letter ? _letter : '', artist: _which == _Which.artist ? _artist : '');
   }
 
   Future<String> _saveFile(String folder, String fileName, Uint8List bytes) async {
@@ -85,7 +100,8 @@ class _SongbookDialogState extends State<SongbookDialog> {
       final songs = _chosen;
       final name = _name.trim().isEmpty ? 'Karaoke Songbook' : _name.trim();
       final book = await widget.make(songs, name, _order);
-      final part = switch (_which) { _Which.all => '', _Which.letter => ', ${_letter == '#' ? '0-9' : _letter}', _Which.artist => ', ${_artist.trim()}' };
+      final part = switch (_which) { _Which.all => '', _Which.letter => ', ${_letter == '#' ? '0-9' : _letter}', _Which.artist => ', ${_artist.trim()}' } +
+          (_theirs ? ', ${_machine!.name} numbers' : '');
       final file = '$name (${_order.label.toLowerCase()}$part).pdf'.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), ' ');
       final path = await (widget.save ?? _saveFile)(_folder, file, book.bytes);
       if (mounted) setState(() => _done = (path: path, songs: songs.length, pages: book.pages));
@@ -140,6 +156,24 @@ class _SongbookDialogState extends State<SongbookDialog> {
                                 _choose();
                               })),
               ]),
+              if (_machine case final m?) ...[
+                const SizedBox(height: 8),
+                const Text('Numbers'),
+                Wrap(spacing: 8, children: [
+                  for (final (theirs, label) in [(false, 'Ours'), (true, m.name)])
+                    ChoiceChip(
+                        key: Key('book-numbers-${theirs ? 'theirs' : 'ours'}'),
+                        label: Text(label),
+                        selected: _theirs == theirs,
+                        onSelected: _busy
+                            ? null
+                            : (_) => setState(() {
+                                  _theirs = theirs;
+                                  _choose();
+                                })),
+                ]),
+                if (_theirs) Text('Only the songs that have a ${m.name} number are in the book. The others are found by their title.', key: const Key('book-numbers-help'), style: dim),
+              ],
               const SizedBox(height: 8),
               const Text('Songs'),
               Wrap(spacing: 8, children: [

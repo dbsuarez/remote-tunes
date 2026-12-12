@@ -177,14 +177,23 @@ class _AppShellState extends ConsumerState<AppShell> {
         _tab = 1;
         _wanted = type;
       });
-    } else if (type == shortcutAmbience) {
+    } else if (type == shortcutAmbience || type == shortcutKaraoke) {
       // After the pages above are gone, or this one would leave with them.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) navigator.push(MaterialPageRoute<void>(builder: (_) => const AmbienceScreen()));
+        if (!mounted) return;
+        navigator.push(MaterialPageRoute<void>(builder: (_) => type == shortcutAmbience ? const AmbienceScreen() : _karaoke()));
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     }
   }
+
+  /// Karaoke, as the menu opens it.
+  Widget _karaoke() => KaraokeLibraryScreen(
+        startInParty: true,
+        linkedTv: _linkedTv,
+        // The music stops when a song is opened: the two do not play over each other.
+        beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
+      );
 
   /// Opens the Cloud or Online Library asked for, once the pages above are gone and the player is
   /// ready.
@@ -389,14 +398,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)'))),
         onKaraoke: remote
             ? null
-            : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => KaraokeLibraryScreen(
-                    startInParty: true,
-                    linkedTv: _linkedTv,
-                    // The music stops when a song is opened: the two do not play over each other.
-                    beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
-                  ),
-                )),
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _karaoke())),
       ),
       appBar: AppBar(
         titleSpacing: 12,

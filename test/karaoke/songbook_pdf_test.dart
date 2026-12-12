@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/songbook_pdf.dart';
 import 'package:remote_tunes/features/karaoke/songbook_sheet.dart';
@@ -95,6 +96,45 @@ void main() {
     expect(saved, ('/storage/emulated/0/RemoteTunes/Songbooks', 'A B Songbook (by title, abba).pdf', 3));
     expect(find.byKey(const Key('book-done')), findsOneWidget);
     expect(find.textContaining('RemoteTunes/Songbooks'), findsOneWidget);
+  });
+
+  testWidgets('the book can have the Reyna numbers: only the songs that have one, under it', (tester) async {
+    MachineNumbers.current = MachineNumbers.parse('name,Reyna\n3416,3\n17519,1\n9999,1\n');
+    addTearDown(() => MachineNumbers.current = null);
+    expect(withMachineNumbers(_songs, MachineNumbers.current!), [
+      (number: 3416, title: 'Waterloo', artist: 'ABBA'),
+      (number: 9999, title: 'Élan', artist: 'Nightwish'),
+    ], reason: 'Élan has two Reyna numbers: the smaller; the songs without one are left out');
+    (String, List<BookSong>)? made;
+    await tester.pumpWidget(MaterialApp(
+      home: SongbookDialog(
+        songs: _songs,
+        partyName: 'Party',
+        machineFirst: true,
+        make: (songs, name, order) async {
+          made = (name, songs);
+          return (bytes: Uint8List(3), pages: 1);
+        },
+        save: (folder, name, bytes) async => '$folder/$name',
+      ),
+    ));
+    expect(find.text('2 songs, about 1 page (A4).'), findsOneWidget, reason: 'it starts on Reyna, as the keypads are');
+    expect(find.byKey(const Key('book-numbers-help')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('book-numbers-ours')));
+    await tester.pump();
+    expect(find.text('5 songs, about 1 page (A4).'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('book-numbers-theirs')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('book-make')));
+    await tester.pumpAndSettle();
+    expect(made!.$2.map((s) => s.number), [9999, 3416], reason: 'Élan, then Waterloo');
+    expect(find.textContaining('Party Songbook (by title, Reyna numbers).pdf'), findsOneWidget);
+  });
+
+  testWidgets('no Reyna numbers: no choice of numbers', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: SongbookDialog(songs: _songs, machineFirst: true)));
+    expect(find.byKey(const Key('book-numbers-theirs')), findsNothing);
+    expect(find.text('5 songs, about 1 page (A4).'), findsOneWidget);
   });
 
   testWidgets('the dialog says so when the book cannot be saved', (tester) async {

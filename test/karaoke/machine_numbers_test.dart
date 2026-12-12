@@ -50,7 +50,8 @@ void main() {
     expect(ourNumberFor(1, machine: true), -1, reason: 'a number they do not have is no song');
     expect(shownNumber(2106, machine: false), '002106');
     expect(shownNumber(2106, machine: true), '3416');
-    expect(shownNumber(5, machine: true), '000005', reason: 'a song without their number shows ours');
+    expect(shownNumber(5, machine: true), '—', reason: 'a song without their number has nothing to type');
+    expect(shownNumber(0, machine: true), 'YouTube');
   });
 
   test('the setting is kept', () async {
@@ -110,7 +111,7 @@ void main() {
     rules.machineNumbers = true;
     final now = (await call('songs?q=x&token=$token'))['songs'] as List;
     expect(now[0]['shown'], '3416');
-    expect((now[1] as Map).containsKey('shown'), isFalse);
+    expect(now[1]['shown'], '—', reason: 'no Reyna number: nothing to type, found by its title');
     final match = await call('savedmatch', body: {
       'token': token,
       'songs': [
@@ -119,6 +120,6 @@ void main() {
       ],
     });
     expect(match['numbers'], [2106, 5]);
-    expect(match['shown'], ['3416', null]);
+    expect(match['shown'], ['3416', '—']);
   });
 }

@@ -3,6 +3,14 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.117 — Karaoke on the home screen, and Reyna songbooks
+
+- **Hold the RemoteTunes icon** on the home screen: the shortcuts are now *Ambience*, *Karaoke*, *Cloud Library* and *Audio Books*. *Online Library* left the list to make room (home screens show four); it is still in the Library.
+- **Songs without a Reyna number show a dash** while *Type Reyna numbers* is on, on the guests' page and the stage, so nobody types a number that means another song. They are found by their title.
+- **The guests' song lists line up:** the numbers take the same width, short or long, so the titles start in one line.
+- **Saved: a song taken out of favourites leaves the list at once,** not only after going to another tab and back. The others stay where they are.
+- **The printed songbook can have the Reyna numbers:** *Make a songbook* has *Numbers: Ours / Reyna*. With Reyna, only the songs that have a Reyna number are in it, under that number. It starts on Reyna when the keypads take Reyna numbers.
+
 ## 1.0.116 — Platinum Reyna numbers
 
 - **Type the numbers from a Platinum songbook.** With a `machine-numbers.csv` beside the song pack in `RemoteTunes/DATA`, Party settings → Sound has *Type Reyna numbers*. When it is on, the keypad of the party screen and the Karaoke keypad take Reyna numbers, and the stage shows a song's Reyna number. Songs that have no Reyna number are found by searching.

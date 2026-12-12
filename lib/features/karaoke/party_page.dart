@@ -24,7 +24,7 @@ const partyPage = r'''<!DOCTYPE html>
   .row .t { flex:1; min-width:0; }
   .row .t b, .row .t span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .row .t span { color:var(--dim); font-size:13px; }
-  .num { color:var(--accent); font-variant-numeric: tabular-nums; font-size:13px; }
+  .num { color:var(--accent); font-variant-numeric: tabular-nums; font-size:13px; width:6ch; flex:none; text-align:right; }
   .now { background:var(--card); border-radius:14px; padding:12px 14px; margin:12px 0; }
   .now small { color:var(--dim); display:block; }
   #mine { margin-top:10px; }
@@ -334,7 +334,7 @@ const partyPage = r'''<!DOCTYPE html>
         star.title = on ? 'Take out of favourites' : 'Favourite'; star.setAttribute('aria-pressed', on);
       }
       paint();
-      star.onclick = function () { toggleFav(s); paint(); say(favs()[favKey(s)] ? 'Added to favourites' : 'Taken out of favourites', true); };
+      star.onclick = function () { toggleFav(s); paint(); say(favs()[favKey(s)] ? 'Added to favourites' : 'Taken out of favourites', true); dropFromSaved(row, s); };
       t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.gone ? 'Not at this party' + (s.artist ? ' · ' + s.artist : '') : s.artist + (s.alt && !s.shown ? (s.artist ? ' · ' : '') + s.alt : '')));
       if (s.video) { var pic = el('img'); pic.alt = ''; pic.loading = 'lazy'; pic.src = 'https://i.ytimg.com/vi/' + s.video + '/mqdefault.jpg'; row.appendChild(pic); }
       else if (!s.gone) row.appendChild(el('span', 'num', s.shown || pad(s.number)));
@@ -421,6 +421,14 @@ const partyPage = r'''<!DOCTYPE html>
   function putFavs(f) { try { localStorage.setItem('party-favs', JSON.stringify(f)); } catch (e) {} }
   function favList() { var f = favs(); return Object.keys(f).map(function (k) { return f[k]; }); }
   function reshow() { if (now_ === 'fav') showFavs(); }
+  // A song taken out of favourites on the Saved tab leaves the list at once (the others stay where they are).
+  function dropFromSaved(row, s) {
+    if (now_ !== 'fav' || favs()[favKey(s)] || !row.parentNode) return;
+    row.parentNode.removeChild(row);
+    var left = $('favrows').querySelectorAll('.row').length;
+    if (!left) return showFavs();
+    $('favcount').textContent = left + (left === 1 ? ' song' : ' songs');
+  }
 
   // The host keeps a copy of the saved songs: this browser has them only for the address the host has now.
   var savedOn = false, savedTimer = null;
