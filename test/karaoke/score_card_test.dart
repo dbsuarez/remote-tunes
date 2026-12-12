@@ -1,0 +1,41 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/party_rules.dart';
+import 'package:remote_tunes/features/karaoke/score_card.dart';
+
+void main() {
+  Future<void> card(WidgetTester tester, int score, {int confetti = 70, int ms = 3600, bool always = false}) => tester.pumpWidget(MaterialApp(
+        home: PartyScoreCard(
+          result: SongResult(singer: 'Ana', title: 'Boom', score: score, votes: 1),
+          onTap: () {},
+          confetti: confetti,
+          confettiFor: Duration(milliseconds: ms),
+          confettiAlways: always,
+        ),
+      ));
+  final rain = find.byKey(const Key('party-confetti'));
+
+  testWidgets('a long rain keeps falling as long as it is set to', (tester) async {
+    await card(tester, 90, ms: 10000);
+    await tester.pump(const Duration(milliseconds: 2400 + 8000));
+    expect(rain, findsOneWidget, reason: '8 s in, of 10');
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(rain, findsNothing);
+  });
+
+  testWidgets('none at all when it is off', (tester) async {
+    await card(tester, 95, confetti: 0);
+    await tester.pump(const Duration(milliseconds: 3000));
+    expect(rain, findsNothing);
+  });
+
+  testWidgets('a low score: none, unless it is for every score', (tester) async {
+    await card(tester, 40);
+    await tester.pump(const Duration(milliseconds: 3000));
+    expect(rain, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await card(tester, 40, always: true, confetti: 300);
+    await tester.pump(const Duration(milliseconds: 3000));
+    expect(rain, findsOneWidget);
+  });
+}

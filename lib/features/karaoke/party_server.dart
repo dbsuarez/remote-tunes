@@ -109,6 +109,9 @@ class PartyServer {
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
 
+  /// The guest called to get ready (their song is next and this one is ending): their page says so. Null: nobody.
+  String? readyCall;
+
   /// How many songs a guest can have waiting at once (0: no limit). Ignored when [rules] is given: they have their own.
   final int perGuest;
 
@@ -590,6 +593,7 @@ class PartyServer {
       'room': room,
       'party': rules?.partyName ?? PartyRules.partyDefault,
       'me': me,
+      if (readyCall != null && readyCall == me) 'ready': true,
       'now': now == null
           ? null
           : {

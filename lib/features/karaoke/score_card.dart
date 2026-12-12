@@ -15,7 +15,22 @@ const _confettiColors = [Color(0xFFFF2D95), Color(0xFFFFC107), Color(0xFF29B6F6)
 const confettiFrom = 70;
 
 class PartyScoreCard extends StatefulWidget {
-  const PartyScoreCard({super.key, required this.result, required this.onTap, this.hint = 'Tap to go on', this.countFor = const Duration(milliseconds: 2400), this.random});
+  const PartyScoreCard({
+    super.key,
+    required this.result,
+    required this.onTap,
+    this.hint = 'Tap to go on',
+    this.countFor = const Duration(milliseconds: 2400),
+    this.random,
+    this.confetti = 70,
+    this.confettiFor = const Duration(milliseconds: 3600),
+    this.confettiAlways = false,
+  });
+
+  /// How many pieces of confetti fall (0: none), for how long, and whether for every score (not only from [confettiFrom]).
+  final int confetti;
+  final Duration confettiFor;
+  final bool confettiAlways;
 
   final SongResult result;
   final VoidCallback onTap;
@@ -33,8 +48,6 @@ class PartyScoreCard extends StatefulWidget {
 
 class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProviderStateMixin {
   // The count takes the first part of the time, the confetti the rest.
-  static const _confettiFor = Duration(milliseconds: 3600);
-
   late final AnimationController _c;
   late final List<_Piece> _pieces;
   late final double _countShare;
@@ -43,8 +56,8 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
   void initState() {
     super.initState();
     final random = widget.random ?? Random();
-    _pieces = [for (var i = 0; i < 70; i++) _Piece(random)];
-    final total = widget.countFor + _confettiFor;
+    _pieces = [for (var i = 0; i < widget.confetti; i++) _Piece(random)];
+    final total = widget.countFor + widget.confettiFor;
     _countShare = widget.countFor.inMilliseconds / total.inMilliseconds;
     _c = AnimationController(vsync: this, duration: total)..forward();
   }
@@ -68,11 +81,11 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
         final shown = (r.score * Curves.easeOutCubic.transform(count)).round();
         final done = count >= 1;
         // After the count, the confetti falls over the whole stage.
-        final rain = done && r.score >= confettiFrom && !still ? ((t - _countShare) / (1 - _countShare)).clamp(0.0, 1.0) : -1.0;
+        final rain = done && _pieces.isNotEmpty && (widget.confettiAlways || r.score >= confettiFrom) && !still ? ((t - _countShare) / (1 - _countShare)).clamp(0.0, 1.0) : -1.0;
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (rain >= 0 && rain < 1) IgnorePointer(child: CustomPaint(key: const Key('party-confetti'), painter: _ConfettiPainter(_pieces, rain))),
+            if (rain >= 0 && rain < 1) IgnorePointer(child: CustomPaint(key: const Key('party-confetti'), painter: _ConfettiPainter(_pieces, rain * widget.confettiFor.inMilliseconds, widget.confettiFor.inMilliseconds))),
             Center(
               child: GestureDetector(
                 key: const Key('party-result'),
@@ -160,7 +173,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
 class _Piece {
   _Piece(Random r)
       : x = r.nextDouble(),
-        delay = r.nextDouble() * 0.35,
+        delay = r.nextDouble(),
         speed = 0.7 + r.nextDouble() * 0.6,
         sway = 0.02 + r.nextDouble() * 0.05,
         phase = r.nextDouble() * pi * 2,
@@ -173,18 +186,28 @@ class _Piece {
 }
 
 class _ConfettiPainter extends CustomPainter {
-  _ConfettiPainter(this.pieces, this.t);
+  _ConfettiPainter(this.pieces, this.ms, this.lengthMs);
 
   final List<_Piece> pieces;
-  final double t;
+
+  /// How long it has been falling, of how long it falls in all (ms).
+  final double ms;
+  final int lengthMs;
+
+  /// How long one piece takes from the top to the bottom at its usual speed.
+  static const _fallMs = 2600.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint();
     for (final p in pieces) {
-      final u = ((t - p.delay) / (1 - p.delay)).clamp(0.0, 1.0);
-      if (u <= 0) continue;
-      final y = -20 + (size.height + 40) * u * p.speed.clamp(0.0, 1.3) / 1.3 * 1.3;
+      // Each piece takes about the same time to fall; a long rain sends them off one after another all along it.
+      // (Every piece is down by the end: in a short rain they fall faster.)
+      final fall = min(_fallMs / p.speed, lengthMs * 0.9);
+      final start = p.delay * (lengthMs - fall);
+      final u = ((ms - start) / fall).clamp(0.0, 1.0);
+      if (u <= 0 || u >= 1) continue;
+      final y = -20 + (size.height + 40) * u;
       final x = size.width * (p.x + sin(u * 6 + p.phase) * p.sway);
       paint.color = p.color.withValues(alpha: u > 0.85 ? (1 - u) / 0.15 : 1);
       canvas
@@ -197,5 +220,5 @@ class _ConfettiPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ConfettiPainter old) => old.t != t;
+  bool shouldRepaint(_ConfettiPainter old) => old.ms != ms;
 }

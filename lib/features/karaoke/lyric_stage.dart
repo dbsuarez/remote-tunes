@@ -772,6 +772,26 @@ class StageTwoLines extends StatefulWidget {
 }
 
 class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateMixin {
+  /// This long without words between two lines is a break that starts a new page of the two rows.
+  static const breakMs = 8000;
+
+  /// The lines shown now, from and to (not included): those between the breaks around [ms]. The page after a break comes in
+  /// once the last line before it has been read ([holdMs] after its last word).
+  static (int, int) _page(List<StageLine> lines, int ms, int holdMs) {
+    var from = 0;
+    for (var i = 1; i < lines.length; i++) {
+      final words = lines[i - 1].words;
+      // A line timed only as a whole (one piece) is taken as sung for a few seconds; one timed word by word, to its last word.
+      final last = words.length > 1 ? words.last.ms + 1000 : lines[i - 1].startMs + 5000;
+      if (lines[i].startMs - last < breakMs) continue;
+      if (ms < last + max(holdMs, 1500)) {
+        return (from, i);
+      }
+      from = i;
+    }
+    return (from, lines.length);
+  }
+
   late final LyricClock _clock;
 
   @override
@@ -822,9 +842,13 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         // other one (while line 2 is sung, line 1 gives way to line 3; while line 3 is sung, line 2 gives way to line 4).
         // A row keeps its line until the next one has been sung for a moment ([hold]), so a line can be read to its end; a short
         // line does not hold up the one after it (that one is in place a little before it is sung).
+        // A long break in the singing starts afresh: once the last line before it has been read, both rows show the two lines
+        // after it, the first on the top row (the sung line does not stay on its row through the break).
+        final (from, to) = _page(lines, ms, hold.inMilliseconds);
         int rowLine(int parity) {
-          var e = parity;
-          while (e + 2 < lines.length) {
+          var e = from + parity;
+          if (e >= to) return -1;
+          while (e + 2 < to) {
             final next = lines[e + 1].startMs;
             final due = (next + hold.inMilliseconds).clamp(next, max(next, lines[e + 2].startMs - 300));
             if (due > ms) break;
@@ -836,7 +860,7 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         final top = rowLine(0);
         final bottom = rowLine(1);
         Widget line(int i) {
-          if (i >= lines.length) return SizedBox(height: big * 1.3);
+          if (i < 0 || i >= lines.length) return SizedBox(height: big * 1.3);
           final words = lines[i].words;
           final lit = i < active ? words.length : (i == active ? words.where((w) => w.ms <= ms).length : 0);
           final tap = onSeek;

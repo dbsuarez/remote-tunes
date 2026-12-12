@@ -301,7 +301,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _armHide();
     _digits.addListener(_touched);
     _flow.addListener(_redraw);
-    for (final shown in [_digits, _flow.announcing, _flow.count, _flow.instrumental, _flow.pause, _suggest]) {
+    _flow.getReady.addListener(_callGuest);
+    for (final shown in [_digits, _flow.announcing, _flow.count, _flow.instrumental, _flow.pause, _flow.getReady, _suggest]) {
       shown.addListener(_mirror);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -418,6 +419,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.youtube = null;
     widget.server.playlists = null;
     widget.server.overview = null;
+    widget.server.readyCall = null;
     widget.server.shared.removeListener(_given);
     _idleTimer?.cancel();
     _suggest.dispose();
@@ -996,8 +998,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           _countdown(),
           _musicRing(),
           _pauseCard(),
+          _getReady(),
         ],
-        if (_flow.result != null) Positioned.fill(child: PartyScoreCard(result: _flow.result!, onTap: _flow.next)),
+        if (_flow.result != null) Positioned.fill(child: PartyScoreCard(result: _flow.result!, onTap: _flow.next, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways)),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -1187,6 +1190,20 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                     ],
                   ),
                 ),
+        ),
+      );
+
+  /// The next singer's own phone is told to get ready too.
+  void _callGuest() => widget.server.readyCall = _flow.getReady.value?.singer;
+
+  /// Near the end of a song: the next singer is called, at the top (clear of the words and the buttons' corner).
+  Widget _getReady() => IgnorePointer(
+        child: ValueListenableBuilder<({String singer, String title})?>(
+          valueListenable: _flow.getReady,
+          builder: (_, call, __) => AnimatedSwitcher(
+            duration: const Duration(milliseconds: 500),
+            child: call == null ? const SizedBox.shrink() : Align(alignment: const Alignment(0, -0.78), child: GetReadyBanner(key: const Key('party-get-ready'), singer: call.singer, title: call.title)),
+          ),
         ),
       );
 
@@ -1759,6 +1776,28 @@ class PartyPauseCard extends StatelessWidget {
               SizedBox(height: 10 * scale),
               PartyStroked('Next: ${pause.next}', key: const Key('party-pause-next'), size: 20 * scale, weight: FontWeight.w700),
             ],
+          ],
+        ),
+      );
+}
+
+/// "Get ready": the next singer is called near the end of a song ([scale]: larger on a TV).
+class GetReadyBanner extends StatelessWidget {
+  const GetReadyBanner({super.key, required this.singer, required this.title, this.scale = 1});
+
+  final String singer, title;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.symmetric(horizontal: 18 * scale, vertical: 8 * scale),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(18 * scale)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PartyStroked('GET READY', size: 18 * scale, color: const Color(0xFFFFC107)),
+            PartyStroked(singer, size: 34 * scale, color: partyPink),
+            PartyStroked(title, size: 20 * scale, weight: FontWeight.w700),
           ],
         ),
       );

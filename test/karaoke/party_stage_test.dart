@@ -414,6 +414,36 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('near the end of a song the next singer is called to get ready, on the stage and on their own phone', (tester) async {
+    // Words at the start, the last note at 60 s: the song ends at 61 s.
+    File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(0, 5, 'one '), (960, 5, 'two '), (960 * 60, 6, 'x')])).bytes);
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    Future<bool> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      await tester.pump(const Duration(milliseconds: 600));
+      return find.byKey(const Key('party-get-ready')).evaluate().isNotEmpty;
+    }
+
+    expect(await at(40), isFalse, reason: 'nobody waits');
+    res.reserve(songs[1].path, by: 'Ben');
+    expect(await at(20), isFalse, reason: 'too early');
+    expect(server.readyCall, isNull);
+    expect(await at(40), isTrue, reason: '21 s before the end');
+    expect(find.descendant(of: find.byKey(const Key('party-get-ready')), matching: find.text('Ben')), findsWidgets);
+    expect(server.readyCall, 'Ben', reason: 'their page says so');
+    rules.getReadySeconds = 15;
+    expect(await at(40.3), isFalse, reason: 'called later now');
+    expect(server.readyCall, isNull);
+    rules
+      ..getReadySeconds = 30
+      ..getReady = false;
+    expect(await at(40.6), isFalse, reason: 'turned off');
+    await finish(tester);
+  });
+
   testWidgets('a YouTube song is sung from the queue, scored at its end and kept; one that cannot play is passed over', (tester) async {
     PartyYoutube.key = '';
     youtube = PartyYoutube(
@@ -768,6 +798,7 @@ void main() {
 
   testWidgets('a TV that is linked already is used by itself: the song is sung there, with its name, who sings it and what waits', (tester) async {
     rules.announce = true;
+    rules.getReady = false; // the test songs are short: the next singer would be called at once
     final (tv, sound, link) = await withTv(tester);
     linkedTv = () => link;
     await open(tester);

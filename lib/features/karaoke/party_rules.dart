@@ -171,6 +171,19 @@ class PartyRules extends ChangeNotifier {
 
   /// In a long break in the singing the song's name, the singer and who is next show again.
   bool breakCard = true;
+
+  /// Near the end of a song the next singer is called to get ready, [getReadySeconds] before it ends: on the stage, on the TV,
+  /// aloud (with *Say it aloud*) and on that guest's own phone.
+  bool getReady = true;
+
+  /// The confetti after a good score: how many pieces (0: none), for how long (ms), and for every score, not only good ones.
+  int confetti = 70;
+  int confettiMs = 3600;
+  bool confettiAlways = false;
+  static const confettiAmounts = [0, 30, 70, 150, 300];
+  static const confettiLengths = [2000, 3600, 6000, 10000, 15000];
+  int getReadySeconds = 30;
+  static const getReadyTimes = [15, 20, 30, 45, 60];
   static const breakTimes = [5, 8, 10, 15, 20, 30];
 
   /// Guests may add YouTube songs.
@@ -432,6 +445,11 @@ class PartyRules extends ChangeNotifier {
       endAfterWords = p.getInt('${_prefix}endAfterWords') ?? endAfterWords;
       breakSeconds = p.getInt('${_prefix}breakSeconds') ?? breakSeconds;
       breakCard = p.getBool('${_prefix}breakCard') ?? breakCard;
+      getReady = p.getBool('${_prefix}getReady') ?? getReady;
+      confetti = p.getInt('${_prefix}confetti') ?? confetti;
+      confettiMs = p.getInt('${_prefix}confettiMs') ?? confettiMs;
+      confettiAlways = p.getBool('${_prefix}confettiAlways') ?? confettiAlways;
+      getReadySeconds = p.getInt('${_prefix}getReadySeconds') ?? getReadySeconds;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       announce = p.getBool('${_prefix}announce') ?? announce;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
@@ -488,6 +506,11 @@ class PartyRules extends ChangeNotifier {
       await p.setInt('${_prefix}endAfterWords', endAfterWords);
       await p.setInt('${_prefix}breakSeconds', breakSeconds);
       await p.setBool('${_prefix}breakCard', breakCard);
+      await p.setBool('${_prefix}getReady', getReady);
+      await p.setInt('${_prefix}confetti', confetti);
+      await p.setInt('${_prefix}confettiMs', confettiMs);
+      await p.setBool('${_prefix}confettiAlways', confettiAlways);
+      await p.setInt('${_prefix}getReadySeconds', getReadySeconds);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);

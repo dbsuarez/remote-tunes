@@ -6,6 +6,7 @@ import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 void main() {
   effects();
   hold();
+  afterBreak();
   testWidgets('two fixed rows: odd lines on top, even lines below, each replaced once sung', (tester) async {
     final ms = ValueNotifier<int>(0);
     final lines = [for (var i = 1; i <= 5; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];
@@ -37,6 +38,47 @@ void main() {
     expect(shown('line 03'), isNotNull);
     expect(shown('line 04'), isNotNull);
     expect(y('line 03'), lessThan(y('line 04')));
+  });
+}
+
+void afterBreak() {
+  testWidgets('after a long break the rows start afresh: the next two lines, the first on top, the sung one gone', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    StageLine line(int at, String text) => StageLine([for (final (i, w) in text.split(' ').indexed) StageWord(at + i * 400, '$w ')]);
+    // Three lines, a break of 20 s, then three more.
+    final lines = [line(1000, 'One a b'), line(3000, 'Two c d'), line(5000, 'Three e f'), line(27000, 'Four g h'), line(29000, 'Five i j'), line(31000, 'Six k l')];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none))));
+    bool shown(String t) => find.textContaining(t, findRichText: true).evaluate().isNotEmpty;
+    double y(String t) => tester.getTopLeft(find.textContaining(t, findRichText: true).first).dy;
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await at(5500); // line 3 (top row) is sung, line 2 still below
+    expect(shown('Three'), isTrue);
+    await at(12000); // in the break: lines 4 and 5 wait, the sung ones are gone
+    expect(shown('Two'), isFalse);
+    expect(shown('Three'), isFalse);
+    expect(shown('Four'), isTrue);
+    expect(shown('Five'), isTrue);
+    expect(y('Four'), lessThan(y('Five')), reason: 'the first line after the break is on the top row');
+    await at(30600); // line 5 sung (and line 4 read): 4 gives way to 6 on the top row
+    expect(shown('Four'), isFalse);
+    expect(shown('Six'), isTrue);
+    expect(y('Six'), lessThan(y('Five')));
+  });
+
+  testWidgets('lines timed only as a whole, far apart, are not taken as breaks', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    final lines = [for (var i = 1; i <= 4; i++) StageLine.whole(i * 12000, 'Lyric line 0$i')];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: Duration.zero, effect: LyricEffect.none))));
+    ms.value = 12500;
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('line 01', findRichText: true), findsWidgets);
+    expect(find.textContaining('line 02', findRichText: true), findsWidgets, reason: 'the next line waits on the other row as usual');
   });
 }
 

@@ -152,6 +152,10 @@ class PartyFlow extends ChangeNotifier {
   /// A long break in the singing (not the music before the first word: the song's name shows then anyway): the song, who sings
   /// it and who is next, shown again until the words come back. null: no break, or it is off.
   final pause = ValueNotifier<PartyPause?>(null);
+
+  /// Near the end of a song: the next singer is called to get ready (who, and the song they sing). null: not now, or off.
+  final getReady = ValueNotifier<({String singer, String title})?>(null);
+  String? _calledFor;
   List<(int, int)> _stretches = const [];
   int _stretchesFor = -1;
   List<StageLine>? _stretchesOf;
@@ -362,6 +366,7 @@ class PartyFlow extends ChangeNotifier {
       count.value = 0;
       instrumental.value = null;
       pause.value = null;
+      getReady.value = null;
       announcing.value = null;
     }
     final v = _video;
@@ -605,6 +610,27 @@ class PartyFlow extends ChangeNotifier {
     if (pause.value != card) pause.value = card;
   }
 
+  /// The next singer is called [PartyRules.getReadySeconds] before the song ends ([endMs], ms of the song), once aloud.
+  void _callNext(KaraokeSession session, int at, int? endMs) {
+    ({String singer, String title})? call;
+    final waiting = reservations.items;
+    if (rules.getReady && endMs != null && waiting.isNotEmpty) {
+      final left = (endMs - at) / session.tempo;
+      if (left > 0 && left <= rules.getReadySeconds * 1000) {
+        final p = waiting.first;
+        final who = reservations.singerOf(p) ?? rules.hostName;
+        // The same singer again is not told to get ready: they are there.
+        if (who != now.value?.singer) call = (singer: who, title: byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last);
+      }
+    }
+    if (getReady.value != call) getReady.value = call;
+    final song = _song?.path;
+    if (call != null && song != null && _calledFor != song) {
+      _calledFor = song;
+      if (rules.announceSpeak) _announce('Get ready, ${call.singer}!');
+    }
+  }
+
   PartyPause? _pauseCard() {
     final s = _song, who = now.value;
     if (s == null) return null;
@@ -637,6 +663,7 @@ class PartyFlow extends ChangeNotifier {
           lastNoteMs: (file.secondsAt(file.lastNoteTick) * 1000).round(),
           afterWords: rules.endAfterWords,
         );
+        _callNext(session, at, end?.ms);
         if (end != null && at > end.ms) {
           if (end.fade) {
             unawaited(_fadeOut(session));

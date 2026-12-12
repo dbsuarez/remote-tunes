@@ -27,6 +27,9 @@ const partyPage = r'''<!DOCTYPE html>
   .num { color:var(--accent); font-variant-numeric: tabular-nums; font-size:13px; width:6ch; flex:none; text-align:right; }
   .now { background:var(--card); border-radius:14px; padding:12px 14px; margin:12px 0; }
   .now small { color:var(--dim); display:block; }
+  .ready { background:#ffc107; color:#000; border-radius:14px; padding:12px 14px; margin:12px 0; text-align:center; animation:pulse 1.2s ease-in-out infinite alternate; }
+  .ready b { font-size:1.3em; display:block; }
+  @keyframes pulse { from { transform:scale(1); } to { transform:scale(1.03); } }
   #mine { margin-top:10px; }
   #stopask small { margin-bottom:8px; }
   #stopyes { background:var(--warn); color:#2b0505; }
@@ -104,6 +107,7 @@ const partyPage = r'''<!DOCTYPE html>
     <div class="msg" id="joinmsg"></div>
   </section>
   <section id="app" hidden>
+   <div class="ready" id="ready" hidden><b>Get ready!</b>Your song is next.</div>
    <div id="overview" hidden>
     <div class="favbar" id="mebar"><span class="sub">Singing as <b id="mename"></b></span><button class="ghost" id="rename">Change name</button></div>
     <div class="now"><div id="now"></div>
@@ -739,6 +743,10 @@ const partyPage = r'''<!DOCTYPE html>
       if (j.me) { who = j.me; $('mename').textContent = who; }
       // What is sung is in the heading too, for those who are looking for songs.
       $('sub').textContent = j.now ? '♪ ' + j.now.title + (j.now.singer ? ' · ' + j.now.singer : '') : (who ? 'Singing as ' + who : '');
+      // Called to get ready (this guest's song is next and this one is ending): in sight on every tab, with a buzz once.
+      var ready = !!j.ready;
+      if (ready && $('ready').hidden) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]); } catch (e) {} }
+      $('ready').hidden = !ready;
       var now = $('now'); now.textContent = '';
       if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));

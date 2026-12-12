@@ -95,7 +95,8 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
   switch (flow.step) {
     case PartyStep.score:
       final r = flow.result!;
-      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge};
+      final rules = flow.rules;
+      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge, 'confetti': rules.confetti, 'confettiMs': rules.confettiMs, 'confettiAlways': rules.confettiAlways};
     case PartyStep.select:
       return {
         'kind': 'idle',
@@ -117,7 +118,10 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
       // And in a long break, the song, the singer and who is next (as 'pause', apart from the typed number's song).
       final card = flow.pause.value;
       final paused = card == null ? const <String, Object?>{} : {'pause': card.toJson()};
-      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused};
-      return ring == null && card == null ? {'kind': 'none'} : {'kind': 'music', ...timer, ...paused};
+      // And near the end, the next singer called to get ready.
+      final call = flow.getReady.value;
+      final ready = call == null ? const <String, Object?>{} : {'ready': {'singer': call.singer, 'title': call.title}};
+      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused, ...ready};
+      return ring == null && card == null && call == null ? {'kind': 'none'} : {'kind': 'music', ...timer, ...paused, ...ready};
   }
 }

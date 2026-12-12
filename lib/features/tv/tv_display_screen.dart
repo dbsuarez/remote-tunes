@@ -21,7 +21,7 @@ import '../karaoke/midi_file.dart';
 import '../karaoke/party_rules.dart' show SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_flow.dart' show PartyPause;
-import '../karaoke/party_stage.dart' show PartyPauseCard, PartyStroked;
+import '../karaoke/party_stage.dart' show GetReadyBanner, PartyPauseCard, PartyStroked;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/score_sound.dart';
@@ -655,6 +655,12 @@ class _PartyOverlay extends StatelessWidget {
             ),
           if (left != null)
             Align(alignment: const Alignment(0.93, -0.82), child: InstrumentalRing(key: const Key('tv-music-ring'), left: left, of: (party['of'] as num?)?.toInt() ?? left, size: 170)),
+          // Near the end: the next singer called to get ready (not while a number is typed: that has the top).
+          if (party['ready'] case final Map<String, Object?> r when party['kind'] == 'music')
+            Align(
+              alignment: const Alignment(0, -0.82),
+              child: GetReadyBanner(key: const Key('tv-get-ready'), scale: 2, singer: '${r['singer'] ?? ''}', title: '${r['title'] ?? ''}'),
+            ),
           // A long break in the singing: the song, the singer and who is next (not while a number is typed: that has the top).
           if (party['pause'] case final Map<String, Object?> p when party['kind'] == 'music')
             Align(
@@ -686,6 +692,10 @@ class _PartyOverlay extends StatelessWidget {
                     result: SongResult(singer: '${party['singer'] ?? ''}', title: '${party['title'] ?? ''}', score: (party['score'] as num?)?.toInt() ?? 0, votes: (party['votes'] as num?)?.toInt() ?? 0, badge: party['badge'] as String?),
                     hint: '',
                     onTap: () {},
+                    // As the phone's party settings say (an older phone says nothing: the usual).
+                    confetti: (party['confetti'] as num?)?.toInt() ?? 70,
+                    confettiFor: Duration(milliseconds: (party['confettiMs'] as num?)?.toInt() ?? 3600),
+                    confettiAlways: party['confettiAlways'] == true,
                   ),
                 ),
               )

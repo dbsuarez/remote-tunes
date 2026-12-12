@@ -185,6 +185,12 @@ void main() {
     final (_, me) = await call('join', body: {'name': 'Ana'});
     final token = me['token'];
     expect((await call('state?token=$token')).$2['youtube'], isNull, reason: 'the stage is not open');
+    expect((await call('state?token=$token')).$2['ready'], isNull);
+    server.readyCall = 'Ana';
+    expect((await call('state?token=$token')).$2['ready'], isTrue, reason: 'Ana is called to get ready');
+    server.readyCall = 'Ben';
+    expect((await call('state?token=$token')).$2['ready'], isNull, reason: 'someone else is called');
+    server.readyCall = null;
     server.youtube = yt;
     expect((await call('state?token=$token')).$2['youtube'], {'search': true});
     expect((await call('yt?q=old')).$2['songs'], [{'video': 'aaaaaaaaaaa', 'title': 'Old Song (Karaoke)', 'artist': 'Sing'}]);

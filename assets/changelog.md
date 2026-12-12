@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.123 — Get ready, confetti your way, and the words after a break
+
+- **The next singer is called to get ready** near the end of a song: *GET READY*, their name and their song show at the top of the stage and the TV, and their own phone (the guest page) shows *Get ready! Your song is next.* and buzzes. With *Say it aloud* on, a voice calls them too. Party settings: *Call the next singer* (on at first) and *Call them* 15 to 60 seconds before the end (30 at first). A singer whose next song follows their own is not called.
+- **The words after a long break start afresh.** In the two-row lyrics, the line already sung no longer stays on its row through a break: once the last line before the break has been read, both rows show the two lines after it, the first one on the top row. On the phone and on the TV.
+- **Confetti your way:** party settings, Scoring: *Confetti* (Off, A little, Usual, Lots, A storm), *Confetti for* (2 to 15 seconds; in a long one it keeps coming down all along) and *Confetti for every score*. The TV follows the phone's settings.
+
 ## 1.0.122 — Sideways, on a phone and a tablet, and party fixes
 
 - **Guests can connect with mobile data on.** With mobile data on, the party's QR code could hold the mobile network's address, which no guest can reach. Mobile data (and a VPN) are now left out, and the Wi-Fi address comes first, then the phone's hotspot and Direct Connect. This also fixes the address for the TV, the computer page and Remote playback.
