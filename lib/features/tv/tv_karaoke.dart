@@ -18,7 +18,8 @@ class TvKaraoke extends StatefulWidget {
   final void Function(String what, [Map<String, Object?> more]) onAsk;
 
   /// Sing (`kplay`) or reserve (`kreserve`) the song with this number.
-  final void Function(String what, String id) onSing;
+  /// `typed`: the id is a number typed on the TV, which the phone may read as a Reyna number.
+  final void Function(String what, String id, {bool typed}) onSing;
   final Duration searchDelay;
 
   @override
@@ -63,9 +64,12 @@ class TvKaraokeState extends State<TvKaraoke> {
     final q = text.trim();
     final String id;
     final String title;
-    if (RegExp(r'^\d+$').hasMatch(q)) {
-      id = '${int.parse(q)}';
-      final shown = widget.display.lists[_key]?.cards.where((c) => c.id == id).firstOrNull;
+    final typed = RegExp(r'^\d+$').hasMatch(q);
+    if (typed) {
+      // The phone turns the typed number into a song: ours, or the Reyna number when that setting is on.
+      final n = int.parse(q);
+      id = '$n';
+      final shown = widget.display.lists[_key]?.cards.where((c) => int.tryParse(c.sub.split(' ').first) == n).firstOrNull;
       title = shown?.title ?? 'song $q';
     } else {
       final first = widget.display.lists[_key]?.cards.firstOrNull;
@@ -73,7 +77,7 @@ class TvKaraokeState extends State<TvKaraoke> {
       id = first.id;
       title = first.title;
     }
-    widget.onSing('kreserve', id);
+    widget.onSing('kreserve', id, typed: typed);
     setState(() => _said = 'Reserved: $title');
     _text.clear();
     _changed('');

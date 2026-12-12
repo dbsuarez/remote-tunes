@@ -401,7 +401,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pump();
     expect(server.display.karaokeFromTv, isTrue);
-    expect(server.log.lines.last, allOf(contains('kreserve'), contains('3416')));
+    expect(server.log.lines.last, allOf(contains('kreserve'), contains('3416'), contains('typed')), reason: 'the phone reads it as a Reyna number when that is on');
     expect(find.byKey(const Key('tv-karaoke-said')), findsOneWidget);
     await close(tester);
   });

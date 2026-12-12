@@ -9,13 +9,14 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../karaoke/lyric_look.dart';
+import '../karaoke/machine_numbers.dart';
 import '../karaoke/party_server.dart' show PartySong;
 import 'cast_ports.dart';
 import 'tv_protocol.dart';
 import 'tv_log.dart';
 
 class TvKaraokeHost {
-  TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40, this.videos, this.bgvAt, this.bgvSettings, this.look, Random? random}) : _random = random ?? Random();
+  TvKaraokeHost({required this.link, required this.songs, required this.readBytes, this.pauseMusic, this.pageSize = 40, this.videos, this.bgvAt, this.bgvSettings, this.look, this.machine = false, Random? random}) : _random = random ?? Random();
 
   final CastLink link;
 
@@ -35,6 +36,11 @@ class TvKaraokeHost {
 
   /// How the TV shows the words (see `tvLook`).
   final Future<Map<String, Object?>> Function()? look;
+
+  /// Show and take another machine's numbers (Reyna), when the owner's setting is on and a numbers file is loaded.
+  final bool machine;
+  bool get _machine => machine && MachineNumbers.current != null;
+
   final Random _random;
   String? _lastVideo;
 
@@ -51,14 +57,18 @@ class TvKaraokeHost {
   PartySong? get now => _now;
   List<PartySong> get waiting => List.unmodifiable(_waiting);
 
-  /// Songs matching [q]: a number (the songs whose number starts so) or words (all of them in the title or the artist).
+  /// Songs matching [q]: a number (the songs whose number starts so; with Reyna on, whose Reyna number does) or words (all of them in
+  /// the title or the artist).
   List<PartySong> find(String q) {
     final all = [...songs()]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     final text = q.trim().toLowerCase();
     if (text.isEmpty) return all;
     if (RegExp(r'^\d+$').hasMatch(text)) {
       final t = text.replaceFirst(RegExp(r'^0+'), '');
-      return t.isEmpty ? all : [for (final s in all) if (s.number.toString().startsWith(t)) s];
+      if (t.isEmpty) return all;
+      final m = _machine ? MachineNumbers.current : null;
+      if (m != null) return [for (final s in all) if (m.theirsOf(s.number).any((n) => n.toString().startsWith(t))) s];
+      return [for (final s in all) if (s.number.toString().startsWith(t)) s];
     }
     final words = text.split(RegExp(r'\s+'));
     return [for (final s in all) if (words.every((w) => '${s.title} ${s.artist}'.toLowerCase().contains(w))) s];
@@ -72,11 +82,24 @@ class TvKaraokeHost {
       'id': q,
       'offset': offset,
       'total': found.length,
-      'cards': [for (final s in page) {'kind': 'ksong', 'id': '${s.number}', 't': s.title, 'sub': s.artist.isEmpty ? _pad(s.number) : '${_pad(s.number)}  –  ${s.artist}'}],
+      'cards': [for (final s in page) {'kind': 'ksong', 'id': '${s.number}', 't': s.title, 'sub': _subOf(s)}],
     });
   }
 
-  static String _pad(int n) => n.toString().padLeft(6, '0');
+  /// The line under a song on the TV: its number (Reyna, or a dash when it has none) and the artist.
+  String _subOf(PartySong s) {
+    final shown = shownNumber(s.number, machine: _machine);
+    return s.artist.isEmpty ? shown : '$shown  –  ${s.artist}';
+  }
+
+  /// The song for a number typed on the TV: with Reyna on, their number for one of our songs; otherwise our own number.
+  PartySong? _byTyped(Object? id) {
+    final n = int.tryParse('$id');
+    if (n == null) return null;
+    final our = ourNumberFor(n, machine: _machine);
+    return our < 0 ? null : _byNumber('$our');
+  }
+
 
   PartySong? _byNumber(Object? id) {
     final n = int.tryParse('$id');
@@ -109,11 +132,12 @@ class TvKaraokeHost {
     switch (m['what']) {
       case 'klist':
         _list('${m['q'] ?? ''}', (m['offset'] as num?)?.toInt() ?? 0);
+      // A song tapped in the list comes by our number; a number typed on the TV (`typed`) may be Reyna's.
       case 'kplay':
-        final s = _byNumber(m['id']);
+        final s = m['typed'] == true ? _byTyped(m['id']) : _byNumber(m['id']);
         if (s != null) unawaited(sing(s));
       case 'kreserve':
-        final s = _byNumber(m['id']);
+        final s = m['typed'] == true ? _byTyped(m['id']) : _byNumber(m['id']);
         if (s != null) {
           if (_now == null) {
             unawaited(sing(s));
@@ -182,7 +206,7 @@ class TvKaraokeHost {
     link.send(TvTo.play);
   }
 
-  static String _line(PartySong s) => '${_pad(s.number)}  –  ${s.title}${s.artist.isEmpty ? '' : '  –  ${s.artist}'}';
+  String _line(PartySong s) => '${shownNumber(s.number, machine: _machine)}  –  ${s.title}${s.artist.isEmpty ? '' : '  –  ${s.artist}'}';
 
   /// What is singing and what waits, for the TV to show.
   void _tellQueue() {

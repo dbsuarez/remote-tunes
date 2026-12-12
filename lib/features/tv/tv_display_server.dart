@@ -939,11 +939,11 @@ class TvDisplayServer {
   }
 
   /// A song chosen on the TV: the phone sends it and starts it.
-  void singFromTv(String what, String id) {
+  void singFromTv(String what, String id, {bool typed = false}) {
     display
       ..karaokeFromTv = true
       ..lastKaraoke = true;
-    ask(what, {'id': id});
+    ask(what, {'id': id, if (typed) 'typed': true});
   }
 
   /// Asks the phone to do something only it keeps (the next song, the speed, the key): see `TvFrom.ask`.

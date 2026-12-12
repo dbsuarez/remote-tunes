@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../music/cast_control.dart';
 import '../player/queue_aware_engine.dart';
@@ -81,6 +82,8 @@ class MusicCast extends ChangeNotifier implements CastControl {
   /// Starts the music cast on a connected [link].
   Future<void> _begin(TvLink link, ScaffoldMessengerState? messenger) async {
     final server = CastFileServer(library);
+    // The TV's Karaoke tab takes the owner's setting for another machine's numbers (Reyna), the same one the party uses.
+    final machine = (await SharedPreferences.getInstance()).getBool('party_machineNumbers') ?? false;
     late final TvCastController cast;
     cast = TvCastController(
       engine: engine,
@@ -90,7 +93,7 @@ class MusicCast extends ChangeNotifier implements CastControl {
       skin: skin,
       catalogue: TvCatalogue(library: library, engine: engine, server: server, link: link),
       onTyping: () => _type(cast),
-      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause, videos: () => StageBackdrop.onlyChosen(StageBackdrop.bgvVideos()), bgvAt: server.bgvAt, bgvSettings: tvBgvSettings, look: tvLook),
+      karaoke: TvKaraokeHost(link: link, songs: KaraokeShelf.songs, readBytes: readSongBytes, pauseMusic: engine.pause, videos: () => StageBackdrop.onlyChosen(StageBackdrop.bgvVideos()), bgvAt: server.bgvAt, bgvSettings: tvBgvSettings, look: tvLook, machine: machine),
     );
     _cast = cast;
     notifyListeners();

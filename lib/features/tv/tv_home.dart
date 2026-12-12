@@ -33,7 +33,7 @@ class TvHome extends StatefulWidget {
   final VoidCallback? onLog;
 
   /// Sing (`kplay`) or reserve (`kreserve`) a karaoke song of the phone.
-  final void Function(String what, String id)? onSing;
+  final void Function(String what, String id, {bool typed})? onSing;
 
   /// How long after the last letter the search is asked.
   final Duration searchDelay;
@@ -192,7 +192,7 @@ class _TvHomeState extends State<TvHome> {
             ),
             if (d.logSaid != null) Align(alignment: Alignment.centerRight, child: Text(d.logSaid!, key: const Key('tv-log-said'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: 24))),
             const SizedBox(height: 24),
-            Expanded(child: _karaoke ? TvKaraoke(key: _karaokeTab, display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id) => widget.onAsk(what, {'id': id})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
+            Expanded(child: _karaoke ? TvKaraoke(key: _karaokeTab, display: d, onAsk: widget.onAsk, onSing: widget.onSing ?? (what, id, {typed = false}) => widget.onAsk(what, {'id': id, if (typed) 'typed': true})) : _library ? TvLibrary(display: d, onAsk: widget.onAsk, registerBack: (f) => _libBack = f) : _searching ? _search(d, skin, ink) : _home(d, skin, ink)),
             if (d.cast case final cast? when widget.onNowPlaying != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12, bottom: 20),

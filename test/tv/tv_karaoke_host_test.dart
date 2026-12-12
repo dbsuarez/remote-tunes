@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/tv/cast_ports.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_host.dart';
@@ -135,6 +136,43 @@ void main() {
     expect(last()['next'], isEmpty);
     host.hear(ask('kstop'));
     expect(last()['now'], isNull);
+  });
+
+  group('Reyna numbers', () {
+    // Reyna 3416 is our 145; Reyna 52 is our 7; our 1450 has no Reyna number.
+    setUp(() => MachineNumbers.current = MachineNumbers.parse('name,Reyna\n3416,145\n52,7\n'));
+    tearDown(() => MachineNumbers.current = null);
+    TvKaraokeHost reyna({bool on = true}) => TvKaraokeHost(link: link, songs: () => songs, readBytes: (p) async => Uint8List.fromList(utf8.encode(p)), pauseMusic: () async => paused++, machine: on);
+    List<Object?> subs() => (link.sent.last.$2['cards'] as List).map((c) => (c as Map)['sub']).toList();
+
+    test('on: a number finds by the Reyna number, and the cards show it', () {
+      final h = reyna();
+      h.hear(ask('klist', {'q': '34'}));
+      expect(cards(), ['Bohemian Rhapsody']);
+      expect(subs(), ['3416  –  Queen']);
+      h.hear(ask('klist', {'q': ''}));
+      expect(subs(), ['—  –  Queen', '3416  –  Queen', '52  –  John Lennon']);
+    });
+
+    test('on: a number typed on the TV is a Reyna number; a tapped card is still ours', () async {
+      final h = reyna();
+      h.hear(ask('kreserve', {'id': '3416', 'typed': true}));
+      await Future<void>.delayed(Duration.zero);
+      expect(h.now?.number, 145);
+      h.hear(ask('kreserve', {'id': '7'}));
+      expect(h.waiting.map((s) => s.number), [7]);
+      h.hear(ask('kreserve', {'id': '145', 'typed': true}));
+      expect(h.waiting.length, 1, reason: 'no Reyna 145');
+    });
+
+    test('off: our numbers, even with a numbers file loaded', () async {
+      final h = reyna(on: false);
+      h.hear(ask('klist', {'q': '34'}));
+      expect(link.sent.last.$2['total'], 0);
+      h.hear(ask('kreserve', {'id': '145', 'typed': true}));
+      await Future<void>.delayed(Duration.zero);
+      expect(h.now?.number, 145);
+    });
   });
 
   test('asks that are not karaoke are left alone', () {

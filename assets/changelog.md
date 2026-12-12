@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.119 — Reyna numbers on the TV
+
+- **The TV's Karaoke tab follows *Type Reyna numbers*.** With that party setting on, each song shows its Reyna number (or — when it has none), typing a number finds songs by their Reyna number, and *Enter* on a typed number reserves that Reyna song. Songs picked from the list work as before. With the setting off, nothing changes.
+
 ## 1.0.118 — The queue comes back, the TV remote, and a lock for a phone party
 
 - **The party lock without a TV keeps the screen on:** when the phone or tablet *is* the party screen, locking leaves the lyrics in sight and only stops touches. Hold the lock button to unlock, as before. With a TV, the phone still goes black and dim.
