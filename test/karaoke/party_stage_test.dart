@@ -897,6 +897,10 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('pl-p1')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('pl-p1-shuffle')), findsOneWidget, reason: 'a tap asks in which order');
+    expect(res.items, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('pl-p1-az')));
     await settle(tester, rounds: 4);
     expect(rules.singerNow == 'Host' || res.items.isNotEmpty, isTrue, reason: 'the songs went into the queue (the first may already be playing)');
     await finish(tester);

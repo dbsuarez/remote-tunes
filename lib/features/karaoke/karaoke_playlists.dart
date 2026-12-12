@@ -3,9 +3,28 @@
 library;
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// The order a whole playlist goes into the queue in: as it is listed, shuffled, or A to Z by title.
+enum AddOrder { listed, shuffle, az }
+
+/// [songs] in [order] ([titleOf] gives the title to sort A to Z by).
+List<String> inAddOrder(List<String> songs, AddOrder order, String Function(String path) titleOf, [Random? random]) {
+  final out = [...songs];
+  switch (order) {
+    case AddOrder.listed:
+      break;
+    case AddOrder.shuffle:
+      out.shuffle(random);
+    case AddOrder.az:
+      final t = {for (final p in out) p: titleOf(p).toLowerCase()};
+      out.sort((a, b) => t[a]!.compareTo(t[b]!));
+  }
+  return out;
+}
 
 class KaraokePlaylist {
   const KaraokePlaylist({required this.id, required this.name, this.songs = const []});

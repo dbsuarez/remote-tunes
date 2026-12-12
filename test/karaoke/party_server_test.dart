@@ -363,6 +363,18 @@ void main() {
     expect((await call('haddlist?k=$k', body: {'id': friday.id})).$1, 409);
     expect((await call('haddlist?k=$k', body: {'id': 'gone'})).$1, 404);
     expect((await call('haddlist?k=nope', body: {'id': friday.id})).$1, 403);
+    // In which order: as listed (Waterloo, Dancing Queen) or A to Z by title.
+    await call('hclear?k=$k', body: const {});
+    await call('haddlist?k=$k', body: {'id': friday.id, 'order': 'az'});
+    expect(res.items, ['pack:000022', 'pack:000021']);
+    await call('hclear?k=$k', body: const {});
+    await call('haddlist?k=$k', body: {'id': friday.id, 'order': 'listed'});
+    expect(res.items, ['pack:000021', 'pack:000022']);
+    await call('hclear?k=$k', body: const {});
+    await call('haddlist?k=$k', body: {'id': friday.id, 'order': 'shuffle'});
+    expect(res.items.toSet(), {'pack:000021', 'pack:000022'});
+    await call('hclear?k=$k', body: const {});
+    await call('haddlist?k=$k', body: {'id': friday.id, 'order': 'az'}); // the queue as it was, for what comes next
 
     // The queue saved as a playlist on this phone, then got as a file for the host's own phone (each song with its name).
     expect((await call('hsavequeue?k=$k', body: {'name': ' '})).$1, 400);

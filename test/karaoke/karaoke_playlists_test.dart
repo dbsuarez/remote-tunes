@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +12,17 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     n = 0;
     lists = KaraokePlaylists(newId: () => 'p${++n}');
+  });
+
+  test('a whole playlist goes in as listed, shuffled, or A to Z by title', () {
+    const songs = ['/k/c.mid', '/k/a.mid', '/k/b.mid'];
+    final titles = {'/k/c.mid': 'charlie', '/k/a.mid': 'Alpha', '/k/b.mid': 'bravo'};
+    String titleOf(String p) => titles[p]!;
+    expect(inAddOrder(songs, AddOrder.listed, titleOf), songs);
+    expect(inAddOrder(songs, AddOrder.az, titleOf), ['/k/a.mid', '/k/b.mid', '/k/c.mid'], reason: 'capitals or not');
+    final mixed = inAddOrder(songs, AddOrder.shuffle, titleOf, Random(1));
+    expect(mixed.toSet(), songs.toSet());
+    expect(songs, ['/k/c.mid', '/k/a.mid', '/k/b.mid'], reason: 'the list itself is left as it was');
   });
 
   test('a playlist is made with songs in it (once each), renamed, and deleted', () async {

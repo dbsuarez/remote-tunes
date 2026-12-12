@@ -444,8 +444,11 @@ class PartyServer {
         if (list == null) return _json({'error': 'That playlist is gone.'}, 404);
         final host = rules?.hostName;
         var added = 0;
-        for (final path in list.songs) {
-          if (_songOf(path) != null && reservations.reserve(path, by: host) > 0) added++;
+        // As in the list, shuffled, or A to Z by title (the host page asks which).
+        final order = AddOrder.values.where((o) => o.name == body['order']).firstOrNull ?? AddOrder.listed;
+        final paths = inAddOrder([for (final p in list.songs) if (_songOf(p) != null) p], order, (p) => _songOf(p)?.title ?? p, _random);
+        for (final path in paths) {
+          if (reservations.reserve(path, by: host) > 0) added++;
         }
         if (added == 0) return _json({'error': 'Those songs are waiting already.'}, 409);
         if (host != null) rules?.addSinger(host);

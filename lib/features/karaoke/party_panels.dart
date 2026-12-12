@@ -2,6 +2,8 @@
 /// and the pages for the singers and the settings. Dark, with a pink accent, to sit beside the stage picture.
 library;
 
+import 'dart:math';
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
@@ -519,10 +521,12 @@ Future<void> showPartyPlaylists(
   required void Function(List<String> paths) onAdd,
   PartyShared? shared,
   Future<String> Function(SharedList list)? onTake,
+  Random? random,
 }) async {
   await playlists.load();
   if (!context.mounted) return;
   var said = '';
+  String? ordering;
   await showDialog<void>(
     context: context,
     builder: (ctx) => Theme(
@@ -546,18 +550,40 @@ Future<void> showPartyPlaylists(
                   ),
                 if (said.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(said, key: const Key('pl-said'), style: const TextStyle(color: partyPink))),
                 if (playlists.lists.isEmpty) const Text('No playlists yet. Save the waiting songs as one, or make one in the song list.', key: Key('pl-empty')),
-                for (final l in playlists.lists)
+                for (final l in playlists.lists) ...[
                   ListTile(
                     key: ValueKey('pl-${l.id}'),
                     leading: const Icon(Icons.queue_music_rounded),
                     title: Text(l.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${l.songs.length} song${l.songs.length == 1 ? '' : 's'}${l.songs.isEmpty ? '' : ' • ${labelOf(l.songs.first)}…'}'),
-                    trailing: const Icon(Icons.playlist_add_rounded),
-                    onTap: () {
-                      onAdd(l.songs);
-                      Navigator.pop(ctx);
-                    },
+                    trailing: Icon(ordering == l.id ? Icons.expand_less_rounded : Icons.playlist_add_rounded),
+                    // A tap asks in which order the songs go in.
+                    onTap: () => setState(() => ordering = ordering == l.id ? null : l.id),
                   ),
+                  if (ordering == l.id)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, bottom: 8),
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final (order, label, icon) in const [
+                            (AddOrder.listed, 'As listed', Icons.format_list_numbered_rounded),
+                            (AddOrder.shuffle, 'Shuffle', Icons.shuffle_rounded),
+                            (AddOrder.az, 'A–Z', Icons.sort_by_alpha_rounded),
+                          ])
+                            ActionChip(
+                              key: ValueKey('pl-${l.id}-${order.name}'),
+                              avatar: Icon(icon, size: 18),
+                              label: Text(label),
+                              onPressed: () {
+                                onAdd(inAddOrder(l.songs, order, labelOf, random));
+                                Navigator.pop(ctx);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
               ],
             ),
           ),

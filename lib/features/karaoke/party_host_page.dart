@@ -67,7 +67,7 @@ const partyHostPage = r'''<!DOCTYPE html>
   <section id="tLists" hidden>
     <h2>Playlists</h2>
     <div id="lists"></div>
-    <p class="sub" id="listsHelp">Add all puts a playlist in the queue. Save file keeps it on this phone (in Download): in this phone's karaoke, Playlists, Import playlists.</p>
+    <p class="sub" id="listsHelp">Add all puts a playlist in the queue: as listed, shuffled, or A–Z. Save file keeps it on this phone (in Download): in this phone's karaoke, Playlists, Import playlists.</p>
   </section>
 
   <section id="tBoard" hidden>
@@ -101,7 +101,10 @@ const partyHostPage = r'''<!DOCTYPE html>
     }).catch(function () { say('The main phone cannot be reached.'); });
   }
 
+  // The playlist whose Add all is asking for the order, and what was last drawn.
+  var ordering = null, last = null;
   function render(j) {
+    last = j;
     var now = $('now'); now.textContent = '';
     if (j.now) {
       now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : '')));
@@ -135,7 +138,19 @@ const partyHostPage = r'''<!DOCTYPE html>
       var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Add all'), f = el('button', 'ghost', 'Save file');
       t.appendChild(el('b', '', l.name)); t.appendChild(el('span', '', l.count + ' song' + (l.count === 1 ? '' : 's')));
       row.appendChild(t); row.appendChild(f); row.appendChild(b);
-      b.onclick = function () { act('haddlist', { id: l.id }); };
+      // Add all asks in which order: the buttons of the row give way to the choices (kept while the page is redrawn).
+      b.onclick = function () { ordering = l.id; render(last); };
+      if (ordering === l.id) {
+        row.textContent = '';
+        row.appendChild(t);
+        [['As listed', 'listed'], ['Shuffle', 'shuffle'], ['A–Z', 'az']].forEach(function (o) {
+          var c = el('button', o[1] === 'listed' ? '' : 'ghost', o[0]);
+          c.onclick = function () { ordering = null; act('haddlist', { id: l.id, order: o[1] }); };
+          row.appendChild(c);
+        });
+        var no = el('button', 'ghost', '✕'); no.title = 'Cancel'; no.onclick = function () { ordering = null; render(last); };
+        row.appendChild(no);
+      }
       f.onclick = function () { download(l.id); };
       lb.appendChild(row);
     });
