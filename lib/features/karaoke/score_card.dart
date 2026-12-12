@@ -11,9 +11,6 @@ import 'party_rules.dart';
 const _pink = Color(0xFFFF2D95);
 const _confettiColors = [Color(0xFFFF2D95), Color(0xFFFFC107), Color(0xFF29B6F6), Color(0xFF66BB6A), Color(0xFFAB47BC), Colors.white];
 
-/// Confetti starts at this score (NICE ONE and up).
-const confettiFrom = 70;
-
 class PartyScoreCard extends StatefulWidget {
   const PartyScoreCard({
     super.key,
@@ -27,7 +24,7 @@ class PartyScoreCard extends StatefulWidget {
     this.confettiAlways = false,
   });
 
-  /// How many pieces of confetti fall (0: none), for how long, and whether for every score (not only from [confettiFrom]).
+  /// How many pieces of confetti fall (0: none), for how long, and whether for every score (not only from [goodScoreFrom]).
   final int confetti;
   final Duration confettiFor;
   final bool confettiAlways;
@@ -81,7 +78,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
         final shown = (r.score * Curves.easeOutCubic.transform(count)).round();
         final done = count >= 1;
         // After the count, the confetti falls over the whole stage.
-        final rain = done && _pieces.isNotEmpty && (widget.confettiAlways || r.score >= confettiFrom) && !still ? ((t - _countShare) / (1 - _countShare)).clamp(0.0, 1.0) : -1.0;
+        final rain = done && _pieces.isNotEmpty && (widget.confettiAlways || r.score >= goodScoreFrom) && !still ? ((t - _countShare) / (1 - _countShare)).clamp(0.0, 1.0) : -1.0;
         return Stack(
           fit: StackFit.expand,
           children: [

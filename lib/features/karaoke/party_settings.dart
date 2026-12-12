@@ -401,7 +401,7 @@ class _SettingsState extends State<_Settings> {
               rules.speakAlways = v == 'always';
             }),
             _open('ks-score-sound', Icons.celebration_rounded, 'Score sound', _scoreLabel, _pickScoreSound),
-            _open('ks-cheer-sound', Icons.celebration_outlined, 'Cheer sound', 'After a score of 80 or more. $_cheerLabel', _pickCheerSound),
+            _open('ks-cheer-sound', Icons.celebration_outlined, 'Cheer sound', 'After a score of $goodScoreFrom or more, with the confetti. $_cheerLabel', _pickCheerSound),
           ],
       };
 

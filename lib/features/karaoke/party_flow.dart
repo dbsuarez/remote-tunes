@@ -775,7 +775,7 @@ class PartyFlow extends ChangeNotifier {
     if (result != null) _sound(_scoreSound ??= ScoreSound(), playScore);
     _cheerTimer?.cancel();
     // A good score is cheered once the number has counted up.
-    if (result != null && result.score >= 80) {
+    if (result != null && result.score >= goodScoreFrom) {
       _cheerTimer = Timer(cheerAfter, () => _sound(_cheerSound ??= ScoreSound(source: cheerSounds), playCheer));
     }
     _advance?.cancel();

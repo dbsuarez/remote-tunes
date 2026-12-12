@@ -61,6 +61,9 @@ class ScoreTier {
   final String line;
 }
 
+/// A good score (NICE ONE and up): confetti falls and the cheer plays.
+const goodScoreFrom = 70;
+
 /// PERFECT, AMAZING, GREAT JOB, NICE ONE, GOOD TRY, KEEP SINGING.
 ScoreTier tierOf(int score) {
   if (score >= 95) return const ScoreTier('PERFECT', 'A flawless performance');

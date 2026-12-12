@@ -894,7 +894,7 @@ void main() {
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
-    rules.vote('Ana', 92);
+    rules.vote('Ana', 72);
     engine
       ..done = true
       ..playing = false
@@ -902,7 +902,22 @@ void main() {
     await settle(tester, rounds: 3);
     expect(cheers, 0, reason: 'not yet: the number is still counting');
     await tester.pump(const Duration(milliseconds: 700));
-    expect(cheers, 1);
+    expect(cheers, 1, reason: 'from 70, as the confetti');
+    await finish(tester);
+  });
+
+  testWidgets('a score under 70 is not cheered', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 65);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(cheers, 0);
     await finish(tester);
   });
 

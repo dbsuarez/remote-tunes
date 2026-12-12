@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.126 — The cheer comes with the confetti
+
+- **The cheer plays from a score of 70**, the same as the confetti (it used to wait for 80). Put a sound in RemoteTunes/Applause and pick it in Karaoke settings > *Cheer sound*.
+
 ## 1.0.125 — Pixel letters for the words
 
 - **Two pixel fonts for the words:** *Pixel* (rounded, easy to read) and *Arcade* (blocky, like an old game). Pick one in Karaoke settings > *Lyrics font* (or the *Background* sheet on the stage), next to *Original* and any fonts of your own in RemoteTunes/Fonts.
