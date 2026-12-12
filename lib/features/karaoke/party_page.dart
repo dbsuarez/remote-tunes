@@ -245,7 +245,7 @@ const partyPage = r'''<!DOCTYPE html>
         sec.rows.forEach(function (r) {
           var row = el('div', 'row'), t = el('div', 't');
           if (sec.ranked) row.appendChild(el('span', 'place' + (r.n <= 3 ? ' p' + r.n : ''), String(r.n)));
-          else row.appendChild(el('span', 'num', pad(r.n)));
+          else row.appendChild(el('span', 'num', r.shown || pad(r.n)));
           t.appendChild(el('b', '', r.title)); t.appendChild(el('span', '', r.sub));
           row.appendChild(t);
           if (r.end) row.appendChild(el('span', 'end', r.end));
@@ -335,9 +335,9 @@ const partyPage = r'''<!DOCTYPE html>
       }
       paint();
       star.onclick = function () { toggleFav(s); paint(); say(favs()[favKey(s)] ? 'Added to favourites' : 'Taken out of favourites', true); };
-      t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.gone ? 'Not at this party' + (s.artist ? ' · ' + s.artist : '') : s.artist));
+      t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.gone ? 'Not at this party' + (s.artist ? ' · ' + s.artist : '') : s.artist + (s.alt && !s.shown ? (s.artist ? ' · ' : '') + s.alt : '')));
       if (s.video) { var pic = el('img'); pic.alt = ''; pic.loading = 'lazy'; pic.src = 'https://i.ytimg.com/vi/' + s.video + '/mqdefault.jpg'; row.appendChild(pic); }
-      else if (!s.gone) row.appendChild(el('span', 'num', pad(s.number)));
+      else if (!s.gone) row.appendChild(el('span', 'num', s.shown || pad(s.number)));
       row.appendChild(t); row.appendChild(star); if (!s.gone) row.appendChild(b);
       b.onclick = function () { reserve(s, b); };
       box.appendChild(row);
@@ -408,7 +408,7 @@ const partyPage = r'''<!DOCTYPE html>
   function toggleFav(s) {
     var f = favs();
     var k = favKey(s);
-    if (f[k]) delete f[k]; else f[k] = { number: s.number, video: s.video, title: s.title, artist: s.artist, at: Date.now(), times: 0, gone: s.gone, was: s.was };
+    if (f[k]) delete f[k]; else f[k] = { number: s.number, shown: s.shown, video: s.video, title: s.title, artist: s.artist, at: Date.now(), times: 0, gone: s.gone, was: s.was };
     putFavs(f); keepSaved();
   }
   // A saved song that is reserved counts one more, for the order "Most reserved".
@@ -474,9 +474,10 @@ const partyPage = r'''<!DOCTYPE html>
     return api('savedmatch', { token: token, songs: ask }).then(function (j) {
       if (!j.numbers || j.numbers.length !== list.length) return 0;
       var f = favs(), missing = 0, found = [];
-      list.forEach(function (s, i) { var k = favKey(s); if (f[k]) { found.push([f[k], j.numbers[i]]); delete f[k]; } });
+      list.forEach(function (s, i) { var k = favKey(s); if (f[k]) { found.push([f[k], j.numbers[i], j.shown && j.shown[i]]); delete f[k]; } });
       found.forEach(function (x) {
         var s = x[0], n = x[1];
+        if (x[2]) s.shown = x[2]; else delete s.shown;
         if (n) { s.number = n; delete s.gone; delete s.was; } else { s.was = s.number || s.was || 0; delete s.number; s.gone = true; missing++; }
         f[favKey(s)] = s;
       });

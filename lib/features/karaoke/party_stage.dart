@@ -37,6 +37,7 @@ import 'party_youtube_sheet.dart';
 import 'score_card.dart';
 import 'song_reports.dart';
 import 'voice_numbers.dart';
+import 'machine_numbers.dart';
 import 'soundfont_store.dart';
 import 'stage_backdrop.dart';
 
@@ -223,7 +224,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     String line(String path) {
       final s = _byPath[path];
       final by = _res.singerOf(path);
-      return '${s == null ? path.split(RegExp(r'[\\/]')).last : '${padNumber(s.number)}  –  ${s.title}'}${by == null ? '' : '  ($by)'}';
+      return '${s == null ? path.split(RegExp(r'[\\/]')).last : '${_num(s.number)}  –  ${s.title}'}${by == null ? '' : '  ($by)'}';
     }
 
     _tv.show(
@@ -577,8 +578,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   // ---- the keypad ----
 
-  PartySong? get _typed =>
-      _digits.value.isEmpty ? null : _byNumber[int.parse(_digits.value)];
+  PartySong? get _typed => _songTyped(_digits.value);
+
+  /// The song typed [digits] stand for: our number, or another machine's when the owner's setting says so.
+  PartySong? _songTyped(String digits) => digits.isEmpty
+      ? null
+      : _byNumber[ourNumberFor(int.parse(digits), machine: _rules.machineNumbers)];
+
+  /// A song's number as the stage shows it (the other machine's while the keypad takes its numbers).
+  String _num(int n) => shownNumber(n, machine: _rules.machineNumbers);
 
   VoiceNumbers? _voice;
 
@@ -1237,7 +1245,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           weight: FontWeight.w600,
         ),
         if (next != null) ...[
-          StrokedPart(padNumber(next.number), size: 22, color: partyPink),
+          StrokedPart(_num(next.number), size: 22, color: partyPink),
           const StrokedPart('  –  ', size: 22),
         ],
         StrokedPart(next?.title ?? reserved[at - 1], size: 22),
@@ -1255,7 +1263,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     key: const Key('party-now-title'),
     parts: [
       const StrokedPart('Now playing:  ', size: 15, weight: FontWeight.w600),
-      StrokedPart(padNumber(song.number), size: 22, color: partyPink),
+      StrokedPart(_num(song.number), size: 22, color: partyPink),
       const StrokedPart('  –  ', size: 22),
       StrokedPart(song.title, size: 22),
       if (song.artist.isNotEmpty) ...[
@@ -1268,7 +1276,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// The number being typed while a song plays: boxed in pink with the song's name and artist when there is such a song,
   /// plain yellow digits when there is not.
   Widget _selecting(String typed) {
-    final found = _byNumber[int.parse(typed)];
+    final found = _songTyped(typed);
     final digits = typed.padLeft(6, '0');
     if (found == null) {
       return PartyStroked(
@@ -1400,7 +1408,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     return ValueListenableBuilder<String>(
       valueListenable: _digits,
       builder: (_, digits, __) {
-        final song = digits.isEmpty ? null : _byNumber[int.parse(digits)];
+        final song = _songTyped(digits);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -29,6 +29,7 @@ import '../youtube_test.dart' show FakeYtPlayer;
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 import 'midi_file_test.dart' show smf;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
+import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 
 /// A server that does not open a port (the real one is tested over real sockets in party_server_test.dart).
 class _QuietServer extends PartyServer {
@@ -227,6 +228,23 @@ void main() {
     await tester.pump();
     expect(res.items, [songs[0].path]);
     expect(res.singerOf(songs[0].path), 'Host');
+    await finish(tester);
+  });
+
+  testWidgets('with the other machine\'s numbers on, its number finds our song and ours does not', (tester) async {
+    MachineNumbers.current = MachineNumbers.parse('name,Reyna\n3416,145\n');
+    addTearDown(() => MachineNumbers.current = null);
+    rules.machineNumbers = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '145');
+    expect(find.text('No song 145'), findsWidgets);
+    await tester.longPress(find.byKey(const Key('pk-del')));
+    await tester.pump();
+    await type(tester, '3416');
+    await tester.tap(find.byKey(const Key('pk-res')));
+    await settle(tester);
+    expect(rules.songNow, 'Hark the Herald');
     await finish(tester);
   });
 

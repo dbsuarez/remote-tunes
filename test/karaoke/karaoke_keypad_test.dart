@@ -189,4 +189,14 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   });
+
+  testWidgets('the keypad says whose numbers it takes', (tester) async {
+    Future<void> open(String? name) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: SongKeypad(reservations: KaraokeReservations(), onPlay: (_) {}, lookup: (_) => null, numbersName: name)),
+        ));
+    await open(null);
+    expect(find.text('Type a song number'), findsOneWidget);
+    await open('Reyna');
+    expect(find.text('Type a Reyna number'), findsOneWidget);
+  });
 }

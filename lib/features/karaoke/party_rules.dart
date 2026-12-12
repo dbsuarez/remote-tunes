@@ -131,6 +131,9 @@ class PartyRules extends ChangeNotifier {
   /// only the phone's, short enough to type, and the same at every party.
   bool askCode = false;
 
+  /// The keypads take another machine's numbers (a Platinum songbook's, from `machine-numbers.csv`) instead of ours.
+  bool machineNumbers = false;
+
   /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
   int hideButtons = 5;
 
@@ -408,6 +411,7 @@ class PartyRules extends ChangeNotifier {
       keepSaved = p.getBool('${_prefix}keepSaved') ?? keepSaved;
       shareLists = p.getBool('${_prefix}shareLists') ?? shareLists;
       askCode = p.getBool('${_prefix}askCode') ?? askCode;
+      machineNumbers = p.getBool('${_prefix}machineNumbers') ?? machineNumbers;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
@@ -460,6 +464,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}keepSaved', keepSaved);
       await p.setBool('${_prefix}shareLists', shareLists);
       await p.setBool('${_prefix}askCode', askCode);
+      await p.setBool('${_prefix}machineNumbers', machineNumbers);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);

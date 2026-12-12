@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.116 — Platinum Reyna numbers
+
+- **Type the numbers from a Platinum songbook.** With a `machine-numbers.csv` beside the song pack in `RemoteTunes/DATA`, Party settings → Sound has *Type Reyna numbers*. When it is on, the keypad of the party screen and the Karaoke keypad take Reyna numbers, and the stage shows a song's Reyna number. Songs that have no Reyna number are found by searching.
+- **The guests' page follows it too:** with the switch on, guests see the Reyna number where our number was, in the search, the songbook, the Overview and their saved songs. Songs without a Reyna number keep ours and are found by their title.
+- **The Reyna number shows with a song** in the song list, and searching for it finds the song.
+
 ## 1.0.115 — More for the guests, and playlists to take along
 
 - **The guests' Overview** now also has *Try one of these* (tap + to reserve), *Most sung*, *Top scores* and *Recently played*, and a QR code with the address so a guest can bring a friend. It shows the same pages as the party screen between songs (Party settings).

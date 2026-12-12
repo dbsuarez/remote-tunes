@@ -15,6 +15,7 @@ import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
 import 'score_sound.dart';
 import 'backdrop_picker.dart';
+import 'machine_numbers.dart';
 import 'party_youtube_sheet.dart';
 import 'stage_backdrop.dart';
 
@@ -381,6 +382,8 @@ class _SettingsState extends State<_Settings> {
             if (_tvBgv) _own('ks-tv-bgv-send', 'Send the videos to the TV', 'Off: the TV plays each video from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
           ],
         SettingsTab.sound => [
+            if (MachineNumbers.current case final m?)
+              _toggle('ps-machine-numbers', 'Type ${m.name} numbers', 'The keypads take the ${m.name} numbers guests know from a Platinum songbook, not ours. Songs that have no ${m.name} number are found by searching.', rules.machineNumbers, (v) => rules.machineNumbers = v),
             if (widget.onSounds != null) _open('ks-sounds', Icons.piano_rounded, 'Sounds', 'The sound font the songs are played with.', widget.onSounds!),
             _chips('ps-speak', 'Keypad voice', 'Says each number as you type it. "When idle" stays quiet while a song plays or waits.', !rules.speakNumbers ? 'off' : (rules.speakAlways ? 'always' : 'idle'), const [('idle', 'idle', 'When idle'), ('always', 'always', 'Always'), ('off', 'off', 'Off')], (v) {
               rules.speakNumbers = v != 'off';

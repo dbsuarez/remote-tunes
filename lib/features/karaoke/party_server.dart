@@ -26,6 +26,7 @@ import 'party_shared.dart';
 import 'party_suggest.dart' show IdleKind, IdlePage;
 import 'party_youtube.dart';
 import '../youtube/youtube_search.dart' show YtProblem;
+import 'machine_numbers.dart';
 
 /// A song a guest can ask for.
 class PartySong {
@@ -447,7 +448,7 @@ class PartyServer {
   Response _songs(String words) {
     final found = search(words, 40);
     return _json({
-      'songs': [for (final s in found) {'number': s.number, 'title': s.title, 'artist': s.artist}],
+      'songs': [for (final s in found) _songJson(s)],
     });
   }
 
@@ -456,7 +457,7 @@ class PartyServer {
     if (book == null) return _json({'songs': const [], 'total': 0, 'pages': 1, 'letters': const []});
     final r = book.browse(by: q['by'] ?? 'title', letter: q['letter'] ?? '', page: int.tryParse(q['page'] ?? '') ?? 0);
     return _json({
-      'songs': [for (final s in r.songs) {'number': s.number, 'title': s.title, 'artist': s.artist}],
+      'songs': [for (final s in r.songs) _songJson(s)],
       'total': r.total,
       'pages': r.pages,
       'letters': r.letters,
@@ -544,7 +545,9 @@ class PartyServer {
             'kind': kind.name,
             'heading': kind.label,
             'ranked': page.ranked,
-            'rows': [for (final r in page.rows) {'n': r.n, 'title': r.title, 'sub': r.sub, 'end': r.end}],
+            'rows': [
+              for (final r in page.rows) {'n': r.n, 'title': r.title, 'sub': r.sub, 'end': r.end, if (!page.ranked && _shown(r.n) != null) 'shown': _shown(r.n)},
+            ],
           },
     ];
     final invite = overview != null && (rules?.idlePages.contains(IdleKind.join) ?? true);
@@ -565,6 +568,22 @@ class PartyServer {
 
   /// The YouTube songs, when guests may add them.
   PartyYoutube? get _yt => rules == null || rules!.youtube ? youtube : null;
+
+  /// A song for the guests' page; `alt` is another machine's number for it ("Reyna 28419") when there is one.
+  Map<String, Object?> _songJson(PartySong s) => {
+        'number': s.number,
+        'title': s.title,
+        'artist': s.artist,
+        if (MachineNumbers.current?.labelOf(s.number) case final alt?) 'alt': alt,
+        if (_shown(s.number) case final shown?) 'shown': shown,
+      };
+
+  /// The number guests see for our song [n] while the keypads take another machine's numbers (null: ours, as it is).
+  String? _shown(int n) {
+    if (n <= 0 || !(rules?.machineNumbers ?? false)) return null;
+    final t = MachineNumbers.current?.theirsOf(n) ?? const <int>[];
+    return t.isEmpty ? null : '${t.first}';
+  }
 
   Map<String, Object?> _ytJson(PartySong s) => {'video': ytIdOf(s.path), 'title': s.title, 'artist': s.artist};
 
@@ -637,7 +656,8 @@ class PartyServer {
   /// The numbers here of the songs a guest saved, in their order (0: not at this host).
   Response _savedMatch(Map<String, dynamic> body) {
     if (_guests[body['token']] == null) return _json({'error': 'Join first.'}, 401);
-    return _json({'numbers': saved.numbersOf(PartySaved.clean(body['songs']))});
+    final numbers = saved.numbersOf(PartySaved.clean(body['songs']));
+    return _json({'numbers': numbers, 'shown': [for (final n in numbers) _shown(n)]});
   }
 
   bool get _keepsSaved => rules?.keepSaved ?? true;
@@ -681,7 +701,7 @@ class PartyServer {
         if (s['video'] != null)
           {'video': s['video'], 'title': s['title'], 'artist': s['artist']}
         else if (byNumber(numbers[i]) case final here?)
-          {'number': here.number, 'title': here.title, 'artist': here.artist},
+          {'number': here.number, 'title': here.title, 'artist': here.artist, if (_shown(here.number) case final shown?) 'shown': shown},
     ];
     if (songs.isEmpty) return _json({'error': 'None of those songs are at this party.'}, 409);
     final id = List.generate(10, (_) => _random.nextInt(36).toRadixString(36)).join();

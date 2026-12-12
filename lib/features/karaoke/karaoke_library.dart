@@ -39,6 +39,7 @@ import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_playlist_file.dart';
 import '../backup/backup_screen.dart' show writeNewFile;
+import 'machine_numbers.dart';
 import 'song_pack.dart';
 import 'soundfont_store.dart';
 
@@ -59,7 +60,9 @@ String songNameOf(String path) {
 String songSubtitleOf(String path) {
   if (isPackPath(path)) {
     final s = SongPack.current?.byPath(path);
-    return s == null ? '' : '${s.number.toString().padLeft(6, '0')}${s.artist.isEmpty ? '' : ' · ${s.artist}'}';
+    if (s == null) return '';
+    final other = MachineNumbers.current?.labelOf(s.number);
+    return '${s.number.toString().padLeft(6, '0')}${s.artist.isEmpty ? '' : ' · ${s.artist}'}${other == null ? '' : ' · $other'}';
   }
   final own = customNumberOf(path);
   if (own != null) return '${own.toString().padLeft(6, '0')} · My songs';
@@ -246,7 +249,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     final pack = SongPack.current;
     if (pack != null) {
       for (final s in pack.songs) {
-        if (match('${s.title} ${s.artist} ${s.number}'.toLowerCase())) {
+        if (match('${s.title} ${s.artist} ${s.number} ${MachineNumbers.current?.labelOf(s.number) ?? ''}'.toLowerCase())) {
           found.add(PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path));
           if (found.length >= limit) return found;
         }
@@ -334,6 +337,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       final small = await openPacksIn(Directory(widget.packsFolder), problems: problems);
       if (small.isNotEmpty) pack = SongPack.merge([if (pack != null) ('the song pack', pack), ...small], clashes: clashes);
       SongPack.current = pack;
+      MachineNumbers.current = await MachineNumbers.load('${widget.dataFolder}/$machineNumbersName');
       final intake = await sortMyKarMid(Directory(widget.customFolder), pack: pack);
       _custom = {for (final f in intake.songs) customNumberOf(f)!: f};
       KaraokeShelf.custom = [for (final e in _custom.entries) PartySong(number: e.key, title: songNameOf(e.value), artist: '', path: e.value)];
@@ -372,7 +376,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   bool _openedFile = false;
 
   /// The song a number on the keypad stands for: the pack's numbers, and the numbers given in MyKarMid.
-  KeypadSong? _byNumber(int n) {
+  KeypadSong? _byNumber(int typed) {
+    final n = ourNumberFor(typed, machine: _rules.machineNumbers);
     final s = SongPack.current?.byNumber(n);
     if (s != null) return KeypadSong(s.path, s.title, s.artist);
     final own = _custom[n];
@@ -519,7 +524,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                   ),
                 ),
                 if (_tab == 2)
-                  Expanded(child: SongKeypad(reservations: _reservations, onPlay: (path) => _open(path), lookup: _byNumber))
+                  Expanded(child: SongKeypad(reservations: _reservations, onPlay: (path) => _open(path), lookup: _byNumber, numbersName: _rules.machineNumbers ? MachineNumbers.current?.name : null))
                 else if (_tab == 1)
                   Expanded(child: _playlistsTab(theme))
                 else ...[

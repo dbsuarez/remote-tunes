@@ -15,7 +15,10 @@ class KeypadSong {
 }
 
 class SongKeypad extends StatefulWidget {
-  const SongKeypad({super.key, required this.reservations, required this.onPlay, required this.lookup});
+  const SongKeypad({super.key, required this.reservations, required this.onPlay, required this.lookup, this.numbersName});
+
+  /// The machine whose numbers are typed ("Reyna"); null: ours.
+  final String? numbersName;
 
   final KaraokeReservations reservations;
 
@@ -123,7 +126,7 @@ class _SongKeypadState extends State<SongKeypad> {
                   height: 56,
                   child: Center(
                     child: _digits.isEmpty
-                        ? Text('Type a song number', style: theme.textTheme.bodyMedium)
+                        ? Text(widget.numbersName == null ? 'Type a song number' : 'Type a ${widget.numbersName} number', key: const Key('kp-hint'), style: theme.textTheme.bodyMedium)
                         : song == null
                             ? Text('No song $_digits', key: const Key('kp-none'), style: TextStyle(color: scheme.error))
                             : Column(

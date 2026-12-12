@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'direct_connect.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
+import 'machine_numbers.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_settings.dart';
@@ -139,7 +140,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
   void _refilter() {
     final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     final all = _inOrder(_sort);
-    _shown = words.isEmpty ? all : [for (final s in all) if (words.every('${s.title} ${s.artist} ${padNumber(s.number)} ${s.number}'.toLowerCase().contains)) s];
+    _shown = words.isEmpty ? all : [for (final s in all) if (words.every('${s.title} ${s.artist} ${padNumber(s.number)} ${s.number} ${MachineNumbers.current?.labelOf(s.number) ?? ''}'.toLowerCase().contains)) s];
   }
 
   Future<void> _askName() async {
