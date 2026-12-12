@@ -32,6 +32,8 @@ import 'midi_file_test.dart' show smf;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_lock.dart';
+import 'package:remote_tunes/features/karaoke/camera_backdrop.dart';
+import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 
 /// A server that does not open a port (the real one is tested over real sockets in party_server_test.dart).
 class _QuietServer extends PartyServer {
@@ -1328,6 +1330,34 @@ void main() {
     await tester.tap(find.byKey(ValueKey('bgv-list-${videos.indexOf(first!)}')));
     await settle(tester, rounds: 6);
     expect(behind(), first);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('the camera behind the words: the videos do not take turns over it, and the flip button turns it around', (tester) async {
+    final was = CameraBackdrop.cameras;
+    CameraBackdrop.cameras = () async => [];
+    addTearDown(() => CameraBackdrop.cameras = was);
+    videos = ['/bgv/a.mp4', '/bgv/b.mp4'];
+    rules.bgvRotate = true;
+    await open(tester);
+    final stage = tester.state(find.byType(PartyStageScreen)) as dynamic;
+    expect(find.byKey(const Key('party-camera-flip')), findsNothing, reason: 'only with the camera');
+    stage.changeBackdrop(const StageBackdrop(kind: BackdropKind.camera, path: 'front'));
+    await settle(tester, rounds: 3);
+    await openKeypad(tester);
+    await singFirst(tester);
+    expect((stage.backdrop.kind, stage.backdrop.path), (BackdropKind.camera, 'front'), reason: 'a new song keeps the camera');
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 3);
+    await tester.tapAt(const Offset(500, 300)); // the keypad closes: the buttons at the top come back
+    await settle(tester, rounds: 3);
+    await tester.tap(find.byKey(const Key('party-camera-flip')));
+    await settle(tester, rounds: 3);
+    expect(stage.backdrop.path, 'back');
+    await tester.tap(find.byKey(const Key('party-camera-flip')));
+    await settle(tester, rounds: 3);
+    expect(stage.backdrop.path, 'front');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 6));
   });

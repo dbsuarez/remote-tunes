@@ -211,7 +211,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         _chrome = true;
         _armHide();
       case PartyMoment.opened:
-        if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue)) _rotateBgv();
+        if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue) && !_camera) _rotateBgv();
         _bgvDue = false;
       case PartyMoment.singing:
         _startInfo();
@@ -484,6 +484,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         Duration(seconds: now.$2),
         (_) {
           // With nothing playing the picture changes at once; during a song it waits.
+          if (_camera) return;
           if (_flow.song == null) {
             _rotateBgv();
           } else {
@@ -521,7 +522,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     await backdropLoaded;
     await _rules.load();
     await StageBackdrop.loadBgvChoice();
-    if (!mounted || !_rules.bgvRotate) return;
+    if (!mounted || !_rules.bgvRotate || _camera) return;
     String? last;
     try {
       last = (await SharedPreferences.getInstance()).getString(_lastBgvKey);
@@ -541,6 +542,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     setState(
       () => backdrop = backdrop.copyWith(kind: BackdropKind.video, path: next),
     );
+  }
+
+  /// The camera is behind the words: the videos do not take turns over it (the BGV button still changes to a video).
+  bool get _camera => backdrop.kind == BackdropKind.camera;
+
+  void _flipCamera() {
+    _poke();
+    changeBackdrop(backdrop.copyWith(path: backdrop.path == 'back' ? 'front' : 'back'));
   }
 
   /// Another video now (the owner asked: during a song too).
@@ -1135,6 +1144,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           if (!_left && _side == _Side.none) ...[
             _round(k: const Key('party-bgv'), icon: Icons.wallpaper_rounded, onTap: _nextBgv, onLongPress: _pickBgv),
             const SizedBox(width: 8),
+            // With the camera behind the words: front to back and back again.
+            if (backdrop.kind == BackdropKind.camera) ...[
+              _round(k: const Key('party-camera-flip'), icon: Icons.flip_camera_android_rounded, onTap: _flipCamera),
+              const SizedBox(width: 8),
+            ],
           ],
           _invitePill(),
         ],

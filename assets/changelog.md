@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.120 — The camera behind the words
+
+- **The phone's camera as the background:** *Behind the words* (BGV on the party keypad, or the background button on the full-screen lyrics) has **Front camera** and **Back camera**. Front: the singer sees themself as they sing. Back: the room and the crowd. On the party stage a flip button beside the BGV button turns it around. The background videos don't take turns over the camera. It's only on the phone or tablet (a TV keeps its own background). No sound is taken, and the camera is let go when the app is left or the screen goes off.
+
 ## 1.0.119 — Reyna numbers on the TV
 
 - **The TV's Karaoke tab follows *Type Reyna numbers*.** With that party setting on, each song shows its Reyna number (or — when it has none), typing a number finds songs by their Reyna number, and *Enter* on a typed number reserves that Reyna song. Songs picked from the list work as before. With the setting off, nothing changes.

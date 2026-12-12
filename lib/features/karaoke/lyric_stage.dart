@@ -1105,6 +1105,8 @@ class _BackdropSheetState extends State<BackdropSheet> {
                       () => _use(_b.copyWith(kind: BackdropKind.asset, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0))),
                 tile('bd-bgp', 'BGP pictures…', Icons.photo_library_rounded, false, _pickBgp),
                 tile('bd-bgv', 'BGV videos…', Icons.video_library_rounded, false, _pickBgv),
+                tile('bd-camera-front', 'Front camera', Icons.camera_front_rounded, _b.kind == BackdropKind.camera && _b.path != 'back', () => _use(_b.copyWith(kind: BackdropKind.camera, path: 'front'))),
+                tile('bd-camera-back', 'Back camera', Icons.camera_rear_rounded, _b.kind == BackdropKind.camera && _b.path == 'back', () => _use(_b.copyWith(kind: BackdropKind.camera, path: 'back'))),
                 if (widget.pickFile != null) ...[
                   tile('bd-picture', _b.kind == BackdropKind.picture ? 'Other picture (change)' : 'Other picture…', Icons.photo_rounded, _b.kind == BackdropKind.picture, () async {
                     final path = await widget.pickFile!(StageBackdrop.pictureExtensions, 'Choose a picture');

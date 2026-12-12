@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/backdrop_fit.dart';
+import 'package:remote_tunes/features/karaoke/camera_backdrop.dart';
 import 'package:remote_tunes/features/karaoke/lyric_look.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
@@ -413,6 +414,34 @@ void main() {
     expect(StageBackdrop.fromJson({'k': 'video'}).kind, BackdropKind.aurora, reason: 'a video with no file');
     expect(StageBackdrop.fromJson('nonsense').kind, BackdropKind.aurora);
     expect(StageBackdrop.fromJson({'k': 'plain', 'd': 5}).dim, 0.9);
+  });
+
+  test('the camera is remembered, front or back (front when it is not said)', () {
+    final back = StageBackdrop.fromJson(const StageBackdrop(kind: BackdropKind.camera, path: 'back', dim: 0.3).toJson());
+    expect((back.kind, back.path, back.dim), (BackdropKind.camera, 'back', 0.3));
+    expect(StageBackdrop.fromJson({'k': 'camera'}).path, 'front');
+    expect(StageBackdrop.fromJson({'k': 'camera', 'p': 'sideways'}).path, 'front');
+    expect(const StageBackdrop(kind: BackdropKind.camera, path: 'front').hasMedia, isFalse, reason: 'nothing to fit and move');
+  });
+
+  testWidgets('the sheet puts the camera behind the words; with no camera the moving colours show', (tester) async {
+    final was = CameraBackdrop.cameras;
+    CameraBackdrop.cameras = () async => [];
+    addTearDown(() => CameraBackdrop.cameras = was);
+    await open(tester, size: const Size(900, 1100));
+    await tester.tap(find.byKey(const Key('stage-tap')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('stage-backdrop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bd-camera-back')));
+    await tester.tap(find.byKey(const Key('bd-done')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((backdrop.kind, backdrop.path), (BackdropKind.camera, 'back'));
+    final cam = tester.widget<CameraBackdrop>(find.byType(CameraBackdrop));
+    expect(cam.front, isFalse);
+    expect(find.descendant(of: find.byType(CameraBackdrop), matching: find.byType(AnimatedBuilder)), findsWidgets, reason: 'the colours while there is no camera');
   });
 
   testWidgets('a song with no words says so', (tester) async {

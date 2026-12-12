@@ -12,7 +12,10 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 
-enum BackdropKind { aurora, plain, asset, picture, video }
+import 'camera_backdrop.dart';
+
+/// `camera`: the live picture of the phone's camera, `path` 'front' or 'back'.
+enum BackdropKind { aurora, plain, asset, picture, video, camera }
 
 /// How the words are laid out: the whole song as a column that scrolls up (the whole screen is dimmed), or like a karaoke
 /// screen: two lines at the bottom, with only a band behind them dimmed, so a picture or video can be watched.
@@ -117,6 +120,8 @@ class StageBackdrop {
     final zoom = number(j['z'], 1, zoomRange.min, zoomRange.max);
     final dx = number(j['x'], 0, -moveMost, moveMost);
     final dy = number(j['y'], 0, -moveMost, moveMost);
+    // The camera is the front one unless 'back' was kept.
+    if (kind == BackdropKind.camera) return StageBackdrop(kind: kind, path: path == 'back' ? 'back' : 'front', dim: dim, layout: layout, effect: effect, holdMs: holdMs);
     // A picture or video needs its file.
     if ((kind == BackdropKind.picture || kind == BackdropKind.video || kind == BackdropKind.asset) && path == null) {
       return StageBackdrop(dim: dim, layout: layout, effect: effect, holdMs: holdMs);
@@ -327,6 +332,7 @@ class StageBackdropView extends StatelessWidget {
       BackdropKind.asset => Image.asset(backdrop.path!, fit: fit, errorBuilder: (_, __, ___) => const _Aurora()),
       BackdropKind.picture => Image.file(File(backdrop.path!), fit: fit, errorBuilder: (_, __, ___) => const _Aurora()),
       BackdropKind.video => _LoopingVideo(key: ValueKey(backdrop.path), path: backdrop.path!, fit: fit),
+      BackdropKind.camera => CameraBackdrop(front: backdrop.path != 'back', fallback: const _Aurora()),
     };
     // A picture or video can be zoomed and moved (the moving colours and the dark screen have nothing to place).
     final Widget below = !backdrop.hasMedia || backdrop.isPlaced
