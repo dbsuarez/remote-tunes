@@ -46,7 +46,7 @@ class _PartyInviteSheetState extends State<PartyInviteSheet> {
                 const SizedBox(height: 12),
                 JoinCodes(server: widget.server, size: 220),
                 const SizedBox(height: 12),
-                Text(widget.server.room, key: const Key('party-room'), style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 4, color: theme.colorScheme.primary)),
+                JoinWord(server: widget.server, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 4, color: theme.colorScheme.primary)),
                 const SizedBox(height: 8),
                 ValueListenableBuilder<int>(
                   valueListenable: widget.server.guestCount,

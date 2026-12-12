@@ -82,6 +82,15 @@ const partyPage = r'''<!DOCTYPE html>
   .pager button:disabled { opacity:.35; }
   .alert { margin-top:10px; padding:12px 14px; border-radius:12px; background:#5c1f1f; color:#ffe1dc; font-size:15px; font-weight:700; }
   .alert.wait { background:#4a3a12; color:#ffe9b0; }
+  #extras .end { color:var(--dim); font-size:13px; flex:none; }
+  #extras .place { width:26px; text-align:center; font-weight:700; color:var(--dim); flex:none; }
+  #extras .place.p1 { color:#ffd54f; } #extras .place.p2 { color:#cfd8dc; } #extras .place.p3 { color:#ffab73; }
+  #qr { width:210px; max-width:70%; margin:10px auto; }
+  #qr svg { display:block; width:100%; height:auto; border-radius:10px; }
+  #joinurl { word-break:break-all; text-align:center; }
+  #invite p { text-align:center; }
+  .favbtns { display:flex; gap:8px; }
+  #older .row .t span { white-space:normal; }
   h2 { font-size:14px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); margin:18px 0 4px; }
 </style>
 </head>
@@ -96,6 +105,7 @@ const partyPage = r'''<!DOCTYPE html>
   </section>
   <section id="app" hidden>
    <div id="overview" hidden>
+    <div class="favbar" id="mebar"><span class="sub">Singing as <b id="mename"></b></span><button class="ghost" id="rename">Change name</button></div>
     <div class="now"><div id="now"></div>
       <div id="mine" hidden><button class="ghost" id="stop">Stop my turn</button>
         <div id="stopask" hidden><small>The next song will play. There is no score for this one.</small><button id="stopyes">Yes, stop</button> <button class="ghost" id="stopno">Keep singing</button></div>
@@ -112,6 +122,8 @@ const partyPage = r'''<!DOCTYPE html>
     <div class="now" id="last" hidden></div>
     <h2>Coming up</h2>
     <div id="queue"></div>
+    <div id="extras"></div>
+    <div class="now" id="invite" hidden><small>Bring a friend: they scan this, on the same Wi-Fi</small><div id="qr"></div><p class="sub" id="joinurl"></p><p><button id="sharelink" hidden>Share the link</button> <button class="ghost" id="copylink">Copy the link</button></p></div>
    </div>
    <div id="songs">
     <div class="now" id="welcome" hidden><b id="welcometext"></b><p class="sub" id="welcomelist"></p><button id="welcomeyes">Add them</button> <button class="ghost" id="welcomeno">Not mine</button></div>
@@ -132,8 +144,9 @@ const partyPage = r'''<!DOCTYPE html>
     <div id="bookrows" hidden></div>
     <div id="favbox" hidden>
       <div class="tabs" id="favtabs" hidden><button id="favmine" class="on">Mine</button><button id="favshared">Shared</button></div>
-      <div class="favbar" id="favbar"><span class="sub" id="favcount"></span><button class="ghost" id="favsort" aria-haspopup="menu" aria-expanded="false"></button><div class="menu" id="favmenu" role="menu" hidden></div></div>
+      <div class="favbar" id="favbar"><span class="sub" id="favcount"></span><span class="favbtns"><button class="ghost" id="favsort" aria-haspopup="menu" aria-expanded="false"></button><button class="ghost" id="favmore" aria-haspopup="menu" aria-expanded="false">Share ⋮</button></span><div class="menu" id="favmenu" role="menu" hidden></div><div class="menu" id="moremenu" role="menu" hidden></div></div>
       <div class="now" id="share" hidden><b>Share my list</b><p class="sub" id="sharetext"></p><input id="sharename" maxlength="40" placeholder="A name for the list"><p><button id="shareall">Share with everyone</button> <button class="ghost" id="sharehost">Give to the host</button> <button class="ghost" id="shareclose">Close</button></p></div>
+      <div class="now" id="older" hidden><b>Your lists the host keeps</b><p class="sub">Saved songs of yours from other days (the host keeps them under your name).</p><div id="olderrows"></div><button class="ghost" id="olderclose">Close</button></div>
       <div class="now" id="carry" hidden><small id="carrytext"></small><textarea id="carrybox" rows="6"></textarea><button id="carrygo"></button> <button class="ghost" id="carryclose">Close</button></div>
       <div id="favrows"></div>
       <div id="sharedrows" hidden></div>
@@ -151,7 +164,13 @@ const partyPage = r'''<!DOCTYPE html>
 <script>
 (function () {
   var room = new URLSearchParams(location.search).get('r') || '';
-  var token = localStorage.getItem('party-token-' + room) || '';
+  // The guest's pass, kept in this browser. Without a party code it is the same at every party; a pass kept under a code
+  // (from before the code was turned off) is tried too, so the guest goes on under the same name.
+  var tokenKey = room ? 'party-token-' + room : 'party-token';
+  var token = localStorage.getItem(tokenKey) || '';
+  var oldTokens = [];
+  if (!room) { try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('party-token-') === 0 && localStorage.getItem(k)) oldTokens.push(k); } } catch (e) {} }
+  function keepToken(t) { token = t; try { localStorage.setItem(tokenKey, t); } catch (e) {} }
   var $ = function (id) { return document.getElementById(id); };
   function api(path, body) {
     var url = '/api/' + path + (path.indexOf('?') < 0 ? '?' : '&') + 'r=' + encodeURIComponent(room);
@@ -201,7 +220,53 @@ const partyPage = r'''<!DOCTYPE html>
     window.scrollTo(0, same ? 0 : places[which]);
     try { sessionStorage.setItem('party-half', which); } catch (e) {}
   }
-  $('nav-overview').onclick = function () { half('overview'); };
+  $('nav-overview').onclick = function () { half('overview'); extras(false); };
+  // Another name (one that was theirs at another address is free again once that page is gone).
+  $('rename').onclick = function () {
+    var name = (window.prompt('Your name', who) || '').trim();
+    if (!name || name === who) return;
+    api('rename', { token: token, name: name }).then(function (j) {
+      if (!j.ok) return say(j.error || 'Could not change it.');
+      who = j.name; $('mename').textContent = who; say('You are ' + who + ' now.', true); refresh();
+      // Saved songs kept under that name come back (when this phone has none yet).
+      if (!favList().length) { setSavedId(''); savedOn = false; startSaved(); }
+    }).catch(function () { say('The host cannot be reached. Try again.'); });
+  };
+  // Below the queue: songs to try, the most sung, the top scores, what was played lately, and the QR code to bring a friend.
+  var extrasAt = 0;
+  function extras(force) {
+    if (!token || (!force && Date.now() - extrasAt < 60000)) return;
+    extrasAt = Date.now();
+    api('overview?token=' + encodeURIComponent(token)).then(function (j) {
+      if (j.error) return;
+      var box = $('extras'); box.textContent = '';
+      (j.sections || []).forEach(function (sec) {
+        box.appendChild(el('h2', '', sec.heading));
+        sec.rows.forEach(function (r) {
+          var row = el('div', 'row'), t = el('div', 't');
+          if (sec.ranked) row.appendChild(el('span', 'place' + (r.n <= 3 ? ' p' + r.n : ''), String(r.n)));
+          else row.appendChild(el('span', 'num', pad(r.n)));
+          t.appendChild(el('b', '', r.title)); t.appendChild(el('span', '', r.sub));
+          row.appendChild(t);
+          if (r.end) row.appendChild(el('span', 'end', r.end));
+          if (!sec.ranked && r.n > 0) { var b = el('button'); addLook(b, ''); b.onclick = function () { reserve({ number: r.n, title: r.title, artist: r.sub }, b); }; row.appendChild(b); }
+          box.appendChild(row);
+        });
+      });
+      $('invite').hidden = !j.join;
+      if (j.join) { $('qr').innerHTML = j.qr || ''; $('joinurl').textContent = j.join; invite = j.join; }
+    }).catch(function () {});
+  }
+  var invite = '';
+  $('sharelink').hidden = !navigator.share;
+  $('sharelink').onclick = function () { navigator.share({ title: document.title, text: 'Join the karaoke: pick your songs here', url: invite }).catch(function () {}); };
+  $('copylink').onclick = function () {
+    var box = el('textarea'); box.value = invite; box.readOnly = true; box.style.position = 'fixed'; box.style.opacity = '0'; document.body.appendChild(box);
+    box.select(); box.setSelectionRange(0, invite.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(box);
+    say(ok ? 'Copied. Paste it in a message to your friend.' : 'Hold the address above and choose Copy.', ok);
+  };
   $('nav-songs').onclick = function () { half('songs'); };
   try { half(sessionStorage.getItem('party-half') === 'overview' ? 'overview' : 'songs'); } catch (e) { half('songs'); }
 
@@ -211,7 +276,7 @@ const partyPage = r'''<!DOCTYPE html>
     var name = $('name').value.trim();
     if (!name) { $('joinmsg').textContent = 'Type your name first.'; return; }
     api('join', { name: name }).then(function (j) {
-      if (j.token) { token = j.token; localStorage.setItem('party-token-' + room, token); who = j.name; $('sub').textContent = 'Singing as ' + who; show(true); refresh(); }
+      if (j.token) { keepToken(j.token); who = j.name; $('sub').textContent = 'Singing as ' + who; show(true); refresh(); }
       else { $('joinmsg').textContent = j.error || 'Could not join.'; }
     }).catch(function () { $('joinmsg').textContent = 'The host cannot be reached.'; });
   };
@@ -331,7 +396,7 @@ const partyPage = r'''<!DOCTYPE html>
     $('tab-search').className = which === 'search' ? 'on' : ''; $('tab-book').className = which === 'book' ? 'on' : ''; $('tab-fav').className = which === 'fav' ? 'on' : '';
     $('searchbox').hidden = which !== 'search'; $('results').hidden = which !== 'search';
     $('bookbox').hidden = which !== 'book'; $('bookrows').hidden = which !== 'book'; $('pager').hidden = which !== 'book';
-    $('favbox').hidden = which !== 'fav'; favMenu(false); $('carry').hidden = true; $('share').hidden = true;
+    $('favbox').hidden = which !== 'fav'; favMenu(false); $('carry').hidden = true; $('share').hidden = true; $('older').hidden = true;
     $('tab-yt').className = which === 'yt' ? 'on' : ''; $('ytbox').hidden = which !== 'yt'; $('ytrows').hidden = which !== 'yt'; now_ = which;
     if (which === 'yt') ytTyped();
     if (which === 'book') leaf();
@@ -377,6 +442,8 @@ const partyPage = r'''<!DOCTYPE html>
       var more = (j.songs || []).filter(function (s) { return !favList().some(function (x) { return x.title === s.title && (x.artist || '') === (s.artist || ''); }); });
       function done(id) { setSavedId(id); $('welcome').hidden = true; matchFavs().then(keepSaved, function () {}); }
       if (!more.length) return done(j.id || newId());
+      // Only one list under this name and only one guest of it here: given back without a question.
+      if (j.sure) { addSongs(more); done(j.id); say('Your saved songs are back.', true); return; }
       $('welcometext').textContent = 'Are these your saved songs?';
       $('welcomelist').textContent = more.slice(0, 3).map(function (s) { return s.title; }).join(', ') + (more.length > 3 ? ' and ' + (more.length - 3) + ' more' : '');
       $('welcome').hidden = false;
@@ -442,7 +509,7 @@ const partyPage = r'''<!DOCTYPE html>
   $('shareclose').onclick = function () { $('share').hidden = true; };
   function favSide(shared) {
     $('favmine').className = shared ? '' : 'on'; $('favshared').className = shared ? 'on' : '';
-    $('favbar').hidden = shared; $('favrows').hidden = shared; $('sharedrows').hidden = !shared; $('carry').hidden = true; $('share').hidden = true;
+    $('favbar').hidden = shared; $('favrows').hidden = shared; $('sharedrows').hidden = !shared; $('carry').hidden = true; $('share').hidden = true; $('older').hidden = true;
     if (shared) sharedLists(); else showFavs();
   }
   $('favmine').onclick = function () { favSide(false); };
@@ -528,7 +595,7 @@ const partyPage = r'''<!DOCTYPE html>
   };
   var order = localStorage.getItem('party-favsort');
   if (!order || !Object.prototype.hasOwnProperty.call(orders, order)) order = 'title';
-  function favMenu(open) { $('favmenu').hidden = !open; $('favsort').setAttribute('aria-expanded', open); }
+  function favMenu(open) { $('favmenu').hidden = !open; $('favsort').setAttribute('aria-expanded', open); if (!open) { $('moremenu').hidden = true; $('favmore').setAttribute('aria-expanded', false); } }
   Object.keys(orders).forEach(function (k) {
     var b = el('button', '', orders[k][0]); b.setAttribute('role', 'menuitemradio'); b.id = 'sort-' + k;
     b.onclick = function () {
@@ -538,13 +605,42 @@ const partyPage = r'''<!DOCTYPE html>
     };
     $('favmenu').appendChild(b);
   });
-  $('favmenu').appendChild(el('hr'));
-  [['share', 'Share my list'], ['copy', 'Copy my songs'], ['add', 'Add copied songs']].forEach(function (x) {
+  [['share', 'Share my list'], ['copy', 'Copy my songs'], ['add', 'Add copied songs'], ['older', 'My lists the host keeps']].forEach(function (x) {
     var b = el('button', '', x[1]); b.setAttribute('role', 'menuitem'); b.id = 'carry-' + x[0];
-    b.onclick = function () { favMenu(false); $('carry').hidden = true; $('share').hidden = true; if (x[0] === 'share') shareOpen(); else carry(x[0]); };
-    $('favmenu').appendChild(b);
+    b.onclick = function () { favMenu(false); panels(); if (x[0] === 'share') shareOpen(); else if (x[0] === 'older') olderOpen(); else carry(x[0]); };
+    $('moremenu').appendChild(b);
   });
-  $('favsort').onclick = function () { favMenu($('favmenu').hidden); };
+  function panels() { $('carry').hidden = true; $('share').hidden = true; $('older').hidden = true; }
+  $('favsort').onclick = function () { var open = $('favmenu').hidden; favMenu(false); favMenu(open); };
+  $('favmore').onclick = function () { var open = $('moremenu').hidden; favMenu(false); $('moremenu').hidden = !open; $('favmore').setAttribute('aria-expanded', open); };
+  // The lists kept under this name on other days (each address the host had is a new start for this browser).
+  function olderOpen() {
+    $('older').hidden = false;
+    var box = $('olderrows'); box.textContent = ''; box.appendChild(el('p', 'sub', 'Looking…'));
+    api('savedlists', { token: token, id: savedId() }).then(function (j) {
+      box.textContent = '';
+      var lists = j.lists || [];
+      lists.forEach(function (l) {
+        var row = el('div', 'row'), t = el('div', 't'), n = l.songs.length;
+        t.appendChild(el('b', '', new Date(l.at).toLocaleDateString() + ' · ' + n + (n === 1 ? ' song' : ' songs') + (l.here ? ' (this phone)' : '')));
+        t.appendChild(el('span', '', l.songs.slice(0, 3).map(function (s) { return s.title; }).join(', ') + (n > 3 ? '…' : '')));
+        row.appendChild(t);
+        if (!l.here) {
+          var b = el('button', '', 'Add');
+          b.onclick = function () {
+            var added = addSongs(l.songs);
+            if (!added) return say('You have all of those already.', true);
+            keepSaved(); b.disabled = true; b.textContent = '✓';
+            matchFavs().then(function (missing) { say('Added ' + added + (added === 1 ? ' song.' : ' songs.') + (missing ? ' Not at this party: ' + missing + '.' : ''), true); }).catch(function () {});
+          };
+          row.appendChild(b);
+        }
+        box.appendChild(row);
+      });
+      if (!lists.length) box.appendChild(el('p', 'sub', j.error || 'The host keeps no lists under your name.'));
+    }).catch(function () { box.textContent = ''; say('The karaoke cannot be reached. Try again.'); });
+  }
+  $('olderclose').onclick = function () { $('older').hidden = true; };
   document.addEventListener('click', function (e) { if (!$('favbar').contains(e.target)) favMenu(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') favMenu(false); });
   function showFavs() {
@@ -559,7 +655,7 @@ const partyPage = r'''<!DOCTYPE html>
     $('favcount').textContent = list.length + (list.length === 1 ? ' song' : ' songs');
     $('carry-copy').hidden = !list.length; $('carry-share').hidden = !list.length || !sharing;
     songRows(box, list);
-    if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here. Songs from another party: tap the button above, then Add copied songs.'));
+    if (!list.length) box.appendChild(el('p', 'sub', 'Tap ☆ on a song to keep it here. Songs from another day or party: tap Share ⋮ above.'));
   }
   $('tab-yt').onclick = function () { mode('yt'); };
   $('tab-fav').onclick = function () { mode('fav'); };
@@ -629,9 +725,9 @@ const partyPage = r'''<!DOCTYPE html>
   function refresh() {
     if (!token) return;
     api('state?token=' + encodeURIComponent(token)).then(function (j) {
-      if (j.error) { if (j.status === 401) { token = ''; localStorage.removeItem('party-token-' + room); show(false); } return; }
+      if (j.error) { if (j.status === 401) { token = ''; localStorage.removeItem(tokenKey); show(false); } return; }
       if (j.party) { $('party').textContent = j.party; document.title = j.party; }
-      if (j.me) who = j.me;
+      if (j.me) { who = j.me; $('mename').textContent = who; }
       // What is sung is in the heading too, for those who are looking for songs.
       $('sub').textContent = j.now ? '♪ ' + j.now.title + (j.now.singer ? ' · ' + j.now.singer : '') : (who ? 'Singing as ' + who : '');
       var now = $('now'); now.textContent = '';
@@ -679,8 +775,20 @@ const partyPage = r'''<!DOCTYPE html>
     }).catch(function () {});
   }
 
-  if (token) { show(true); refresh(); } else show(false);
-  setInterval(refresh, 3000);
+  // A pass from before the code was turned off: the first the host still knows is taken (and the old ones are let go).
+  function tryOld() {
+    var k = oldTokens.shift();
+    if (!k) { if (token) { show(true); refresh(); } else show(false); return; }
+    var t = localStorage.getItem(k);
+    api('state?token=' + encodeURIComponent(t)).then(function (j) {
+      if (j.error) { if (j.status === 401) localStorage.removeItem(k); return tryOld(); }
+      keepToken(t); oldTokens.forEach(function (o) { localStorage.removeItem(o); }); localStorage.removeItem(k);
+      show(true); refresh();
+    }).catch(function () { tryOld(); });
+  }
+  if (oldTokens.length) tryOld(); else if (token) { show(true); refresh(); } else show(false);
+  setInterval(function () { refresh(); if (part === 'overview') extras(false); }, 3000);
+  if (part === 'overview') extras(true);
 })();
 </script>
 </body>

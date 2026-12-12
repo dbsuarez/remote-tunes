@@ -117,6 +117,31 @@ class PartySaved {
     } catch (_) {/* their own phone has it still */}
   }
 
+  /// All the lists kept, the longest not changed first (to take them to another phone).
+  Future<List<SavedList>> all() async => [...(await _load()).values];
+
+  /// Takes the lists of another phone. One that is here already keeps whichever is newer; when there are too many, those
+  /// longest not changed go. Gives how many were taken.
+  Future<int> addAll(Iterable<SavedList> more) async {
+    final lists = await _load();
+    var taken = 0;
+    for (final l in more) {
+      if (!RegExp(r'^[a-z0-9]{8,40}$').hasMatch(l.id) || l.name.trim().isEmpty) continue;
+      final songs = clean(l.songs);
+      final have = lists[l.id];
+      if (songs.isEmpty || (have != null && have.at >= l.at)) continue;
+      lists.remove(l.id);
+      lists[l.id] = (id: l.id, name: l.name.trim(), songs: songs, at: l.at);
+      taken++;
+    }
+    final sorted = lists.values.toList()..sort((a, b) => a.at.compareTo(b.at));
+    lists
+      ..clear()
+      ..addEntries([for (final l in sorted.skip(sorted.length > mostLists ? sorted.length - mostLists : 0)) MapEntry(l.id, l)]);
+    await _write(lists);
+    return taken;
+  }
+
   /// Forgets all the lists.
   Future<void> clear() async {
     _lists = {};
@@ -125,6 +150,10 @@ class PartySaved {
 
   /// The name without the number a second guest of that name gets.
   static String _base(String name) => name.toLowerCase().replaceFirst(RegExp(r' \d+$'), '');
+
+  /// All the lists kept under the name of a guest, the newest first.
+  Future<List<SavedList>> allOf(String name) async =>
+      [for (final l in (await _load()).values) if (_base(l.name) == _base(name)) l]..sort((a, b) => b.at.compareTo(a.at));
 
   /// The newest list kept under the name of a guest (null: none).
   Future<SavedList?> of(String name) async {

@@ -114,6 +114,30 @@ class DirectConnect extends ChangeNotifier {
 
 /// The code to scan and the address: of the page, or with Direct Connect first the network and then the page. [server] must be
 /// running.
+/// Under the QR code, big: the party code, or without one the address itself, to type or read out.
+class JoinWord extends StatelessWidget {
+  const JoinWord({super.key, required this.server, required this.style});
+
+  final PartyServer server;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (server.askCode) return Text(server.room, key: const Key('party-room'), style: style);
+    return FutureBuilder<List<String>>(
+      future: server.urls(),
+      builder: (context, snap) {
+        final first = snap.data?.firstOrNull;
+        if (first == null) return const SizedBox.shrink();
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(first.replaceFirst(RegExp(r'^https?://'), '').replaceFirst(RegExp(r'/$'), ''), key: const Key('party-room'), style: style?.copyWith(letterSpacing: 1)),
+        );
+      },
+    );
+  }
+}
+
 class JoinCodes extends StatefulWidget {
   const JoinCodes({super.key, required this.server, this.size = 170});
 
@@ -179,7 +203,7 @@ class _JoinCodesState extends State<JoinCodes> {
         ],
       );
     }
-    final url = 'http://${net.ip}:${widget.server.port}/?r=${widget.server.room}';
+    final url = 'http://${net.ip}:${widget.server.port}${widget.server.joinPath}';
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

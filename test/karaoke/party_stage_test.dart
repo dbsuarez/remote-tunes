@@ -1039,7 +1039,9 @@ void main() {
     await settle(tester, rounds: 4);
     expect(find.text('JOIN KARAOKE'), findsOneWidget);
     expect(find.byKey(const Key('party-qr')), findsOneWidget);
-    expect(find.text(server.room), findsOneWidget);
+    // No party code by default: the address itself, big, to type or read out.
+    expect(find.text(server.room), findsNothing);
+    expect(find.byKey(const Key('party-room')), findsOneWidget);
     expect(find.text('0 connected'), findsOneWidget);
     server.guestCount.value = 2;
     await tester.pump();

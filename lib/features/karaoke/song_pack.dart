@@ -165,6 +165,9 @@ Future<Uint8List> readSongBytes(String path) async {
 class SongPack {
   SongPack._(this._dataPath, this._salt, this.songs, [this._owners]) : _byNumber = {for (final s in songs) s.number: s};
 
+  /// A pack with only its list of songs (a test looks songs up in it; none can be read).
+  SongPack.forTest(List<PackSong> songs) : this._('', Uint8List(0), songs);
+
   /// Several packs as one (the main one first, then the small ones of the owner). A number that an earlier pack has already is not
   /// taken again: the song is left out, and how many were left out of each pack is told in [clashes] (by the pack's name).
   static SongPack merge(List<(String, SongPack)> parts, {Map<String, int>? clashes}) {

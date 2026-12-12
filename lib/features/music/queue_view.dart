@@ -590,6 +590,7 @@ class _QueueViewState extends State<QueueView> {
         SnackBar(
           content: Text('Removed "${song.title}"'),
           duration: const Duration(seconds: 5),
+          persist: false,
           action: canUndo
               ? SnackBarAction(
                   label: 'Undo',

@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 
+import 'package:qr_flutter/qr_flutter.dart' show QrCode, QrErrorCorrectLevel, QrImage;
+
 import '../../core/keep_alive.dart';
 import '../../core/network_addresses.dart';
 import 'karaoke_reservations.dart';
@@ -21,6 +23,7 @@ import 'party_songbook.dart';
 import 'party_rules.dart';
 import 'party_saved.dart';
 import 'party_shared.dart';
+import 'party_suggest.dart' show IdleKind, IdlePage;
 import 'party_youtube.dart';
 import '../youtube/youtube_search.dart' show YtProblem;
 
@@ -64,7 +67,11 @@ class PartyServer {
     this.addressesOf = localIpv4Addresses,
     this.remember = false,
     Random? random,
-  }) : _random = random ?? Random.secure();
+    DateTime Function()? clock,
+  })  : _random = random ?? Random.secure(),
+        _now = clock ?? DateTime.now;
+
+  final DateTime Function() _now;
 
   final KaraokeReservations reservations;
 
@@ -116,6 +123,10 @@ class PartyServer {
   /// The YouTube songs: set by the party stage while it is open (null: guests are not offered any).
   PartyYoutube? youtube;
 
+  /// Set by the party stage while it is open: what the guests' overview shows (most sung, top scores and so on), as the
+  /// stage's own pages between songs have it. Without it the overview has none of them.
+  List<({IdleKind kind, IdlePage page})> Function()? overview;
+
   /// Set by the party stage while it is open: lets the host's page pause and skip.
   PartyHostControl? hostControl;
 
@@ -125,6 +136,9 @@ class PartyServer {
   /// The addresses of the host's page (the link the host opens on a second phone).
   Future<List<String>> hostUrls() async => [for (final a in await addressesOf()) 'http://$a:$port/host?r=$room&k=$hostKey'];
   final Map<String, String> _guests = {};
+
+  /// When each guest's page last asked how the party is (it asks every few seconds while it is open).
+  final Map<String, DateTime> _seen = {};
 
   /// How many guests joined.
   final ValueNotifier<int> guestCount = ValueNotifier(0);
@@ -256,8 +270,14 @@ class PartyServer {
     guestCount.dispose();
   }
 
+  /// Whether the guests' address carries the party code. Without the rules (a bare party) it does.
+  bool get askCode => rules?.askCode ?? true;
+
+  /// What follows the address of the phone in a guest's link.
+  String get joinPath => askCode ? '/?r=$room' : '/';
+
   /// The addresses a guest can open (one for each network the phone is on).
-  Future<List<String>> urls() async => [for (final a in await addressesOf()) 'http://$a:$port/?r=$room'];
+  Future<List<String>> urls() async => [for (final a in await addressesOf()) 'http://$a:$port$joinPath'];
 
   Middleware _cors() => (inner) => (request) async {
         final response = await inner(request);
@@ -281,7 +301,7 @@ class PartyServer {
     }
     if (path.isEmpty) return Response.ok(_page(), headers: {'Content-Type': 'text/html; charset=utf-8'});
     if (!path.startsWith('api/')) return Response.notFound('Not found');
-    if (request.url.queryParameters['r'] != room) return _json({'error': 'The party has a new code. Scan the QR code again.', 'gone': true}, 403);
+    if (askCode && request.url.queryParameters['r'] != room) return _json({'error': 'The party has a new code. Scan the QR code again.', 'gone': true}, 403);
     final api = path.substring(4);
     Map<String, dynamic> body = const {};
     if (request.method == 'POST') {
@@ -316,6 +336,12 @@ class PartyServer {
         return _browse(request.url.queryParameters);
       case 'state':
         return _state(request.url.queryParameters['token'] ?? '');
+      case 'overview':
+        return _overview(request.url.queryParameters['token'] ?? '', request.requestedUri);
+      case 'savedlists':
+        return _savedLists(body);
+      case 'rename':
+        return _rename(body);
       case 'reserve':
         return _reserve(body);
       case 'remove':
@@ -411,6 +437,7 @@ class PartyServer {
     }
     final token = List.generate(16, (_) => _random.nextInt(36).toRadixString(36)).join();
     _guests[token] = unique;
+    _seen[token] = _now();
     guestCount.value = _guests.length;
     rules?.addSinger(unique);
     unawaited(_keep());
@@ -436,9 +463,39 @@ class PartyServer {
     });
   }
 
+  /// A guest takes another name. One that another guest has is free again once that guest's page has been away a minute (a
+  /// guest who came back by another address has their old self there).
+  Response _rename(Map<String, dynamic> body) {
+    final token = body['token'];
+    final me = _guests[token];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    var name = '${body['name'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty) return _json({'error': 'Type your name first.'}, 400);
+    if (name.length > 20) name = name.substring(0, 20);
+    if (rules != null && rules!.hostName.toLowerCase() == name.toLowerCase()) return _json({'error': 'That is the host\'s name. Pick another.'}, 409);
+    final now = _now();
+    for (final e in _guests.entries.toList()) {
+      if (e.key == token || e.value.toLowerCase() != name.toLowerCase()) continue;
+      final seen = _seen[e.key];
+      if (seen != null && now.difference(seen) < const Duration(minutes: 1)) return _json({'error': 'Someone here goes by that name. Pick another.'}, 409);
+      // Gone: their songs are this guest's now (it was them, at another address).
+      _guests.remove(e.key);
+      _seen.remove(e.key);
+      reservations.renameSinger(e.value, name);
+      rules?.renameSinger(e.value, name);
+    }
+    _guests[token as String] = name;
+    reservations.renameSinger(me, name);
+    rules?.renameSinger(me, name);
+    guestCount.value = _guests.length;
+    unawaited(_keep());
+    return _json({'ok': true, 'name': name});
+  }
+
   Response _state(String token) {
     final me = _guests[token];
     if (me == null) return _json({'error': 'Join first.'}, 401);
+    _seen[token] = _now();
     final queue = [
       for (final path in reservations.items)
         () {
@@ -472,6 +529,37 @@ class PartyServer {
       'canRemove': r?.guestsRemove ?? true,
       if (_sharing) 'sharing': {'lists': shared.lists.length, 'host': takeList != null},
       'last': r?.lastResult == null ? null : {'title': r!.lastResult!.title, 'singer': r.lastResult!.singer, 'score': r.lastResult!.score, 'tier': r.lastResult!.tier.title, 'line': r.lastResult!.tier.line},
+    });
+  }
+
+  /// The pages of the stage, for a guest's overview, and the address this guest opened (with its QR code) to bring a friend.
+  Response _overview(String token, Uri asked) {
+    if (_guests[token] == null) return _json({'error': 'Join first.'}, 401);
+    final pages = overview?.call() ?? const [];
+    final join = '${asked.scheme}://${asked.authority}$joinPath';
+    final sections = [
+      for (final (:kind, :page) in pages)
+        if (kind != IdleKind.join && page.rows.isNotEmpty)
+          {
+            'kind': kind.name,
+            'heading': kind.label,
+            'ranked': page.ranked,
+            'rows': [for (final r in page.rows) {'n': r.n, 'title': r.title, 'sub': r.sub, 'end': r.end}],
+          },
+    ];
+    final invite = overview != null && (rules?.idlePages.contains(IdleKind.join) ?? true);
+    return _json({'sections': sections, if (invite) 'join': join, if (invite) 'qr': qrSvg(join)});
+  }
+
+  /// All the lists the host keeps under the name of a guest, the newest first ([id] is the one this phone has now).
+  Future<Response> _savedLists(Map<String, dynamic> body) async {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    if (!_keepsSaved) return _json({'lists': const []});
+    return _json({
+      'lists': [
+        for (final l in await saved.allOf(me)) {'id': l.id, 'at': l.at, 'songs': l.songs, 'here': l.id == body['id']},
+      ],
     });
   }
 
@@ -567,7 +655,11 @@ class PartyServer {
     final me = _guests[body['token']];
     if (me == null) return _json({'error': 'Join first.'}, 401);
     final list = _keepsSaved ? await saved.of(me) : null;
-    return _json(list == null ? {'songs': const []} : {'id': list.id, 'songs': list.songs});
+    if (list == null) return _json({'songs': const []});
+    // Theirs for sure: one list under the name, and nobody else here goes by it ("Ana" and "Ana 2").
+    String base(String n) => n.toLowerCase().replaceFirst(RegExp(r' \d+$'), '');
+    final sure = (await saved.allOf(me)).length == 1 && _guests.values.where((g) => base(g) == base(me)).length == 1;
+    return _json({'id': list.id, 'songs': list.songs, 'sure': sure});
   }
 
   bool get _sharing => rules?.shareLists ?? true;
@@ -660,4 +752,17 @@ class PartyServer {
     final problem = r.vote(me, score.round(), phone: phone);
     return problem == null ? _json({'ok': true}) : _json({'error': problem}, 409);
   }
+}
+
+/// A QR code as an SVG picture, black on white with a quiet border, for a page with no QR maker of its own.
+String qrSvg(String text) {
+  final image = QrImage(QrCode.fromData(data: text, errorCorrectLevel: QrErrorCorrectLevel.M));
+  final n = image.moduleCount, size = n + 8;
+  final path = StringBuffer();
+  for (var y = 0; y < n; y++) {
+    for (var x = 0; x < n; x++) {
+      if (image.isDark(y, x)) path.write('M${x + 4} ${y + 4}h1v1h-1z');
+    }
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $size $size" shape-rendering="crispEdges"><rect width="$size" height="$size" fill="#fff"/><path d="$path" fill="#000"/></svg>';
 }

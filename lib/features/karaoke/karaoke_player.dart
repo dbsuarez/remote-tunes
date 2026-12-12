@@ -13,7 +13,7 @@ import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_practice.dart';
 import 'karaoke_reservations.dart';
-import 'song_pack.dart' show readSongBytes;
+import 'song_pack.dart' show PackSong, SongPack, isPackPath, readSongBytes;
 import 'karaoke_session.dart';
 import 'lyric_look.dart';
 import 'lyric_stage.dart';
@@ -96,7 +96,17 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   bool _practice = false;
   late final _recording = PracticeRecording(recorder: widget.recorder);
 
-  String get _songName => _session?.file.title.isNotEmpty ?? false ? _session!.file.title : songNameOf(_path);
+  /// The song in the numbered pack: its name there is right, while the one inside the file can be a leftover ("Effect Control").
+  PackSong? get _packSong => isPackPath(_path) ? SongPack.current?.byPath(_path) : null;
+
+  String get _title {
+    final own = _packSong?.title ?? _session?.file.title ?? '';
+    return own.isNotEmpty ? own : songNameOf(_path);
+  }
+
+  String get _artist => _packSong?.artist ?? _session?.file.artist ?? '';
+
+  String get _songName => _packSong?.label ?? _title;
 
   Future<void> _record() async {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -114,7 +124,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   Future<void> _endRecording() async {
     final path = await _recording.stop();
     if (path == null || !mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: const Text('The recording is kept.'), action: SnackBarAction(label: 'Listen', onPressed: () => unawaited(_recordings()))));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: const Text('The recording is kept.'), persist: false, action: SnackBarAction(label: 'Listen', onPressed: () => unawaited(_recordings()))));
   }
 
   Future<void> _recordings() async {
@@ -202,7 +212,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         }
       });
       setState(() => _session = session);
-      _tv?.song = (title: file.title.isEmpty ? songNameOf(_path) : file.title, artist: file.artist);
+      _tv?.song = (title: _packSong?.title ?? (file.title.isEmpty ? songNameOf(_path) : file.title), artist: _packSong?.artist ?? file.artist);
       await session.start(await widget.store.choice(), fromTick: _resumeAt);
       _resumeAt = 0;
       if (_carryTempo != 1) await session.setTempo(_carryTempo);
@@ -372,9 +382,9 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
             onBackdrop: changeBackdrop,
             onBackdropSettings: reloadBackdrop,
             onClose: () => _setFull(false),
-            title: session?.file.title ?? songNameOf(_path),
-            introTitle: (session?.file.title ?? '').isNotEmpty ? session!.file.title : songNameOf(_path),
-            introArtist: session?.file.artist ?? '',
+            title: _title,
+            introTitle: _title,
+            introArtist: _artist,
             emptyText: ready ? 'This song has no words in it.' : '',
             pickFile: widget.pickFile,
             songsPanel: (_queue.isEmpty ? widget.songs : _queue).isEmpty
@@ -478,13 +488,13 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 44,
-        title: Text(session?.file.title ?? songNameOf(_path), maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (widget.connectTv != null) _tvButton(),
           IconButton(key: const Key('karaoke-practice'), tooltip: 'Practice', isSelected: _practice, selectedIcon: Icon(Icons.school_rounded, color: Theme.of(context).colorScheme.primary), icon: const Icon(Icons.school_outlined), onPressed: session == null ? null : () => setState(() => _practice = !_practice)),
           IconButton(key: const Key('karaoke-full'), tooltip: 'Full screen', icon: const Icon(Icons.fullscreen_rounded), onPressed: session == null ? null : () => _setFull(true)),
-          if (session != null && session.file.artist.isNotEmpty)
-            Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: Text(session.file.artist, style: Theme.of(context).textTheme.bodySmall))),
+          if (session != null && _packSong == null && _artist.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(right: 16), child: Center(child: Text(_artist, style: Theme.of(context).textTheme.bodySmall))),
         ],
       ),
       body: _error != null
@@ -684,7 +694,7 @@ class _LiveSliderState extends State<_LiveSlider> {
       height: 36,
       child: Row(
         children: [
-          SizedBox(width: 44, child: Text(widget.label, style: Theme.of(context).textTheme.bodySmall)),
+          SizedBox(width: 48, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(widget.label, maxLines: 1, style: Theme.of(context).textTheme.bodySmall))),
           Expanded(
             child: Slider(
               key: widget.sliderKey,

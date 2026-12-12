@@ -866,7 +866,7 @@ class _PartyJoinPanelState extends State<PartyJoinPanel> {
                       const SizedBox(height: 10),
                       JoinCodes(server: widget.server, size: 150),
                       const SizedBox(height: 8),
-                      Text(widget.server.room, key: const Key('party-room'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 5, color: partyPink)),
+                      JoinWord(server: widget.server, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: 5, color: partyPink)),
                       if (widget.locked) const Text('The room is locked: no new guests', key: Key('party-locked'), style: TextStyle(color: Color(0xFFFFC107), fontWeight: FontWeight.w700)),
                       ValueListenableBuilder<int>(
                         valueListenable: widget.server.guestCount,

@@ -208,16 +208,16 @@ class PracticeRow extends StatelessWidget {
                 key: const Key('practice-row'),
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  OutlinedButton(key: const Key('practice-from'), style: OutlinedButton.styleFrom(visualDensity: tight), onPressed: ready ? s.loopFromHere : null, child: Text(s.loopFrom == null ? 'From here' : 'From ${at(s.loopFrom!)}')),
+                  OutlinedButton(key: const Key('practice-from'), style: OutlinedButton.styleFrom(visualDensity: tight, padding: const EdgeInsets.symmetric(horizontal: 12)), onPressed: ready ? s.loopFromHere : null, child: Text(s.loopFrom == null ? 'From here' : 'From ${at(s.loopFrom!)}')),
                   const SizedBox(width: 6),
-                  OutlinedButton(key: const Key('practice-to'), style: OutlinedButton.styleFrom(visualDensity: tight), onPressed: ready ? s.loopToHere : null, child: Text(s.loopTo == null ? 'To here' : 'To ${at(s.loopTo!)}')),
+                  OutlinedButton(key: const Key('practice-to'), style: OutlinedButton.styleFrom(visualDensity: tight, padding: const EdgeInsets.symmetric(horizontal: 12)), onPressed: ready ? s.loopToHere : null, child: Text(s.loopTo == null ? 'To here' : 'To ${at(s.loopTo!)}')),
                   if (s.loopFrom != null || s.loopTo != null)
                     IconButton(key: const Key('practice-clear'), visualDensity: tight, tooltip: 'Play the whole song', icon: const Icon(Icons.close_rounded), onPressed: s.clearLoop)
                   else
                     const SizedBox(width: 6),
                   OutlinedButton.icon(
                     key: const Key('practice-record'),
-                    style: OutlinedButton.styleFrom(visualDensity: tight, foregroundColor: red),
+                    style: OutlinedButton.styleFrom(visualDensity: tight, padding: const EdgeInsets.symmetric(horizontal: 12), foregroundColor: red),
                     onPressed: ready || recording.on ? onRecord : null,
                     icon: Icon(recording.on ? Icons.stop_rounded : Icons.fiber_manual_record_rounded),
                     label: Text(recording.on ? 'Stop ${formatDuration(recording.seconds)}' : 'Record'),

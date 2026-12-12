@@ -29,6 +29,7 @@ import 'party_shared.dart';
 import 'party_youtube.dart';
 import 'party_songbook.dart';
 import 'song_reports.dart';
+import '../tv/tv_log.dart' show logProblem;
 import 'songbook_sheet.dart';
 import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
@@ -36,6 +37,8 @@ import '../tv/tv_karaoke_engine.dart';
 import '../tv/tv_picker.dart';
 import 'karaoke_tags.dart';
 import 'karaoke_playlists.dart';
+import 'karaoke_playlist_file.dart';
+import '../backup/backup_screen.dart' show writeNewFile;
 import 'song_pack.dart';
 import 'soundfont_store.dart';
 
@@ -171,6 +174,60 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     await _party.shared.removeGift(list.id);
     if (paths.isEmpty && videos.isEmpty) return 'None of those songs are here any more.';
     return '"$name" is in your ${paths.isEmpty ? 'Tube-oke lists' : videos.isEmpty ? 'playlists' : 'playlists, and its videos in your Tube-oke lists'}.';
+  }
+
+  /// The name a song goes with to another phone.
+  SongName _nameForFile(String path) {
+    final s = SongPack.current?.byPath(path);
+    return s != null ? (title: s.title, artist: s.artist) : (title: songNameOf(path), artist: '');
+  }
+
+  void _tell(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+  /// All the playlists in a file, saved in a folder chosen in the app's own browser.
+  Future<void> _exportPlaylists() async {
+    final lists = _playlists.lists;
+    final guests = await _party.saved.all();
+    if (!mounted) return;
+    if (lists.isEmpty && guests.isEmpty) return _tell('There are no playlists yet.');
+    final folder = await showFolderBrowser(context, title: 'Save the playlists', action: 'Save here', showTypes: const {'json'}, needsAllFiles: true);
+    if (folder == null || !mounted) return;
+    try {
+      final file = await writeNewFile(folder, karaokePlaylistsFileName, exportKaraokePlaylists(lists, _nameForFile, guests: guests));
+      final also = guests.isEmpty ? '' : ' Guests\' saved songs are in it too (${guests.length == 1 ? '1 list' : '${guests.length} lists'}).';
+      _tell('Saved as ${p.basename(file.path)}.$also Send it to your other phone, then Import playlists there.');
+    } catch (e) {
+      logProblem('karaoke: saving the playlists', e);
+      if (mounted) _tell('The file could not be saved.');
+    }
+  }
+
+  /// The playlists of a file from another phone: each song is looked for here by its name too.
+  Future<void> _importPlaylists() async {
+    final path = await showFileBrowser(context, title: 'Choose a file of playlists', extensions: const {'json'}, needsAllFiles: true);
+    if (path == null || !mounted) return;
+    try {
+      final bytes = await File(path).readAsBytes();
+      final read = readKaraokePlaylists(bytes);
+      if (!mounted) return;
+      if (read == null) return _tell('That is not a file of karaoke playlists.');
+      if (!_playlists.loaded) await _playlists.load();
+      final finder = SongFinder(
+        pack: SongPack.current,
+        files: [for (final s in _songs) if (!isPackPath(s)) s],
+        nameOf: _nameForFile,
+        exists: (f) => File(f).existsSync(),
+      );
+      final r = await importKaraokePlaylists(_playlists, read, finder);
+      final guests = await _party.saved.addAll(readGuestLists(bytes));
+      if (!mounted) return;
+      final theirs = guests == 0 ? '' : ' Guests\' saved songs: ${guests == 1 ? '1 list' : '$guests lists'}, given back when they join under the same name.';
+      final missing = r.missing == 0 ? '' : ' ${r.missing} song${r.missing == 1 ? ' is' : 's are'} not on this phone.';
+      _tell(r.lists == 0 && guests == 0 ? 'Nothing new to import.$missing' : '${r.lists == 1 ? '1 playlist' : '${r.lists} playlists'} imported (${r.songs} songs).$missing$theirs');
+    } catch (e) {
+      logProblem('karaoke: reading the playlists', e);
+      if (mounted) _tell('The file could not be read.');
+    }
   }
 
   PartySong? _partySong(int n) {
@@ -567,6 +624,16 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                       },
                       icon: const Icon(Icons.add_rounded),
                       label: const Text('New playlist'),
+                    ),
+                    const Spacer(),
+                    PopupMenuButton<String>(
+                      key: const Key('karaoke-playlists-menu'),
+                      tooltip: 'Export or import',
+                      onSelected: (v) => v == 'export' ? _exportPlaylists() : _importPlaylists(),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'export', child: Text('Export playlists')),
+                        PopupMenuItem(value: 'import', child: Text('Import playlists')),
+                      ],
                     ),
                   ],
                 ),

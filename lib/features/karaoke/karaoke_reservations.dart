@@ -140,6 +140,22 @@ class KaraokeReservations extends ChangeNotifier {
   /// How many songs [singer] has waiting (the host is null).
   int waitingOf(String? singer) => _items.where((p) => _by[p] == singer).length;
 
+  /// A singer goes by another name now: their songs go with them.
+  void renameSinger(String from, String to) {
+    var changed = false;
+    for (final e in _by.entries.toList()) {
+      if (e.value == from) {
+        _by[e.key] = to;
+        changed = true;
+      }
+    }
+    if (nowBy == from) {
+      nowBy = to;
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   void clear() {
     if (_items.isEmpty) return;
     _items.clear();

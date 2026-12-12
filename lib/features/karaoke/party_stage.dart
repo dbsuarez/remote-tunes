@@ -297,6 +297,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(LyricLook.load());
     unawaited(_history.load());
     widget.server.youtube = widget.youtube;
+    widget.server.overview = _overview;
     final yt = widget.youtube;
     unawaited(yt?.load().then((_) {
       for (final s in yt.saved()) {
@@ -336,7 +337,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     } else {
       // Not the address on the phone's own network: who looks at this page is not on it yet.
       final net = DirectConnect.instance.network;
-      final directUrl = net == null ? '' : 'http://${net.ip}:${widget.server.port}/?r=${widget.server.room}';
+      final directUrl = net == null ? '' : 'http://${net.ip}:${widget.server.port}${widget.server.joinPath}';
       unawaited(widget.server.urls().then((u) => _joinAt = u.where((a) => a != directUrl).firstOrNull).catchError((_) => _joinAt = null));
     }
     // The next page that has something to show.
@@ -351,6 +352,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
     _touched();
   }
+
+  /// The pages a guest's overview shows (the host chooses them with the stage's own).
+  List<({IdleKind kind, IdlePage page})> _overview() => [
+        for (final kind in const [IdleKind.tryThese, IdleKind.most, IdleKind.top, IdleKind.recent])
+          if (_rules.idlePages.contains(kind))
+            if (_idlePage(kind) case final page?) (kind: kind, page: page),
+      ];
 
   /// The idle page of [kind] as it is now (null: it has nothing to show).
   IdlePage? _idlePage(IdleKind kind) {
@@ -392,6 +400,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _res.removeListener(_changed);
     widget.server.hostControl = null;
     widget.server.youtube = null;
+    widget.server.overview = null;
     widget.server.shared.removeListener(_given);
     _idleTimer?.cancel();
     _suggest.dispose();

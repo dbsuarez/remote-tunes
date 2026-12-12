@@ -160,6 +160,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(mic.calls.last, 'stop');
     expect(find.text('The recording is kept.'), findsOneWidget);
+    // It goes away by itself (it would cover the words).
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('The recording is kept.'), findsNothing);
     await close(tester);
   });
 

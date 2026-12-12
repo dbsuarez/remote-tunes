@@ -3,6 +3,18 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.115 — More for the guests, and playlists to take along
+
+- **The guests' Overview** now also has *Try one of these* (tap + to reserve), *Most sung*, *Top scores* and *Recently played*, and a QR code with the address so a guest can bring a friend. It shows the same pages as the party screen between songs (Party settings).
+- **Share ⋮**, a button of its own in the guests' *Saved* tab: share the list, copy the songs, add copied songs, and the new *My lists the host keeps*. The host keeps each guest's saved songs under their name; now all of those lists can be found again, not only the newest.
+- **No party code in the guests' address**, unless *Party code in the address* is on in Party settings. The address is then the phone's alone, like `192.168.100.11:8080`: short enough to type, and the same at every party if the router always gives the phone that address. Turn the code on with Wi-Fi that strangers use.
+- **A guest's saved songs come back by themselves** when the address changed, if only one list is kept under their name and no other guest here has it. Otherwise the guest is still asked.
+- **Guests can change their name**, with *Change name* at the top of their Overview. Their waiting songs go with them. A name another guest has is free again once that guest's page has been away a minute: a guest who came back at a new address and became "Dante 2" can be Dante again.
+- **Export playlists** and **Import playlists**, in the ⋮ of the karaoke Playlists tab: to take playlists to another phone. A song is found there by its name when its number or folder is not the same. The guests' saved songs go along too, and come back to each guest who joins there under the same name.
+- The *recording is kept* message goes away by itself; it used to stay and cover the words. The *Undo* message in the queue does too.
+- The karaoke screen shows the name from the song list, and names recordings after it. Some songs showed a leftover name from inside the file.
+- The *My recordings* button is no longer cut off while a part of the song repeats.
+
 ## 1.0.114 — Practise a karaoke song, and Back on the TV
 
 - **Practice**, the cap button on a karaoke song: *From here* and *To here* make a part of the song play over and over, a whole line at a time. *Record* records you singing, and the button beside it plays your recordings (kept in `RemoteTunes/Recordings`). With the music on the phone's speaker it is in the recording too; with headphones only your voice is.

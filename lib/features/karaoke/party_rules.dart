@@ -127,6 +127,10 @@ class PartyRules extends ChangeNotifier {
   /// Guests can share lists with each other, and give them to the host.
   bool shareLists = true;
 
+  /// The guests' address carries a party code (`?r=ABC-1234`): only those given the link get in. Without it the address is
+  /// only the phone's, short enough to type, and the same at every party.
+  bool askCode = false;
+
   /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
   int hideButtons = 5;
 
@@ -292,6 +296,16 @@ class PartyRules extends ChangeNotifier {
   String? get singerNow => _singer;
   String? get songNow => _songTitle;
 
+  /// A guest goes by another name now: the song they sing, and their score for it, go with them.
+  void renameSinger(String from, String to) {
+    if (_singer == from) _singer = to;
+    final vote = _votes.remove(from);
+    if (vote != null) _votes[to] = vote;
+    final phone = _votePhones.remove(from);
+    if (phone != null) _votePhones[to] = phone;
+    addSinger(to);
+  }
+
   /// A song starts: [singer] sings it.
   void startSong({required String title, required String singer}) {
     _songTitle = title;
@@ -393,6 +407,7 @@ class PartyRules extends ChangeNotifier {
       guestsStop = p.getBool('${_prefix}guestStop') ?? guestsStop;
       keepSaved = p.getBool('${_prefix}keepSaved') ?? keepSaved;
       shareLists = p.getBool('${_prefix}shareLists') ?? shareLists;
+      askCode = p.getBool('${_prefix}askCode') ?? askCode;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
@@ -444,6 +459,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}guestStop', guestsStop);
       await p.setBool('${_prefix}keepSaved', keepSaved);
       await p.setBool('${_prefix}shareLists', shareLists);
+      await p.setBool('${_prefix}askCode', askCode);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);

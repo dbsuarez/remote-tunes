@@ -321,6 +321,7 @@ class _SettingsState extends State<_Settings> {
                 style: _help,
               ),
             ),
+            _toggle('ps-ask-code', 'Party code in the address', 'Only those given the link or the QR code get in. Off: the address is the phone\'s alone, easy to type, and the same every party, but anyone on the same Wi-Fi can join. Turn it on with Wi-Fi that strangers use.', rules.askCode, (v) => rules.askCode = v),
             _toggle('ps-lock', 'Lock the room', 'No new guests can join. Those already here can go on. It opens again for the next party.', rules.locked, (v) => rules.locked = v),
             _step('ps-limit', 'Reservation limit', 'Songs one singer can have waiting.', rules.limit, const [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], (v) => v < 0 ? 'No limit' : '$v', (v) => rules.limit = v),
             _step('ps-cooldown', 'Cooldown', 'Seconds to wait after singing before reserving again.', rules.cooldown, [for (var s = 0; s <= 300; s += 15) s], (v) => v == 0 ? 'None' : '$v s', (v) => rules.cooldown = v),
