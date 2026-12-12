@@ -1,5 +1,5 @@
-/// The font of the words on the karaoke stage: the original (the phone's own), or one of the fonts the owner put in
-/// RemoteTunes/Fonts (`.ttf`, `.otf`). The fonts are read from that folder when needed; none is shipped in the app.
+/// The font of the words on the karaoke stage: the original (the phone's own), one of the two pixel fonts that come with the app
+/// (they show on a TV too), or one of the fonts the owner put in RemoteTunes/Fonts (`.ttf`, `.otf`, read when needed).
 library;
 
 import 'dart:async';
@@ -18,6 +18,21 @@ String lyricFontFolder = defaultFontFolder;
 /// The file name of the font chosen; missing or empty is the original font.
 const karaokeLyricFontKey = 'karaoke_lyric_font';
 
+/// The fonts that come with the app: the choice kept, what it is called and its family (see pubspec.yaml).
+const builtInLyricFonts = {
+  'builtin:pixel': (label: 'Pixel', family: 'LyricsPixel'),
+  'builtin:arcade': (label: 'Arcade', family: 'LyricsArcade'),
+};
+
+/// The family a TV is told to draw the words in: only one that comes with the app (a TV has not the phone's own fonts).
+Future<String?> lyricFontForTv() async {
+  final c = await LyricFont.chosen();
+  return builtInLyricFonts[c]?.family;
+}
+
+/// A family a phone asked for, if this app has it.
+String? knownLyricFamily(Object? family) => builtInLyricFonts.values.any((f) => f.family == family) ? family as String : null;
+
 class LyricFont {
   LyricFont._();
 
@@ -25,6 +40,9 @@ class LyricFont {
   static final ValueNotifier<String?> family = ValueNotifier(null);
 
   static final _loaded = <String, String>{};
+
+  /// On a TV: the font the phone sent, which wins over this box's own (empty) choice. Null: none sent.
+  static String? sent;
 
   /// The font files in the folder, by name.
   static List<String> files() {
@@ -72,8 +90,13 @@ class LyricFont {
 
   /// Reads the choice and makes the stage use it (the original when there is none or the file is gone).
   static Future<void> ensureLoaded() async {
+    if (sent != null) {
+      family.value = knownLyricFamily(sent);
+      return;
+    }
     final choice = await chosen();
-    family.value = choice.isEmpty || !files().contains(choice) ? null : await familyOf(choice);
+    final builtIn = builtInLyricFonts[choice];
+    family.value = builtIn != null ? builtIn.family : (choice.isEmpty || !files().contains(choice) ? null : await familyOf(choice));
   }
 
   static Future<void> choose(String file) async {
@@ -87,6 +110,7 @@ class LyricFont {
 /// What the owner sees as the current choice.
 Future<String> lyricFontLabel() async {
   final c = await LyricFont.chosen();
+  if (builtInLyricFonts[c] case final f?) return f.label;
   return c.isEmpty || !LyricFont.files().contains(c) ? 'Original' : LyricFont.labelOf(c);
 }
 
@@ -108,6 +132,14 @@ Future<void> showLyricFontDialog(BuildContext context) async {
           subtitle: const Text('Boom Boom 123', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
           onTap: () => Navigator.pop(ctx, ''),
         ),
+        for (final MapEntry(key: id, value: f) in builtInLyricFonts.entries)
+          ListTile(
+            key: Key('font-$id'),
+            leading: Icon(current == id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded),
+            title: Text(f.label),
+            subtitle: Text('Boom Boom 123', style: TextStyle(fontFamily: f.family, fontSize: 20)),
+            onTap: () => Navigator.pop(ctx, id),
+          ),
         for (final f in files)
           FutureBuilder<String?>(
             future: families[f],
@@ -119,7 +151,7 @@ Future<void> showLyricFontDialog(BuildContext context) async {
               onTap: () => Navigator.pop(ctx, f),
             ),
           ),
-        if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put fonts (.ttf or .otf) in RemoteTunes/Fonts to choose them here.')),
+        if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put more fonts (.ttf or .otf) in RemoteTunes/Fonts to choose them here. Only Original, Pixel and Arcade show on a TV.')),
       ],
     ),
   );

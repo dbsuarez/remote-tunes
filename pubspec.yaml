@@ -85,12 +85,21 @@ flutter:
     - assets/soundfonts/
     # Personal data for builds made on the owner's computer (never committed, see the README there).
     - assets/local/
-    # The licence of the lyrics font below.
+    # The licences of the lyrics fonts below.
     - assets/fonts/OFL.txt
+    - assets/fonts/OFL_pixelify_sans.txt
+    - assets/fonts/OFL_press_start_2p.txt
   fonts:
     # The letters of the karaoke words (Nunito).
     - family: LyricsRound
       fonts:
         - asset: assets/fonts/lyrics_round.ttf
           weight: 800
+    # Two pixel fonts the owner can choose for the words (Pixelify Sans, Press Start 2P; SIL Open Font License).
+    - family: LyricsPixel
+      fonts:
+        - asset: assets/fonts/lyrics_pixel.ttf
+    - family: LyricsArcade
+      fonts:
+        - asset: assets/fonts/lyrics_arcade.ttf
 

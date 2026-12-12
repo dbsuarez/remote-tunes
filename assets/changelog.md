@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.125 — Pixel letters for the words
+
+- **Two pixel fonts for the words:** *Pixel* (rounded, easy to read) and *Arcade* (blocky, like an old game). Pick one in Karaoke settings > *Lyrics font* (or the *Background* sheet on the stage), next to *Original* and any fonts of your own in RemoteTunes/Fonts.
+- **The TV shows the words in the same pixel font** as the phone. (Fonts of your own stay on the phone, as the TV does not have them.)
+
 ## 1.0.124 — Background videos on the TV at once, and a small party lock
 
 - **A background video shows on the TV straight away**, also with *Send them to the TV* on. The TV used to wait until it had copied the whole video (a big one takes minutes on a slow TV or Wi-Fi) and kept its own background until then. Now it plays the video from the phone while the copy comes, then goes on with the copy.

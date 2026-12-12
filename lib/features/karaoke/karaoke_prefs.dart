@@ -3,6 +3,7 @@ library;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'lyric_font.dart' show lyricFontForTv;
 import 'lyric_look.dart';
 import 'stage_backdrop.dart';
 
@@ -34,7 +35,8 @@ Future<Map<String, Object?>> tvLook() async {
     scroll = (await SharedPreferences.getInstance()).getBool(karaokeTvScrollKey) ?? false;
   } catch (_) {}
   final b = await StageBackdrop.load();
-  return {'l': (scroll ? StageLayout.scroll : StageLayout.twoLines).name, 'e': b.effect.name, 'h': b.holdMs, 'd': b.dim, ...(await LyricLook.load()).toJson()};
+  final font = await lyricFontForTv();
+  return {'l': (scroll ? StageLayout.scroll : StageLayout.twoLines).name, 'e': b.effect.name, 'h': b.holdMs, 'd': b.dim, ...(await LyricLook.load()).toJson(), if (font != null) 'lf': font};
 }
 
 Future<({bool use, bool send})> tvBgvSettings() async {

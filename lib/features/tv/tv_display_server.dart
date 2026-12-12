@@ -15,6 +15,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/theme/skin.dart';
 import '../karaoke/karaoke_engine.dart';
+import '../karaoke/lyric_font.dart' show LyricFont, knownLyricFamily;
 import '../karaoke/lyric_look.dart';
 import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
@@ -427,6 +428,9 @@ class TvDisplayServer {
             ..done = false
             ..tick = 0
             ..error = null;
+          // The phone's pixel font, if it chose one (else the TV's usual letters).
+          LyricFont.sent = knownLyricFamily(look is Map ? look['lf'] : null) ?? '';
+          LyricFont.family.value = knownLyricFamily(LyricFont.sent);
           display.position.value = 0;
           display.changed();
           _send(tvEncode(TvFrom.loaded));
@@ -972,6 +976,7 @@ class TvDisplayServer {
 
   Future<void> stop() async {
     TvLog.onProblem = null;
+    LyricFont.sent = null;
     _timer?.cancel();
     _timer = null;
     _logTimer?.cancel();
