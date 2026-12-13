@@ -263,6 +263,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       return;
     }
     _tv.use(tv);
+    // A song being sung moves to the TV, from where it is.
+    unawaited(_flow.carryOnTo(tv));
   }
 
   /// What was pressed on the TV's remote that only the party can do.

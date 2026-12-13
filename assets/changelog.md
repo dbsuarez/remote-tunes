@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.129 — A TV taken mid-song, and the recap on the TV
+
+- **Connecting a TV in the middle of a song moves the song to the TV**, from where it was (paused stays paused). Before, the song went on on the phone and only the next one played on the TV, so the TV looked as if it had not connected. A YouTube song moves too.
+- **The party recap shows on the TV**, not only on the phone (the TV did not know it and left it out).
+
 ## 1.0.128 — Background videos on more TVs, and a log of connecting
 
 - **Background videos on TVs that could not play them:** on some TVs (a Smart TV Pro) every video failed at once, as the TV could not draw it the usual way. The TV now tries such a video again drawn another way, and keeps to that way for the rest. (A 4K video may still be too much for a small TV: 1080p or 720p is safer.)

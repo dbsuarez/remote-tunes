@@ -752,18 +752,21 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a TV connected while a song is sung: Stop stops the song where it plays, on the phone', (tester) async {
+  testWidgets('a TV connected while a song is sung: the song moves to the TV from where it was, and Stop stops it there', (tester) async {
     final (_, sound, _) = await withTv(tester);
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
+    engine.tick = 120;
+    await settle(tester, rounds: 3);
     await tapTv(tester);
-    engine.calls.clear();
+    await settle(tester, rounds: 10);
+    expect(sound.calls, containsAllInOrder(['load', 'seek 120', 'play']), reason: 'it goes on on the TV, where it was');
+    expect(engine.playing, isFalse, reason: 'the phone stopped');
+    sound.calls.clear();
     await tester.runAsync(() => server.hostControl!.stop());
     await settle(tester);
-    expect(engine.calls, contains('stop'));
-    expect(engine.playing, isFalse);
-    expect(sound.calls, isNot(contains('play')));
+    expect(sound.calls, contains('stop'));
     await finish(tester);
   });
 

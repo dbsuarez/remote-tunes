@@ -50,6 +50,9 @@ void main() {
     expect(tv.display.party!['kind'], 'idle');
     phone.tellParty({'kind': 'score', 'singer': 'Ana', 'title': 'Boom', 'score': 91, 'votes': 2});
     await until(() => tv.display.party?['kind'] == 'score');
+    // The party ended: its recap is kept until the party closes.
+    phone.tellParty({'kind': 'recap', 'at': 0, 'songs': 1, 'singers': 1, 'minutes': 5, 'ranks': []});
+    await until(() => tv.display.party?['kind'] == 'recap');
     phone.tellParty({'kind': 'none'});
     await until(() => tv.display.party == null);
     phone.tellParty({'kind': 'nonsense'});

@@ -508,7 +508,7 @@ class TvDisplayServer {
             ..kNext = [for (final x in (m['next'] as List? ?? const [])) '$x'];
           display.changed();
         case TvTo.party:
-          display.party = const {'idle', 'score', 'wait', 'next', 'count', 'typing', 'music'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
+          display.party = const {'idle', 'score', 'wait', 'next', 'count', 'typing', 'music', 'recap'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
           display.partyOn = true;
           display.karaokeFromTv = false;
           display.changed();

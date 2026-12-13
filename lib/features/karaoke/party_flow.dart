@@ -294,6 +294,47 @@ class PartyFlow extends ChangeNotifier {
     await _carryOn(old);
   }
 
+  /// A TV was taken while a song plays on this phone: the song goes on there from where it is (the other way round from
+  /// [carryOnFrom]). One still being got ready starts there by itself only if it had not begun; it then stays here.
+  Future<void> carryOnTo(TvKaraokeEngine tv) async {
+    if (_finishing || _gone) return;
+    final title = now.value?.title ?? '';
+    if (_video case final v? when v is! TvVideo) {
+      final at = v.position, paused = !v.playing;
+      unawaited(v.close());
+      return _playVideo(TvVideo(v.id, tv, title: title), at: at, paused: paused);
+    }
+    final old = _session;
+    if (old == null || old.loading || old.engine is TvKaraokeEngine) return;
+    final run = _run;
+    final paused = !old.playing && old.error == null;
+    final session = KaraokeSession(engine: tv, file: old.file)
+      ..key = old.key
+      ..tempo = old.tempo;
+    _follow(session);
+    _session = session;
+    final at = old.tick;
+    old.dispose();
+    // The phone stops: the TV takes the song from here.
+    unawaited(old.engine.stop().catchError((_) {}));
+    tv.song = (title: title, artist: _song?.artist ?? '');
+    _tell();
+    try {
+      await session.start(await store.choice(), fromTick: at);
+      if (_gone || run != _run || !identical(_session, session)) return;
+      if (session.error != null) {
+        // The TV could not take it: it goes on here, from where it was.
+        session.tick = at;
+        await _carryOn(session);
+        return;
+      }
+      if (paused) await session.togglePlay();
+    } catch (e) {
+      logProblem('party: going on on the TV', e);
+    }
+    _tell();
+  }
+
   Future<void> _carryOn(KaraokeSession old) async {
     final run = _run;
     final paused = !old.playing && old.error == null;
