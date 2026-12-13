@@ -503,6 +503,14 @@ void main() {
       expect(find.byKey(const Key('empty-animation')), findsOneWidget, reason: 'the resting animation');
     });
 
+    testWidgets('an empty queue in the app has a button to the Library', (tester) async {
+      var opened = 0;
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: QueueView(source: FakeMusicSource(), revision: 0, currentIndex: -1, shuffle: false, repeat: RepeatMode.off, onOpenLibrary: () => opened++))));
+      await settleUi(tester);
+      await tester.tap(find.byKey(const Key('empty-action')));
+      expect(opened, 1);
+    });
+
     testWidgets('tap jumps to the entry; a swipe to the left removes one', (tester) async {
       final s = FakeMusicSource(queue: [item(10, 'One'), item(11, 'Two')]);
       await tester.pumpWidget(queue(s));

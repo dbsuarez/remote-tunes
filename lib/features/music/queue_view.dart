@@ -26,7 +26,11 @@ class QueueView extends StatefulWidget {
     this.scrollToCurrent = false,
     this.scrollToken = 0,
     this.sortRewrites = true,
+    this.onOpenLibrary,
   });
+
+  /// Opens the Library (the button of an empty queue; null: none).
+  final VoidCallback? onOpenLibrary;
 
   /// Sorting changes the play order (else only how the list is shown).
   final bool sortRewrites;
@@ -413,7 +417,14 @@ class _QueueViewState extends State<QueueView> {
       );
     }
     if (_items.isEmpty) {
-      return const Center(child: EmptyStateAnimation(message: 'The queue is empty. Add songs from the Library.'));
+      return Center(
+        child: SingleChildScrollView(
+          child: EmptyStateAnimation(
+            message: 'The queue is empty. Add songs from the Library.',
+            action: widget.onOpenLibrary == null ? null : (label: 'Open the Library', icon: Icons.library_music_rounded, onPressed: widget.onOpenLibrary!),
+          ),
+        ),
+      );
     }
 
     final sorted = !widget.sortRewrites && _view != SongSort.usual;

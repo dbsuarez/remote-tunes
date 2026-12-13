@@ -41,4 +41,15 @@ void main() {
     ));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('it can carry the one thing to do about it', (tester) async {
+    var tapped = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(child: EmptyStateAnimation(message: 'No songs yet.', action: (label: 'Add a folder', icon: Icons.add, onPressed: () => tapped++)))),
+    ));
+    await tester.tap(find.byKey(const Key('empty-action')));
+    expect(tapped, 1);
+    expect(find.text('Add a folder'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const Key('empty-action'))).height, greaterThanOrEqualTo(40));
+  });
 }

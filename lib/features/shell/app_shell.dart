@@ -574,6 +574,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
                               ref.watch(settingsProvider).valueOrNull?.queueScrollToCurrent ?? true,
                           scrollToken: _queueToken,
                           sortRewrites: ref.watch(settingsProvider).valueOrNull?.queueSortRewrites ?? true,
+                          onOpenLibrary: () => setState(() => _tab = 1),
                         ),
                       ],
                     ),
@@ -910,8 +911,9 @@ class _LibraryTab extends ConsumerWidget {
       onSearch: onSearch,
       extraCategories: active.extraCategories,
       emptyMessage: local
-          ? 'Your library is empty.\nUse the + button to add songs or a whole folder.'
+          ? 'Your library is empty.\nAdd a folder of music, or single songs with the + button at the top.'
           : "The Player's library is empty.\nOn the Player, add songs or a folder.",
+      emptyAction: local ? (label: 'Add a folder', icon: Icons.create_new_folder_rounded, onPressed: () => pickAndImportFolder(context, ref)) : null,
       // Only on this phone's own library.
       onRemoveSong: local
           ? (song) async {

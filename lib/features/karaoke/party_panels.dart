@@ -795,7 +795,7 @@ class PartyKeypadPanel extends StatelessWidget {
           ]),
         );
     Widget digit(String d) => key(k: Key('pk-$d'), onTap: () => onDigit(d), child: FittedBox(fit: BoxFit.scaleDown, child: Text(d, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w500, color: Colors.white))));
-    // Only as large as they look, so both names between them have room.
+    // No wider than they look, so both names between them have room.
     final small = IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap);
     Widget stepper(String name, String value, Key minusKey, Key plusKey, Key valueKey, void Function(int) on) => Expanded(
           child: Padding(
@@ -803,9 +803,12 @@ class PartyKeypadPanel extends StatelessWidget {
             child: Material(
               color: partyKey,
               borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              // The buttons take the whole height of the key: easy to hit with a thumb mid-song.
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  IconButton(key: minusKey, padding: EdgeInsets.zero, style: small, constraints: const BoxConstraints.tightFor(width: 34, height: 34), icon: const Icon(Icons.remove_rounded), onPressed: canTune ? () => on(-1) : null),
+                  IconButton(key: minusKey, padding: EdgeInsets.zero, style: small, constraints: const BoxConstraints(minWidth: 40, maxWidth: 40, minHeight: 34), icon: const Icon(Icons.remove_rounded), onPressed: canTune ? () => on(-1) : null),
                   Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -815,7 +818,7 @@ class PartyKeypadPanel extends StatelessWidget {
                       ],
                     ),
                   ),
-                  IconButton(key: plusKey, padding: EdgeInsets.zero, style: small, constraints: const BoxConstraints.tightFor(width: 34, height: 34), icon: const Icon(Icons.add_rounded), onPressed: canTune ? () => on(1) : null),
+                  IconButton(key: plusKey, padding: EdgeInsets.zero, style: small, constraints: const BoxConstraints(minWidth: 40, maxWidth: 40, minHeight: 34), icon: const Icon(Icons.add_rounded), onPressed: canTune ? () => on(1) : null),
                 ],
               ),
             ),

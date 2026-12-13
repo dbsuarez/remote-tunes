@@ -129,6 +129,7 @@ class MusicBrowser extends StatefulWidget {
     this.onSetAudiobook,
     this.onUploadToCloud,
     this.emptyMessage = 'No songs yet.',
+    this.emptyAction,
     this.size = SongListSize.small,
     this.homeList = false,
     this.onSearch,
@@ -205,6 +206,9 @@ class MusicBrowser extends StatefulWidget {
   /// Marks songs as audiobooks or as music (this phone's library; null: not offered).
   final Future<void> Function(List<int> ids, bool audiobook)? onSetAudiobook;
   final String emptyMessage;
+
+  /// The button under [emptyMessage] when the library has nothing (e.g. add music; null: none).
+  final ({String label, IconData icon, VoidCallback onPressed})? emptyAction;
 
   @override
   State<MusicBrowser> createState() => _MusicBrowserState();
@@ -982,6 +986,9 @@ class _MusicBrowserState extends State<MusicBrowser> {
                   ? 'This playlist is empty. Use a song\'s menu to add songs.'
                   : widget.emptyMessage,
             },
+      emptyAction: _query.isEmpty && drill?.playlistId == null && const {LibraryView.favorites, LibraryView.recent, LibraryView.top, LibraryView.skipped, LibraryView.never, LibraryView.newest}.every((v) => v != view)
+          ? widget.emptyAction
+          : null,
       load: (offset, limit) => widget.source.songs(
         sort: _sortOf(drill, view),
         query: _query,
@@ -1107,6 +1114,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
                       Expanded(child: _PagedList<RemoteFolder>(
                     key: ValueKey('${scopeKey.value}|${_sortName('folders')}'),
                     emptyMessage: _listQuery.isEmpty ? widget.emptyMessage : 'No matches.',
+                    emptyAction: _listQuery.isEmpty ? widget.emptyAction : null,
                     load: (offset, limit) => widget.source.folders(
                         query: _listQuery, sort: _sortName('folders'), offset: offset, limit: limit),
                     itemBuilder: (context, f) {
@@ -1215,6 +1223,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
                 _Scope.artists => _PagedList<RemoteArtist>(
                     key: scopeKey,
                     emptyMessage: _listQuery.isEmpty ? widget.emptyMessage : 'No matches.',
+                    emptyAction: _listQuery.isEmpty ? widget.emptyAction : null,
                     load: (offset, limit) => widget.source
                         .artists(query: _listQuery, offset: offset, limit: limit),
                     itemBuilder: (context, a) => ListTile(
@@ -1242,6 +1251,7 @@ class _MusicBrowserState extends State<MusicBrowser> {
                 _Scope.albums => _PagedList<RemoteAlbum>(
                     key: scopeKey,
                     emptyMessage: _listQuery.isEmpty ? widget.emptyMessage : 'No matches.',
+                    emptyAction: _listQuery.isEmpty ? widget.emptyAction : null,
                     load: (offset, limit) => widget.source
                         .albums(query: _listQuery, offset: offset, limit: limit),
                     itemBuilder: (context, a) => ListTile(
@@ -1985,6 +1995,7 @@ class _PagedList<T> extends StatefulWidget {
     required this.load,
     required this.itemBuilder,
     required this.emptyMessage,
+    this.emptyAction,
     this.grid = false,
     this.titlesOnly = false,
     this.onTotals,
@@ -1999,6 +2010,7 @@ class _PagedList<T> extends StatefulWidget {
   final Future<LibraryPage<T>> Function(int offset, int limit) load;
   final Widget Function(BuildContext context, T item) itemBuilder;
   final String emptyMessage;
+  final ({String label, IconData icon, VoidCallback onPressed})? emptyAction;
 
   @override
   State<_PagedList<T>> createState() => _PagedListState<T>();
@@ -2068,7 +2080,7 @@ class _PagedListState<T> extends State<_PagedList<T>> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_items.isEmpty) {
-      if (_error == null) return Center(child: EmptyStateAnimation(message: widget.emptyMessage));
+      if (_error == null) return Center(child: SingleChildScrollView(child: EmptyStateAnimation(message: widget.emptyMessage, action: widget.emptyAction)));
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

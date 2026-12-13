@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 /// An empty list, with a small calm animation instead of only words: five soft bars that rise and fall
 /// slowly, like a sound at rest. Used wherever a list has nothing in it.
 class EmptyStateAnimation extends StatefulWidget {
-  const EmptyStateAnimation({super.key, required this.message, this.compact = false});
+  const EmptyStateAnimation({super.key, required this.message, this.compact = false, this.action});
 
   /// Off (tests set this) and the bars hold still instead of moving.
   static bool motion = true;
@@ -14,6 +14,9 @@ class EmptyStateAnimation extends StatefulWidget {
 
   /// Smaller, for a list that shares the page with others.
   final bool compact;
+
+  /// The one thing to do about it (a button under the words; null: none).
+  final ({String label, IconData icon, VoidCallback onPressed})? action;
 
   @override
   State<EmptyStateAnimation> createState() => _EmptyStateAnimationState();
@@ -64,6 +67,10 @@ class _EmptyStateAnimationState extends State<EmptyStateAnimation> with SingleTi
           Text(widget.message,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.78))),
+          if (widget.action case final a?) ...[
+            SizedBox(height: widget.compact ? 8 : 16),
+            FilledButton.tonalIcon(key: const Key('empty-action'), onPressed: a.onPressed, icon: Icon(a.icon), label: Text(a.label)),
+          ],
         ],
       ),
     );

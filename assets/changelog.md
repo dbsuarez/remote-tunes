@@ -3,6 +3,16 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.139 — Karaoke Night straight into a party, and the collage on the TV
+
+- **Karaoke Night has a Party button**: the party opens with the night's songs already waiting, in the setlist's order (no *Add all* in Playlists any more).
+- **The photo collage shows on the TV too**, when the party's sound is on a TV. It goes when the next song starts, after 15 seconds, or when it is tapped on the phone.
+- **Duets come back with the last queue**: when a queue is brought back after the app closed, a duet keeps its partner.
+- **YouTube songs follow quiet hours**: they play at the quiet volume too, on the phone and on the TV, and get loud again when quiet hours end mid-song.
+- **Admin: Put an icon on the home screen**: RemoteTunes, Ambience or Party. Android asks first (tap *Add*). Not offered while *Hide the other icons* is on.
+- **Empty screens say what to do, with a button**: an empty library has *Add a folder*, an empty queue has *Open the Library*.
+- **The party keypad's Key and Tempo − and + buttons are bigger**, so they are easier to hit mid-song.
+
 ## 1.0.138 — The Party icon opens straight to the party
 
 - **Admin: "Ending the party needs the password"** (off at first). With *Karaoke only* on, End Session no longer asks for the password unless this is switched on. The party's settings still ask.
