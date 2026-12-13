@@ -153,6 +153,19 @@
             </intent-filter>
         </service>
 
+        <!-- The home-screen player (PlayerWidget). -->
+        <receiver
+            android:name=".PlayerWidget"
+            android:exported="false"
+            android:label="RemoteTunes player">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/player_widget_info" />
+        </receiver>
+
         <receiver
             android:name="com.ryanheise.audioservice.MediaButtonReceiver"
             android:exported="true">

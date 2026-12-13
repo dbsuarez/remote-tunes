@@ -108,6 +108,7 @@ class BackupService {
     SettingKeys.sleepMost,
     SettingKeys.swipeNowPlaying,
     SettingKeys.landscapeNowPlaying,
+    SettingKeys.coverColours,
     SettingKeys.turnWithPhone,
     SettingKeys.lyricsStage,
     SettingKeys.lyricsStagePortrait,

@@ -3,6 +3,7 @@
 /// in it); the list of songs slides in from the right. Used for karaoke songs and for the words of ordinary songs.
 library;
 
+import 'duet.dart';
 import 'dart:async';
 import 'dart:math' show max, min;
 
@@ -29,11 +30,18 @@ class StageWord {
 /// One line of the words. [words] is the line cut into the pieces that light up as they are sung; a line that is only
 /// timed as a whole has one piece.
 class StageLine {
-  const StageLine(this.words);
+  const StageLine(this.words, {this.part, this.singer});
 
-  StageLine.whole(int ms, String text) : words = [StageWord(ms, text)];
+  StageLine.whole(int ms, String text)
+      : words = [StageWord(ms, text)],
+        part = null,
+        singer = null;
 
   final List<StageWord> words;
+
+  /// In a duet: who sings it, and that singer's name (null: not a duet). See duet.dart.
+  final DuetPart? part;
+  final String? singer;
 
   int get startMs => words.first.ms;
   String get text => words.map((w) => w.text).join();
@@ -720,17 +728,17 @@ class _StageWordsState extends State<StageWords> with TickerProviderStateMixin {
               duration: const Duration(milliseconds: 450),
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
               decoration: BoxDecoration(color: Colors.black.withValues(alpha: isActive ? 0.32 : 0), borderRadius: BorderRadius.circular(22)),
-              child: isActive && _look.flow
-                  ? _Flowing(key: const Key('stage-current'), lines: lines, at: i, clock: _clock, machine: false, look: _look, fontSize: big, accent: accent)
+              child: _tagged(line, big, isActive && _look.flow
+                  ? _Flowing(key: const Key('stage-current'), lines: lines, at: i, clock: _clock, machine: false, look: _look, fontSize: big, accent: _litIn(line, accent))
                   : _Outlined(
                 key: i == (active >= 0 ? active : _focus) ? const Key('stage-current') : null,
                 spans: [
-                  for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? (isActive ? accent : Colors.white) : Colors.white)),
+                  for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? (isActive ? _litIn(line, accent) : Colors.white) : Colors.white)),
                 ],
                 fontSize: big,
                 weight: FontWeight.w800,
                 edge: _look.outline / LyricLook.usualOutline,
-              ),
+              )),
             ),
           ),
         ),
@@ -871,15 +879,15 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
             behavior: HitTestBehavior.opaque,
             onTap: tap == null || doubleTap ? null : () => tap(lines[i].startMs ~/ 1000),
             onDoubleTap: tap == null || !doubleTap ? null : () => tap(lines[i].startMs ~/ 1000),
-            child: look.machine || look.flow
-                ? _Flowing(key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null, lines: lines, at: i, clock: look.flow ? _clock : position, steps: !look.flow, machine: look.machine, look: look, fontSize: big, accent: accent)
+            child: _tagged(lines[i], big, look.machine || look.flow
+                ? _Flowing(key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null, lines: lines, at: i, clock: look.flow ? _clock : position, steps: !look.flow, machine: look.machine, look: look, fontSize: big, accent: _litIn(lines[i], accent))
                 : _Outlined(
               key: i == (active >= 0 ? active : focus) ? const Key('stage-current') : null,
-              spans: [for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? accent : Colors.white))],
+              spans: [for (var w = 0; w < words.length; w++) TextSpan(text: words[w].text, style: TextStyle(color: w < lit ? _litIn(lines[i], accent) : Colors.white))],
               fontSize: big,
               weight: FontWeight.w800,
               edge: look.outline / LyricLook.usualOutline,
-            ),
+            )),
           );
         }
 
@@ -1252,4 +1260,18 @@ class _BackdropSheetState extends State<BackdropSheet> {
       ),
     );
   }
+}
+
+/// The colour a line is lit in: its singer's in a duet.
+Color _litIn(StageLine line, Color accent) => line.part == null ? accent : duetColours[line.part]!;
+
+/// A line of a duet has its singer's name above it.
+Widget _tagged(StageLine line, double big, Widget words) {
+  final part = line.part, singer = line.singer;
+  if (part == null || singer == null) return words;
+  return Column(mainAxisSize: MainAxisSize.min, children: [
+    DuetTag(part: part, singer: singer, fontSize: (big * 0.3).clamp(12.0, 40.0)),
+    SizedBox(height: big * 0.08),
+    words,
+  ]);
 }

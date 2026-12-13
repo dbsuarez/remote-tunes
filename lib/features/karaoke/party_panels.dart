@@ -11,6 +11,7 @@ import 'direct_connect.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
 import 'machine_numbers.dart';
+import 'duet.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_settings.dart';
@@ -307,7 +308,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                       itemBuilder: (_, i) {
                         final path = items[i];
                         final song = widget.songOf(path);
-                        final by = widget.reservations.singerOf(path) ?? widget.rules.hostName;
+                        final by = widget.reservations.whoOf(path, widget.rules.hostName);
                         return ListTile(
                           key: ValueKey('hp-queue-$i'),
                           dense: true,
@@ -318,6 +319,16 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               if (!fair && i > 0) IconButton(key: ValueKey('hp-up-$i'), tooltip: 'Move up', icon: const Icon(Icons.arrow_upward_rounded, size: 20), onPressed: () => widget.reservations.moveUp(i)),
+                              IconButton(
+                                key: ValueKey('hp-duet-$i'),
+                                tooltip: 'Duet',
+                                icon: Icon(widget.reservations.partnerOf(path) == null ? Icons.person_add_alt_rounded : Icons.people_alt_rounded, size: 20),
+                                onPressed: () async {
+                                  final res = widget.reservations;
+                                  final partner = await askDuetPartner(context, current: res.partnerOf(path), known: [for (final n in widget.rules.singers.keys) if (n != (res.singerOf(path) ?? widget.rules.hostName)) n]);
+                                  if (partner != null) res.setPartner(path, partner);
+                                },
+                              ),
                               IconButton(key: ValueKey('hp-remove-$i'), tooltip: 'Take out', icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => widget.reservations.removeAt(i)),
                             ],
                           ),

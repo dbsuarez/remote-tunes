@@ -127,6 +127,9 @@ const partyHostPage = r'''<!DOCTYPE html>
         var up = el('button', 'ghost', '↑'); up.onclick = function () { act('hup', { index: i }); };
         row.appendChild(first); row.appendChild(up);
       }
+      var d = el('button', 'ghost', s.with ? 'Duet ✓' : 'Duet'); d.title = 'Sing it with someone';
+      d.onclick = function () { var n = prompt('Who sings "' + s.title + '" with them? Leave it empty to sing it alone.', s.with || ''); if (n !== null) act('hduet', { index: i, with: n.trim() }); };
+      row.appendChild(d);
       var x = el('button', 'danger', '✕'); x.onclick = function () { act('hremove', { index: i }); };
       row.appendChild(x);
       box.appendChild(row);

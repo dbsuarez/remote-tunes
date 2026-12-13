@@ -260,7 +260,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (!mounted || _tv.engine == null || _recapOnTv) return;
     String line(String path) {
       final s = _byPath[path];
-      final by = _res.singerOf(path);
+      final by = _res.singerOf(path) == null && _res.partnerOf(path) == null ? null : _res.whoOf(path, _rules.hostName);
       return '${s == null ? path.split(RegExp(r'[\\/]')).last : '${_num(s.number)}  –  ${s.title}'}${by == null ? '' : '  ($by)'}';
     }
 
@@ -1385,7 +1385,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final at = (tick ~/ (_infoShow + _infoGap)) % (1 + reserved.length);
     if (at == 0) return _nowPlaying(song);
     final next = _byPath[reserved[at - 1]];
-    final by = _res.singerOf(reserved[at - 1]) ?? _rules.hostName;
+    final by = _res.whoOf(reserved[at - 1], _rules.hostName);
     return PartyMarquee(
       key: const Key('party-reserved-line'),
       parts: [

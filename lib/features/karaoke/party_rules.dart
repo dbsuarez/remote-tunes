@@ -10,6 +10,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'duet.dart';
 import 'karaoke_reservations.dart';
 import 'last_queue.dart' show LastQueueMode;
 import 'party_suggest.dart' show IdleKind;
@@ -210,6 +211,9 @@ class PartyRules extends ChangeNotifier {
   bool announce = true;
   bool announceSpeak = false;
 
+  /// How the two singers of a duet take turns (see duet.dart).
+  DuetTurns duetTurns = DuetTurns.verse;
+
   /// With a TV, the voice and the sounds after a song come from it (off: from this phone).
   bool tvSounds = true;
 
@@ -327,11 +331,17 @@ class PartyRules extends ChangeNotifier {
 
   /// Who is singing now (null: nobody).
   String? get singerNow => _singer;
+
+  /// Who sings it with [singerNow] (null: no duet), and the two as shown ("Ana & Ben").
+  String? _partner;
+  String? get partnerNow => _partner;
+  String? get shownNow => _singer == null ? null : (_partner == null ? _singer : duetName(_singer!, _partner!));
   String? get songNow => _songTitle;
 
   /// A guest goes by another name now: the song they sing, and their score for it, go with them.
   void renameSinger(String from, String to) {
     if (_singer == from) _singer = to;
+    if (_partner == from) _partner = to;
     final vote = _votes.remove(from);
     if (vote != null) _votes[to] = vote;
     final phone = _votePhones.remove(from);
@@ -340,18 +350,21 @@ class PartyRules extends ChangeNotifier {
   }
 
   /// A song starts: [singer] sings it.
-  void startSong({required String title, required String singer}) {
+  void startSong({required String title, required String singer, String? partner}) {
     _songTitle = title;
     _singer = singer;
+    _partner = partner;
     _clearVotes();
     lastResult = null;
     addSinger(singer);
+    if (partner != null) addSinger(partner);
   }
 
   /// A song was stopped before the end: no score, and it does not count as sung.
   void cancelSong() {
     _songTitle = null;
     _singer = null;
+    _partner = null;
     _clearVotes();
     notifyListeners();
   }
@@ -361,7 +374,7 @@ class PartyRules extends ChangeNotifier {
   String? vote(String who, int score, {String? phone}) {
     if (!scoring) return 'Scoring is off.';
     if (_singer == null) return 'Nobody is singing now.';
-    if (who == _singer) return 'You cannot score your own song.';
+    if (who == _singer || who == _partner) return 'You cannot score your own song.';
     if (phone != null) {
       if (_votes.keys.any((name) => name != who && _votePhones[name] == phone)) return 'This phone has given its score already.';
       _votePhones[who] = phone;
@@ -384,11 +397,15 @@ class PartyRules extends ChangeNotifier {
   /// range of the auto score, 80 to 99 for a whole song, 60 to 79 for half of it, 40 to 59 for none of it (easy: 85 to 99 for a
   /// whole one; hard: 60 to 89).
   SongResult? finishSong({double stay = 1}) {
-    final singer = _singer, title = _songTitle;
-    if (singer == null || title == null) return null;
-    final stats = addSinger(singer);
-    stats.sung++;
-    stats.lastSang = _now();
+    final main = _singer, title = _songTitle, partner = _partner;
+    if (main == null || title == null) return null;
+    final singer = partner == null ? main : duetName(main, partner);
+    // A duet counts as a song sung by each of the two, with its score.
+    final all = [addSinger(main), if (partner != null) addSinger(partner)];
+    for (final stats in all) {
+      stats.sung++;
+      stats.lastSang = _now();
+    }
     SongResult? result;
     if (scoring) {
       if (_votes.isNotEmpty) {
@@ -399,10 +416,15 @@ class PartyRules extends ChangeNotifier {
         result = SongResult(singer: singer, title: title, score: none + ((whole - none) * stay.clamp(0.0, 1.0)).round() + _random.nextInt(luck), votes: 0);
       }
     }
-    if (result != null) stats.scores.add(result.score);
+    if (result != null) {
+      for (final stats in all) {
+        stats.scores.add(result.score);
+      }
+    }
     lastResult = result;
     _songTitle = null;
     _singer = null;
+    _partner = null;
     _clearVotes();
     notifyListeners();
     return result;
@@ -415,6 +437,7 @@ class PartyRules extends ChangeNotifier {
     lastResult = null;
     _songTitle = null;
     _singer = null;
+    _partner = null;
     _clearVotes();
     notifyListeners();
   }
@@ -462,6 +485,7 @@ class PartyRules extends ChangeNotifier {
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
       tvSounds = p.getBool('${_prefix}tvSounds') ?? tvSounds;
       keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
+      duetTurns = DuetTurns.values.where((m) => m.name == p.getString('${_prefix}duetTurns')).firstOrNull ?? duetTurns;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
       final pages = p.getString('${_prefix}idlePages');
@@ -523,6 +547,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}announceSpeak', announceSpeak);
       await p.setBool('${_prefix}tvSounds', tvSounds);
       await p.setString('${_prefix}keyMemory', keyMemory.name);
+      await p.setString('${_prefix}duetTurns', duetTurns.name);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setInt('${_prefix}idlePage', idlePage);
       await p.setString('${_prefix}idlePages', idlePages.map((k) => k.name).join(','));

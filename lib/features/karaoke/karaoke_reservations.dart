@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'duet.dart';
+
 class KaraokeReservations extends ChangeNotifier {
   final List<String> _items = [];
 
@@ -27,6 +29,27 @@ class KaraokeReservations extends ChangeNotifier {
 
   /// Who reserved [path] (null: the host).
   String? singerOf(String path) => _by[path];
+
+  /// Who sings [path] with the one who reserved it (null: no duet). See duet.dart.
+  final Map<String, String> _with = {};
+  String? partnerOf(String path) => _with[path];
+
+  /// Who sings [path], as shown: the one who reserved it ([host] for the host), and their partner in a duet ("Ana & Ben").
+  String whoOf(String path, String host) {
+    final by = _by[path] ?? host, partner = _with[path];
+    return partner == null ? by : duetName(by, partner);
+  }
+
+  /// The partner of the song taken from the list last (with [nowBy]).
+  String? nowWith;
+
+  /// Makes [path] a duet with [partner] (empty or null: sung alone again).
+  void setPartner(String path, String? partner) {
+    final name = partner?.trim() ?? '';
+    if (!_items.contains(path) || (_with[path] ?? '') == name) return;
+    name.isEmpty ? _with.remove(path) : _with[path] = name;
+    notifyListeners();
+  }
 
   /// Changes the way the queue is ordered (the list shown follows at once).
   void setFair(bool value, {int Function(String? singer)? sungBy}) {
@@ -89,6 +112,7 @@ class KaraokeReservations extends ChangeNotifier {
     if (path == null) return null;
     _drop(path);
     nowBy = _by.remove(path);
+    nowWith = _with.remove(path);
     nowPath = path;
     notifyListeners();
     return path;
@@ -99,6 +123,7 @@ class KaraokeReservations extends ChangeNotifier {
     if (_items.contains(path)) {
       _drop(path);
       nowBy = _by.remove(path);
+      nowWith = _with.remove(path);
       nowPath = path;
       notifyListeners();
     }
@@ -111,6 +136,7 @@ class KaraokeReservations extends ChangeNotifier {
     final path = shown[index];
     _drop(path);
     _by.remove(path);
+    _with.remove(path);
     notifyListeners();
   }
 
@@ -149,6 +175,13 @@ class KaraokeReservations extends ChangeNotifier {
         changed = true;
       }
     }
+    for (final e in _with.entries.toList()) {
+      if (e.value == from) {
+        _with[e.key] = to;
+        changed = true;
+      }
+    }
+    if (nowWith == from) nowWith = to;
     if (nowBy == from) {
       nowBy = to;
       changed = true;
@@ -179,6 +212,7 @@ class KaraokeReservations extends ChangeNotifier {
     if (_items.isEmpty) return;
     _items.clear();
     _by.clear();
+    _with.clear();
     _firsts.clear();
     notifyListeners();
   }

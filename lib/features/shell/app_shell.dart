@@ -11,6 +11,7 @@ import '../cloud/cloud_settings_screen.dart';
 import '../../core/visualizer_position.dart';
 import '../music/group_info_dialog.dart';
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -306,6 +307,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (settings != null) AppOrientation.setFollowPhone(settings.turnWithPhone);
     final nowPlayingOptions = NowPlayingOptions(
       swipeSongs: settings?.swipeNowPlaying ?? false,
+      coverColours: settings?.coverColours ?? true,
+      coverFile: (path) => FileImage(File(path)),
       landscape: settings?.landscapeNowPlaying ?? true,
       lyricsStage: settings?.lyricsStage ?? true,
       lyricsStagePortrait: settings?.lyricsStagePortrait ?? false,

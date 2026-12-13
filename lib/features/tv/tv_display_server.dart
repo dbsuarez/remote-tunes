@@ -115,6 +115,9 @@ class TvDisplay extends ChangeNotifier {
   /// What became of the log the person sent to the phone (null: nothing to say).
   String? logSaid;
 
+  /// The song is a duet: who sings with whom, and how they take turns (see duet.dart; null: not a duet).
+  Map<String, Object?>? duet;
+
   /// Songs being copied from the phone: done, total, file, n, of; or, once over, over, ok, failed, stopped (null: none).
   Map<String, Object?>? copy;
 
@@ -508,6 +511,7 @@ class TvDisplayServer {
             ..file = file
             ..songTitle = (m['title'] as String?) ?? ''
             ..songArtist = (m['artist'] as String?) ?? ''
+            ..duet = m['duet'] is Map ? Map<String, Object?>.from(m['duet'] as Map) : null
             ..look = StageBackdrop.fromJson({'l': StageLayout.twoLines.name, if (look is Map) ...look})
             ..lyricLook = LyricLook.fromJson(look)
             ..playing = false

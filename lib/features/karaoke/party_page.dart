@@ -319,6 +319,12 @@ const partyPage = r'''<!DOCTYPE html>
     });
   }
   function remove(s) { api('remove', ref(s)).then(function () { refresh(); }); }
+  // A duet: the lines are shared out with the friend named (empty: sung alone again).
+  function duet(s) {
+    var name = prompt('Sing "' + s.title + '" with whom? Leave it empty to sing it alone.', s.with || '');
+    if (name === null) return;
+    api('duet', ref(s, { with: name.trim() })).then(function (j) { if (j.error) say(j.error); else refresh(); });
+  }
 
   $('score').oninput = function () { $('scoreval').textContent = $('score').value; };
   $('send').onclick = function () {
@@ -786,6 +792,7 @@ const partyPage = r'''<!DOCTYPE html>
           up.onclick = function () { move(s, -1); }; down.onclick = function () { move(s, 1); };
           row.appendChild(up); row.appendChild(down);
         }
+        if (s.mine) { var d = el('button', 'ghost', s.with ? 'Duet ✓' : 'Duet'); d.title = 'Sing it with someone'; d.onclick = function () { duet(s); }; row.appendChild(d); }
         if (s.mine && j.canRemove !== false) { var x = el('button', 'ghost', 'Remove'); x.onclick = function () { remove(s); }; row.appendChild(x); }
         box.appendChild(row);
       });

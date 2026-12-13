@@ -14,6 +14,7 @@ import 'lyric_preview.dart';
 import 'party_history.dart';
 import 'party_recap.dart' show showLastPartyRecap;
 import 'party_panels.dart';
+import 'duet.dart';
 import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
 import 'score_sound.dart';
@@ -322,6 +323,7 @@ class _SettingsState extends State<_Settings> {
             ],
             _step('ps-hide', 'Hide the buttons', 'After this long without a touch. A tap on the screen shows them again.', rules.hideButtons, PartyRules.hideTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.hideButtons = v),
             _chips('ps-keymem', 'Remember key and speed', 'So the next time a song (or a singer) starts where it was left.', rules.keyMemory, const [(KeyMemoryMode.off, 'off', 'Off'), (KeyMemoryMode.song, 'song', 'Per song'), (KeyMemoryMode.singer, 'singer', 'Per singer')], (v) => rules.keyMemory = v),
+            _chips('ps-duet', 'Duets take turns', '${rules.duetTurns.help} Make a song a duet from the queue (the people icon), or on the guests\' page.', rules.duetTurns, [for (final t in DuetTurns.values) (t, t.name, t.label)], (v) => rules.duetTurns = v),
             _open('ks-reports', Icons.flag_outlined, 'Reported songs', 'Songs that guests or you said were wrong, to fix later.', () => showReportedSongs(context)),
           ],
         SettingsTab.lyrics => [

@@ -233,6 +233,20 @@ final List<_Group> _groups = [
         ),
       ),
       _Entry(
+        id: 'cover-colours',
+        title: 'Colours from the cover',
+        keywords: 'colour color cover album art theme background now playing tint',
+        build: (c) => SwitchListTile(
+          key: const Key('cover-colours'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.palette_rounded),
+          title: const Text('Colours from the cover'),
+          subtitle: const Text('Now Playing takes its background colour from the song\'s cover. Off: the colours of the look you chose.'),
+          value: c.s.coverColours,
+          onChanged: c.repo.setCoverColours,
+        ),
+      ),
+      _Entry(
         id: 'swipe-now-playing',
         title: 'Allow swipe on Now Playing',
         keywords: 'swipe gesture next previous song now playing left right',

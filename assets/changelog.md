@@ -3,6 +3,15 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.133 — Duets, a home-screen player, and colours from the cover
+
+- **A song in the party's queue can be a duet:** tap the people icon on a song in the queue (or *Duet* on the guests' page for your own song, or on the host's phone page) and give the name of whoever sings with them.
+- **The lines are shared out:** each line shows whose it is, with the name in that singer's colour (blue for the first, pink for the second). The lines the song sings more than once (the chorus) are for both, in yellow. On the phone and the TV alike.
+- **Take turns by verse or by line:** Party settings, *Duets take turns*.
+- The announcement, the queue and the score say both names ("Ana & Ben"). A duet counts as a song for each of the two (in the fair queue and the top singers), and neither of them can score it.
+- **A player on the home screen:** long-press the home screen, *Widgets*, *RemoteTunes player*. It shows the song and its cover, with previous, play or pause, and next. A tap on the song opens the app; with the app closed, the buttons open it.
+- **Now Playing takes its colour from the cover:** the top of the page is tinted with the song's cover colour, and it changes with the song. Settings, *Colours from the cover* (on at first) turns it off.
+
 ## 1.0.132 — The TV's free space on its start page
 
 - **The TV's start page shows its free space** ("Free space on this TV: 5.2 GB of 8.0 GB"), so you can see before copying songs from a phone whether they fit.

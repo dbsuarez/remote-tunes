@@ -220,6 +220,24 @@ void main() {
 
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;
 
+  test('a guest makes their own song a duet; the queue shows both, and only the owner may', () async {
+    final ana = await join('Ana');
+    final ben = await join('Ben');
+    await call('reserve', body: {'token': ana, 'number': 21});
+    expect((await call('duet', body: {'token': ben, 'number': 21, 'with': 'Ben'})).$1, 403);
+    expect((await call('duet', body: {'token': ana, 'number': 21, 'with': 'Ana'})).$1, 400);
+    expect((await call('duet', body: {'token': ana, 'number': 21, 'with': ' Ben '})).$2['ok'], isTrue);
+    expect(res.partnerOf('pack:000021'), 'Ben');
+    final (_, state) = await call('state?token=$ana');
+    final row = (state['queue'] as List).single as Map;
+    expect(row['singer'], 'Ana & Ben');
+    expect(row['with'], 'Ben');
+    expect(row['mine'], isTrue);
+    await call('duet', body: {'token': ana, 'number': 21, 'with': ''});
+    expect(res.partnerOf('pack:000021'), isNull);
+  });
+
+
   test('a request that carries far too much is turned away', () async {
     // It is told so, or the line is simply closed on it while it still sends.
     try {

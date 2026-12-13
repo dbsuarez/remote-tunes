@@ -11,6 +11,7 @@ import '../tv/tv_log.dart';
 import 'announce_speech.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_reservations.dart';
+import 'duet.dart';
 import 'karaoke_session.dart';
 import 'key_memory.dart';
 import 'lyric_look.dart';
@@ -187,6 +188,9 @@ class PartyFlow extends ChangeNotifier {
   PartySong? _song;
   PartySong? get song => _song;
   List<StageLine> _lines = const [];
+
+  /// The duet being sung, as the TV is told it (null: none). See duet.dart.
+  Map<String, Object?>? _duet;
   List<StageLine> get lines => _lines;
 
   /// The first word after each long stretch of music, in ms of the song.
@@ -318,6 +322,7 @@ class PartyFlow extends ChangeNotifier {
     // The phone stops: the TV takes the song from here.
     unawaited(old.engine.stop().catchError((_) {}));
     tv.song = (title: title, artist: _song?.artist ?? '');
+    tv.duet = _duet;
     _tell();
     try {
       await session.start(await store.choice(), fromTick: at);
@@ -445,9 +450,12 @@ class PartyFlow extends ChangeNotifier {
     _revealTimer?.cancel();
     _pending = null;
     final reserved = reservations.items.contains(path);
-    final who = reserved
+    final by = reserved
         ? (reservations.singerOf(path) ?? rules.hostName)
         : rules.hostName;
+    final partner = reserved ? reservations.partnerOf(path) : null;
+    // Who is shown and announced: both, in a duet.
+    final who = partner == null ? by : duetName(by, partner);
     reservations.forget(path);
     if (_session != null || _video != null) rules.cancelSong();
     await _teardown();
@@ -471,7 +479,8 @@ class PartyFlow extends ChangeNotifier {
     _tell();
     position.value = 0;
     try {
-      if (ytIdOf(path) case final id?) return await _beginVideo(id, path, title, who, song?.artist ?? '', run);
+      _duet = null;
+      if (ytIdOf(path) case final id?) return await _beginVideo(id, path, title, by, partner, song?.artist ?? '', run);
       final bytes = await readSongBytes(path);
       final file = MidiFile.parse(
         Uint8List.fromList(bytes),
@@ -481,7 +490,7 @@ class PartyFlow extends ChangeNotifier {
       final session = KaraokeSession(engine: tv() ?? phone, file: file);
       // Where this song (or this singer) was left, in key and speed.
       await LyricLook.nextSong();
-      final mem = await KeyMemory.recall(rules.keyMemory, song: path, singer: who);
+      final mem = await KeyMemory.recall(rules.keyMemory, song: path, singer: by);
       if (_gone || run != _run) return;
       if (mem != null) {
         session.key = mem.key;
@@ -494,10 +503,14 @@ class PartyFlow extends ChangeNotifier {
               StageWord((file.secondsAt(w.tick) * 1000).round(), w.text),
           ]),
       ];
+      if (partner != null) {
+        _duet = duetJson(one: by, two: partner, turns: rules.duetTurns);
+        _lines = duetLinesFrom(_lines, _duet);
+      }
       _breaksFor = 0;
       _follow(session);
       _session = session;
-      rules.startSong(title: title, singer: who);
+      rules.startSong(title: title, singer: by, partner: partner);
       onMoment(PartyMoment.opened);
       now.value = (title: title, singer: who);
       onNow?.call(path);
@@ -523,7 +536,10 @@ class PartyFlow extends ChangeNotifier {
         if (_gone || !identical(_session, session)) return;
       }
       final sound = session.engine;
-      if (sound is TvKaraokeEngine) sound.song = (title: title, artist: song?.artist ?? '');
+      if (sound is TvKaraokeEngine) {
+        sound.song = (title: title, artist: song?.artist ?? '');
+        sound.duet = _duet;
+      }
       await session.start(choice);
       if (_gone || !identical(_session, session)) return;
       // The TV went away while the song was being got ready.
@@ -550,8 +566,9 @@ class PartyFlow extends ChangeNotifier {
   PartyVideo _makeVideo(String id) => (makeVideo ?? PhoneVideo.new)(id);
 
   /// A YouTube song: the video brings its own words, so there is no 3-2-1, no key and nothing behind it.
-  Future<void> _beginVideo(String id, String path, String title, String who, String artist, int run) async {
-    rules.startSong(title: title, singer: who);
+  Future<void> _beginVideo(String id, String path, String title, String by, String? partner, String artist, int run) async {
+    final who = partner == null ? by : duetName(by, partner);
+    rules.startSong(title: title, singer: by, partner: partner);
     onMoment(PartyMoment.opened);
     now.value = (title: title, singer: who);
     onNow?.call(path);
@@ -659,7 +676,7 @@ class PartyFlow extends ChangeNotifier {
       final left = (endMs - at) / session.tempo;
       if (left > 0 && left <= rules.getReadySeconds * 1000) {
         final p = waiting.first;
-        final who = reservations.singerOf(p) ?? rules.hostName;
+        final who = reservations.whoOf(p, rules.hostName);
         // The same singer again is not told to get ready: they are there.
         if (who != now.value?.singer) call = (singer: who, title: byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last);
       }
@@ -680,7 +697,7 @@ class PartyFlow extends ChangeNotifier {
     if (waiting.isNotEmpty) {
       final p = waiting.first;
       final title = byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last;
-      final by = reservations.singerOf(p);
+      final by = reservations.singerOf(p) == null && reservations.partnerOf(p) == null ? null : reservations.whoOf(p, rules.hostName);
       next = by == null ? title : '$by  –  $title';
     }
     return PartyPause(title: s.title, artist: s.artist, singer: who?.singer ?? '', next: next);

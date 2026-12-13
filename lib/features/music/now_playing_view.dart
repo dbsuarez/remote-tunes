@@ -1,3 +1,4 @@
+import 'cover_colour.dart';
 import 'stage_queue_panel.dart';
 import 'playlist_picker.dart';
 import 'package:flutter/material.dart';
@@ -36,7 +37,14 @@ class NowPlayingOptions {
     this.lyricsStagePortrait = false,
     this.visualizerOnCover = false,
     this.visualizerPosition = Alignment.bottomCenter,
+    this.coverColours = false,
+    this.coverFile,
   });
+
+  /// The page takes its colour from the song's cover (see cover_colour.dart), and how a cover file is read (null: only covers
+  /// from an address are, as in the web app).
+  final bool coverColours;
+  final ImageProvider Function(String path)? coverFile;
 
   /// A sideways swipe changes the song.
   final bool swipeSongs;
@@ -504,6 +512,8 @@ class NowPlayingViewState extends State<NowPlayingView> {
             onPointerDown: (e) => _lowerQueue(e.localPosition, box.maxHeight),
             child: Stack(
               children: [
+                if (widget.options.coverColours && !p.isExternal && widget.picture == null)
+                  Positioned.fill(child: CoverTint(path: p.localArtPath, url: p.localArtPath == null || widget.options.coverFile == null ? p.artUrl : null, fileImage: widget.options.coverFile)),
                 if (p.isExternal)
                   _external(p, enabled, transport)
                 else

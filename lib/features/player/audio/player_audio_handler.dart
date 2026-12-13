@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart' as svc;
 
+import '../../../core/home_widget.dart';
 import '../../../core/models/enums.dart';
 import '../../../core/protocol/protocol.dart';
 import '../playback_engine.dart';
@@ -63,6 +64,7 @@ class RemoteTunesAudioHandler extends svc.BaseAudioHandler with svc.SeekHandler 
     _lastKey = null;
     if (notice != null) {
       mediaItem.add(svc.MediaItem(id: 'remotetunes.ambience', title: notice.title, artist: notice.subtitle));
+      unawaited(HomeWidget.show(title: notice.title, artist: notice.subtitle, playing: notice.playing));
       playbackState.add(svc.PlaybackState(
         controls: [if (notice.playing) svc.MediaControl.pause else svc.MediaControl.play, svc.MediaControl.stop],
         systemActions: const {svc.MediaAction.play, svc.MediaAction.pause},
@@ -105,6 +107,7 @@ class RemoteTunesAudioHandler extends svc.BaseAudioHandler with svc.SeekHandler 
         playing: false,
       ));
       mediaItem.add(null);
+      unawaited(HomeWidget.show(title: '', artist: '', playing: false));
     }
   }
 
@@ -135,6 +138,7 @@ class RemoteTunesAudioHandler extends svc.BaseAudioHandler with svc.SeekHandler 
     _lastAt = now;
     _lastPlaying = s.isPlaying;
     _lastSpeed = s.isPlaying ? s.speed : 1.0;
+    unawaited(HomeWidget.show(title: s.hasTrack ? s.title : '', artist: s.hasTrack ? s.artist : '', playing: s.isPlaying, art: s.hasTrack ? s.localArtPath : null));
 
     mediaItem.add(
       s.hasTrack

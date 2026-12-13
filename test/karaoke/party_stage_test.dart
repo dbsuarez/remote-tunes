@@ -217,6 +217,17 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a duet in the queue is sung by both: the two names, and it counts for each', (tester) async {
+    res.reserve(songs[0].path, by: 'Ana');
+    res.setPartner(songs[0].path, 'Ben');
+    await open(tester);
+    await settle(tester, rounds: 20);
+    expect(rules.singerNow, 'Ana');
+    expect(rules.partnerNow, 'Ben');
+    expect(rules.shownNow, 'Ana & Ben');
+    await finish(tester);
+  });
+
   testWidgets('RES with a song playing reserves under the host; with nothing playing the song plays at once', (tester) async {
     await open(tester);
     await openKeypad(tester);

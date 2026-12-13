@@ -378,6 +378,8 @@ class PartyServer {
         return _reserve(body);
       case 'remove':
         return _remove(body);
+      case 'duet':
+        return _duet(body);
       case 'move':
         return _move(body);
       case 'sharelist':
@@ -403,7 +405,7 @@ class PartyServer {
     return Response.notFound('Not found');
   }
 
-  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile'};
+  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile'};
 
   /// The host's page: what is going on, and the buttons that run the party.
   Future<Response> _hostApi(String api, Map<String, dynamic> body) async {
@@ -433,6 +435,12 @@ class PartyServer {
         final i = index();
         if (i == null) return _json({'error': 'That song is gone.'}, 404);
         reservations.removeAt(i);
+      case 'hduet':
+        final i = index();
+        if (i == null) return _json({'error': 'That song is gone.'}, 404);
+        final partner = body['with'] is String ? (body['with'] as String).trim() : '';
+        if (partner.length > 40) return _json({'error': 'That name is too long.'}, 400);
+        reservations.setPartner(items[i], partner);
       case 'hclear':
         reservations.clear();
       case 'hadd':
@@ -473,10 +481,10 @@ class PartyServer {
     final now = nowPlaying();
     final r = rules;
     return _json({
-      'now': now == null ? null : {'title': _songOf(now)?.title ?? now, 'singer': r?.singerNow ?? reservations.nowBy, 'playing': hostControl?.playing() ?? true},
+      'now': now == null ? null : {'title': _songOf(now)?.title ?? now, 'singer': r?.shownNow ?? reservations.nowBy, 'playing': hostControl?.playing() ?? true},
       'queue': [
         for (final path in reservations.items)
-          {'number': _songOf(path)?.number ?? 0, 'title': _songOf(path)?.title ?? path, 'singer': reservations.singerOf(path) ?? r?.hostName ?? 'Host'},
+          {'number': _songOf(path)?.number ?? 0, 'title': _songOf(path)?.title ?? path, 'singer': reservations.whoOf(path, r?.hostName ?? 'Host'), 'with': ?reservations.partnerOf(path)},
       ],
       'fair': reservations.fair,
       'guests': _guests.length,
@@ -582,7 +590,8 @@ class PartyServer {
           final song = _songOf(path);
           final by = reservations.singerOf(path);
           final video = ytIdOf(path);
-          return {'number': song?.number ?? 0, if (video != null) 'video': video, 'title': song?.title ?? path, 'singer': by, 'mine': by == me};
+          final partner = reservations.partnerOf(path);
+          return {'number': song?.number ?? 0, if (video != null) 'video': video, 'title': song?.title ?? path, 'singer': partner == null ? by : reservations.whoOf(path, rules?.hostName ?? 'Host'), 'with': ?partner, 'mine': by == me};
         }(),
     ];
     final now = nowPlaying();
@@ -593,14 +602,14 @@ class PartyServer {
       'room': room,
       'party': rules?.partyName ?? PartyRules.partyDefault,
       'me': me,
-      if (readyCall != null && readyCall == me) 'ready': true,
+      if (readyCall != null && (readyCall == me || readyCall!.split(' & ').contains(me))) 'ready': true,
       'now': now == null
           ? null
           : {
               'title': _songOf(now)?.title ?? now,
-              'singer': singerNow,
+              'singer': r?.shownNow ?? singerNow,
               if (_mayStop(me)) 'canStop': true,
-              'canVote': r != null && r.scoring && singerNow != null && singerNow != me,
+              'canVote': r != null && r.scoring && singerNow != null && singerNow != me && r.partnerNow != me,
               'myVote': r?.voteOf(me),
             },
       'queue': queue,
@@ -729,6 +738,19 @@ class PartyServer {
     if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
     final at = reservations.items.indexOf(song.path);
     if (at >= 0) reservations.removeAt(at);
+    return _json({'ok': true});
+  }
+
+  /// A guest makes their own waiting song a duet with someone ('with'; empty: sung alone again).
+  Response _duet(Map<String, dynamic> body) {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    final song = _wanted(body);
+    if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
+    final partner = body['with'] is String ? (body['with'] as String).trim() : '';
+    if (partner.length > 40) return _json({'error': 'That name is too long.'}, 400);
+    if (partner == me) return _json({'error': 'Choose someone else to sing with.'}, 400);
+    reservations.setPartner(song.path, partner);
     return _json({'ok': true});
   }
 

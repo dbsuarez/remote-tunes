@@ -49,6 +49,9 @@ class TvKaraokeEngine implements KaraokeEngine {
 
   /// The song that is loaded next, as the phone knows it.
   ({String title, String artist}) song = (title: '', artist: '');
+
+  /// The duet the song loaded next is (see duet.dart; null: none): the TV shares the lines out the same way.
+  Map<String, Object?>? duet;
   bool _wantPlaying = false;
   DateTime _pressed = DateTime.now();
   double _tempo = 1;
@@ -247,7 +250,7 @@ class TvKaraokeEngine implements KaraokeEngine {
     unawaited(wait.future.then((_) {}, onError: (Object _) {}));
     final about = song;
     final shown = await look().catchError((Object _) => const <String, Object?>{});
-    _about = {if (about.title.isNotEmpty) 'title': about.title, if (about.artist.isNotEmpty) 'artist': about.artist, 'look': shown};
+    _about = {if (about.title.isNotEmpty) 'title': about.title, if (about.artist.isNotEmpty) 'artist': about.artist, 'look': shown, if (duet != null) 'duet': duet};
     _tell(TvTo.load, {'bytes': base64.encode(midi), ..._about});
     try {
       while (true) {

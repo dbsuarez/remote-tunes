@@ -16,6 +16,7 @@ import '../../core/network_addresses.dart';
 import '../../core/screen_awake.dart';
 import '../karaoke/announce_speech.dart';
 import '../karaoke/karaoke_engine.dart';
+import '../karaoke/duet.dart';
 import '../karaoke/lyric_stage.dart';
 import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
@@ -374,9 +375,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   List<StageLine> _linesOf(TvDisplay d) {
     final file = d.file;
     if (file == null) return const [];
-    return [
+    return duetLinesFrom([
       for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
-    ];
+    ], d.duet);
   }
 
   @override

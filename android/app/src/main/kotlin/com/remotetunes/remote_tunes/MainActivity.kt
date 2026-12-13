@@ -24,6 +24,7 @@ class MainActivity : AudioServiceActivity() {
     private var speechSupport: SpeechSupport? = null
     private var thumbSupport: ThumbSupport? = null
     private var directSupport: DirectSupport? = null
+    private var widgetSupport: PlayerWidgetSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +81,7 @@ class MainActivity : AudioServiceActivity() {
         speechSupport = SpeechSupport(this, flutterEngine.dartExecutor.binaryMessenger)
         thumbSupport = ThumbSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         directSupport = DirectSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        widgetSupport = PlayerWidgetSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -116,6 +118,8 @@ class MainActivity : AudioServiceActivity() {
         directSupport = null
         thumbSupport?.dispose()
         thumbSupport = null
+        widgetSupport?.dispose()
+        widgetSupport = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }
