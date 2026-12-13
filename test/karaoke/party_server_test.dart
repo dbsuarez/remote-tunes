@@ -563,7 +563,9 @@ void main() {
       await set('fair', false);
       expect(rules.mode, QueueMode.normal);
       expect(res.fair, isFalse);
-      for (final name in ['scoring', 'quiet', 'guestsRemove', 'guestsStop', 'youtube']) {
+      expect(st['photos'], isFalse, reason: 'off at first');
+      expect(st['keepPhotos'], isFalse, reason: 'off at first');
+      for (final name in ['scoring', 'quiet', 'guestsRemove', 'guestsStop', 'youtube', 'photos', 'keepPhotos']) {
         final before = (await callRuled('hstate?k=$k')).$2['settings'][name] as bool;
         expect((await set(name, !before)).$1, 200, reason: name);
         expect((await callRuled('hstate?k=$k')).$2['settings'][name], !before, reason: name);

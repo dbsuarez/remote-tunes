@@ -21,6 +21,9 @@ class CameraBackdrop extends StatefulWidget {
   /// The cameras of the phone (a test gives its own, or none).
   static Future<List<CameraDescription>> Function() cameras = availableCameras;
 
+  /// The camera showing now, if one is (the photo collage takes its pictures with it: a phone opens one camera at a time).
+  static CameraController? live;
+
   @override
   State<CameraBackdrop> createState() => _CameraBackdropState();
 }
@@ -72,6 +75,7 @@ class _CameraBackdropState extends State<CameraBackdrop> with WidgetsBindingObse
         return;
       }
       setState(() => _c = c);
+      CameraBackdrop.live = c;
     } catch (_) {
       // No camera, or not allowed: the fallback stays.
     } finally {
@@ -84,6 +88,7 @@ class _CameraBackdropState extends State<CameraBackdrop> with WidgetsBindingObse
     if (c == null) return;
     if (mounted) setState(() => _c = null);
     _c = null;
+    if (identical(CameraBackdrop.live, c)) CameraBackdrop.live = null;
     try {
       await c.dispose();
     } catch (_) {}
@@ -94,6 +99,7 @@ class _CameraBackdropState extends State<CameraBackdrop> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     final c = _c;
     _c = null;
+    if (identical(CameraBackdrop.live, c)) CameraBackdrop.live = null;
     if (c != null) unawaited(c.dispose().catchError((_) {}));
     super.dispose();
   }

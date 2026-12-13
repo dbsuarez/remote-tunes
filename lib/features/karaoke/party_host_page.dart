@@ -227,6 +227,8 @@ const partyHostPage = r'''<!DOCTYPE html>
     toggle('scoring', 'Score the songs', 'Guests who are not singing give a score.');
     toggle('quiet', 'Quiet hours', 'Softer songs from ' + st.quietTimes + '.');
     toggle('youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube.');
+    toggle('photos', 'Photo collage', 'The main phone takes 4 pictures of the singer during each song and shows them together at the end.');
+    if (st.photos) toggle('keepPhotos', 'Keep the photos', 'Saved in RemoteTunes/Party photos on the main phone. Off: gone once shown.');
     toggle('guestsRemove', 'Guests can remove their songs', '');
     toggle('guestsStop', 'Guests can stop their own turn', '');
   }

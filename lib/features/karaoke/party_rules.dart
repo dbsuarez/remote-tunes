@@ -218,6 +218,13 @@ class PartyRules extends ChangeNotifier {
   int quietTo = 7 * 60;
   int quietVolume = 40;
   bool quietNoSongs = true;
+
+  /// Photo collage: the phone or tablet showing the party takes 4 pictures of the singer with its front camera during each song,
+  /// and shows them together when the song ends. Off at first.
+  bool photos = false;
+
+  /// The collages are kept in RemoteTunes/Party photos (else they are gone once shown). Off at first.
+  bool keepPhotos = false;
   static const quietVolumes = [10, 20, 30, 40, 50, 60, 70, 80];
 
   /// [at] is in the quiet hours (whether they are on or not).
@@ -519,6 +526,8 @@ class PartyRules extends ChangeNotifier {
       quietTo = p.getInt('${_prefix}quietTo') ?? quietTo;
       quietVolume = p.getInt('${_prefix}quietVolume') ?? quietVolume;
       quietNoSongs = p.getBool('${_prefix}quietNoSongs') ?? quietNoSongs;
+      photos = p.getBool('${_prefix}photos') ?? photos;
+      keepPhotos = p.getBool('${_prefix}keepPhotos') ?? keepPhotos;
       duetTurns = DuetTurns.values.where((m) => m.name == p.getString('${_prefix}duetTurns')).firstOrNull ?? duetTurns;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
@@ -587,6 +596,8 @@ class PartyRules extends ChangeNotifier {
       await p.setInt('${_prefix}quietTo', quietTo);
       await p.setInt('${_prefix}quietVolume', quietVolume);
       await p.setBool('${_prefix}quietNoSongs', quietNoSongs);
+      await p.setBool('${_prefix}photos', photos);
+      await p.setBool('${_prefix}keepPhotos', keepPhotos);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setInt('${_prefix}idlePage', idlePage);
       await p.setString('${_prefix}idlePages', idlePages.map((k) => k.name).join(','));

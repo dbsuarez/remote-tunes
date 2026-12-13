@@ -1,0 +1,194 @@
+/// The photo collage of a party (the setting *Photo collage*, off at first): the phone or tablet showing the party takes 4
+/// pictures with its front camera, spread over the song while it plays, and puts them together, 2 by 2, for the end of the
+/// song. With *Keep the photos* (off at first) the collage is saved in RemoteTunes/Party photos; else it is gone once shown.
+/// Never on a TV (it has no camera), and the pictures never leave the device.
+library;
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
+
+import '../tv/tv_copy.dart' show remoteTunesRoot;
+import 'camera_backdrop.dart';
+
+/// Where kept collages go.
+const partyPhotosFolder = '$remoteTunesRoot/Party photos';
+
+/// One picture, and whether the front camera took it (shown mirrored, as the singer saw themself).
+typedef PartyShot = ({Uint8List jpg, bool front});
+
+/// When to take [count] pictures, in ms of singing: spread evenly between [fromMs] and [toMs], never at their very ends.
+List<int> shotTimes(int fromMs, int toMs, {int count = 4}) {
+  final span = toMs - fromMs;
+  if (span <= 0) return [for (var k = 1; k <= count; k++) fromMs + k * 1000];
+  return [for (var k = 1; k <= count; k++) fromMs + (span * k / (count + 1)).round()];
+}
+
+/// The file name of a kept collage: when, who and what, with nothing a file name cannot hold.
+String collageName(DateTime at, String? singer, String title) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final when = '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}-${two(at.minute)}-${two(at.second)}';
+  final what = [if (singer != null && singer.trim().isNotEmpty) singer.trim(), title.trim()].join(' - ');
+  final clean = what.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final cut = clean.length > 80 ? clean.substring(0, 80).trim() : clean;
+  return cut.isEmpty ? '$when.jpg' : '$when $cut.jpg';
+}
+
+/// The pictures put together as one JPEG: 2 side by side, 3 or 4 as 2 by 2 (a dark square where one is missing), each cut to
+/// 4:3 to fill its place. Null when fewer than 2 could be read. Slow: run it away from the screen (see [buildCollage]).
+Uint8List? collageOf(List<PartyShot> shots, {int cellWidth = 640}) {
+  final cellHeight = cellWidth * 3 ~/ 4;
+  final pictures = <img.Image>[];
+  for (final s in shots) {
+    try {
+      var p = img.decodeJpg(s.jpg);
+      if (p == null) continue;
+      p = img.bakeOrientation(p);
+      if (s.front) p = img.flipHorizontal(p);
+      // Filled, as a video set to fill: what does not fit is cut, from the middle.
+      final scale = [cellWidth / p.width, cellHeight / p.height].reduce((a, b) => a > b ? a : b);
+      final w = (p.width * scale).ceil(), h = (p.height * scale).ceil();
+      final sized = img.copyResize(p, width: w, height: h, interpolation: img.Interpolation.average);
+      pictures.add(img.copyCrop(sized, x: (w - cellWidth) ~/ 2, y: (h - cellHeight) ~/ 2, width: cellWidth, height: cellHeight));
+    } catch (_) {
+      // A picture that cannot be read is left out.
+    }
+  }
+  if (pictures.length < 2) return null;
+  const gap = 8;
+  final cols = 2, rows = pictures.length == 2 ? 1 : 2;
+  final out = img.Image(width: cols * cellWidth + (cols + 1) * gap, height: rows * cellHeight + (rows + 1) * gap);
+  img.fill(out, color: img.ColorRgb8(20, 20, 26));
+  for (var i = 0; i < pictures.length && i < 4; i++) {
+    img.compositeImage(out, pictures[i], dstX: gap + (i % cols) * (cellWidth + gap), dstY: gap + (i ~/ cols) * (cellHeight + gap));
+  }
+  return img.encodeJpg(out, quality: 85);
+}
+
+/// [collageOf] on another thread, so the stage does not stutter.
+Future<Uint8List?> buildCollage(List<PartyShot> shots) => compute(_collage, shots);
+
+Uint8List? _collage(List<PartyShot> shots) => collageOf(shots);
+
+/// Takes the pictures of one song at a time. The stage calls [begin] when a song starts to play, [tick] while it plays (with
+/// how long it has played: a pause does not count) and [end] when it is over.
+class PartyPhotographer {
+  PartyPhotographer({Future<PartyShot?> Function()? shoot, Future<void> Function()? release, this.folder = partyPhotosFolder, DateTime Function()? now})
+      : _shoot = shoot ?? _camera.shoot,
+        _release = release ?? _camera.release,
+        _now = now ?? DateTime.now;
+
+  static final _camera = _PhotoCamera();
+
+  final Future<PartyShot?> Function() _shoot;
+  final Future<void> Function() _release;
+  final DateTime Function() _now;
+
+  /// Where kept collages go.
+  final String folder;
+
+  List<int> _times = const [];
+  final List<PartyShot> _shots = [];
+  bool _shooting = false;
+  bool _on = false;
+
+  /// The pictures taken of the song so far.
+  int get taken => _shots.length;
+
+  /// A song starts: its pictures are taken between [fromMs] and [toMs] of singing.
+  void begin(int fromMs, int toMs) {
+    _times = shotTimes(fromMs, toMs);
+    _shots.clear();
+    _on = true;
+  }
+
+  /// The song has played [playedMs]: a picture is taken when one is due (one at a time).
+  Future<void> tick(int playedMs) async {
+    if (!_on || _shooting || _times.isEmpty || playedMs < _times.first) return;
+    _times = _times.sublist(1);
+    _shooting = true;
+    try {
+      final shot = await _shoot();
+      if (_on && shot != null) _shots.add(shot);
+    } catch (_) {
+      // No picture this time.
+    } finally {
+      _shooting = false;
+    }
+  }
+
+  /// The song is over: its collage (null: too few pictures), kept in [folder] when [keep] says so.
+  Future<Uint8List?> end({required bool keep, String? singer, required String title}) async {
+    final shots = [..._shots];
+    stop();
+    unawaited(_release().catchError((_) {}));
+    if (shots.length < 2) return null;
+    final jpg = await buildCollage(shots);
+    if (jpg != null && keep) {
+      try {
+        final dir = Directory(folder);
+        await dir.create(recursive: true);
+        await File('${dir.path}${Platform.pathSeparator}${collageName(_now(), singer, title)}').writeAsBytes(jpg);
+      } catch (_) {
+        // Not kept (no right to write there): it is still shown.
+      }
+    }
+    return jpg;
+  }
+
+  /// Nothing more is taken (the song was stopped, or the setting turned off); what was taken is forgotten.
+  void stop() {
+    _on = false;
+    _times = const [];
+    _shots.clear();
+  }
+
+  /// The party is over: nothing more is taken and the camera is let go.
+  void close() {
+    stop();
+    unawaited(_release().catchError((_) {}));
+  }
+}
+
+/// The front camera, for pictures: the one already showing behind the words when there is one, else its own, opened for
+/// the song and let go after it.
+class _PhotoCamera {
+  CameraController? _own;
+
+  Future<PartyShot?> shoot() async {
+    var c = CameraBackdrop.live;
+    if (c == null || !c.value.isInitialized) {
+      c = _own ??= await _open();
+    }
+    if (c == null || !c.value.isInitialized || c.value.isTakingPicture) return null;
+    final file = await c.takePicture();
+    final bytes = await file.readAsBytes();
+    try {
+      await File(file.path).delete();
+    } catch (_) {}
+    return (jpg: bytes, front: c.description.lensDirection == CameraLensDirection.front);
+  }
+
+  Future<CameraController?> _open() async {
+    final all = await CameraBackdrop.cameras();
+    if (all.isEmpty) return null;
+    final cam = all.where((c) => c.lensDirection == CameraLensDirection.front).firstOrNull ?? all.first;
+    final c = CameraController(cam, ResolutionPreset.medium, enableAudio: false);
+    try {
+      await c.initialize();
+      return c;
+    } catch (_) {
+      await c.dispose().catchError((_) {});
+      return null;
+    }
+  }
+
+  Future<void> release() async {
+    final c = _own;
+    _own = null;
+    await c?.dispose();
+  }
+}

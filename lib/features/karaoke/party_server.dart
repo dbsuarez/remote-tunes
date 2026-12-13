@@ -515,6 +515,8 @@ class PartyServer {
           'guestsRemove': r.guestsRemove,
           'guestsStop': r.guestsStop,
           'youtube': r.youtube,
+          'photos': r.photos,
+          'keepPhotos': r.keepPhotos,
           if (hostControl?.volume?.call() case final v?) 'volume': (v * 100).round(),
           if (hostControl?.key?.call() case final k?) 'key': k,
         },
@@ -547,7 +549,7 @@ class PartyServer {
       case 'fair':
         if (on() == null) return 'That cannot be chosen.';
         r.setMode(on()! ? QueueMode.fair : QueueMode.normal);
-      case 'locked' || 'scoring' || 'quiet' || 'guestsRemove' || 'guestsStop' || 'youtube':
+      case 'locked' || 'scoring' || 'quiet' || 'guestsRemove' || 'guestsStop' || 'youtube' || 'photos' || 'keepPhotos':
         final v = on();
         if (v == null) return 'That cannot be chosen.';
         switch (name) {
@@ -563,6 +565,10 @@ class PartyServer {
             r.guestsStop = v;
           case 'youtube':
             r.youtube = v;
+          case 'photos':
+            r.photos = v;
+          case 'keepPhotos':
+            r.keepPhotos = v;
         }
       default:
         return 'That setting is not known.';

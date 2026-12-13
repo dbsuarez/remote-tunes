@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:remote_tunes/features/karaoke/party_photos.dart';
 import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
@@ -63,6 +65,7 @@ void main() {
   late FakeYtPlayer video;
   Future<TvKaraokeEngine?> Function(BuildContext)? connectTv;
   TvKaraokeEngine? Function()? linkedTv;
+  PartyPhotographer? photographer;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -79,6 +82,7 @@ void main() {
     videos = [];
     connectTv = null;
     linkedTv = null;
+    photographer = null;
     cheers = 0;
     spoken.clear();
     lists = null;
@@ -146,6 +150,7 @@ void main() {
                   connectTv: connectTv,
                   linkedTv: linkedTv,
                   bgvList: () => videos,
+                  photographer: photographer,
                 ),
               )),
               child: const Text('go'),
@@ -388,6 +393,63 @@ void main() {
     expect(find.byKey(const Key('party-result')), findsNothing);
     expect(res.isEmpty, isTrue);
     expect(rules.singers['Host']!.sung, 1);
+    await finish(tester);
+  });
+
+  testWidgets('with Photo collage on, 4 pictures are taken while the song plays and shown together beside the score', (tester) async {
+    var shots = 0;
+    photographer = PartyPhotographer(
+      shoot: () async {
+        shots++;
+        final p = img.Image(width: 64, height: 48);
+        img.fill(p, color: img.ColorRgb8(200, 30, 90));
+        return (jpg: img.encodeJpg(p), front: true);
+      },
+      release: () async {},
+      folder: '${dir.path}/Party photos',
+    );
+    rules.photos = true;
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    // The song plays (the clock of the song stays put: only the seconds played count).
+    for (var i = 0; i < 40 && shots < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    }
+    expect(shots, 4);
+    rules.vote('Ana', 90);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    for (var i = 0; i < 6; i++) {
+      await settle(tester, rounds: 2);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    }
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    expect(find.byKey(const Key('party-collage')), findsOneWidget);
+    expect(Directory('${dir.path}/Party photos').existsSync(), isFalse, reason: 'Keep the photos is off');
+    await finish(tester);
+  });
+
+  testWidgets('with Photo collage off, no picture is taken', (tester) async {
+    var shots = 0;
+    photographer = PartyPhotographer(shoot: () async {
+      shots++;
+      return null;
+    }, release: () async {});
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(shots, 0);
     await finish(tester);
   });
 

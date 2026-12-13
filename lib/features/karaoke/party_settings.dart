@@ -330,6 +330,8 @@ class _SettingsState extends State<_Settings> {
               _step('ps-quiet-volume', 'Volume in quiet hours', 'Of the usual volume.', rules.quietVolume, PartyRules.quietVolumes, (v) => '$v%', (v) => rules.quietVolume = v),
               _toggle('ps-quiet-songs', 'No new songs from guests', 'The songs waiting are still sung, and the host can still add songs.', rules.quietNoSongs, (v) => rules.quietNoSongs = v),
             ],
+            _toggle('ps-photos', 'Photo collage', 'This phone or tablet takes 4 pictures of the singer with its front camera during each song, and shows them together when the song ends. Off at first.', rules.photos, (v) => rules.photos = v),
+            if (rules.photos) _toggle('ps-photos-keep', 'Keep the photos', 'Each collage is saved in RemoteTunes/Party photos. Off: it is gone once shown.', rules.keepPhotos, (v) => rules.keepPhotos = v),
             _chips('ps-duet', 'Duets take turns', '${rules.duetTurns.help} Make a song a duet from the queue (the people icon), or on the guests\' page.', rules.duetTurns, [for (final t in DuetTurns.values) (t, t.name, t.label)], (v) => rules.duetTurns = v),
             _open('ks-reports', Icons.flag_outlined, 'Reported songs', 'Songs that guests or you said were wrong, to fix later.', () => showReportedSongs(context)),
           ],

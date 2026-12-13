@@ -138,6 +138,9 @@ class PartyFlow extends ChangeNotifier {
 
   // See [PartyStageScreen] for these.
   final Duration announceFor, cheerAfter, afterScore;
+
+  /// How long the end of a song without a score stays before the next one (null: a moment). The photo collage asks for longer.
+  Duration? Function()? holdUnscored;
   final ValueChanged<String?>? onNow;
   final Future<void> Function(String text)? speak;
   final Future<void> Function()? playScore, playCheer;
@@ -627,6 +630,9 @@ class PartyFlow extends ChangeNotifier {
   /// When the first word is sung, in ms of the song (null: no words).
   int? get firstWordMs => _lines.firstOrNull?.startMs;
 
+  /// When the last word of the song being sung is sung, in ms of the song (null: a song with no words, e.g. from YouTube).
+  int? get lastWordMs => _lines.lastWhere((l) => l.words.isNotEmpty, orElse: () => const StageLine([])).words.lastOrNull?.ms;
+
   /// The 3-2-1 goes on over the music. A song whose words come at once is counted in before it.
   bool get _countsToWords => rules.countdown && rules.countToWords && (firstWordMs ?? 0) >= 1000;
 
@@ -844,7 +850,7 @@ class PartyFlow extends ChangeNotifier {
     }
     _advance?.cancel();
     _advance = Timer(
-      result == null ? const Duration(milliseconds: 1500) : afterScore,
+      result == null ? (holdUnscored?.call() ?? const Duration(milliseconds: 1500)) : afterScore,
       next,
     );
   }

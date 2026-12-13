@@ -24,6 +24,7 @@ import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
 import 'karaoke_session.dart';
 import 'party_flow.dart';
+import 'party_photos.dart';
 import 'party_invite.dart';
 import 'direct_connect.dart';
 import 'party_lock.dart';
@@ -63,6 +64,7 @@ class PartyStageScreen extends StatefulWidget {
     this.onNow,
     this.port = 8080,
     this.bgvList = StageBackdrop.bgvVideos,
+    this.photographer,
     this.speakDigit,
     this.playScore,
     this.onSounds,
@@ -112,6 +114,9 @@ class PartyStageScreen extends StatefulWidget {
 
   /// The background videos that take turns when the BGV is set to rotate (a test gives its own).
   final List<String> Function() bgvList;
+
+  /// Takes the pictures of the photo collage (a test gives its own).
+  final PartyPhotographer? photographer;
 
   /// Opens the choice of sounds, from the settings (null: not offered).
   final VoidCallback? onSounds;
@@ -238,10 +243,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   /// What the screen does at each step of a song.
   void _moment(PartyMoment moment) {
-    if (moment == PartyMoment.ended) return _infoTimer?.cancel();
+    if (moment == PartyMoment.ended) {
+      _endPhotos();
+      return _infoTimer?.cancel();
+    }
     if (!mounted) return;
     switch (moment) {
       case PartyMoment.opening:
+        _clearCollage();
         _touched();
         _chrome = true;
         _armHide();
@@ -249,6 +258,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         if (_rules.bgvRotate && (_rules.bgvEvery == 0 || _bgvDue) && !_camera) _rotateBgv();
         _bgvDue = false;
       case PartyMoment.singing:
+        _beginPhotos();
         _startInfo();
         _armHide();
       case PartyMoment.score:
@@ -257,6 +267,79 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       case PartyMoment.ended:
     }
   }
+
+  // ---- the photo collage (the setting; never on a TV) ----
+
+  late final _photos = widget.photographer ?? PartyPhotographer();
+
+  /// The pictures of the song being sung are being taken.
+  bool _photosOn = false;
+
+  /// How long the song has played (a pause does not count), for when the pictures are due.
+  int _playedMs = 0;
+
+  /// The collage being made, then shown at the end of the song.
+  bool _collageComing = false;
+  Uint8List? _collage;
+  Timer? _collageTimer;
+
+  void _beginPhotos() {
+    _photosOn = false;
+    if (widget.headless || !_rules.photos || _flow.song == null) return;
+    final from = _flow.firstWordMs, to = _flow.lastWordMs;
+    // A song with no words (from YouTube): between 20 seconds and 2 and a half minutes.
+    _photos.begin(from ?? 20000, to ?? 150000);
+    _playedMs = 0;
+    _photosOn = true;
+  }
+
+  void _photoTick(int ms) {
+    if (!_photosOn) return;
+    if (!_rules.photos) {
+      _photosOn = false;
+      return _photos.stop();
+    }
+    if (_flow.playing) {
+      _playedMs += ms;
+      unawaited(_photos.tick(_playedMs));
+    }
+  }
+
+  void _endPhotos() {
+    if (!_photosOn) return;
+    _photosOn = false;
+    final title = _flow.song?.title ?? '';
+    _collageComing = true;
+    unawaited(_photos.end(keep: _rules.keepPhotos, singer: _rules.shownNow, title: title).then((jpg) {
+      _collageComing = false;
+      if (!mounted || jpg == null) return;
+      setState(() => _collage = jpg);
+      // Gone after a while, even when no song follows.
+      _collageTimer?.cancel();
+      _collageTimer = Timer(const Duration(seconds: 15), _clearCollage);
+    }, onError: (_) => _collageComing = false));
+  }
+
+  void _clearCollage() {
+    _collageTimer?.cancel();
+    if (_collage != null && mounted) setState(() => _collage = null);
+    _collage = null;
+  }
+
+  /// The end of a song without a score stays while its collage is made and seen.
+  Duration? _holdUnscored() => _photosOn || _collageComing || _collage != null ? const Duration(seconds: 8) : null;
+
+  Widget _collageView() => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Container(
+            key: const Key('party-collage'),
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24)]),
+            child: ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.memory(_collage!, gaplessPlayback: true)),
+          ),
+        ),
+      );
 
   /// The TV is told what the stage shows.
   void _mirror() {
@@ -386,7 +469,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       changeKey: _flow.key,
     );
     unawaited(SharedPreferences.getInstance().then((p) => _savedVolume = p.getDouble(KaraokeSession.volumeKey) ?? _savedVolume, onError: (_) => _savedVolume));
+    _flow.holdUnscored = _holdUnscored;
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _photoTick(1000);
       _idleTick();
       _mirror();
     });
@@ -473,6 +558,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   @override
   void dispose() {
     if (!widget.headless) PartyStageScreen.showing--;
+    _collageTimer?.cancel();
+    _photos.close();
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
     widget.server.hostControl = null;
@@ -1092,7 +1179,16 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           _pauseCard(),
           _getReady(),
         ],
-        if (_flow.result != null) Positioned.fill(child: PartyScoreCard(result: _flow.result!, onTap: _flow.next, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways)),
+        if (_flow.result != null)
+          Positioned.fill(
+            child: Builder(builder: (context) {
+              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
+              // The collage beside the score.
+              return _collage == null ? card : Row(children: [Expanded(child: card), Expanded(child: _collageView())]);
+            }),
+          )
+        else if (_collage != null)
+          Positioned.fill(child: GestureDetector(onTap: _clearCollage, child: _collageView())),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
