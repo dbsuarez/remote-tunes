@@ -72,6 +72,24 @@ String songSubtitleOf(String path) {
 
 String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
+/// Shown while the party is on its way (opened by the Party icon): dark, as the party is, so nothing else flashes first.
+class PartyOpeningCover extends StatelessWidget {
+  const PartyOpeningCover({super.key});
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+        key: Key('party-opening'),
+        color: Color(0xFF0B0B10),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 36, height: 36, child: CircularProgressIndicator(color: Color(0xFFFF2D95))),
+            SizedBox(height: 16),
+            Text('Opening the party…', style: TextStyle(color: Colors.white70, fontSize: 18, decoration: TextDecoration.none, fontWeight: FontWeight.w500)),
+          ]),
+        ),
+      );
+}
+
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.openPath, this.linkedTv});
 
@@ -339,7 +357,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         ),
       ),
     ));
-    if (first && mounted) widget.afterParty?.call();
+    if (first && mounted) {
+      if (_covered) setState(() => _covered = false);
+      widget.afterParty?.call();
+    }
   }
 
   Future<void> _invite() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PartyInviteSheet(server: _party, port: _rules.port));
@@ -378,12 +399,21 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     }
     if (mounted && widget.startInParty && !_openedParty) {
       _openedParty = true;
-      if (_songs.isNotEmpty && (widget.alwaysParty || await startInPartyMode()) && mounted) unawaited(_startParty(first: true));
+      if (_songs.isNotEmpty && (widget.alwaysParty || await startInPartyMode()) && mounted) {
+        unawaited(_startParty(first: true));
+        return;
+      }
     }
+    // No party after all (no songs): the list shows, with what it has to say.
+    if (mounted && _covered) setState(() => _covered = false);
   }
 
   /// The party screen was opened by itself once; ending the session leaves the list of songs.
   bool _openedParty = false;
+
+  /// [KaraokeLibraryScreen.alwaysParty]: the list of songs stays covered until the party shows (or cannot: no songs).
+  bool _covered = true;
+  bool get _cover => widget.alwaysParty && _covered;
   bool _openedFile = false;
 
   /// The song a number on the keypad stands for: the pack's numbers, and the numbers given in MyKarMid.
@@ -447,6 +477,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     final theme = Theme.of(context);
     final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     final shown = [for (final s in _songs) if (words.every((w) => '${songNameOf(s)} ${songSubtitleOf(s)}'.toLowerCase().contains(w))) s];
+    if (_cover) return const PartyOpeningCover();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Karaoke'),

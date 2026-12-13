@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.138 — The Party icon opens straight to the party
+
+- **The Party icon** (and *Karaoke only*) no longer shows the player and the list of songs for a moment first: a dark *Opening the party…* shows until the party is up.
+
 ## 1.0.137 — Setlists, Party and Ambience icons, a karaoke-only admin, a photo collage, and host settings
 
 - **Setlists** (in the menu): the app makes a list of songs for you, about 50 minutes long. **Karaoke Night** is made from the karaoke songs: the ones sung at parties before and those in your karaoke playlists come first, lively ones open and close the night, the crowd favourites are in the middle, and never more than two slow songs in a row (how lively a song is comes from its tempo). Save it as a karaoke playlist, then in the party: *Playlists*, *Add all*. **Warm Up** (songs you know, from easy to lively), **Chill Session** (slow and soft) and **New to You** (never played, or not for two months) are made from your music: play them, or save them as a playlist. *Regenerate* makes another list; drag a song to move it, swipe it away to take it out (with *Undo*). The last list of each kind is kept. Nothing goes on the internet.

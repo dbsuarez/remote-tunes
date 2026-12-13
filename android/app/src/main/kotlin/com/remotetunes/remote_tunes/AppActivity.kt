@@ -28,7 +28,12 @@ class AppActivity : AudioServiceActivity() {
     private var widgetSupport: PlayerWidgetSupport? = null
     private var iconSupport: IconSupport? = null
 
+    /** The home-screen icon the app was started from ("party_icon"...), for Dart to ask once (see IconSupport). */
+    private var startedFor: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Read before the app's screen is made, which asks for it.
+        startedFor = if (savedInstanceState == null) intent?.getStringExtra("some unique action key") else null
         super.onCreate(savedInstanceState)
         createMediaChannel()
     }
@@ -84,7 +89,7 @@ class AppActivity : AudioServiceActivity() {
         thumbSupport = ThumbSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         directSupport = DirectSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         widgetSupport = PlayerWidgetSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
-        iconSupport = IconSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        iconSupport = IconSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { startedFor.also { startedFor = null } }
     }
 
     override fun onNewIntent(intent: Intent) {

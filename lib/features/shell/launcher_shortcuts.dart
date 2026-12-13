@@ -13,6 +13,18 @@ const shortcutKaraoke = 'karaoke';
 const shortcutPartyIcon = 'party_icon';
 const shortcutAmbienceIcon = 'ambience_icon';
 
+/// The home-screen icon the app was started from (read once at start, before the first screen: see [readStartedFor]).
+String? startedFor;
+
+/// Asks Android which icon started the app, so a Party start shows no other screen first.
+Future<void> readStartedFor() async {
+  try {
+    startedFor = await const MethodChannel('remotetunes/icons').invokeMethod<String>('startedFor').timeout(const Duration(milliseconds: 400));
+  } catch (_) {
+    startedFor = null;
+  }
+}
+
 /// Leaves the app, as Back on its first screen does (a test puts its own here).
 Future<void> Function() leaveTheApp = SystemNavigator.pop;
 

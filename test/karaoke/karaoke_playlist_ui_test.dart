@@ -275,6 +275,40 @@ void main() {
       await done(tester);
     });
 
+    testWidgets('the Party icon covers the list of songs while they are read; with no songs the list shows after all', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await openLibrary(tester, startInParty: true, alwaysParty: true, size: const Size(1000, 500), before: () {
+        for (final f in mine.listSync()) {
+          f.deleteSync();
+        }
+      });
+      expect(find.byKey(const Key('party-opening')), findsNothing);
+      expect(find.byKey(const Key('party-select')), findsNothing);
+      expect(find.byType(KaraokeLibraryScreen), findsOneWidget);
+      expect(find.text('Karaoke'), findsWidgets, reason: 'the screen of songs, with what it has to say');
+      await done(tester);
+    });
+
+    testWidgets('while the songs are read, the Party icon shows only the cover', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await shrink(tester, size: const Size(1000, 500));
+      await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: KaraokeLibraryScreen(
+            engine: FakeKaraokeEngine(),
+            store: SoundfontStore(folder: () async => throw UnimplementedError()),
+            dataFolder: '/no-data',
+            customFolder: '/no-songs',
+            startInParty: true,
+            alwaysParty: true,
+          ),
+        ),
+      ));
+      expect(find.byKey(const Key('party-opening')), findsOneWidget);
+      expect(find.byKey(const Key('karaoke-list')), findsNothing);
+      await done(tester);
+    });
+
     group('the last queue', () {
       // A queue kept by a party that closed by itself: Bravo (asked for by Ana), Charlie, and a song that is gone.
       void kept({String? mode, Duration ago = const Duration(minutes: 20)}) => SharedPreferences.setMockInitialValues({

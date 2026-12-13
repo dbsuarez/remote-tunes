@@ -10,7 +10,7 @@ import io.flutter.plugin.common.MethodChannel
  * The admin's "Hide the other icons": the RemoteTunes and Ambience icons are taken off the home screen and the app drawer
  * (the Party icon stays), and put back. Android keeps the choice, also after an update.
  */
-class IconSupport(private val context: Context, messenger: BinaryMessenger) {
+class IconSupport(private val context: Context, messenger: BinaryMessenger, private val startedFor: () -> String? = { null }) {
     private val channel = MethodChannel(messenger, "remotetunes/icons")
     private val others = listOf(".MainActivity", ".AmbienceIcon")
 
@@ -33,6 +33,8 @@ class IconSupport(private val context: Context, messenger: BinaryMessenger) {
                     val s = context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, context.packageName + ".MainActivity"))
                     result.success(s == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
                 }
+                // Which home-screen icon started the app (asked once, at start), so the first screen can be the right one.
+                "startedFor" -> result.success(startedFor())
                 else -> result.notImplemented()
             }
         }

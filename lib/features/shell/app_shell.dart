@@ -173,6 +173,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     if (PartyStageScreen.showing > 0 || _partyGoing) return;
     // Karaoke only (the admin): every icon and shortcut leads to the party.
     if (PartyAdmin.kiosk) type = shortcutPartyIcon;
+    if (type == shortcutPartyIcon && !_cover) setState(() => _cover = true);
     final asked = ++_shortcutsAsked;
     // Back to the main screen first, whatever was open.
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -213,6 +214,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
         } finally {
           if (party) _partyGoing = false;
+          _uncover();
         }
         // Karaoke only: leaving the karaoke screens (even before the party opened) leaves the app.
         if (type == shortcutAmbienceIcon || (party && PartyAdmin.kiosk)) leave();
@@ -223,6 +225,16 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   /// The party opened by its icon (or by Karaoke only) is on its way or open: a second one is not opened.
   bool _partyGoing = false;
+
+  /// Started by the Party icon, or kept to karaoke: the player is covered until the party is up, so it does not flash first.
+  late bool _cover = startedFor == shortcutPartyIcon || PartyAdmin.kiosk;
+  Timer? _coverTimer;
+
+  void _uncover() {
+    _coverTimer?.cancel();
+    _coverTimer = null;
+    if (_cover && mounted) setState(() => _cover = false);
+  }
 
   /// Karaoke only: coming back to the app (a notification, the recent apps, an icon) finds the party.
   @override
@@ -304,6 +316,7 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _coverTimer?.cancel();
     _lyricsRequests.dispose();
     super.dispose();
   }
@@ -312,6 +325,16 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
+    final shell = _shell(context);
+    if (!_cover) return shell;
+    // Never for ever: should the party not come (no karaoke screen opened), the player shows after a while.
+    _coverTimer ??= Timer(const Duration(seconds: 10), () {
+      if (!_partyGoing) _uncover();
+    });
+    return Stack(fit: StackFit.expand, children: [shell, const PartyOpeningCover()]);
+  }
+
+  Widget _shell(BuildContext context) {
     // While remote playback is on, the Player server is kept alive.
     if (ref.watch(remotePlaybackProvider)) ref.watch(playerHostProvider);
 

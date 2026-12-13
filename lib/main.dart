@@ -23,6 +23,8 @@ import 'providers/library_providers.dart';
 import 'providers/providers.dart' show settingsProvider;
 import 'providers/recent_links.dart';
 import 'core/app_orientation.dart';
+import 'features/karaoke/party_admin.dart';
+import 'features/shell/launcher_shortcuts.dart';
 
 /// Nothing network-related (Supabase, discovery, audio) starts here: Local mode
 /// must work with no internet (docs/00_PROJECT_OVERVIEW.md). Those start only
@@ -47,6 +49,8 @@ Future<void> main() async {
     runApp(ProviderScope(child: TvApp(name: device.name)));
     return;
   }
+  // Opened by the Party icon, or kept to karaoke by the admin: the first screen is the party's cover, not the player.
+  await Future.wait([readStartedFor(), PartyAdmin.load()]);
   // Phones and tablets turn with the phone (the setting can keep them upright: read again once the settings are in).
   AppOrientation.start(followPhone: true);
   runApp(
