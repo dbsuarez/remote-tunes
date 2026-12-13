@@ -23,6 +23,7 @@ import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
 import 'karaoke_session.dart';
+import 'party_admin.dart';
 import 'party_flow.dart';
 import 'party_photos.dart';
 import 'party_invite.dart';
@@ -802,7 +803,16 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
   }
 
+  /// 000000: the hidden way to the admin (not on a TV).
+  bool _admin() {
+    if (widget.headless || _digits.value != PartyAdmin.code) return false;
+    _digits.value = '';
+    unawaited(showPartyAdmin(context));
+    return true;
+  }
+
   void _reserveTyped({required bool first}) {
+    if (_admin()) return;
     if (_digits.value.isEmpty) return _say('Type a song number first.');
     final song = _typed;
     if (song == null) return _say('There is no song ${_digits.value}.');
@@ -838,6 +848,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   Future<void> _playButton() async {
+    if (_admin()) return;
     if (_flow.canPause) return _flow.togglePlay();
     final song = _typed;
     if (song != null) {
@@ -956,6 +967,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   double _savedVolume = KaraokeSession.defaultVolume;
 
   Future<void> _end({bool ask = true}) async {
+    // Karaoke only (the admin): only the one with the password ends the party.
+    if (ask && !widget.headless && PartyAdmin.kiosk && !await askAdminPassword(context, why: 'Ending the party')) return;
+    if (!mounted) return;
     final yes = !ask || widget.headless ? true : await showDialog<bool>(
       context: context,
       builder: (ctx) => Theme(
@@ -1042,6 +1056,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   now: _flow.now,
                   onReserve: (s) => _reserve(s),
                   onEnd: _end,
+                  beforeSettings: () async => !PartyAdmin.kiosk || await askAdminPassword(context, why: 'Party settings'),
                   onSounds: widget.onSounds,
                   onLook: () => unawaited(reloadBackdrop()),
                   onReport: _report,

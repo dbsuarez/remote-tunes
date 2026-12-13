@@ -8,7 +8,8 @@ import android.os.Bundle
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 
-class MainActivity : AudioServiceActivity() {
+/** The one real screen of the app. The home-screen icons (MainActivity, PartyIcon, AmbienceIcon) open it through IconLauncherActivity. */
+class AppActivity : AudioServiceActivity() {
     private var externalMedia: ExternalMediaBridge? = null
     private var groupSupport: GroupSupport? = null
     private var updateSupport: UpdateSupport? = null
@@ -25,6 +26,7 @@ class MainActivity : AudioServiceActivity() {
     private var thumbSupport: ThumbSupport? = null
     private var directSupport: DirectSupport? = null
     private var widgetSupport: PlayerWidgetSupport? = null
+    private var iconSupport: IconSupport? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +84,7 @@ class MainActivity : AudioServiceActivity() {
         thumbSupport = ThumbSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         directSupport = DirectSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         widgetSupport = PlayerWidgetSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        iconSupport = IconSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -120,6 +123,8 @@ class MainActivity : AudioServiceActivity() {
         thumbSupport = null
         widgetSupport?.dispose()
         widgetSupport = null
+        iconSupport?.dispose()
+        iconSupport = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

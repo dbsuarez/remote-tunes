@@ -78,7 +78,7 @@ class PlayerWidget : AppWidgetProvider() {
         }
 
         private fun openApp(context: Context): Intent =
-            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(context, MainActivity::class.java)
+            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(context, AppActivity::class.java)
 
         private fun pending(context: Context, action: String, code: Int): PendingIntent =
             PendingIntent.getBroadcast(

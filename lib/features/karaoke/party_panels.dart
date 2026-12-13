@@ -51,6 +51,7 @@ class PartyHostPanel extends StatefulWidget {
     required this.now,
     required this.onReserve,
     required this.onEnd,
+    this.beforeSettings,
     this.onSounds,
     this.onLook,
     this.onReport,
@@ -102,6 +103,9 @@ class PartyHostPanel extends StatefulWidget {
   /// The host reserves [song] (the stage says what came of it).
   final void Function(PartySong song) onReserve;
   final VoidCallback onEnd;
+
+  /// Asked before the settings open (the admin's Karaoke only asks for the password); false: they stay shut.
+  final Future<bool> Function()? beforeSettings;
 
   @override
   State<PartyHostPanel> createState() => _PartyHostPanelState();
@@ -218,7 +222,10 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                     if (widget.onTv != null)
                       IconButton(key: const Key('hp-tv'), tooltip: widget.tvName == null ? 'Sing on a TV' : 'On ${widget.tvName}: tap to sing on this phone again', icon: Icon(widget.tvName == null ? Icons.cast_rounded : Icons.cast_connected_rounded, color: widget.tvName == null ? null : partyPink), onPressed: widget.onTv),
                     IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
-                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules, onSounds: widget.onSounds, onLook: widget.onLook)),
+                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () async {
+                      if (widget.beforeSettings != null && !await widget.beforeSettings!()) return;
+                      if (context.mounted) await showPartySettings(context, widget.rules, onSounds: widget.onSounds, onLook: widget.onLook);
+                    }),
                   ],
                 ),
               ),

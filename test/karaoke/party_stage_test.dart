@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:remote_tunes/features/karaoke/party_photos.dart';
+import 'package:remote_tunes/features/karaoke/party_admin.dart';
 import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
@@ -362,6 +363,61 @@ void main() {
     await settle(tester, rounds: 2);
     expect(tester.widget<Text>(find.byKey(const Key('pk-tempo'))).data, '-5%');
     await finish(tester);
+  });
+
+  group('the admin', () {
+    tearDown(() => PartyAdmin.kiosk = false);
+
+    Future<void> password(WidgetTester tester, String text, {String? again}) async {
+      await tester.enterText(find.byKey(const Key('admin-password')), text);
+      if (again != null) await tester.enterText(find.byKey(const Key('admin-password-again')), again);
+      await tester.tap(find.byKey(const Key('admin-ok')));
+      await settle(tester, rounds: 3);
+      await ui(tester);
+    }
+
+    testWidgets('000000 and Play opens it: the password is chosen the first time, then asked', (tester) async {
+      await open(tester);
+      await openKeypad(tester);
+      await type(tester, '000000');
+      await tester.tap(find.byKey(const Key('pk-play')));
+      await settle(tester, rounds: 3);
+      expect(find.text('Choose the admin password'), findsOneWidget);
+      await password(tester, 'abcd', again: 'abce');
+      expect(find.text('The two are not the same.'), findsOneWidget);
+      await password(tester, 'abcd', again: 'abcd');
+      expect(find.byKey(const Key('admin-kiosk')), findsOneWidget);
+      expect(find.byKey(const Key('admin-hide')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('admin-kiosk')));
+      await settle(tester, rounds: 3);
+      expect(PartyAdmin.kiosk, isTrue);
+      expect(engine.calls, isNot(contains('play')), reason: 'no song was started');
+      await finish(tester);
+    });
+
+    testWidgets('with Karaoke only on, ending the party and its settings need the password', (tester) async {
+      await PartyAdmin.setPassword('abcd');
+      PartyAdmin.kiosk = true;
+      await open(tester);
+      await tester.tap(find.byKey(const Key('party-host-button')));
+      await ui(tester);
+      await tester.tap(find.byKey(const Key('hp-settings')));
+      await settle(tester, rounds: 3);
+      await password(tester, 'nope');
+      expect(find.text('That is not the password.'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('admin-cancel')));
+      await settle(tester, rounds: 3);
+      await ui(tester);
+      expect(find.byKey(const Key('ps-photos')), findsNothing, reason: 'the settings stay shut');
+      await tester.tap(find.byKey(const Key('hp-end')));
+      await settle(tester, rounds: 3);
+      expect(find.byKey(const Key('admin-password')), findsOneWidget);
+      await password(tester, 'abcd');
+      expect(find.byKey(const Key('end-yes')), findsOneWidget, reason: 'then the usual question');
+      await tester.tap(find.byKey(const Key('end-no')));
+      await settle(tester, rounds: 2);
+      await finish(tester);
+    });
   });
 
   testWidgets('a song that ends is scored, and the next reserved song follows (by the guest who reserved it)', (tester) async {

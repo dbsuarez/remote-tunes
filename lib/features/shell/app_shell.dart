@@ -38,6 +38,7 @@ import '../ambience/ambience_screen.dart';
 import '../youtube/youtube_screen.dart';
 import '../karaoke/karaoke_library.dart';
 import '../setlists/setlists_screen.dart';
+import '../karaoke/party_admin.dart';
 import '../karaoke/party_stage.dart' show PartyStageScreen;
 import '../controller/controller_client.dart';
 import '../controller/remote_session.dart';
@@ -73,7 +74,7 @@ class AppShell extends ConsumerStatefulWidget {
   ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver {
   int _tab = 0;
 
   /// Changes every time the Queue tab is opened (so it can scroll to the song
@@ -97,8 +98,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
+      // The admin's Karaoke only: the party is what opens.
+      await PartyAdmin.load();
+      if (!mounted) return;
+      if (PartyAdmin.kiosk) _openShortcut(shortcutPartyIcon);
       // The default cover and artist pictures are decoded now, so lists do not flash as they appear.
       unawaited(DefaultArt.precache(context));
       final settings = await ref.read(settingsRepositoryProvider).load();
@@ -164,7 +170,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   void _openShortcut(String type) {
     if (!mounted) return;
     // A party on show stays: the app only comes forward (closing the pages would end it without the recap).
-    if (PartyStageScreen.showing > 0) return;
+    if (PartyStageScreen.showing > 0 || _partyGoing) return;
+    // Karaoke only (the admin): every icon and shortcut leads to the party.
+    if (PartyAdmin.kiosk) type = shortcutPartyIcon;
     final asked = ++_shortcutsAsked;
     // Back to the main screen first, whatever was open.
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -199,11 +207,27 @@ class _AppShellState extends ConsumerState<AppShell> {
           shortcutPartyIcon => _karaoke(alwaysParty: true, afterParty: leave),
           _ => _karaoke(),
         };
-        await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
-        if (type == shortcutAmbienceIcon) leave();
+        final party = type == shortcutPartyIcon;
+        if (party) _partyGoing = true;
+        try {
+          await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+        } finally {
+          if (party) _partyGoing = false;
+        }
+        // Karaoke only: leaving the karaoke screens (even before the party opened) leaves the app.
+        if (type == shortcutAmbienceIcon || (party && PartyAdmin.kiosk)) leave();
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     }
+  }
+
+  /// The party opened by its icon (or by Karaoke only) is on its way or open: a second one is not opened.
+  bool _partyGoing = false;
+
+  /// Karaoke only: coming back to the app (a notification, the recent apps, an icon) finds the party.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && PartyAdmin.kiosk && PartyStageScreen.showing == 0 && !_partyGoing) _openShortcut(shortcutPartyIcon);
   }
 
   /// Counts the icons and shortcuts used, so only the newest one may leave the app.
@@ -279,6 +303,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lyricsRequests.dispose();
     super.dispose();
   }
