@@ -22,6 +22,7 @@ import 'karaoke_keypad.dart' show ReservationsSheet;
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
+import 'karaoke_session.dart';
 import 'party_flow.dart';
 import 'party_invite.dart';
 import 'direct_connect.dart';
@@ -371,7 +372,20 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       togglePlay: _flow.togglePlay,
       stop: _flow.stop,
       playing: () => _flow.playing,
+      volume: () => _flow.session?.volume ?? _savedVolume,
+      setVolume: (v) async {
+        _savedVolume = v;
+        final s = _flow.session;
+        // Between songs it is kept for the next one (the session reads it as it starts).
+        if (s != null) return s.setVolume(v);
+        try {
+          await (await SharedPreferences.getInstance()).setDouble(KaraokeSession.volumeKey, v);
+        } catch (_) {}
+      },
+      key: () => _flow.session?.key,
+      changeKey: _flow.key,
     );
+    unawaited(SharedPreferences.getInstance().then((p) => _savedVolume = p.getDouble(KaraokeSession.volumeKey) ?? _savedVolume, onError: (_) => _savedVolume));
     _idleTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       _idleTick();
       _mirror();
@@ -850,6 +864,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   Timer? _closeTimer;
+
+  /// The songs' volume while none is playing (the host's page shows it).
+  double _savedVolume = KaraokeSession.defaultVolume;
 
   Future<void> _end({bool ask = true}) async {
     final yes = !ask || widget.headless ? true : await showDialog<bool>(

@@ -545,6 +545,63 @@ void main() {
       expect((await callRuled('stop', body: {'token': ana})).$1, 403);
     });
 
+    test("the host's page changes the room's settings mid-party, and the volume and key while a song plays", () async {
+      SharedPreferences.setMockInitialValues({});
+      final k = ruled.hostKey;
+      Future<(int, Map<String, dynamic>)> set(String name, Object? value) => callRuled('hset?k=$k', body: {'name': name, 'value': value});
+      var st = (await callRuled('hstate?k=$k')).$2['settings'] as Map;
+      expect(st['locked'], isFalse);
+      expect(st.containsKey('volume'), isFalse, reason: 'no stage to ask');
+      expect(st.containsKey('key'), isFalse);
+
+      expect((await set('locked', true)).$1, 200);
+      expect(rules.locked, isTrue);
+      await set('limit', 5);
+      expect(rules.limit, 5);
+      expect((await set('limit', 50)).$1, 400, reason: 'not one of the choices');
+      expect(rules.limit, 5);
+      await set('fair', false);
+      expect(rules.mode, QueueMode.normal);
+      expect(res.fair, isFalse);
+      for (final name in ['scoring', 'quiet', 'guestsRemove', 'guestsStop', 'youtube']) {
+        final before = (await callRuled('hstate?k=$k')).$2['settings'][name] as bool;
+        expect((await set(name, !before)).$1, 200, reason: name);
+        expect((await callRuled('hstate?k=$k')).$2['settings'][name], !before, reason: name);
+      }
+      expect((await set('quiet', 'yes')).$1, 400);
+      expect((await set('port', 9000)).$1, 400, reason: 'not changed from the host page');
+      expect((await callRuled('hset?k=nope', body: {'name': 'locked', 'value': false})).$1, 403);
+      expect(rules.locked, isTrue);
+      // Kept for the next party (the lock is not: it opens again).
+      expect((await SharedPreferences.getInstance()).getInt('party_limit'), 5);
+
+      var volume = 0.5;
+      int? key;
+      final moved = <int>[];
+      ruled.hostControl = PartyHostControl(
+        togglePlay: () async {},
+        stop: () async {},
+        playing: () => true,
+        volume: () => volume,
+        setVolume: (v) async => volume = v,
+        key: () => key,
+        changeKey: (d) async => moved.add(d),
+      );
+      st = (await callRuled('hstate?k=$k')).$2['settings'] as Map;
+      expect(st['volume'], 50);
+      expect(st.containsKey('key'), isFalse, reason: 'no song whose key can change');
+      expect((await set('key', 1)).$1, 400);
+      await set('volume', 70);
+      expect(volume, 0.7);
+      await set('volume', 250);
+      expect(volume, 1.0);
+      key = 0;
+      expect((await callRuled('hstate?k=$k')).$2['settings']['key'], 0);
+      await set('key', 1);
+      await set('key', -3);
+      expect(moved, [1, -1], reason: 'one half step at a time');
+    });
+
     test('guests share lists with everyone, and give them to the host', () async {
       final ana = await joinRuled('Ana');
       final ben = await joinRuled('Ben');

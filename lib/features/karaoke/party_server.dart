@@ -45,7 +45,17 @@ class PartySong {
 
 /// What the host's page can do to the stage (the stage fills it in while it is open).
 class PartyHostControl {
-  const PartyHostControl({required this.togglePlay, required this.stop, required this.playing});
+  const PartyHostControl({required this.togglePlay, required this.stop, required this.playing, this.volume, this.setVolume, this.key, this.changeKey});
+
+  /// The songs' volume, 0 to 1 (null: not known here).
+  final double Function()? volume;
+  final Future<void> Function(double volume)? setVolume;
+
+  /// The key of the song being sung, in half steps from its own (null: no song whose key can change).
+  final int? Function()? key;
+
+  /// Moves the song being sung up or down by [delta] half steps.
+  final Future<void> Function(int delta)? changeKey;
 
   /// Pause or play the song being sung.
   final Future<void> Function() togglePlay;
@@ -405,7 +415,10 @@ class PartyServer {
     return Response.notFound('Not found');
   }
 
-  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile'};
+  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile', 'hset'};
+
+  /// The songs a singer may have waiting, as the settings offer them (-1: no limit).
+  static const limits = [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
   /// The host's page: what is going on, and the buttons that run the party.
   Future<Response> _hostApi(String api, Map<String, dynamic> body) async {
@@ -464,6 +477,9 @@ class PartyServer {
         if (added == 0) return _json({'error': 'Those songs are waiting already.'}, 409);
         if (host != null) rules?.addSinger(host);
         said = '$added song${added == 1 ? '' : 's'} of "${list.name}" added to the queue.';
+      case 'hset':
+        final problem = await _hostSet(body['name'], body['value']);
+        if (problem != null) return _json({'error': problem}, 400);
       case 'hsavequeue':
         final lists = playlists;
         if (lists == null) return _json({'error': 'Playlists cannot be saved here.'}, 409);
@@ -488,11 +504,71 @@ class PartyServer {
       ],
       'fair': reservations.fair,
       'guests': _guests.length,
+      if (r != null)
+        'settings': {
+          'locked': r.locked,
+          'limit': r.limit,
+          'fair': r.mode == QueueMode.fair,
+          'scoring': r.scoring,
+          'quiet': r.quietOn,
+          'quietTimes': '${PartyRules.clock(r.quietFrom)} to ${PartyRules.clock(r.quietTo)}',
+          'guestsRemove': r.guestsRemove,
+          'guestsStop': r.guestsStop,
+          'youtube': r.youtube,
+          if (hostControl?.volume?.call() case final v?) 'volume': (v * 100).round(),
+          if (hostControl?.key?.call() case final k?) 'key': k,
+        },
       'board': [for (final b in r?.leaderboard() ?? const []) {'name': b.name, 'average': b.average, 'best': b.best, 'sung': b.sung}],
       if (playlists case final p?) 'lists': [for (final l in p.lists) if (l.songs.isNotEmpty) {'id': l.id, 'name': l.name, 'count': l.songs.length}],
       'said': ?said,
       'savedId': ?savedId,
     });
+  }
+
+  /// A setting changed from the host's page, mid-party. Null when done, else what was wrong.
+  Future<String?> _hostSet(Object? name, Object? value) async {
+    final r = rules;
+    if (r == null) return 'The settings are on the main phone only.';
+    bool? on() => value is bool ? value : null;
+    switch (name) {
+      case 'volume':
+        final set = hostControl?.setVolume;
+        if (value is! int || set == null) return 'The volume cannot be changed now.';
+        await set(value.clamp(0, 100) / 100);
+        return null;
+      case 'key':
+        final change = hostControl?.changeKey;
+        if (value is! int || value == 0 || change == null || hostControl?.key?.call() == null) return 'The key cannot be changed now.';
+        await change(value.sign);
+        return null;
+      case 'limit':
+        if (value is! int || !limits.contains(value)) return 'That limit cannot be chosen.';
+        r.limit = value;
+      case 'fair':
+        if (on() == null) return 'That cannot be chosen.';
+        r.setMode(on()! ? QueueMode.fair : QueueMode.normal);
+      case 'locked' || 'scoring' || 'quiet' || 'guestsRemove' || 'guestsStop' || 'youtube':
+        final v = on();
+        if (v == null) return 'That cannot be chosen.';
+        switch (name) {
+          case 'locked':
+            r.locked = v;
+          case 'scoring':
+            r.scoring = v;
+          case 'quiet':
+            r.quietOn = v;
+          case 'guestsRemove':
+            r.guestsRemove = v;
+          case 'guestsStop':
+            r.guestsStop = v;
+          case 'youtube':
+            r.youtube = v;
+        }
+      default:
+        return 'That setting is not known.';
+    }
+    r.changed();
+    return null;
   }
 
   /// A playlist as a file for the phone the host's page is on (to import into its own karaoke): each song with its name, so that phone

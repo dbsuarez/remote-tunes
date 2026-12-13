@@ -1,5 +1,6 @@
 /// The host's page: opened from a link only the host has (the QR in the host panel), on a second phone, to run the party while the
-/// main phone stays on the TV. It shows what is singing and the queue, with the buttons to pause, skip, move and add songs.
+/// main phone stays on the TV. It shows what is singing and the queue, with the buttons to pause, skip, move and add songs, and the
+/// settings worth changing mid-party (volume, key, the room's rules).
 /// Plain HTML and JavaScript, served by the phone itself.
 library;
 
@@ -42,11 +43,18 @@ const partyHostPage = r'''<!DOCTYPE html>
   nav button { flex:1; padding:9px 4px; background:transparent; color:var(--dim); border:1px solid #2b3945; font-size:14px; }
   nav button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
   section[hidden] { display:none; }
+  .set { display:flex; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid #202c35; }
+  .set .t { flex:1; min-width:0; }
+  .set .t span { display:block; color:var(--dim); font-size:13px; margin-top:2px; }
+  .set button { min-width:48px; min-height:44px; }
+  .set .val { min-width:52px; text-align:center; font-weight:800; font-variant-numeric: tabular-nums; }
+  .set button.off { background:transparent; color:var(--dim); border:1px solid #2b3945; }
+  select { padding:10px; border-radius:10px; background:#0d1216; color:var(--ink); border:1px solid #2b3945; font-size:15px; min-height:44px; }
 </style>
 </head>
 <body>
 <header><h1>HOST</h1><div class="sub" id="sub">Running the party from here</div>
-  <nav><button class="on" data-tab="tQueue">Queue</button><button data-tab="tAdd">Add</button><button data-tab="tLists">Playlists</button><button data-tab="tBoard">Scores</button></nav>
+  <nav><button class="on" data-tab="tQueue">Queue</button><button data-tab="tAdd">Add</button><button data-tab="tLists">Playlists</button><button data-tab="tBoard">Scores</button><button data-tab="tSet">Settings</button></nav>
 </header>
 <main>
   <div class="now" id="now"></div>
@@ -68,6 +76,11 @@ const partyHostPage = r'''<!DOCTYPE html>
     <h2>Playlists</h2>
     <div id="lists"></div>
     <p class="sub" id="listsHelp">Add all puts a playlist in the queue: as listed, shuffled, or A–Z. Save file keeps it on this phone (in Download): in this phone's karaoke, Playlists, Import playlists.</p>
+  </section>
+
+  <section id="tSet" hidden>
+    <h2>Settings</h2>
+    <div id="settings"></div>
   </section>
 
   <section id="tBoard" hidden>
@@ -160,6 +173,7 @@ const partyHostPage = r'''<!DOCTYPE html>
     if (j.said) say(j.said);
     $('savequeue').hidden = !('lists' in j) || !j.queue.length;
     if (j.savedId) download(j.savedId);
+    drawSettings(j.settings);
     var board = $('board'); board.textContent = '';
     if (!j.board.length) board.appendChild(el('p', 'sub', 'Nobody has been scored yet.'));
     j.board.forEach(function (b, i) {
@@ -169,6 +183,52 @@ const partyHostPage = r'''<!DOCTYPE html>
       row.appendChild(t); row.appendChild(el('b', 'num', String(b.average)));
       board.appendChild(row);
     });
+  }
+
+  // The settings worth changing mid-party. Each change goes to the main phone at once (and is kept there).
+  function setting(name, value) { act('hset', { name: name, value: value }); }
+  // Drawn again only when something changed: the page asks every 2 seconds, and a list being picked from would close.
+  var shownSettings = null;
+  function drawSettings(st) {
+    var now = JSON.stringify(st || null);
+    if (now === shownSettings) return;
+    shownSettings = now;
+    var box = $('settings'); box.textContent = '';
+    if (!st) { box.appendChild(el('p', 'sub', 'The settings are on the main phone only.')); return; }
+    function row(label, help) {
+      var r = el('div', 'set'), t = el('div', 't');
+      t.appendChild(el('b', '', label)); if (help) t.appendChild(el('span', '', help));
+      r.appendChild(t); box.appendChild(r); return r;
+    }
+    function stepper(label, help, shown, name, down, up) {
+      var r = row(label, help);
+      var minus = el('button', 'ghost', '−'), plus = el('button', 'ghost', '+');
+      minus.id = 'set-' + name + '-down'; plus.id = 'set-' + name + '-up';
+      minus.onclick = function () { setting(name, down); }; plus.onclick = function () { setting(name, up); };
+      r.appendChild(minus); r.appendChild(el('span', 'val', shown)); r.appendChild(plus);
+    }
+    if ('volume' in st) stepper('Volume', 'How loud the songs play.', st.volume + '%', 'volume', Math.max(0, st.volume - 10), Math.min(100, st.volume + 10));
+    if ('key' in st) stepper('Key of this song', 'Lower or higher for the one singing now.', (st.key > 0 ? '+' : '') + st.key, 'key', -1, 1);
+    function toggle(name, label, help) {
+      var r = row(label, help), b = el('button', st[name] ? '' : 'off', st[name] ? 'On' : 'Off');
+      b.id = 'set-' + name;
+      b.onclick = function () { setting(name, !st[name]); };
+      r.appendChild(b);
+    }
+    var lim = row('Songs per person', 'How many songs one singer can have waiting.'), pick = el('select');
+    pick.id = 'set-limit';
+    [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(function (n) {
+      var o = el('option', '', n < 0 ? 'No limit' : String(n)); o.value = String(n); if (n === st.limit) o.selected = true; pick.appendChild(o);
+    });
+    pick.onchange = function () { setting('limit', parseInt(pick.value, 10)); };
+    lim.appendChild(pick);
+    toggle('fair', 'Fair queue', 'Everyone gets a turn before anyone sings twice. Off: first come, first served.');
+    toggle('locked', 'Lock the room', 'No new guests can join. Those already here can go on.');
+    toggle('scoring', 'Score the songs', 'Guests who are not singing give a score.');
+    toggle('quiet', 'Quiet hours', 'Softer songs from ' + st.quietTimes + '.');
+    toggle('youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube.');
+    toggle('guestsRemove', 'Guests can remove their songs', '');
+    toggle('guestsStop', 'Guests can stop their own turn', '');
   }
 
   // A playlist as a file on this phone: the browser keeps it (in Download).
