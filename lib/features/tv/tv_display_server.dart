@@ -160,6 +160,7 @@ class TvDisplayServer {
     this.pollEvery = const Duration(milliseconds: 100),
     this.holdFor = const Duration(minutes: 6),
     this.copyRoot = remoteTunesRoot,
+    this.logFolder = '$remoteTunesRoot/Logs',
     this.files = const FileAccess(),
   })  : log = log ?? TvLog.instance,
         _newPin = newPin ?? _randomPin,
@@ -170,6 +171,9 @@ class TvDisplayServer {
 
   /// Where songs copied from the phone go (see tv_copy.dart), and what tells the room there and whether the app may write.
   final String copyRoot;
+
+  /// Where the TV keeps the logs saved from its party menu (see tv_log_file.dart).
+  final String logFolder;
   final FileAccess files;
   TvCopier? _copier;
 
@@ -428,6 +432,29 @@ class TvDisplayServer {
     } catch (_) {}
   }
 
+  /// The logs saved here that the phone has not got ([have]: the names it has), the newest first, ten at most.
+  void _logs(Object? have) {
+    final had = {if (have is List) ...have.whereType<String>()};
+    final files = <List<String>>[];
+    try {
+      final dir = Directory(logFolder);
+      if (dir.existsSync()) {
+        final saved = [
+          for (final e in dir.listSync())
+            if (e is File && RegExp(r'^log_\d{4}-\d\d-\d\d_\d{6}\.txt$').hasMatch(e.uri.pathSegments.last) && !had.contains(e.uri.pathSegments.last)) e,
+        ]..sort((a, b) => b.path.compareTo(a.path));
+        for (final f in saved.take(10)) {
+          var text = f.readAsStringSync();
+          if (text.length > 400000) text = '${text.substring(0, 400000)}\n(cut short)';
+          files.add([f.uri.pathSegments.last, text]);
+        }
+      }
+    } catch (e) {
+      logProblem('reading the saved logs', e);
+    }
+    _send(tvEncode(TvFrom.logs, {'files': files}));
+  }
+
   /// Free and total bytes where the copied songs go (null: it cannot be told).
   Future<({int free, int total})?> room() => files.space(copyRoot.substring(0, copyRoot.lastIndexOf('/')));
 
@@ -610,6 +637,8 @@ class TvDisplayServer {
           unawaited(hush?.call());
         case TvTo.logAsk:
           await _giveLog(asked: true);
+        case TvTo.logsAsk:
+          _logs(m['have']);
         case TvTo.spaceAsk:
           await _space();
         case TvTo.copy:

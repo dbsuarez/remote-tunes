@@ -3,7 +3,7 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,6 +19,7 @@ import '../controller/controller_client.dart';
 import '../player/player_core.dart';
 import '../tv/music_cast.dart';
 import '../tv/tv_copy_screen.dart';
+import '../tv/tv_logs_collect.dart';
 import '../tv/tv_models.dart';
 import '../../data/repositories/settings_repository.dart';
 
@@ -152,6 +153,17 @@ class _WhereSheet extends ConsumerWidget {
                     final link = cast!.link!;
                     close();
                     Navigator.of(screen).push(MaterialPageRoute<void>(builder: (_) => TvCopyScreen(link: link)));
+                  },
+                ),
+              if (tv != null && cast?.link != null && Directory(tvLogsFolder(tv)).existsSync())
+                PlaceRow(
+                  key: const Key('place-tv-logs'),
+                  icon: Icons.bug_report_outlined,
+                  title: 'Logs from this TV',
+                  says: 'Saved on $tv when something went wrong there',
+                  onTap: () {
+                    close();
+                    Navigator.of(screen).push(MaterialPageRoute<void>(builder: (_) => TvLogsScreen(folder: tvLogsFolder(tv), tv: tv)));
                   },
                 ),
               PlaceRow(

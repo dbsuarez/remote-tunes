@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.136 — The TV's saved logs come to the phone
+
+- **Logs saved on the TV come to the phone:** when the phone links to a TV, it brings the logs saved there with *Something went wrong? Save a log* (only the ones it has not got). A message says so, with a *Read* button. They are kept in RemoteTunes/Logs/TV and the TV's name, and the *Where should the music play?* sheet has *Logs from this TV* while that TV is connected.
+
 ## 1.0.135 — A log button in the TV party's menu
 
 - **"Something went wrong? Save a log"** in the TV party's menu: what the TV did lately goes in a file on the TV (RemoteTunes/Logs), and the TV says its name. Whoever is at the TV can save it when something goes wrong, for the owner to read later.

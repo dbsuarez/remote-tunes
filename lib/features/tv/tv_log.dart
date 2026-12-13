@@ -68,6 +68,12 @@ class TvLog {
     final kind = m['t'];
     // Twice a second while songs are copied: the start and the end of it are written down instead.
     if (kind == TvFrom.copying) return;
+    // Whole log files: their names are enough.
+    if (kind == TvFrom.logs) {
+      final files = m['files'];
+      add('${out ? 'sent ' : 'heard'} logs: ${files is List ? files.length : 0} files');
+      return;
+    }
     final side = out ? 'sent ' : 'heard';
     final repeats = kind == TvFrom.state || kind == TvTo.castState;
     final text = repeats ? '$kind playing=${m['playing']}${m['done'] == true ? ' done' : ''}' : describe(m);

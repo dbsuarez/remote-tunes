@@ -22,6 +22,7 @@ import 'tv_cast_controller.dart';
 import 'tv_catalogue.dart';
 import 'tv_copy_screen.dart';
 import 'tv_link.dart';
+import 'tv_logs_collect.dart';
 import 'phone_door.dart';
 import 'tv_picker.dart';
 import 'tv_log.dart';
@@ -110,6 +111,11 @@ class MusicCast extends ChangeNotifier implements CastControl {
       final screen = _screen;
       if (screen != null && screen.mounted) Navigator.of(screen).push(MaterialPageRoute<void>(builder: (_) => TvCopyScreen(link: l)));
     }).catchError((Object _) => ''));
+    // Logs the TV saved when something went wrong there.
+    unawaited(collectTvLogs(link, messenger: messenger, read: (folder) {
+      final screen = _screen;
+      if (screen != null && screen.mounted) Navigator.of(screen).push(MaterialPageRoute<void>(builder: (_) => TvLogsScreen(folder: folder, tv: link.tv)));
+    }).catchError((Object _) => 0));
     unawaited(cast.link.lost.then((_) {
       if (_gone || _cast != cast) return;
       messenger?.showSnackBar(const SnackBar(content: Text('The TV is not there any more. The music plays on this phone.')));
