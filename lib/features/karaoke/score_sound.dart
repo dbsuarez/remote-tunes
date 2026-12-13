@@ -97,7 +97,9 @@ class ScoreSound {
 
   Future<void> _start(Future<void> Function(AudioPlayer player) open) async {
     try {
-      final player = _player ??= AudioPlayer();
+      // Without taking the sound over: the cheer asking for it would make Android pause the score sound (and the song's own
+      // player keeps it anyway). The two short sounds play over each other.
+      final player = _player ??= AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
       await player.stop();
       await open(player);
       unawaited(player.play());

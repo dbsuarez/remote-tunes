@@ -262,6 +262,7 @@ class TvDisplayServer {
           if (token is String && _tokens.contains(token)) {
             give = token;
           } else if (_noCodeUntil?.isAfter(DateTime.now()) ?? false) {
+            log.add('a phone was turned away: too many wrong codes', sticky: true);
             channel.sink.add(tvEncode(TvFrom.denied, {'why': 'Too many wrong codes. Wait a few seconds and try again.'}));
             await channel.sink.close();
             return;
@@ -277,6 +278,7 @@ class TvDisplayServer {
               _wrong = 0;
               display.changed();
             }
+            log.add('a phone was turned away: ${token is String ? 'a pass this TV does not know' : 'a wrong code'}', sticky: true);
             channel.sink.add(tvEncode(TvFrom.denied, {'why': 'That is not the code on the TV.'}));
             await channel.sink.close();
             return;
@@ -321,7 +323,7 @@ class TvDisplayServer {
         unawaited(old.sink.close());
       } catch (_) {}
     }
-    log.add('a phone connected: "$phoneName"');
+    log.add('a phone connected: "$phoneName"', sticky: true);
     display
       ..away = false
       ..phone = phoneName

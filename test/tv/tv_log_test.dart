@@ -30,6 +30,20 @@ void main() {
     expect(TvLog.instance.lines.single, isNot(contains('SECRET')));
   });
 
+  test('how a link began and the problems stay when a busy hour fills the log', () {
+    final log = TvLog();
+    log.add('connecting to the TV at 192.168.1.9, with the four digits', sticky: true);
+    log.add('problem, playing the background video x.mp4: ${'decoder said no ' * 40}');
+    for (var i = 0; i < TvLog.keep + 50; i++) {
+      log.add('sent kqueue $i');
+    }
+    expect(log.lines, hasLength(TvLog.keep));
+    expect(log.lines.first, contains('connecting to the TV'));
+    expect(log.lines[1], contains('problem, playing the background video'));
+    expect(log.lines[1].length, greaterThan(400), reason: 'a problem is kept whole enough to say why');
+    expect(log.lines.last, contains('sent kqueue ${TvLog.keep + 49}'));
+  });
+
   group('what is remembered', () {
     late TvLog log;
     setUp(() => log = TvLog(now: () => DateTime(2026, 12, 10, 9, 5, 3, 7)));

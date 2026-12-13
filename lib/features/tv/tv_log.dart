@@ -14,9 +14,14 @@ class TvLog {
 
   static const keep = 400;
   static const _longest = 300;
+  static const _longestProblem = 1500;
 
   final DateTime Function() _now;
   final _lines = <String>[];
+
+  /// Which of [_lines] stay when the log is full: connecting and problems, so a busy hour does not push out how it began.
+  final _sticky = <bool>[];
+  static const keepSticky = 120;
 
   /// What was last said of the messages that come several times a second, to keep only the changes.
   final _last = <String, String>{};
@@ -33,8 +38,9 @@ class TvLog {
   /// before Send log.
   static void Function(String text)? onProblem;
 
-  void add(String what) {
+  void add(String what, {bool sticky = false}) {
     final text = plain(what);
+    sticky = sticky || text.startsWith('problem,');
     // The same thing over and over (an error in each frame) is one line, so it does not push out the rest.
     if (text == _same && _lines.isNotEmpty) {
       _lines[_lines.length - 1] = '${_lines.last.replaceFirst(RegExp(r' \(×\d+\)$'), '')} (×${++_times})';
@@ -44,8 +50,17 @@ class TvLog {
     _times = 1;
     final t = _now();
     final line = '${twoDigits(t.hour)}:${twoDigits(t.minute)}:${twoDigits(t.second)}.${t.millisecond.toString().padLeft(3, '0')}  $text';
-    _lines.add(line.length > _longest ? '${line.substring(0, _longest)}…' : line);
-    if (_lines.length > keep) _lines.removeAt(0);
+    // A problem is kept whole enough to say why (a video decoder's reason comes at the end of a long message).
+    final most = text.startsWith('problem,') ? _longestProblem : _longest;
+    _lines.add(line.length > most ? '${line.substring(0, most)}…' : line);
+    _sticky.add(sticky);
+    if (_lines.length > keep) {
+      // The oldest line that may go; when the kept ones are too many, the oldest of them.
+      final many = _sticky.where((s) => s).length > keepSticky;
+      final i = many ? 0 : _sticky.indexOf(false);
+      _lines.removeAt(i < 0 ? 0 : i);
+      _sticky.removeAt(i < 0 ? 0 : i);
+    }
   }
 
   /// A message that was sent ([out]) or heard.
@@ -65,6 +80,7 @@ class TvLog {
 
   void clear() {
     _lines.clear();
+    _sticky.clear();
     _last.clear();
     _same = null;
   }
@@ -91,7 +107,7 @@ class TvLog {
       final uri = v.startsWith('http') ? Uri.tryParse(v) : null;
       if (uri != null) return '(address at ${uri.host})';
       // A text (what went wrong on the TV, what is said) is kept longer: its end is often the reason.
-      final most = k == 'text' ? 240 : 80;
+      final most = k == 'text' ? 1200 : 80;
       return '"${v.length > most ? '${v.substring(0, most)}…' : v}"';
     }
     if (v is List) {

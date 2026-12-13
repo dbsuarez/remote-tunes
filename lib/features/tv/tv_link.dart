@@ -20,7 +20,7 @@ class TvLink implements CastLink {
     // lives.
     unawaited(keepAlive.hold(_holder, 'Connected to $tv'));
     open.add(this);
-    TvLog.instance.add('connected to the TV "$tv"');
+    TvLog.instance.add('connected to the TV "$tv"', sticky: true);
     var seen = DateTime.now();
     _awake = Timer.periodic(const Duration(seconds: 5), (_) {
       final now = DateTime.now();
@@ -154,10 +154,19 @@ class TvLink implements CastLink {
     // The pings notice a line that died without a word. Not too soon: a phone that is being locked can be silent for some seconds.
     final opener = open ?? (Uri uri) => IOWebSocketChannel.connect(uri, pingInterval: tvPingEvery);
     Future<_Line> dial({String? pin, String? token}) => _Line.open(opener, Uri.parse('ws://$host:$port'), {'name': phoneName, if (pin != null) 'pin': pin, if (token != null) 'token': token}, timeout);
-    final line = await dial(pin: pin, token: token);
+    final how = token != null ? 'as a phone it knows' : pin != null ? 'with the four digits' : 'without a code';
+    TvLog.instance.add('connecting to the TV at $host, $how', sticky: true);
+    final started = DateTime.now();
+    final _Line line;
+    try {
+      line = await dial(pin: pin, token: token);
+    } catch (e) {
+      TvLog.instance.add('could not connect to the TV at $host after ${DateTime.now().difference(started).inMilliseconds} ms: ${e is KaraokeException ? e.message : e}', sticky: true);
+      rethrow;
+    }
     final link = TvLink._(dial, line, (line.welcome['tv'] as String?) ?? host, (line.welcome['token'] as String?) ?? '', line.welcome['holds'] == true, retryEvery, giveUpAfter, giveUpAway);
     // (An older TV does not say.)
-    TvLog.instance.add('the TV runs ${line.welcome['version'] ?? 'an older version (before 1.0.124)'}');
+    TvLog.instance.add('the TV runs ${line.welcome['version'] ?? 'an older version (before 1.0.124)'}', sticky: true);
     link._listen(line);
     return link;
   }
@@ -240,7 +249,7 @@ class TvLink implements CastLink {
     if (_lost.isCompleted) return;
     _awake?.cancel();
     open.remove(this);
-    TvLog.instance.add('the link to the TV ended');
+    TvLog.instance.add('the link to the TV ended', sticky: true);
     _lost.complete();
     unawaited(keepAlive.release(_holder));
   }
@@ -286,7 +295,9 @@ class _Line {
     try {
       channel = opener(uri);
       await channel.ready.timeout(timeout);
-    } catch (_) {
+    } catch (e) {
+      // The reason itself, for Send log (the person is told the plain words).
+      TvLog.instance.add('the TV could not be reached: ${e is TimeoutException ? 'no answer in ${timeout.inSeconds} s' : e}', sticky: true);
       throw unreachable;
     }
     final line = _Line._(channel);

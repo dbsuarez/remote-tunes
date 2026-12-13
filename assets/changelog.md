@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.128 — Background videos on more TVs, and a log of connecting
+
+- **Background videos on TVs that could not play them:** on some TVs (a Smart TV Pro) every video failed at once, as the TV could not draw it the usual way. The TV now tries such a video again drawn another way, and keeps to that way for the rest. (A 4K video may still be too much for a small TV: 1080p or 720p is safer.)
+- **The log says how connecting went:** which TVs were found, which one was chosen, and why connecting failed, on the phone and on the TV. These lines and the problems stay in the log however busy the party gets, so *Send log* still has how it began. The whole reason of a problem is kept too.
+- **"Connecting to …"** shows while the phone connects to a TV, so a slow TV does not look like nothing happened.
+- **The cheer no longer cuts off the score sound:** both play to the end, over each other.
+
 ## 1.0.127 — The party recap
 
 - **When a party ends, the night shows in one screen**, on the phone and on the TV: how many songs and singers and how long it went on, the star of the night (best average), the best song, who sang the most, the song sung most, and the top five singers. Tap to close. It replaces the plain list of scores.

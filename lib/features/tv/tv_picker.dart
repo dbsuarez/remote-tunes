@@ -14,6 +14,7 @@ import '../karaoke/karaoke_engine.dart' show KaraokeException;
 import 'stay_connected.dart';
 import 'tv_karaoke_engine.dart';
 import 'tv_link.dart';
+import 'tv_log.dart';
 import 'tv_protocol.dart';
 
 const _knownKey = 'tv_known';
@@ -55,9 +56,12 @@ Future<TvLink?> _choose(BuildContext context, PlayerDiscovery? discovery) async 
     isScrollControlled: true,
     builder: (_) => _TvSheet(discovery: discovery ?? BonsoirPlayerDiscovery(type: tvServiceType)),
   );
+  TvLog.instance.add(choice == null ? 'the list of TVs was closed without choosing one' : 'chose the TV "${choice.name}" at ${choice.host}', sticky: true);
   if (choice == null || !context.mounted) return null;
   final phone = Platform.localHostname;
   final token = (await _known())[choice.name];
+  // It can take some seconds: said, so it does not look as if nothing happened.
+  messenger?.showSnackBar(SnackBar(content: Text('Connecting to ${choice.name}…'), duration: const Duration(seconds: 3)));
   try {
     if (token != null) {
       try {
@@ -140,6 +144,18 @@ class _TvSheet extends StatefulWidget {
 
 class _TvSheetState extends State<_TvSheet> {
   final _address = TextEditingController();
+
+  /// The TVs found, looked for once (written down for Send log as they change).
+  late final Stream<List<DiscoveredPlayer>> _found = () {
+    var said = '';
+    TvLog.instance.add('looking for TVs', sticky: true);
+    return widget.discovery.discover().map((tvs) {
+      final now = tvs.map((t) => '"${t.name}" at ${t.host}').join(', ');
+      if (now != said) TvLog.instance.add('TVs found: ${now.isEmpty ? 'none' : now}', sticky: true);
+      said = now;
+      return tvs;
+    });
+  }();
   bool _typing = false;
 
   @override
@@ -170,7 +186,7 @@ class _TvSheetState extends State<_TvSheet> {
           Text('Open RemoteTunes on the TV (same Wi-Fi). The sound plays on the TV.', style: theme.textTheme.bodySmall),
           const SizedBox(height: 8),
           StreamBuilder<List<DiscoveredPlayer>>(
-            stream: widget.discovery.discover(),
+            stream: _found,
             initialData: const [],
             builder: (context, snap) {
               final tvs = snap.data ?? const [];

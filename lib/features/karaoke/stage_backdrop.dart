@@ -450,26 +450,53 @@ class _VideoPool {
 class _PoolEntry {
   _PoolEntry(String path) {
     ready = () async {
-      // Mixed with the other sound: the song must not stop because a video is behind the words.
-      final options = VideoPlayerOptions(mixWithOthers: true);
-      // An address (the TV plays the phone's video as it goes) or a file.
-      final c = path.startsWith('http')
-          ? VideoPlayerController.networkUrl(Uri.parse(path), videoPlayerOptions: options)
-          : VideoPlayerController.file(File(path), videoPlayerOptions: options);
+      final name = path.startsWith('http') ? 'from the phone' : path.split(RegExp(r'[\\/]')).last;
+      // Some TVs' video decoders cannot draw into the usual video surface (every video fails at once, as on a Smart TV Pro):
+      // then the video is tried again drawn in a view of its own, and every video after it is drawn that way.
+      final first = _ownView ? VideoViewType.platformView : VideoViewType.textureView;
       try {
-        await c.initialize();
-        await c.setVolume(0);
-        await c.setLooping(true);
-        await c.play();
+        return await _open(path, first);
       } catch (e) {
         // Kept for Send log (an address is not written down: it holds the key).
-        logProblem('playing the background video ${path.startsWith('http') ? 'from the phone' : path.split(RegExp(r'[\\/]')).last}', e);
-        await c.dispose();
+        logProblem('playing the background video $name${first == VideoViewType.platformView ? ' (in its own view)' : ''}', e);
+        if (first == VideoViewType.platformView || !Platform.isAndroid) {
+          _VideoPool._entries.remove(path);
+          rethrow;
+        }
+      }
+      try {
+        final c = await _open(path, VideoViewType.platformView);
+        _ownView = true;
+        logProblem('playing the background video $name', 'it plays in its own view; the next videos are drawn that way too');
+        return c;
+      } catch (e) {
+        logProblem('playing the background video $name in its own view', e);
         _VideoPool._entries.remove(path);
         rethrow;
       }
-      return c;
     }();
+  }
+
+  /// The videos are drawn in a view of their own (the usual surface failed on this device).
+  static bool _ownView = false;
+
+  static Future<VideoPlayerController> _open(String path, VideoViewType view) async {
+    // Mixed with the other sound: the song must not stop because a video is behind the words.
+    final options = VideoPlayerOptions(mixWithOthers: true);
+    // An address (the TV plays the phone's video as it goes) or a file.
+    final c = path.startsWith('http')
+        ? VideoPlayerController.networkUrl(Uri.parse(path), videoPlayerOptions: options, viewType: view)
+        : VideoPlayerController.file(File(path), videoPlayerOptions: options, viewType: view);
+    try {
+      await c.initialize();
+      await c.setVolume(0);
+      await c.setLooping(true);
+      await c.play();
+      return c;
+    } catch (_) {
+      await c.dispose();
+      rethrow;
+    }
   }
 
   late final Future<VideoPlayerController> ready;
