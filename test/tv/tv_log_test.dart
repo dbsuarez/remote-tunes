@@ -130,6 +130,22 @@ void main() {
       expect(names, isNot(contains('log_2026-12-10_080000.txt')));
     });
 
+    test('saved on the TV itself (its party menu): it is the TV\'s, and says so', () async {
+      TvLog.instance.add('the party started');
+      TvLogFile.instance = TvLogFile(folder: '${dir.path}/Logs', version: () async => '9.9', access: const _Access(true));
+      addTearDown(() => TvLogFile.instance = const TvLogFile());
+      final said = await saveLogOnTv('Living room');
+      expect(said.ok, isTrue);
+      expect(said.message, startsWith('Saved on this TV: RemoteTunes/Logs/log_'));
+      final file = Directory('${dir.path}/Logs').listSync().whereType<File>().single;
+      final text = file.readAsStringSync();
+      expect(text, contains('This TV (Living room): 9.9'));
+      expect(text, contains('the party started'));
+      expect(text, isNot(contains('none answered')));
+      TvLogFile.instance = TvLogFile(folder: dir.path, version: () async => '9.9', access: const _Access(false));
+      expect((await saveLogOnTv('Living room')).ok, isFalse);
+    });
+
     test('without the right to write files it says so', () async {
       final file = TvLogFile(folder: dir.path, version: () async => '9.9', access: const _Access(false));
       await expectLater(file.save(null), throwsA(isA<FileSystemException>().having((e) => e.message, 'message', contains('All files access'))));

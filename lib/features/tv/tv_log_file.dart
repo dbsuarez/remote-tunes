@@ -52,16 +52,18 @@ class TvLogFile {
     return s.length > 160 ? s.substring(0, 160) : s;
   }
 
-  /// The text of the file; [tv] is what the TV said (null: no TV answered).
-  Future<String> text(Map<String, Object?>? tv, DateTime at) async {
+  /// The text of the file; [tv] is what the TV said (null: no TV answered). [onTv]: it is written on the TV itself ([name]
+  /// is the TV's), from its party menu.
+  Future<String> text(Map<String, Object?>? tv, DateTime at, {bool onTv = false, String name = ''}) async {
     List<String> block(String title, List<String> lines) => ['', '== $title ==', if (lines.isEmpty) 'nothing yet' else ...lines];
+    final here = onTv ? 'This TV' : 'This phone';
     return [
       'RemoteTunes log, ${formatDayTime(at)}',
       '',
-      'This phone: ${await version()}, ${_plain('${Platform.operatingSystem} ${Platform.operatingSystemVersion}')}',
-      if (tv == null) 'TV: none answered' else 'TV: ${_plain(tv['name'])}, ${_plain(tv['version'])}, ${_plain(tv['system'])}',
-      ...block('This phone and the TV', TvLog.instance.lines),
-      ...block('This phone, playback', PlaybackLog.lines),
+      '$here${onTv && name.isNotEmpty ? ' (${_plain(name)})' : ''}: ${await version()}, ${_plain('${Platform.operatingSystem} ${Platform.operatingSystemVersion}')}',
+      if (!onTv) tv == null ? 'TV: none answered' : 'TV: ${_plain(tv['name'])}, ${_plain(tv['version'])}, ${_plain(tv['system'])}',
+      ...block(onTv ? 'This TV' : 'This phone and the TV', TvLog.instance.lines),
+      ...block('$here, playback', PlaybackLog.lines),
       if (tv != null) ...block('The TV', _linesOf(tv['lines'])),
       if (tv != null) ...block('The TV, playback', _linesOf(tv['playback'])),
       '',
@@ -69,7 +71,7 @@ class TvLogFile {
   }
 
   /// Writes the file and gives its path. Throws a [FileSystemException] whose message can be shown.
-  Future<String> save(Map<String, Object?>? tv, {DateTime? at}) async {
+  Future<String> save(Map<String, Object?>? tv, {DateTime? at, bool onTv = false, String name = ''}) async {
     final t = at ?? DateTime.now();
     if (!await access.canWriteAll()) throw const FileSystemException('Allow "All files access" for RemoteTunes first');
     final dir = Directory(folder);
@@ -77,9 +79,9 @@ class TvLogFile {
     try {
       await dir.create(recursive: true);
       path = '$folder/log_${formatDay(t)}_${twoDigits(t.hour)}${twoDigits(t.minute)}${twoDigits(t.second)}.txt';
-      await File(path).writeAsString(await text(tv, t), flush: true);
+      await File(path).writeAsString(await text(tv, t, onTv: onTv, name: name), flush: true);
     } on FileSystemException {
-      throw const FileSystemException('The log could not be written on the phone');
+      throw FileSystemException('The log could not be written on the ${onTv ? 'TV' : 'phone'}');
     }
     try {
       // The names sort by date. Only files this made are ever taken away.
@@ -102,6 +104,16 @@ Future<({bool ok, String message})> keepTvLog(Map<String, Object?>? tv) async {
   try {
     final path = await TvLogFile.instance.save(tv);
     return (ok: true, message: 'Saved on the phone: RemoteTunes/Logs/${path.split('/').last}');
+  } on FileSystemException catch (e) {
+    return (ok: false, message: '${e.message}.');
+  }
+}
+
+/// The TV party menu's button: the TV's own log goes in a file on the TV, for the owner to read later. What to tell the person.
+Future<({bool ok, String message})> saveLogOnTv(String name) async {
+  try {
+    final path = await TvLogFile.instance.save(null, onTv: true, name: name);
+    return (ok: true, message: 'Saved on this TV: RemoteTunes/Logs/${path.split('/').last}. Tell the owner what went wrong, and about when.');
   } on FileSystemException catch (e) {
     return (ok: false, message: '${e.message}.');
   }

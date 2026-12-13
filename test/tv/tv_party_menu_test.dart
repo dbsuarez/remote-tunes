@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/tv/tv_log_file.dart';
+import 'package:remote_tunes/core/file_access.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_shelf.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/song_pack.dart';
@@ -176,6 +178,29 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('Save a log puts the TV\'s log in a file on the TV and says where', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('tvmenulog');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    TvLogFile.instance = TvLogFile(folder: dir.path.replaceAll('\\', '/'), version: () async => '9.9', access: const _Writes());
+    addTearDown(() => TvLogFile.instance = const TvLogFile());
+    await open(tester);
+    await startParty(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.byKey(const Key('tpm-log')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tpm-log')));
+    for (var i = 0; i < 30 && find.byKey(const Key('tpm-log-said')).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining('Saved on this TV: RemoteTunes/Logs/log_'), findsOneWidget);
+    expect(dir.listSync(), hasLength(1));
+    await tester.tap(find.byKey(const Key('tpm-log-ok')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await finish(tester);
+  });
+
   testWidgets('End asks, then the recap shows on the TV and the party ends', (tester) async {
     await open(tester);
     await startParty(tester);
@@ -308,4 +333,10 @@ void main() {
     KaraokeShelf.custom = const [];
     expect(tvFindSongs(''), isEmpty);
   });
+}
+
+class _Writes extends FileAccess {
+  const _Writes();
+  @override
+  Future<bool> canWriteAll() async => true;
 }

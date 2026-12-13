@@ -14,6 +14,7 @@ import '../karaoke/party_settings.dart';
 import '../karaoke/lyric_stage.dart' show BackdropSheet;
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
+import 'tv_log_file.dart';
 import 'tv_party.dart';
 
 Future<void> showTvPartyMenu(BuildContext context, TvParty party) => showDialog<void>(
@@ -49,6 +50,7 @@ class _Menu extends StatelessWidget {
             _Item(key: const Key('tpm-look'), icon: Icons.lyrics_rounded, label: 'Background (BGV)', onPressed: () => then(() => showTvLook(outer, party))),
             _Item(key: const Key('tpm-sound'), icon: Icons.piano_rounded, label: 'Sound font', onPressed: () => then(() => showTvSoundfonts(outer, party.store))),
             _Item(key: const Key('tpm-settings'), icon: Icons.settings_rounded, label: 'Settings', onPressed: () => then(() => showPartySettings(outer, party.rules, onLook: () => unawaited(party.control.reloadBackdrop?.call())))),
+            _Item(key: const Key('tpm-log'), icon: Icons.bug_report_rounded, label: 'Something went wrong? Save a log', onPressed: () => then(() => _saveLog(outer, party))),
             _Item(key: const Key('tpm-home'), icon: Icons.home_rounded, label: 'Show start screen', onPressed: () => then(() => _home(outer, party))),
             _Item(key: const Key('tpm-end'), icon: Icons.stop_circle_outlined, label: 'End the party', onPressed: () => then(() => _end(outer, party))),
           ],
@@ -96,6 +98,22 @@ Future<void> _home(BuildContext context, TvParty party) async {
     ),
   );
   if (yes == true) await party.end();
+}
+
+/// The TV's log goes in a file on the TV (RemoteTunes/Logs), for the owner to read later; the person is told where.
+Future<void> _saveLog(BuildContext context, TvParty party, {Future<({bool ok, String message})> Function(String name)? save}) async {
+  final said = await (save ?? saveLogOnTv)(party.link.tv);
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(said.ok ? 'The log is saved' : 'The log could not be saved', style: const TextStyle(fontSize: 30)),
+      content: SizedBox(width: 760, child: Text(said.message, key: const Key('tpm-log-said'), style: const TextStyle(fontSize: 22))),
+      actions: [
+        FilledButton(key: const Key('tpm-log-ok'), autofocus: true, onPressed: () => Navigator.of(dialog).pop(), child: const Text('OK', style: TextStyle(fontSize: 22))),
+      ],
+    ),
+  );
 }
 
 /// Asked first: an end by a press too many must not end the party.

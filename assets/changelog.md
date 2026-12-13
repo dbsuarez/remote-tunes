@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.135 — A log button in the TV party's menu
+
+- **"Something went wrong? Save a log"** in the TV party's menu: what the TV did lately goes in a file on the TV (RemoteTunes/Logs), and the TV says its name. Whoever is at the TV can save it when something goes wrong, for the owner to read later.
+
 ## 1.0.134 — Quiet hours, and new songs to the TV
 
 - **Quiet hours for the party** (off at first; Party settings, *Quiet hours*): between the times you choose (10 pm to 7 am at first) the songs play softer (40% of their volume at first), and guests cannot add songs. The songs waiting are still sung, and the host can still add songs. It starts and ends by itself, even in the middle of a song. YouTube songs keep their own volume.
