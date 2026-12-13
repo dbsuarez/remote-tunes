@@ -10,7 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../update/update_controller.dart';
 
 class TvUpdateButton extends ConsumerStatefulWidget {
-  const TvUpdateButton({super.key});
+  const TvUpdateButton({super.key, this.takeFocus = true});
+
+  /// The remote starts on it (false: another button of the page comes first, Start a party).
+  final bool takeFocus;
 
   @override
   ConsumerState<TvUpdateButton> createState() => _TvUpdateButtonState();
@@ -23,10 +26,12 @@ class _TvUpdateButtonState extends ConsumerState<TvUpdateButton> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // The only button of the page: the remote is on it from the start.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    // The remote is on it from the start, unless the page has a button that comes first.
+    if (widget.takeFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -582,13 +583,18 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('the background sheet of the stage offers how the lines come in, without a choice of layout', (tester) async {
+  testWidgets('the BGV key changes only the background: the words\' choices are in Settings, Lyrics', (tester) async {
     await open(tester);
     await openKeypad(tester);
     await tester.tap(find.byKey(const Key('pk-bgv')));
     await ui(tester);
-    expect(find.byKey(const Key('bd-effect-fadeRise')), findsOneWidget);
-    expect(find.byKey(const Key('bd-effect-none')), findsOneWidget);
+    expect(find.byKey(const Key('bd-done')), findsOneWidget);
+    expect(find.byKey(const Key('bd-effect-fadeRise')), findsNothing);
+    expect(find.byKey(const Key('bd-effect-none')), findsNothing);
+    expect(find.byKey(const Key('bd-hold-0')), findsNothing);
+    expect(find.byKey(const Key('bd-dim')), findsNothing);
+    expect(find.byKey(const Key('bd-words')), findsNothing);
+    expect(find.byKey(const Key('bd-font')), findsNothing);
     expect(find.byKey(const Key('bd-layout-scroll')), findsNothing);
     await finish(tester);
   });
@@ -728,6 +734,82 @@ void main() {
     await tester.tap(find.byKey(const Key('hp-tv')));
     await settle(tester);
   }
+
+  group('headless (a TV\'s own party)', () {
+    Future<PartyStageControl> openHeadless(WidgetTester tester, TvKaraokeEngine link, {VoidCallback? onClose}) async {
+      final control = PartyStageControl();
+      await tester.pumpWidget(MaterialApp(
+        home: PartyStageScreen(
+          headless: true,
+          control: control,
+          onClose: onClose,
+          recapFor: const Duration(seconds: 3),
+          engine: engine,
+          store: SoundfontStore(folder: () async => throw UnimplementedError()),
+          reservations: res,
+          rules: rules,
+          server: server,
+          songs: songs,
+          speakDigit: said.add,
+          playScore: () async => scoreSounds++,
+          speak: (t) async => spoken.add(t),
+          playCheer: () async => cheers++,
+          announceFor: const Duration(seconds: 2),
+          cheerAfter: const Duration(milliseconds: 500),
+          linkedTv: () => link,
+          bgvList: () => videos,
+        ),
+      ));
+      await settle(tester, rounds: 4);
+      return control;
+    }
+
+    testWidgets('it draws nothing of the stage', (tester) async {
+      final (_, _, link) = await withTv(tester);
+      await openHeadless(tester, link);
+      expect(find.text('Select a Song'), findsNothing);
+      expect(find.byKey(const Key('party-keypad-tab')), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('a song reserved through the control plays on the TV', (tester) async {
+      rules.getReady = false;
+      final (tv, sound, link) = await withTv(tester);
+      final control = await openHeadless(tester, link);
+      expect(tv.display.party?['kind'], 'idle', reason: 'the TV shows the select page');
+      expect(control.reserve!(songs[0]), isTrue);
+      await settle(tester, rounds: 14);
+      expect(sound.calls, contains('play'));
+      await finish(tester);
+    });
+
+    testWidgets('ending through the control asks nothing, puts the recap on the TV, then closes', (tester) async {
+      rules.getReady = false;
+      var closed = 0;
+      final (tv, sound, link) = await withTv(tester);
+      final control = await openHeadless(tester, link, onClose: () => closed++);
+      control.reserve!(songs[0]);
+      await settle(tester, rounds: 14);
+      rules.vote('Ana', 88);
+      sound
+        ..done = true
+        ..playing = false
+        ..tick = 4000;
+      await settle(tester, rounds: 14);
+      await tester.runAsync(() async {
+        unawaited(control.end!());
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await settle(tester, rounds: 6);
+      expect(find.text('END SESSION?'), findsNothing);
+      expect(tv.display.party?['kind'], 'recap');
+      expect(closed, 0, reason: 'the recap stays a while');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 3200)));
+      await tester.pump();
+      expect(closed, 1);
+      await finish(tester);
+    });
+  });
 
   testWidgets('the number keys of a keyboard on the TV type on the party keypad: the TV shows them, Enter reserves', (tester) async {
     final (tv, _, _) = await withTv(tester);

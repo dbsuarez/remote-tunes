@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +32,8 @@ import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
 import 'cast_player.dart';
 import 'tv_display_server.dart';
+import 'tv_party.dart';
+import 'tv_party_menu.dart';
 import 'tv_home.dart';
 import 'tv_log_file.dart';
 import 'tv_models.dart';
@@ -49,7 +52,14 @@ const tvSkipSeconds = 10.0;
 const _tvSafe = 0.95;
 
 class TvDisplayScreen extends StatefulWidget {
-  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update, this.phones});
+  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update, this.phones, this.startParty, this.autoParty = false});
+
+  /// Starts the TV's own party (a test gives its own songs): null when it runs, else why not. [restore]: the songs left waiting
+  /// come back.
+  final Future<String?> Function(TvDisplayServer server, {bool restore})? startParty;
+
+  /// A real TV: it opens straight into its own party when it has the songs (unless that is turned off on the start page).
+  final bool autoParty;
 
   /// On the waiting page of a real television: the button that updates the app.
   final Widget? update;
@@ -112,7 +122,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   TvDisplay get _display => _server.display;
 
   /// The sound after a song.
-  final _sound = ScoreSound();
+  // The phone's score sound and cheer overlap: each takes a free player.
+  final _sound = SoundMixer();
 
   @override
   void initState() {
@@ -142,10 +153,23 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         onTokens: (t) async => (await SharedPreferences.getInstance()).setStringList(_tokensKey, t.toList()),
         advertise: (name, port) async => _advertiser?.start(name: name, port: port, addresses: await localIpv4Addresses()),
       );
-      unawaited(_open());
+      _opened = _open();
     }
     _display.addListener(_changed);
+    if (widget.autoParty) unawaited(_autoParty());
   }
+
+  Future<void> _opened = Future.value();
+
+  /// Opening the app: straight into the TV's own party, with the songs it has (nothing said when it has none: the start page shows).
+  Future<void> _autoParty() async {
+    await _opened;
+    if (!mounted || !await tvPartyOnOpen() || !mounted || _display.phone != null) return;
+    await (widget.startParty ?? _startTvParty)(_server);
+    if (mounted && TvParty.current.value != null) _keys.requestFocus();
+  }
+
+  static Future<String?> _startTvParty(TvDisplayServer server, {bool restore = false}) => TvParty.start(server, restore: restore);
 
   Future<void> _open() async {
     try {
@@ -229,6 +253,11 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _server.ask('next');
       return KeyEventResult.handled;
     }
+    // The TV's own party: Menu opens its menu.
+    if (k == LogicalKeyboardKey.contextMenu && TvParty.current.value != null) {
+      _partyMenu();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.mediaTrackPrevious) {
       _server.ask('previous');
       return KeyEventResult.handled;
@@ -269,6 +298,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _hideBar();
     } else if (_display.file != null && _display.karaokeFromTv) {
       unawaited(_server.leaveSong());
+    } else if (TvParty.current.value != null) {
+      // The TV's own party: Back opens its menu (its End asks), never lets the party go by a press too many.
+      _partyMenu();
     } else if (_display.cast != null && _display.phone != null) {
       setState(() => _browsing = !_browsing);
     } else if (_display.phone != null) {
@@ -279,6 +311,33 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     } else {
       SystemNavigator.pop();
     }
+  }
+
+  bool _menuOpen = false;
+
+  void _partyMenu() {
+    final party = TvParty.current.value;
+    if (party == null || _menuOpen) return;
+    _menuOpen = true;
+    unawaited(showTvPartyMenu(context, party).whenComplete(() {
+      _menuOpen = false;
+      if (mounted) _keys.requestFocus();
+    }));
+  }
+
+  String? _whyNot;
+
+  void _keysBack() {
+    if (mounted) _keys.requestFocus();
+  }
+
+  /// The start page's Start a party: the TV's own party, with the songs in its RemoteTunes folder.
+  Future<void> _startParty() async {
+    final why = await (widget.startParty ?? _startTvParty)(_server, restore: true);
+    if (!mounted) return;
+    setState(() => _whyNot = why);
+    // The button goes with the start page: the remote's keys come back to the screen (Menu, Back, the numbers).
+    if (why == null) _keys.requestFocus();
   }
 
   /// Lets the phone go, when asked twice: a press of Back too many must not end the party.
@@ -359,7 +418,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       fit: StackFit.expand,
                       children: [
                         _body(d, file),
-                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!),
+                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!, own: TvParty.current.value),
                         if (_sure)
                           const Align(
                             alignment: Alignment.topCenter,
@@ -393,11 +452,22 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   /// What the TV shows: a Tube-oke video, music of the phone, a karaoke song, the home screen (the phone is there and has something to
   /// choose from) or the page that waits for a phone.
   Widget _body(TvDisplay d, MidiFile? file) {
+    final body = _bodyOf(d, file);
+    final waiting = body is _Waiting;
+    // The start page's button had the remote: once the page goes, the remote's keys come back to the screen.
+    if (_waitingShown && !waiting) WidgetsBinding.instance.addPostFrameCallback((_) => _keysBack());
+    _waitingShown = waiting;
+    return body;
+  }
+
+  bool _waitingShown = false;
+
+  Widget _bodyOf(TvDisplay d, MidiFile? file) {
     if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, registerBack: (f) => _onBack('yt', f));
     if (d.cast != null && !_browsing) return _castView(d);
     if (d.cast == null && (file != null || d.party != null)) return _song(d);
     if (d.phone != null && (d.rows != null || d.cast != null)) return TvHome(display: d, onAsk: _askFromHome, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, onNowPlaying: () => setState(() => _browsing = false), onDisconnect: () => unawaited(_server.disconnect()), registerBack: (f) => _onBack('home', f));
-    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone);
+    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onParty: widget.exitable ? null : _startParty, whyNot: _whyNot, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone);
   }
 
   /// Music from the phone: the now-playing screen (see `tv_now_playing.dart`). The remote's buttons ask the phone.
@@ -509,7 +579,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
           child: AnimatedSlide(
             duration: const Duration(milliseconds: 200),
             offset: _bar ? Offset.zero : const Offset(0, 1.2),
-            child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _stopSong),
+            child: _TvBar(display: d, server: _server, visible: _bar, playFocus: _playFocus, onBack: _stopSong, onMenu: TvParty.current.value == null ? null : _partyMenu),
           ),
         ),
       ],
@@ -614,9 +684,12 @@ class _SongName extends StatelessWidget {
 /// What the party stage on the phone shows around a song, drawn over the TV: the list of songs while nobody types (or the number being
 /// typed), who sings next, the countdown and the score.
 class _PartyOverlay extends StatelessWidget {
-  const _PartyOverlay({super.key, required this.party});
+  const _PartyOverlay({super.key, required this.party, this.own});
 
   final Map<String, Object?> party;
+
+  /// The TV's own party (null: a phone's): the select page also shows how guests join and where the menu is.
+  final TvParty? own;
 
   @override
   Widget build(BuildContext context) {
@@ -691,7 +764,7 @@ class _PartyOverlay extends StatelessWidget {
     if (over != null) return IgnorePointer(child: Align(alignment: Alignment(0, party['kind'] == 'count' ? -0.45 : 0), child: over));
     final typed = text('typed');
     final page = score || typed.isNotEmpty ? null : IdlePage.fromJson(party);
-    return ColoredBox(
+    final shown = ColoredBox(
       key: const Key('tv-party'),
       color: Colors.black.withValues(alpha: score ? 0.82 : 0.35),
       child: Center(
@@ -727,16 +800,140 @@ class _PartyOverlay extends StatelessWidget {
                     PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),
                     if (text('title').isNotEmpty) _SongName(title: text('title'), artist: text('artist')),
                   ],
+                  if (own != null && typed.isEmpty) const _OwnPartyHint(),
                 ],
               ),
       ),
     );
+    if (own == null || score) return shown;
+    // The TV's own party: the code to join stays in the corner between songs.
+    return Stack(fit: StackFit.expand, children: [
+      shown,
+      Positioned(right: 40, bottom: 40, child: _JoinCorner(join: own!.join)),
+    ]);
   }
+}
+
+/// Under "Select a Song" in the TV's own party: how to choose, and where the menu is.
+class _OwnPartyHint extends StatelessWidget {
+  const _OwnPartyHint();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.only(top: 20),
+        child: Text('Type a song number with the remote  ·  Back: the party menu', key: Key('tv-party-hint'), style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w600, shadows: [Shadow(blurRadius: 8)])),
+      );
+}
+
+/// The code guests scan to pick songs from their phones, in the corner (nothing until the address is known).
+class _JoinCorner extends StatelessWidget {
+  const _JoinCorner({required this.join});
+
+  final ValueNotifier<String?> join;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: join,
+        builder: (_, at, _) => at == null
+            ? const SizedBox.shrink()
+            : Container(
+                key: const Key('tv-party-qr'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(16)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(color: Colors.white, padding: const EdgeInsets.all(8), child: QrImageView(data: at, size: 170, padding: EdgeInsets.zero)),
+                  const SizedBox(height: 8),
+                  const Text('Scan to pick songs', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+                  Text(at.replaceFirst('http://', ''), style: const TextStyle(color: Color(0xFFFFC107), fontSize: 18)),
+                ]),
+              ),
+      );
+}
+
+/// The switch for opening straight into the party (on: the TV app starts its party by itself when it opens).
+class _OnOpen extends StatefulWidget {
+  const _OnOpen();
+
+  @override
+  State<_OnOpen> createState() => _OnOpenState();
+}
+
+class _OnOpenState extends State<_OnOpen> {
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    tvPartyOnOpen().then((v) {
+      if (mounted) setState(() => _on = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = _on;
+    if (on == null) return const SizedBox.shrink();
+    return TextButton.icon(
+      key: const Key('tv-party-auto'),
+      onPressed: () async {
+        await setTvPartyOnOpen(!on);
+        if (mounted) setState(() => _on = !on);
+      },
+      icon: Icon(on ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, color: Colors.white, size: 30),
+      label: const Text('Open straight into the party', style: TextStyle(color: Colors.white, fontSize: 22)),
+      style: ButtonStyle(side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null)),
+    );
+  }
+}
+
+/// The start page's first button: the remote is on it from the start.
+class _StartParty extends StatefulWidget {
+  const _StartParty({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  State<_StartParty> createState() => _StartPartyState();
+}
+
+class _StartPartyState extends State<_StartParty> {
+  final _focus = FocusNode(debugLabel: 'tv start party');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+        key: const Key('tv-start-party'),
+        focusNode: _focus,
+        onPressed: widget.onPressed,
+        icon: const Icon(Icons.celebration_rounded, size: 40),
+        label: const Text('Start a party', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
+        style: ButtonStyle(
+          padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 40, vertical: 22)),
+          side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 5) : null),
+        ),
+      );
 }
 
 /// The page before a phone is connected: what to do, and the four digits.
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call});
+  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call, this.onParty, this.whyNot});
+
+  /// Starts the TV's own party (no phone needed); [whyNot] says why it did not.
+  final VoidCallback? onParty;
+  final String? whyNot;
 
   final PlayerDiscovery? phones;
   final Future<String> Function(String host, int port)? call;
@@ -770,6 +967,15 @@ class _Waiting extends StatelessWidget {
                   Text('RemoteTunes TV', style: theme.displayMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   Text(name, style: theme.headlineSmall?.copyWith(color: Colors.white70)),
+                  if (onParty != null) ...[
+                    const SizedBox(height: 32),
+                    _StartParty(onPressed: onParty!),
+                    const SizedBox(height: 8),
+                    Text('Sing on this TV, no phone needed. Guests can pick songs from their phones.', style: theme.titleMedium?.copyWith(color: Colors.white70)),
+                    if (whyNot != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(whyNot!, key: const Key('tv-party-why'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
+                    const SizedBox(height: 8),
+                    const _OnOpen(),
+                  ],
                   const SizedBox(height: 40),
                   Text('On your phone, open Karaoke, play a song and tap the TV button.', textAlign: TextAlign.center, style: theme.headlineSmall?.copyWith(color: Colors.white)),
                   const SizedBox(height: 24),
@@ -795,7 +1001,10 @@ class _Waiting extends StatelessWidget {
 
 /// The buttons on the TV: the player's, the speed and the key. A strong ring shows which one the remote is on.
 class _TvBar extends StatelessWidget {
-  const _TvBar({required this.display, required this.server, required this.visible, required this.playFocus, required this.onBack});
+  const _TvBar({required this.display, required this.server, required this.visible, required this.playFocus, required this.onBack, this.onMenu});
+
+  /// The TV's own party: its menu (null: a phone's party).
+  final VoidCallback? onMenu;
 
   final TvDisplay display;
   final TvDisplayServer server;
@@ -834,7 +1043,10 @@ class _TvBar extends StatelessWidget {
               _TvButton(key: const Key('tv-key-up'), icon: Icons.arrow_upward_rounded, label: 'Key', onPressed: () => server.ask('keyUp')),
               ],
               const SizedBox(width: 24),
-              _TvButton(key: const Key('tv-stop'), icon: Icons.tv_off_rounded, label: 'Stop', onPressed: onBack),
+              if (onMenu != null)
+                _TvButton(key: const Key('tv-party-menu'), icon: Icons.menu_rounded, label: 'Party menu', onPressed: onMenu!)
+              else
+                _TvButton(key: const Key('tv-stop'), icon: Icons.tv_off_rounded, label: 'Stop', onPressed: onBack),
             ],
           ),
         ),

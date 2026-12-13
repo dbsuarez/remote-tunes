@@ -73,7 +73,20 @@ class PartyStageScreen extends StatefulWidget {
     this.cheerAfter = const Duration(milliseconds: 2400),
     this.afterScore = const Duration(seconds: 9),
     this.holdQueue = false,
+    this.headless = false,
+    this.control,
+    this.onClose,
+    this.recapFor = const Duration(seconds: 25),
   });
+
+  /// The party runs without drawing anything (a TV's own party: the TV's screens show it, see tv_party.dart). The guests can join at
+  /// once, ending asks nothing here (the TV asks) and closing is [onClose], after the recap has been on the TV for [recapFor].
+  final bool headless;
+
+  /// What the TV's party menu can do (filled while the party runs).
+  final PartyStageControl? control;
+  final VoidCallback? onClose;
+  final Duration recapFor;
 
   /// The queue was brought back from the last party: it waits for Start the queue.
   final bool holdQueue;
@@ -131,6 +144,17 @@ class PartyStageScreen extends StatefulWidget {
 
   @override
   State<PartyStageScreen> createState() => _PartyStageScreenState();
+}
+
+/// The party's doings for a menu that is not the stage's own (the TV's): set while the party runs, null otherwise.
+class PartyStageControl {
+  Future<void> Function()? end;
+  Future<void> Function()? skip;
+  bool Function(PartySong song)? reserve;
+  String? Function()? joinUrl;
+
+  /// The words' look and the background were changed elsewhere (the TV's menu): read again, so they are not saved over.
+  Future<void> Function()? reloadBackdrop;
 }
 
 class _PartyStageScreenState extends State<PartyStageScreen>
@@ -296,8 +320,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   @override
   void initState() {
     super.initState();
-    AppOrientation.hold(this, AppOrientation.sideways);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (!widget.headless) {
+      AppOrientation.hold(this, AppOrientation.sideways);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
     unawaited(ScreenAwake.during(() => _awake.future));
     _flow.held = widget.holdQueue;
     _rules.addListener(_changed);
@@ -330,7 +356,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         _byPath[s.path] = s;
       }
     }));
-    unawaited(widget.server.resume(wanted: widget.port).catchError((_) {}));
+    unawaited((widget.headless ? widget.server.start(wanted: widget.port) : widget.server.resume(wanted: widget.port)).catchError((_) {}));
+    widget.control
+      ?..end = (() => _end(ask: false))
+      ..skip = _flow.stop
+      ..reserve = ((s) => _reserve(s))
+      ..joinUrl = (() => _joinAt)
+      ..reloadBackdrop = reloadBackdrop;
     widget.server.hostControl = PartyHostControl(
       togglePlay: _flow.togglePlay,
       stop: _flow.stop,
@@ -439,10 +471,19 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _info.dispose();
     _rotateTimer?.cancel();
     unawaited(_voice?.dispose());
+    _closeTimer?.cancel();
+    widget.control
+      ?..end = null
+      ..skip = null
+      ..reserve = null
+      ..joinUrl = null
+      ..reloadBackdrop = null;
     _flow.dispose();
     _tv.dispose();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    AppOrientation.release(this);
+    if (!widget.headless) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      AppOrientation.release(this);
+    }
     _digits.dispose();
     if (!_awake.isCompleted) _awake.complete();
     super.dispose();
@@ -724,6 +765,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         pickFile: widget.pickFile,
         portrait: false,
         twoLinesOnly: true,
+        backgroundOnly: true,
       ),
     );
     if (chosen != null) {
@@ -802,8 +844,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _say('Thanks, "${song.title}" is on the list to fix.');
   }
 
-  Future<void> _end() async {
-    final yes = await showDialog<bool>(
+  Timer? _closeTimer;
+
+  Future<void> _end({bool ask = true}) async {
+    final yes = !ask || widget.headless ? true : await showDialog<bool>(
       context: context,
       builder: (ctx) => Theme(
         data: partyTheme(ctx),
@@ -845,13 +889,18 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         _recapOnTv = true;
         tv.tellParty({'kind': 'recap', ...recap.toJson()});
       }
-      await showPartyRecap(context, recap);
+      if (!widget.headless) await showPartyRecap(context, recap);
     }
     _rules.reset();
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (!widget.headless) return Navigator.of(context).pop();
+    // On a TV the recap stays a while, then the TV's home comes back.
+    final shown = _recapOnTv;
+    _closeTimer = Timer(shown ? widget.recapFor : Duration.zero, () => widget.onClose?.call());
   }
 
   void _back() {
+    if (widget.headless) return;
     if (_left) return setState(() => _left = false);
     if (_side != _Side.none) return setState(() => _side = _Side.none);
     unawaited(_end());
@@ -859,6 +908,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.headless) return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context);
     final leftWidth = (size.width * 0.4).clamp(320.0, 460.0);
     final rightWidth = (size.width * 0.28).clamp(260.0, 360.0);
@@ -884,6 +934,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   onReserve: (s) => _reserve(s),
                   onEnd: _end,
                   onSounds: widget.onSounds,
+                  onLook: () => unawaited(reloadBackdrop()),
                   onReport: _report,
                   onTv: widget.connectTv == null ? null : _toTv,
                   onLists: widget.playlists == null ? null : _lists,
@@ -1789,7 +1840,7 @@ class PartyPauseCard extends StatelessWidget {
             if (pause.artist.isNotEmpty) PartyStroked(pause.artist, size: 26 * scale, color: _yellow),
             if (pause.singer.isNotEmpty) ...[
               SizedBox(height: 6 * scale),
-              PartyStroked('Sung by ${pause.singer}', size: 26 * scale, color: partyPink),
+              PartyStroked('${pause.singer} is singing', size: 26 * scale, color: partyPink),
             ],
             if (pause.next != null) ...[
               SizedBox(height: 10 * scale),

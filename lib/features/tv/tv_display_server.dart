@@ -248,6 +248,14 @@ class TvDisplayServer {
     return _http!.port;
   }
 
+  /// The phone name of this TV's own party, linked to itself.
+  static const selfName = 'This TV';
+
+  /// The pass of this TV's own party, linked to itself (kept for this run only).
+  String? _selfToken;
+
+  static bool _here(String remote) => remote == '127.0.0.1' || remote == '::1' || remote == 'localhost';
+
   void _connected(WebSocketChannel channel, String remote) {
     var allowed = false;
     channel.stream.listen(
@@ -259,8 +267,11 @@ class TvDisplayServer {
           final entered = m['pin'];
           if (m['t'] != TvTo.hello) return;
           String? give;
-          if (token is String && _tokens.contains(token)) {
+          if (token is String && (_tokens.contains(token) || token == _selfToken)) {
             give = token;
+          } else if (entered is String && entered == pin && _here(remote) && m['name'] == selfName) {
+            // This TV's own party: one pass for this run, never saved (a new one each party would pile up in the saved passes).
+            give = _selfToken ??= base64Url.encode(List<int>.generate(18, (_) => math.Random.secure().nextInt(256)));
           } else if (_noCodeUntil?.isAfter(DateTime.now()) ?? false) {
             log.add('a phone was turned away: too many wrong codes', sticky: true);
             channel.sink.add(tvEncode(TvFrom.denied, {'why': 'Too many wrong codes. Wait a few seconds and try again.'}));
@@ -857,6 +868,12 @@ class TvDisplayServer {
     final asked = ++_bgvAsked;
     final path = m['path'];
     display.bgvPicture = m['kind'] == 'picture';
+    // This TV's own party: the file is here already (only from this device itself).
+    if (m['file'] case final String file when _here(remote) && File(file).existsSync()) {
+      display.bgv = file;
+      display.changed();
+      return;
+    }
     if (path is! String || path.isEmpty) {
       display.bgv = null;
       display.changed();

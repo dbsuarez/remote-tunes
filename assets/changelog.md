@@ -3,6 +3,24 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.130 — A party on the TV alone
+
+- **The TV can hold a party by itself, with no phone:** put the songs and the rest in the TV's RemoteTunes folder (as on a phone), then press **Start a party** on the TV's start page. Guests pick songs from their phones with the QR code (the page is called *Aaliyah-oke* until it is given a name in the settings), or with the remote's number keys.
+- **The TV's "Select a Song" page has the QR code in the corner** for guests' phones, and says where the menu is. During a song, the bar's last button is *Party menu*.
+- **YouTube songs in the TV's party:** links from the guests' page and the saved lists play on the TV, as in a phone's party.
+- **Host phone in the TV party's menu:** a QR code for the host's page, so the host runs the party from their phone (the queue, skip, the settings). It shows only from the menu, as whoever opens it is the host.
+- **The next line shows by the middle of the line being sung**, on the two rows (phone and TV), so the singer always sees what comes next. Before, with a long "line stays" time, it came only just before it had to be sung.
+- **The BGV key changes only the background.** How the lines come in (Rise and fade, No effect...), how long a sung line stays and how dark it is behind the words are in **Settings → Lyrics**, on the phone and the TV.
+- **Background (BGV) in the TV party's menu**, kept at once.
+- **Sound font in the TV party's menu:** the files in the TV's RemoteTunes/SF folder (and the one that comes with the app); the next song plays with the one chosen.
+- **Find a song opens the TV's keyboard at once**, so the words can be typed.
+- **The TV opens straight into its party** when it has the songs (a box on the start page turns that off). **Show start screen** in the menu leaves the party; *Start a party* brings back the songs that were waiting.
+- **Menu or Back during the TV's party** opens its menu: find a song (by number, title or singer), show the QR code large, skip the song, the party settings, and end the party (it asks first; the recap shows, then the start page comes back).
+- A phone that connects to the TV ends the TV's party; the waiting list is kept for the phone's own party.
+- **The TV's background videos come from its own folder** in its party, with nothing sent over the network.
+- **The score sound is no longer cut off by the applause on the TV:** both play to the end, over each other.
+- The card between two songs says "Ana is singing" instead of "Sung by Ana".
+
 ## 1.0.129 — A TV taken mid-song, and the recap on the TV
 
 - **Connecting a TV in the middle of a song moves the song to the TV**, from where it was (paused stays paused). Before, the song went on on the phone and only the next one played on the TV, so the TV looked as if it had not connected. A YouTube song moves too.

@@ -122,3 +122,52 @@ class ScoreSound {
     } catch (_) {}
   }
 }
+
+/// Sounds that may overlap (a TV plays the phone's score sound and then its cheer): each one takes a player that is free, so a new
+/// sound never cuts off the one before. A few players at most; when all are busy the oldest is used again.
+class SoundMixer {
+  SoundMixer({this.most = 3, AudioPlayer Function()? player}) : _make = player ?? (() => AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false));
+
+  final int most;
+  final AudioPlayer Function() _make;
+  final _players = <AudioPlayer>[];
+  int _next = 0;
+
+  Future<void> playUrl(String url) async {
+    try {
+      final free = _players.where((p) => !p.playing || p.processingState == ProcessingState.completed || p.processingState == ProcessingState.idle);
+      final AudioPlayer player;
+      if (free.isNotEmpty) {
+        player = free.first;
+      } else if (_players.length < most) {
+        player = _make();
+        _players.add(player);
+      } else {
+        player = _players[_next++ % _players.length];
+      }
+      await player.stop();
+      await player.setUrl(url);
+      unawaited(player.play());
+    } catch (_) {
+      // No sound is better than a party that stops.
+    }
+  }
+
+  Future<void> stop() async {
+    for (final p in _players) {
+      try {
+        await p.stop();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> dispose() async {
+    final all = [..._players];
+    _players.clear();
+    for (final p in all) {
+      try {
+        await p.dispose();
+      } catch (_) {}
+    }
+  }
+}

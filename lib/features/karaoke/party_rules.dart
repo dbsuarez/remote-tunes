@@ -75,9 +75,10 @@ ScoreTier tierOf(int score) {
 }
 
 class PartyRules extends ChangeNotifier {
-  PartyRules({required this.reservations, DateTime Function()? now, Random? random})
+  PartyRules({required this.reservations, DateTime Function()? now, Random? random, this.nameDefault = partyDefault})
       : _now = now ?? DateTime.now,
-        _random = random ?? Random() {
+        _random = random ?? Random(),
+        partyName = nameDefault {
     reservations.setFair(true, sungBy: _sungBy);
   }
 
@@ -92,8 +93,11 @@ class PartyRules extends ChangeNotifier {
 
   static const partyDefault = 'Karaoke';
 
+  /// What the party is called when not named (a TV's own party has its own: see tv_party.dart).
+  final String nameDefault;
+
   /// What the party is called, at the top of the guests' page and of the invitation.
-  String partyName = partyDefault;
+  String partyName;
 
   QueueMode _mode = QueueMode.fair;
   QueueMode get mode => _mode;
@@ -474,7 +478,7 @@ class PartyRules extends ChangeNotifier {
       final host = p.getString('${_prefix}host');
       if (host != null && host.trim().isNotEmpty) hostName = host;
       final party = p.getString('${_prefix}name')?.trim() ?? '';
-      partyName = party.isEmpty ? partyDefault : party;
+      partyName = party.isEmpty ? nameDefault : party;
       reservations.setFair(_mode == QueueMode.fair);
       notifyListeners();
     } catch (_) {}

@@ -51,6 +51,7 @@ class PartyHostPanel extends StatefulWidget {
     required this.onReserve,
     required this.onEnd,
     this.onSounds,
+    this.onLook,
     this.onReport,
     this.onTv,
     this.tvName,
@@ -81,6 +82,9 @@ class PartyHostPanel extends StatefulWidget {
 
   /// Opens the choice of sounds (null: not offered).
   final VoidCallback? onSounds;
+
+  /// The words' effect was changed in the settings (the stage reads it again).
+  final VoidCallback? onLook;
 
   final PartyRules rules;
   final KaraokeReservations reservations;
@@ -213,7 +217,7 @@ class _PartyHostPanelState extends State<PartyHostPanel> with SingleTickerProvid
                     if (widget.onTv != null)
                       IconButton(key: const Key('hp-tv'), tooltip: widget.tvName == null ? 'Sing on a TV' : 'On ${widget.tvName}: tap to sing on this phone again', icon: Icon(widget.tvName == null ? Icons.cast_rounded : Icons.cast_connected_rounded, color: widget.tvName == null ? null : partyPink), onPressed: widget.onTv),
                     IconButton(key: const Key('hp-singers'), tooltip: 'Singers', icon: const Icon(Icons.people_outline_rounded), onPressed: () => showSingers(context, widget.rules)),
-                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules, onSounds: widget.onSounds)),
+                    IconButton(key: const Key('hp-settings'), tooltip: 'Settings', icon: const Icon(Icons.settings_outlined), onPressed: () => showPartySettings(context, widget.rules, onSounds: widget.onSounds, onLook: widget.onLook)),
                   ],
                 ),
               ),

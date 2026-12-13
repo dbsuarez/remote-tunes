@@ -238,37 +238,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     }
   }
 
-  PartySong? _partySong(int n) {
-    final s = SongPack.current?.byNumber(n);
-    if (s != null) return PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path);
-    final own = _custom[n];
-    return own == null ? null : PartySong(number: n, title: songNameOf(own), artist: '', path: own);
-  }
+  // The same look-ups as a TV's own party (see karaoke_shelf.dart).
+  PartySong? _partySong(int n) => KaraokeShelf.byNumber(n);
 
-  /// The songs with all the [words] in their title, artist or number.
-  List<PartySong> _partySearch(String words, int limit) {
-    final w = words.toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
-    if (w.isEmpty) return const [];
-    final found = <PartySong>[];
-    bool match(String text) => w.every(text.contains);
-    final pack = SongPack.current;
-    if (pack != null) {
-      for (final s in pack.songs) {
-        if (match('${s.title} ${s.artist} ${s.number} ${MachineNumbers.current?.labelOf(s.number) ?? ''}'.toLowerCase())) {
-          found.add(PartySong(number: s.number, title: s.title, artist: s.artist, path: s.path));
-          if (found.length >= limit) return found;
-        }
-      }
-    }
-    for (final e in _custom.entries) {
-      final name = songNameOf(e.value);
-      if (match('$name ${e.key}'.toLowerCase())) {
-        found.add(PartySong(number: e.key, title: name, artist: '', path: e.value));
-        if (found.length >= limit) break;
-      }
-    }
-    return found;
-  }
+  List<PartySong> _partySearch(String words, int limit) => KaraokeShelf.search(words, limit);
 
   /// Every song a party can sing, for the host panel (the pack's and the numbered ones of MyKarMid).
   List<PartySong> _partySongs() {
@@ -376,42 +349,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       _scanning = true;
       _message = null;
     });
-    SongPack? pack;
-    String? problem;
     try {
       _needsAccess = !await ref.read(fileAccessProvider).canWriteAll();
-      final index = File('${widget.dataFolder}/$packIndexName');
-      if (index.existsSync()) {
-        try {
-          pack = await SongPack.open(index.path);
-        } on SongPackException catch (e) {
-          problem = e.message;
-        } catch (_) {
-          problem = 'The song pack could not be read.';
-        }
-      }
-      // The owner's small packs are read too (RemoteTunes/MyPacks): their songs join the main pack's.
-      final problems = <String>[];
-      final clashes = <String, int>{};
-      final small = await openPacksIn(Directory(widget.packsFolder), problems: problems);
-      if (small.isNotEmpty) pack = SongPack.merge([if (pack != null) ('the song pack', pack), ...small], clashes: clashes);
-      SongPack.current = pack;
-      MachineNumbers.current = await MachineNumbers.load('${widget.dataFolder}/$machineNumbersName');
-      final intake = await sortMyKarMid(Directory(widget.customFolder), pack: pack);
-      _custom = {for (final f in intake.songs) customNumberOf(f)!: f};
-      KaraokeShelf.custom = [for (final e in _custom.entries) PartySong(number: e.key, title: songNameOf(e.value), artist: '', path: e.value)];
-      final found = <String>[...intake.songs, if (pack != null) ...pack.songs.map((s) => s.path)];
-      found.sort((a, b) => songNameOf(a).toLowerCase().compareTo(songNameOf(b).toLowerCase()));
-      _songs = found;
-      final notes = <String>[
-        for (final p in problems) 'Pack $p',
-        for (final c in clashes.entries) '${c.value} song${c.value == 1 ? '' : 's'} of ${c.key} left out: their numbers are already taken.',
-        if (intake.added > 0) '${intake.added} new song${intake.added == 1 ? '' : 's'} numbered in MyKarMid.',
-        if (intake.rejected > 0) '${intake.rejected} already in the song pack, moved to MyKarMid/rejected.',
-        if (intake.unreadable > 0) '${intake.unreadable} not MIDI files, moved to MyKarMid/rejected.',
-      ];
-      _message = problem ?? (found.isEmpty ? null : (notes.isEmpty ? null : notes.join(' ')));
-      if (found.isEmpty && problem == null && _needsAccess) _message = 'Allow "All files access" so RemoteTunes can read RemoteTunes/DATA, MyPacks and MyKarMid.';
+      final r = await loadKaraokeShelf(dataFolder: widget.dataFolder, packsFolder: widget.packsFolder, customFolder: widget.customFolder);
+      _custom = r.custom;
+      _songs = r.paths;
+      _message = r.problem ?? (r.paths.isEmpty ? null : (r.notes.isEmpty ? null : r.notes.join(' ')));
+      if (r.paths.isEmpty && r.problem == null && _needsAccess) _message = 'Allow "All files access" so RemoteTunes can read RemoteTunes/DATA, MyPacks and MyKarMid.';
     } catch (_) {
       _message = 'The songs could not be read.';
     }

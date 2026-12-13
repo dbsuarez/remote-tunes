@@ -159,7 +159,7 @@ void main() {
     expect(find.byKey(const Key('tv-party-select')), findsNothing, reason: 'the song goes on under it');
     await show({'kind': 'music', 'pause': {'title': 'Boom', 'artist': 'Venga Boys', 'singer': 'Ana', 'next': 'Ben  –  Hark'}});
     expect(find.byKey(const Key('tv-party-pause')), findsOneWidget, reason: 'a long break: the song again');
-    expect(find.text('Sung by Ana'), findsWidgets);
+    expect(find.text('Ana is singing'), findsWidgets);
     expect(find.text('Next: Ben  –  Hark'), findsWidgets);
     await show({'kind': 'music', 'ready': {'singer': 'Ben', 'title': 'Hark'}});
     expect(find.byKey(const Key('tv-get-ready')), findsOneWidget, reason: 'the next singer is called');

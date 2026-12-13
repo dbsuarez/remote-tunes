@@ -16,13 +16,16 @@ import 'tv_protocol.dart';
 import 'tv_log.dart';
 
 class TvKaraokeEngine implements KaraokeEngine {
-  TvKaraokeEngine(this.link, {this.onRelease, this.look = tvLook}) {
+  TvKaraokeEngine(this.link, {this.onRelease, this.look = tvLook, this.local = false}) {
     _sub = link.messages.listen(_hear);
     _again = link.back.listen(_cameBack);
     unawaited(link.lost.then((_) => _gone()));
   }
 
   final TvLink link;
+
+  /// The TV is this very device (a TV's own party): a background is given by its file, nothing is served or copied.
+  final bool local;
 
   /// The link is lent by the music (see `MusicCast.karaokeEngine`): told when karaoke is done with it. Null: the link is this engine's own.
   final void Function()? onRelease;
@@ -152,7 +155,9 @@ class TvKaraokeEngine implements KaraokeEngine {
     Map<String, Object?> said = const {};
     final set = await tvBgvSettings();
     if (path != null && !set.use) TvLog.instance.add('background: not sent, Background on the TV is off');
-    if (path != null && set.use) {
+    if (path != null && set.use && local) {
+      said = {'file': path, 'name': path.split(RegExp(r'[\\/]')).last, if (picture) 'kind': 'picture'};
+    } else if (path != null && set.use) {
       try {
         final files = _files ??= CastFileServer(null);
         await files.start();
@@ -175,8 +180,8 @@ class TvKaraokeEngine implements KaraokeEngine {
   bool get isLost => _released || link.isLost;
 
   /// Connects to the TV (see [TvLink.connect]).
-  static Future<TvKaraokeEngine> connect(String host, int port, {required String phoneName, String? pin, String? token}) async =>
-      TvKaraokeEngine(await TvLink.connect(host, port, phoneName: phoneName, pin: pin, token: token));
+  static Future<TvKaraokeEngine> connect(String host, int port, {required String phoneName, String? pin, String? token, bool local = false}) async =>
+      TvKaraokeEngine(await TvLink.connect(host, port, phoneName: phoneName, pin: pin, token: token), local: local);
 
   /// Since when the new song is loaded, while the TV has not said anything of it yet.
   DateTime? _newSong;

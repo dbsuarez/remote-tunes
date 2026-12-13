@@ -7,6 +7,7 @@ void main() {
   effects();
   hold();
   afterBreak();
+  nextByHalfway();
   testWidgets('two fixed rows: odd lines on top, even lines below, each replaced once sung', (tester) async {
     final ms = ValueNotifier<int>(0);
     final lines = [for (var i = 1; i <= 5; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];
@@ -120,5 +121,31 @@ void hold() {
     await at(21600); // a moment later it gives way to line 3
     expect(shown('line 01'), isFalse);
     expect(shown('line 03'), isTrue);
+  });
+}
+
+void nextByHalfway() {
+  testWidgets('the line after comes in by the middle of the line being sung, however long a sung line is set to stay', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    // Line 2 is sung from 10 s to 14 s (word by word); a sung line is set to stay 3 s.
+    final lines = [
+      StageLine([StageWord(5000, 'One '), StageWord(8000, 'one')]),
+      StageLine([StageWord(10000, 'Two '), StageWord(12000, 'two '), StageWord(14000, 'two')]),
+      StageLine([StageWord(15000, 'Three '), StageWord(17000, 'three')]),
+    ];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, effect: LyricEffect.none, hold: const Duration(seconds: 3)))));
+    bool shown(String text) => find.textContaining(text, findRichText: true).evaluate().isNotEmpty;
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await at(10500);
+    expect(shown('One'), isTrue, reason: 'the line just sung can still be read');
+    expect(shown('Three'), isFalse);
+    await at(12100);
+    expect(shown('Three'), isTrue, reason: 'halfway through line 2 (12 s), line 3 is there to read: before, it came at 13 s or later');
+    expect(shown('One'), isFalse);
   });
 }

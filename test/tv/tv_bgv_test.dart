@@ -110,4 +110,16 @@ void main() {
     logProblem('playing the background video from the phone', 'PlatformException(VideoError, Source error)');
     await until(() => TvLog.instance.lines.any((l) => l.contains('heard note') && l.contains('Source error')));
   });
+
+  test('a TV linked to itself is given the background by its file, with no copy and no address', () async {
+    final self = await TvKaraokeEngine.connect('127.0.0.1', tv.port, phoneName: TvDisplayServer.selfName, pin: '1234', local: true);
+    addTearDown(self.release);
+    await self.tellVideo(video.path);
+    await until(() => tv.display.bgv != null);
+    expect(tv.display.bgv, video.path);
+    final pic = File('${dir.path}/p.jpg')..writeAsBytesSync([1, 2, 3]);
+    await self.tellVideo(pic.path, picture: true);
+    await until(() => tv.display.bgv == pic.path);
+    expect(tv.display.bgvPicture, isTrue);
+  });
 }

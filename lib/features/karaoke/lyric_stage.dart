@@ -4,7 +4,7 @@
 library;
 
 import 'dart:async';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:flutter/foundation.dart' show ValueListenable, kIsWeb;
 import 'package:flutter/material.dart';
@@ -840,8 +840,8 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         // Two fixed rows, the way karaoke screens do it: the lines 1, 3, 5... always go on the top row and 2, 4, 6... on the bottom
         // row. The line being sung and the one after it are shown; when a line is sung its row is taken by the line after the
         // other one (while line 2 is sung, line 1 gives way to line 3; while line 3 is sung, line 2 gives way to line 4).
-        // A row keeps its line until the next one has been sung for a moment ([hold]), so a line can be read to its end; a short
-        // line does not hold up the one after it (that one is in place a little before it is sung).
+        // A row keeps its line until the next one has been sung for a moment ([hold]), so a line can be read to its end; but the
+        // line after comes in by the middle of the line being sung at the latest, so the singer always sees what comes next.
         // A long break in the singing starts afresh: once the last line before it has been read, both rows show the two lines
         // after it, the first on the top row (the sung line does not stay on its row through the break).
         final (from, to) = _page(lines, ms, hold.inMilliseconds);
@@ -850,7 +850,10 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
           if (e >= to) return -1;
           while (e + 2 < to) {
             final next = lines[e + 1].startMs;
-            final due = (next + hold.inMilliseconds).clamp(next, max(next, lines[e + 2].startMs - 300));
+            final words = lines[e + 1].words;
+            final end = words.length > 1 ? words.last.ms : lines[e + 2].startMs;
+            final half = next + max(0, end - next) ~/ 2;
+            final due = min(next + hold.inMilliseconds, half).clamp(next, max(next, lines[e + 2].startMs - 300));
             if (due > ms) break;
             e += 2;
           }
@@ -1022,7 +1025,13 @@ class _Outlined extends StatelessWidget {
 
 /// The choice of what is behind the words, and how dark it is.
 class BackdropSheet extends StatefulWidget {
-  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false, this.twoLinesOnly = false, this.bgvFolder = StageBackdrop.defaultBgvFolder, this.bgpFolder = StageBackdrop.defaultBgpFolder});
+  const BackdropSheet({super.key, required this.current, this.pickFile, this.portrait = false, this.twoLinesOnly = false, this.bgvFolder = StageBackdrop.defaultBgvFolder, this.bgpFolder = StageBackdrop.defaultBgpFolder, this.onChanged, this.backgroundOnly = false});
+
+  /// Only the background (the party's BGV key): how the words come in, stay and look is in the party settings, under Lyrics.
+  final bool backgroundOnly;
+
+  /// Each change as it is made (the TV keeps it at once: its Back would otherwise lose it).
+  final ValueChanged<StageBackdrop>? onChanged;
 
   /// The screen only has two lines (the party stage): no choice of layout, the two-lines choices always show.
   final bool twoLinesOnly;
@@ -1053,7 +1062,10 @@ class _BackdropSheetState extends State<BackdropSheet> {
     });
   }
 
-  void _use(StageBackdrop b) => setState(() => _b = b);
+  void _use(StageBackdrop b) {
+    setState(() => _b = b);
+    widget.onChanged?.call(b);
+  }
 
   /// The files of a default folder (BGV videos, BGP pictures), read when this is opened: one tap uses one.
   Future<void> _pickFrom({
@@ -1160,7 +1172,7 @@ class _BackdropSheetState extends State<BackdropSheet> {
                   ),
                 ),
               ),
-            if (!widget.twoLinesOnly) ...[
+            if (!widget.twoLinesOnly && !widget.backgroundOnly) ...[
             Text('The words', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Wrap(
@@ -1171,7 +1183,7 @@ class _BackdropSheetState extends State<BackdropSheet> {
               ],
             ),
             ],
-            if (widget.twoLinesOnly || _b.layout == StageLayout.twoLines) ...[
+            if (!widget.backgroundOnly && (widget.twoLinesOnly || _b.layout == StageLayout.twoLines)) ...[
               const SizedBox(height: 12),
               Text('How the lines come in', style: theme.textTheme.labelLarge),
               const SizedBox(height: 4),
@@ -1197,6 +1209,7 @@ class _BackdropSheetState extends State<BackdropSheet> {
                 ],
               ),
             ],
+            if (!widget.backgroundOnly) ...[
             const SizedBox(height: 12),
             Text(widget.twoLinesOnly || _b.layout == StageLayout.twoLines ? 'How dark behind the words' : 'How dark', style: theme.textTheme.labelLarge),
             Slider(
@@ -1228,6 +1241,7 @@ class _BackdropSheetState extends State<BackdropSheet> {
                 if (mounted) setState(() {});
               },
             ),
+            ],
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,

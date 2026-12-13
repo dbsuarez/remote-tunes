@@ -1,6 +1,8 @@
 /// The settings of Karaoke, in tabs: the party, the lyrics (with a sample of them), the queue, the scores, the videos and the sound.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,8 +36,9 @@ enum SettingsTab {
   final IconData icon;
 }
 
-/// Opens the settings. [onSounds] opens the choice of sounds (the settings close first).
-Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCallback? onSounds}) => showDialog<void>(
+/// Opens the settings. [onSounds] opens the choice of sounds (the settings close first); [onLook] is told the words' effect was
+/// changed (the open stage reads it again, so it does not save over it).
+Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCallback? onSounds, VoidCallback? onLook}) => showDialog<void>(
       context: context,
       builder: (ctx) => Theme(
         data: partyTheme(ctx),
@@ -46,6 +49,7 @@ Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCall
             constraints: const BoxConstraints(maxWidth: 860, maxHeight: 680),
             child: _Settings(
               rules: rules,
+              onLook: onLook,
               onSounds: onSounds == null
                   ? null
                   : () {
@@ -59,10 +63,11 @@ Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCall
     );
 
 class _Settings extends StatefulWidget {
-  const _Settings({required this.rules, this.onSounds});
+  const _Settings({required this.rules, this.onSounds, this.onLook});
 
   final PartyRules rules;
   final VoidCallback? onSounds;
+  final VoidCallback? onLook;
 
   @override
   State<_Settings> createState() => _SettingsState();
@@ -83,9 +88,35 @@ class _SettingsState extends State<_Settings> {
   String _score = '';
   String _cheer = '';
 
+  /// The stage's look, for how the lines come in (kept with the background: see `StageBackdrop`).
+  StageBackdrop? _look;
+
+  static const _effects = [
+    (LyricEffect.fadeRise, 'Rise and fade'),
+    (LyricEffect.none, 'No effect'),
+    (LyricEffect.fade, 'Fade'),
+    (LyricEffect.slide, 'Slide in'),
+    (LyricEffect.zoom, 'Grow'),
+    (LyricEffect.drop, 'Drop'),
+  ];
+
+  Future<void> _effect(LyricEffect e) => _setLook((b) => b.copyWith(effect: e));
+
+  /// Changes the stage's look (read fresh, so the background chosen elsewhere stays), keeps it and tells the open stage.
+  Future<void> _setLook(StageBackdrop Function(StageBackdrop b) change) async {
+    final b = change(await StageBackdrop.load());
+    await b.save();
+    if (!mounted) return;
+    setState(() => _look = b);
+    widget.onLook?.call();
+  }
+
   @override
   void initState() {
     super.initState();
+    StageBackdrop.load().then((b) {
+      if (mounted) setState(() => _look = b);
+    });
     StageBackdrop.loadBgvChoice().then((_) {
       if (mounted) setState(() {});
     });
@@ -295,6 +326,46 @@ class _SettingsState extends State<_Settings> {
           ],
         SettingsTab.lyrics => [
             const LyricLookTiles(),
+            if (_look case final look?) ...[
+              const SizedBox(height: 8),
+              const Text('How the lines come in'),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final (e, label) in _effects)
+                  ChoiceChip(
+                    key: Key('ps-effect-${e.name}'),
+                    label: Text(label),
+                    selected: look.effect == e,
+                    selectedColor: partyPink,
+                    onSelected: (_) => unawaited(_effect(e)),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              const Text('How long a line stays after the next one starts'),
+              const SizedBox(height: 4),
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final ms in StageBackdrop.holdChoices)
+                  ChoiceChip(
+                    key: Key('ps-hold-$ms'),
+                    label: Text(ms == 0 ? 'At once' : '${ms / 1000} s'),
+                    selected: look.holdMs == ms,
+                    selectedColor: partyPink,
+                    onSelected: (_) => unawaited(_setLook((b) => b.copyWith(holdMs: ms))),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              const Text('How dark behind the words'),
+              Slider(
+                key: const Key('ps-dim'),
+                value: look.dim,
+                max: 0.9,
+                // Shown as it moves; kept when let go.
+                onChanged: (v) => setState(() => _look = look.copyWith(dim: v)),
+                onChangeEnd: (v) => unawaited(_setLook((b) => b.copyWith(dim: v))),
+              ),
+              const Text('With the Original look, only the band behind the two lines is dark: the picture or video is seen as it is.', style: _help),
+              const SizedBox(height: 8),
+            ],
             ListTile(
               key: const Key('ks-lyric-font'),
               contentPadding: EdgeInsets.zero,
@@ -415,7 +486,7 @@ class _SettingsState extends State<_Settings> {
       };
 
   Future<void> _nameParty() async {
-    var name = rules.partyName == PartyRules.partyDefault ? '' : rules.partyName;
+    var name = rules.partyName == rules.nameDefault ? '' : rules.partyName;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Theme(
@@ -429,7 +500,7 @@ class _SettingsState extends State<_Settings> {
               initialValue: name,
               autofocus: true,
               maxLength: 30,
-              decoration: const InputDecoration(hintText: PartyRules.partyDefault),
+              decoration: InputDecoration(hintText: rules.nameDefault),
               onChanged: (v) => name = v,
               onFieldSubmitted: (_) => Navigator.pop(ctx, true),
             ),
@@ -442,7 +513,7 @@ class _SettingsState extends State<_Settings> {
       ),
     );
     if (ok != true) return;
-    rules.partyName = name.trim().isEmpty ? PartyRules.partyDefault : name.trim();
+    rules.partyName = name.trim().isEmpty ? rules.nameDefault : name.trim();
     rules.changed();
     if (mounted) setState(() {});
   }

@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/skin.dart';
 import '../controller/discovery.dart';
 import 'tv_display_screen.dart';
+import 'tv_party.dart';
 import 'tv_protocol.dart';
 import 'tv_update_button.dart';
 
@@ -23,7 +24,9 @@ class TvApp extends StatelessWidget {
       theme: theme,
       darkTheme: theme,
       themeMode: ThemeMode.dark,
-      home: TvDisplayScreen(name: 'RemoteTunes – $name', exitable: false, update: const TvUpdateButton(), phones: BonsoirPlayerDiscovery(type: phoneServiceType)),
+      // A TV's own party runs under the screens (it draws nothing: the TV's screens show it).
+      builder: (_, child) => TvPartyHost(child: child ?? const SizedBox.shrink()),
+      home: TvDisplayScreen(name: 'RemoteTunes – $name', exitable: false, update: const TvUpdateButton(takeFocus: false), autoParty: true, phones: BonsoirPlayerDiscovery(type: phoneServiceType)),
     );
   }
 }
