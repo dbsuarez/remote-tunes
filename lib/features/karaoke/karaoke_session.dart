@@ -55,6 +55,15 @@ class KaraokeSession extends ChangeNotifier {
   static const defaultVolume = 0.5;
   static const volumeKey = 'karaoke_volume';
 
+  /// A share of [volume] the songs are held to (1: none), e.g. the party's quiet hours.
+  double limit = 1;
+
+  /// Holds the songs to [value] of their volume from now on.
+  Future<void> applyLimit(double value) async {
+    limit = value.clamp(0.0, 1.0);
+    if (!loading && error == null) await engine.setGain(gainOf(volume) * limit);
+  }
+
   /// What the synthesizer is asked for at a volume.
   static double gainOf(double volume) => volume.clamp(0.0, 1.0) * 4.0;
 
@@ -75,7 +84,7 @@ class KaraokeSession extends ChangeNotifier {
       if (_gone) return;
       await engine.prepare(choice);
       if (_gone) return;
-      await engine.setGain(gainOf(volume));
+      await engine.setGain(gainOf(volume) * limit);
       if (_gone) return;
       await engine.load(key == 0 ? file.bytes : file.transposed(key));
       if (_gone) return;
@@ -230,7 +239,7 @@ class KaraokeSession extends ChangeNotifier {
     try {
       await (await SharedPreferences.getInstance()).setDouble(volumeKey, volume);
     } catch (_) {}
-    if (!loading && error == null) await engine.setGain(gainOf(volume));
+    if (!loading && error == null) await engine.setGain(gainOf(volume) * limit);
   }
 
   Future<void> setTempo(double factor) async {

@@ -323,6 +323,13 @@ class _SettingsState extends State<_Settings> {
             ],
             _step('ps-hide', 'Hide the buttons', 'After this long without a touch. A tap on the screen shows them again.', rules.hideButtons, PartyRules.hideTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.hideButtons = v),
             _chips('ps-keymem', 'Remember key and speed', 'So the next time a song (or a singer) starts where it was left.', rules.keyMemory, const [(KeyMemoryMode.off, 'off', 'Off'), (KeyMemoryMode.song, 'song', 'Per song'), (KeyMemoryMode.singer, 'singer', 'Per singer')], (v) => rules.keyMemory = v),
+            _toggle('ps-quiet', 'Quiet hours', 'At night the songs play softer and, if you want, guests cannot add songs. Off at first.', rules.quietOn, (v) => rules.quietOn = v),
+            if (rules.quietOn) ...[
+              _open('ps-quiet-from', Icons.bedtime_rounded, 'Quiet from', PartyRules.clock(rules.quietFrom), () => unawaited(_quietTime(true))),
+              _open('ps-quiet-to', Icons.wb_sunny_rounded, 'Quiet until', PartyRules.clock(rules.quietTo), () => unawaited(_quietTime(false))),
+              _step('ps-quiet-volume', 'Volume in quiet hours', 'Of the usual volume.', rules.quietVolume, PartyRules.quietVolumes, (v) => '$v%', (v) => rules.quietVolume = v),
+              _toggle('ps-quiet-songs', 'No new songs from guests', 'The songs waiting are still sung, and the host can still add songs.', rules.quietNoSongs, (v) => rules.quietNoSongs = v),
+            ],
             _chips('ps-duet', 'Duets take turns', '${rules.duetTurns.help} Make a song a duet from the queue (the people icon), or on the guests\' page.', rules.duetTurns, [for (final t in DuetTurns.values) (t, t.name, t.label)], (v) => rules.duetTurns = v),
             _open('ks-reports', Icons.flag_outlined, 'Reported songs', 'Songs that guests or you said were wrong, to fix later.', () => showReportedSongs(context)),
           ],
@@ -550,6 +557,18 @@ class _SettingsState extends State<_Settings> {
         activeThumbColor: partyPink,
         onChanged: on,
       );
+
+  /// Sets when the quiet hours start ([from]) or end.
+  Future<void> _quietTime(bool from) async {
+    final now = from ? rules.quietFrom : rules.quietTo;
+    final picked = await showTimePicker(context: context, initialTime: TimeOfDay(hour: now ~/ 60, minute: now % 60));
+    if (picked == null || !mounted) return;
+    setState(() {
+      final m = picked.hour * 60 + picked.minute;
+      from ? rules.quietFrom = m : rules.quietTo = m;
+    });
+    rules.changed();
+  }
 
   /// A switch of the party's rules.
   Widget _toggle(String key, String label, String help, bool value, ValueChanged<bool> on) => _switch(key, label, help, value, (v) {

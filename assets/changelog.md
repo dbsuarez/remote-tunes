@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.134 — Quiet hours, and new songs to the TV
+
+- **Quiet hours for the party** (off at first; Party settings, *Quiet hours*): between the times you choose (10 pm to 7 am at first) the songs play softer (40% of their volume at first), and guests cannot add songs. The songs waiting are still sung, and the host can still add songs. It starts and ends by itself, even in the middle of a song. YouTube songs keep their own volume.
+- **New songs go to a TV you copied to before:** when the phone links to that TV, it looks for songs that are new on the phone (in the folders you copied the last time) and says how many there are, with a Copy button. On the copy screen you can set it to copy them by itself, or not to check.
+
 ## 1.0.133 — Duets, a home-screen player, and colours from the cover
 
 - **A song in the party's queue can be a duet:** tap the people icon on a song in the queue (or *Duet* on the guests' page for your own song, or on the host's phone page) and give the name of whoever sings with them.

@@ -3,19 +3,24 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/tv/cast_ports.dart';
 import 'package:remote_tunes/features/tv/tv_copy_screen.dart';
 import 'package:remote_tunes/features/tv/tv_protocol.dart';
 
 class _Link implements CastLink {
   final sent = <String>[];
+  void Function(String kind, Map<String, Object?> data)? onSend;
   final _messages = StreamController<Map<String, Object?>>.broadcast();
   final _lost = Completer<void>();
   void say(Map<String, Object?> m) => _messages.add(m);
   @override
   String get tv => 'Living room';
   @override
-  void send(String kind, [Map<String, Object?> data = const {}]) => sent.add(kind);
+  void send(String kind, [Map<String, Object?> data = const {}]) {
+    sent.add(kind);
+    onSend?.call(kind, data);
+  }
   @override
   Stream<Map<String, Object?>> get messages => _messages.stream;
   @override
@@ -33,6 +38,7 @@ void main() {
   late String root;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     tmp = Directory.systemTemp.createTempSync('tvcopyscreen');
     root = tmp.path.replaceAll('\\', '/');
     for (final (rel, size) in [('DATA/a.dat', 1000), ('BGV/v.mp4', 2000), ('SF/Reyna SE.sf2', 300), ('SF/big.sf2', 400)]) {
@@ -93,5 +99,73 @@ void main() {
     await open(t);
     await t.pump(const Duration(seconds: 3));
     expect(find.textContaining('Update RemoteTunes on the TV'), findsOneWidget);
+  });
+
+  group('new songs when the phone links again', () {
+    Map<String, Object?> space(List<List<Object>> files) => {'t': TvFrom.space, 'writable': true, 'free': 5000000000, 'total': 8000000000, 'files': files};
+
+    testWidgets('a TV never copied to is left alone', (t) async {
+      final link = _Link();
+      expect(await checkNewSongs(link, messenger: null, open: (_) {}, root: root), 'never copied');
+      expect(link.sent, isEmpty);
+    });
+
+    testWidgets('a TV copied to before: what is new in the folders chosen then is offered, with a Copy button', (t) async {
+      await t.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      final messenger = t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger));
+      await TvCopyChoice.save('Living room', folders: {'DATA', 'BGV'}, fonts: {'SF/Reyna SE.sf2'});
+      final link = _Link();
+      link.onSend = (kind, _) {
+        if (kind == TvTo.spaceAsk) {
+          scheduleMicrotask(() => link.say(space([
+                ['DATA/a.dat', 1000],
+                ['SF/Reyna SE.sf2', 300],
+              ])));
+        }
+      };
+      CastLink? opened;
+      expect(await checkNewSongs(link, messenger: messenger, open: (l) => opened = l, root: root), 'asked');
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      expect(find.text('1 new file for Living room (2 KB).'), findsOneWidget);
+      await t.tap(find.text('Copy'));
+      await t.pump();
+      expect(opened, link);
+    });
+
+    testWidgets('set to copy by itself: they are sent at once, and it says when they came', (t) async {
+      await t.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
+      final messenger = t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger));
+      await TvCopyChoice.save('Living room', folders: {'DATA'}, fonts: const {});
+      await TvNewSongsMode.save(TvNewSongsMode.auto);
+      final link = _Link();
+      Map<String, Object?>? asked;
+      link.onSend = (kind, data) {
+        if (kind == TvTo.spaceAsk) scheduleMicrotask(() => link.say(space(const [])));
+        if (kind == TvTo.copy) {
+          asked = data;
+          scheduleMicrotask(() => link.say({'t': TvFrom.copied, 'ok': 1, 'failed': 0}));
+        }
+      };
+      final said = await t.runAsync(() => checkNewSongs(link, messenger: messenger, open: (_) {}, root: root));
+      expect(said, 'copied');
+      expect(asked?['files'], [
+        [0, 'DATA/a.dat', 1000],
+      ]);
+      expect(TvNewSongsCopy.running, isFalse);
+      // The bar saying it is copying goes first.
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(find.text('1 new file is on Living room now.'), findsOneWidget);
+    });
+
+    testWidgets('set to not check: nothing is asked', (t) async {
+      await TvCopyChoice.save('Living room', folders: {'DATA'}, fonts: const {});
+      await TvNewSongsMode.save(TvNewSongsMode.off);
+      final link = _Link();
+      expect(await checkNewSongs(link, messenger: null, open: (_) {}, root: root), 'off');
+      expect(link.sent, isEmpty);
+    });
   });
 }

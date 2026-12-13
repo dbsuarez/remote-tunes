@@ -211,6 +211,34 @@ class PartyRules extends ChangeNotifier {
   bool announce = true;
   bool announceSpeak = false;
 
+  /// Quiet hours (off at first): from [quietFrom] to [quietTo] (minutes after midnight; it may go past midnight) the songs play at
+  /// [quietVolume] percent of their volume and, with [quietNoSongs], guests cannot add songs (the host still can).
+  bool quietOn = false;
+  int quietFrom = 22 * 60;
+  int quietTo = 7 * 60;
+  int quietVolume = 40;
+  bool quietNoSongs = true;
+  static const quietVolumes = [10, 20, 30, 40, 50, 60, 70, 80];
+
+  /// [at] is in the quiet hours (whether they are on or not).
+  bool quietAt(DateTime at) {
+    final m = at.hour * 60 + at.minute;
+    if (quietFrom == quietTo) return false;
+    return quietFrom < quietTo ? m >= quietFrom && m < quietTo : m >= quietFrom || m < quietTo;
+  }
+
+  /// Quiet hours are on and it is that time now.
+  bool get quietNow => quietOn && quietAt(_now());
+
+  /// The share of their volume the songs play at now.
+  double get volumeLimit => quietNow ? quietVolume / 100 : 1;
+
+  /// "10:00 pm".
+  static String clock(int minutes) {
+    final h = minutes ~/ 60 % 24, m = minutes % 60;
+    return '${h % 12 == 0 ? 12 : h % 12}:${m.toString().padLeft(2, '0')} ${h < 12 ? 'am' : 'pm'}';
+  }
+
   /// How the two singers of a duet take turns (see duet.dart).
   DuetTurns duetTurns = DuetTurns.verse;
 
@@ -306,6 +334,7 @@ class PartyRules extends ChangeNotifier {
       return reservations.singerOf(path) == singer && preventDuplicates ? 'You have that song waiting already.' : 'Someone reserved that song already.';
     }
     if (isHost) return null;
+    if (quietNoSongs && quietNow) return 'Quiet hours: no new songs until ${clock(quietTo)}.';
     if (limit >= 0 && reservations.waitingOf(singer) >= limit) {
       return limit == 0 ? 'Reservations are closed.' : 'Reservation limit reached. Sing one before reserving another.';
     }
@@ -485,6 +514,11 @@ class PartyRules extends ChangeNotifier {
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
       tvSounds = p.getBool('${_prefix}tvSounds') ?? tvSounds;
       keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
+      quietOn = p.getBool('${_prefix}quietOn') ?? quietOn;
+      quietFrom = p.getInt('${_prefix}quietFrom') ?? quietFrom;
+      quietTo = p.getInt('${_prefix}quietTo') ?? quietTo;
+      quietVolume = p.getInt('${_prefix}quietVolume') ?? quietVolume;
+      quietNoSongs = p.getBool('${_prefix}quietNoSongs') ?? quietNoSongs;
       duetTurns = DuetTurns.values.where((m) => m.name == p.getString('${_prefix}duetTurns')).firstOrNull ?? duetTurns;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
@@ -548,6 +582,11 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}tvSounds', tvSounds);
       await p.setString('${_prefix}keyMemory', keyMemory.name);
       await p.setString('${_prefix}duetTurns', duetTurns.name);
+      await p.setBool('${_prefix}quietOn', quietOn);
+      await p.setInt('${_prefix}quietFrom', quietFrom);
+      await p.setInt('${_prefix}quietTo', quietTo);
+      await p.setInt('${_prefix}quietVolume', quietVolume);
+      await p.setBool('${_prefix}quietNoSongs', quietNoSongs);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setInt('${_prefix}idlePage', idlePage);
       await p.setString('${_prefix}idlePages', idlePages.map((k) => k.name).join(','));

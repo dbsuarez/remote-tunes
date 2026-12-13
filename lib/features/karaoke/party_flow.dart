@@ -313,6 +313,7 @@ class PartyFlow extends ChangeNotifier {
     final run = _run;
     final paused = !old.playing && old.error == null;
     final session = KaraokeSession(engine: tv, file: old.file)
+      ..limit = rules.volumeLimit
       ..key = old.key
       ..tempo = old.tempo;
     _follow(session);
@@ -487,7 +488,7 @@ class PartyFlow extends ChangeNotifier {
         fallbackTitle: title,
       );
       if (_gone || run != _run) return;
-      final session = KaraokeSession(engine: tv() ?? phone, file: file);
+      final session = KaraokeSession(engine: tv() ?? phone, file: file)..limit = rules.volumeLimit;
       // Where this song (or this singer) was left, in key and speed.
       await LyricLook.nextSong();
       final mem = await KeyMemory.recall(rules.keyMemory, song: path, singer: by);
@@ -712,6 +713,11 @@ class PartyFlow extends ChangeNotifier {
       _lastMs = at;
       position.value = at;
       _countIn(session, at);
+      // Quiet hours start (or end) during a song: the sound follows.
+      if (!_fading) {
+        final quiet = rules.volumeLimit;
+        if (session.limit != quiet) unawaited(session.applyLimit(quiet));
+      }
       if (session.done && !_finishing) {
         _finish();
       } else if (!_finishing && !_fading && session.playing) {
@@ -737,7 +743,7 @@ class PartyFlow extends ChangeNotifier {
   /// The music goes down softly, then the song is over. A song that is paused or left meanwhile is not.
   Future<void> _fadeOut(KaraokeSession session) async {
     _fading = true;
-    final full = KaraokeSession.gainOf(session.volume);
+    final full = KaraokeSession.gainOf(session.volume) * session.limit;
     for (var i = 9; i >= 0; i--) {
       await Future<void>.delayed(const Duration(milliseconds: 150));
       if (_gone || _finishing || !identical(_session, session)) return;

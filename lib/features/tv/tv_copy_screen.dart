@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'cast_ports.dart' show CastLink;
 import 'tv_copy.dart';
@@ -17,6 +18,141 @@ const tvCopyMargin = 500 * 1000 * 1000;
 bool tvCopyFontWanted(String rel) {
   final name = rel.split('/').last.toLowerCase();
   return name.contains('platinum major') || name.contains('reyna se');
+}
+
+/// The files a TV said it has, by path from its RemoteTunes folder.
+Map<String, int> tvFilesOf(Object? files) => {
+      if (files is List)
+        for (final f in files)
+          if (f is List && f.length == 2 && f[0] is String && f[1] is int) f[0] as String: f[1] as int,
+    };
+
+/// What was copied to a TV the last time: the folders and the sound fonts ticked (none: never copied to it).
+class TvCopyChoice {
+  static String _key(String tv) => 'tv_copy_choice_$tv';
+
+  static Future<({Set<String> folders, Set<String> fonts})?> read(String tv) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final folders = p.getStringList('${_key(tv)}_folders');
+      if (folders == null) return null;
+      return (folders: folders.toSet(), fonts: (p.getStringList('${_key(tv)}_fonts') ?? const []).toSet());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> save(String tv, {required Set<String> folders, required Set<String> fonts}) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setStringList('${_key(tv)}_folders', folders.toList());
+      await p.setStringList('${_key(tv)}_fonts', fonts.toList());
+    } catch (_) {}
+  }
+}
+
+/// What the phone does with new songs when it links to a TV it copied songs to before.
+enum TvNewSongsMode {
+  ask('Ask', 'Says how many new files there are, with a Copy button.'),
+  auto('Copy by itself', 'Sends them at once and says when it is done.'),
+  off('Do not check', 'Only when you open Copy songs to this TV.');
+
+  const TvNewSongsMode(this.label, this.help);
+  final String label;
+  final String help;
+
+  static const key = 'tv_new_songs';
+
+  static Future<TvNewSongsMode> read() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getString(key);
+      return values.where((m) => m.name == v).firstOrNull ?? ask;
+    } catch (_) {
+      return ask;
+    }
+  }
+
+  static Future<void> save(TvNewSongsMode m) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(key, m.name);
+    } catch (_) {}
+  }
+}
+
+/// Looks for songs that are new on this phone since the last copy to the TV of [link] (only a TV copied to before), and asks to
+/// copy them, or copies them, as [TvNewSongsMode] says. [open] shows the copy screen. What it did, for tests.
+Future<String> checkNewSongs(CastLink link, {required ScaffoldMessengerState? messenger, required void Function(CastLink link) open, String root = remoteTunesRoot, Duration wait = const Duration(seconds: 10)}) async {
+  final mode = await TvNewSongsMode.read();
+  if (mode == TvNewSongsMode.off) return 'off';
+  final last = await TvCopyChoice.read(link.tv);
+  if (last == null) return 'never copied';
+  if (TvNewSongsCopy.running) return 'busy';
+  final reply = link.messages.firstWhere((m) => m['t'] == TvFrom.space).timeout(wait);
+  link.send(TvTo.spaceAsk);
+  final Map<String, Object?> space;
+  try {
+    space = await reply;
+  } catch (_) {
+    return 'no answer';
+  }
+  if (space['writable'] != true) return 'locked';
+  final phone = filesUnder(root, [...tvCopyFolders, tvCopySoundfonts]);
+  final todo = toCopy(phone, tvFilesOf(space['files']), folders: last.folders, fonts: last.fonts);
+  if (todo.isEmpty) return 'nothing new';
+  final need = todo.fold<int>(0, (s, f) => s + f.size);
+  final free = space['free'];
+  if (free is int && need + tvCopyMargin > free) {
+    messenger?.showSnackBar(SnackBar(content: Text('${todo.length} new files for ${link.tv} (${sizeText(need)}), but they do not fit there.')));
+    return 'full';
+  }
+  if (mode == TvNewSongsMode.ask) {
+    messenger?.showSnackBar(SnackBar(
+      duration: const Duration(seconds: 12),
+      content: Text('${todo.length} new file${todo.length == 1 ? '' : 's'} for ${link.tv} (${sizeText(need)}).'),
+      action: SnackBarAction(label: 'Copy', onPressed: () => open(link)),
+    ));
+    return 'asked';
+  }
+  messenger?.showSnackBar(SnackBar(content: Text('Copying ${todo.length} new file${todo.length == 1 ? '' : 's'} to ${link.tv}…')));
+  final r = await TvNewSongsCopy.run(link, todo, root: root);
+  messenger?.showSnackBar(SnackBar(
+    content: Text(r == null
+        ? 'The copy to ${link.tv} stopped (the TV went away). It goes on the next time.'
+        : r.failed == 0
+            ? '${r.ok} new file${r.ok == 1 ? ' is' : 's are'} on ${link.tv} now.'
+            : '${r.ok} files came to ${link.tv}, ${r.failed} did not. They are tried again the next time.'),
+  ));
+  return 'copied';
+}
+
+/// A copy of new songs made without the copy screen.
+class TvNewSongsCopy {
+  static bool running = false;
+
+  /// Copies [todo] to the TV of [link]; how many came and how many did not (null: the TV went away).
+  static Future<({int ok, int failed})?> run(CastLink link, List<({String rel, int size})> todo, {String root = remoteTunesRoot}) async {
+    running = true;
+    final server = TvCopyServer([for (final f in todo) '$root/${f.rel}']);
+    try {
+      final port = await server.start();
+      final done = link.messages.firstWhere((m) => m['t'] == TvFrom.copied);
+      link.send(TvTo.copy, {
+        'port': port,
+        'key': server.key,
+        'files': [
+          for (var i = 0; i < todo.length; i++) [i, todo[i].rel, todo[i].size],
+        ],
+      });
+      final m = await Future.any<Map<String, Object?>?>([done, link.lost.then((_) => null)]);
+      if (m == null) return null;
+      return (ok: m['ok'] as int? ?? 0, failed: m['failed'] as int? ?? 0);
+    } catch (_) {
+      return null;
+    } finally {
+      running = false;
+      await server.stop();
+    }
+  }
 }
 
 class TvCopyScreen extends StatefulWidget {
@@ -32,7 +168,7 @@ class TvCopyScreen extends StatefulWidget {
   State<TvCopyScreen> createState() => _TvCopyScreenState();
 }
 
-enum _Step { asking, old, locked, choose, copying, done }
+enum _Step { asking, busy, old, locked, choose, copying, done }
 
 class _TvCopyScreenState extends State<TvCopyScreen> {
   var _step = _Step.asking;
@@ -45,11 +181,15 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
   TvCopyServer? _server;
   CopyProgress? _progress;
   ({int ok, int failed, bool stopped})? _result;
+  var _mode = TvNewSongsMode.ask;
 
   @override
   void initState() {
     super.initState();
     _sub = widget.link.messages.listen(_heard);
+    unawaited(TvNewSongsMode.read().then((m) {
+      if (mounted) setState(() => _mode = m);
+    }));
     unawaited(_lost());
     _ask();
   }
@@ -65,6 +205,10 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
   }
 
   void _ask() {
+    if (TvNewSongsCopy.running) {
+      setState(() => _step = _Step.busy);
+      return;
+    }
     _late?.cancel();
     setState(() => _step = _Step.asking);
     widget.link.send(TvTo.spaceAsk);
@@ -78,22 +222,7 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
     switch (m['t']) {
       case TvFrom.space when _step == _Step.asking:
         _late?.cancel();
-        final files = m['files'];
-        final phone = filesUnder(widget.root, [...tvCopyFolders, tvCopySoundfonts]);
-        setState(() {
-          _free = m['free'] as int?;
-          _total = m['total'] as int?;
-          _tv = {
-            if (files is List)
-              for (final f in files)
-                if (f is List && f.length == 2 && f[0] is String && f[1] is int) f[0] as String: f[1] as int,
-          };
-          _phone = phone;
-          _fonts
-            ..clear()
-            ..addAll(phone.keys.where((k) => k.startsWith('$tvCopySoundfonts/') && tvCopyFontWanted(k)));
-          _step = m['writable'] == true ? _Step.choose : _Step.locked;
-        });
+        unawaited(_spaceCame(m));
       case TvFrom.copying when _step == _Step.copying:
         setState(() => _progress = (done: m['done'] as int? ?? 0, total: m['total'] as int? ?? 0, file: m['file'] as String? ?? '', n: m['n'] as int? ?? 0, of: m['of'] as int? ?? 0));
       case TvFrom.copied when _step == _Step.copying:
@@ -105,6 +234,29 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
     }
   }
 
+  /// The TV said what it has: what to copy is chosen as the last time (or, the first time, all the folders and the party's fonts).
+  Future<void> _spaceCame(Map<String, Object?> m) async {
+    final files = m['files'];
+    final phone = filesUnder(widget.root, [...tvCopyFolders, tvCopySoundfonts]);
+    final last = await TvCopyChoice.read(widget.link.tv);
+    if (!mounted) return;
+    setState(() {
+      _free = m['free'] as int?;
+      _total = m['total'] as int?;
+      _tv = tvFilesOf(files);
+      _phone = phone;
+      if (last != null) {
+        _folders
+          ..clear()
+          ..addAll(last.folders);
+      }
+      _fonts
+        ..clear()
+        ..addAll(phone.keys.where((k) => k.startsWith('$tvCopySoundfonts/') && (last == null ? tvCopyFontWanted(k) : last.fonts.contains(k))));
+      _step = m['writable'] == true ? _Step.choose : _Step.locked;
+    });
+  }
+
   List<({String rel, int size})> get _todo => toCopy(_phone, _tv, folders: _folders, fonts: _fonts);
 
   /// What is still to go in [folder] (or, for the fonts, in [rel]).
@@ -112,6 +264,7 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
 
   Future<void> _copy() async {
     final todo = _todo;
+    unawaited(TvCopyChoice.save(widget.link.tv, folders: _folders, fonts: _fonts));
     final server = TvCopyServer([for (final f in todo) '${widget.root}/${f.rel}']);
     _server = server;
     final port = await server.start();
@@ -180,6 +333,11 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
     switch (_step) {
       case _Step.asking:
         return Center(child: say('Asking the TV how much room it has…', then: const CircularProgressIndicator()));
+      case _Step.busy:
+        return Center(
+          child: say('New songs are being copied to the TV already. Try again when that is done.',
+              then: FilledButton(key: const Key('tvc-again'), onPressed: _ask, child: const Text('Try again'))),
+        );
       case _Step.old:
         return Center(
           child: say('The TV did not answer. Update RemoteTunes on the TV, then try again.',
@@ -269,6 +427,22 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
       if (!fits) Text('That does not fit on the TV. Untick some folders.', key: const Key('tvc-full'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
       const SizedBox(height: 12),
       FilledButton(key: const Key('tvc-copy'), onPressed: need > 0 && fits ? _copy : null, child: const Text('Copy to the TV')),
+      const SizedBox(height: 20),
+      const Text('Later, when this phone links to this TV and has new songs:'),
+      const SizedBox(height: 4),
+      Wrap(spacing: 8, children: [
+        for (final m in TvNewSongsMode.values)
+          ChoiceChip(
+            key: Key('tvc-new-${m.name}'),
+            label: Text(m.label),
+            selected: _mode == m,
+            onSelected: (_) {
+              setState(() => _mode = m);
+              unawaited(TvNewSongsMode.save(m));
+            },
+          ),
+      ]),
+      Text(_mode.help, style: Theme.of(context).textTheme.bodySmall),
     ]);
   }
 

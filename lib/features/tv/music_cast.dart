@@ -20,6 +20,7 @@ import 'tv_karaoke_engine.dart';
 import 'tv_karaoke_host.dart';
 import 'tv_cast_controller.dart';
 import 'tv_catalogue.dart';
+import 'tv_copy_screen.dart';
 import 'tv_link.dart';
 import 'phone_door.dart';
 import 'tv_picker.dart';
@@ -104,6 +105,11 @@ class MusicCast extends ChangeNotifier implements CastControl {
     _cast = cast;
     notifyListeners();
     await cast.start();
+    // Songs new on this phone since the last copy to this TV.
+    unawaited(checkNewSongs(link, messenger: messenger, open: (l) {
+      final screen = _screen;
+      if (screen != null && screen.mounted) Navigator.of(screen).push(MaterialPageRoute<void>(builder: (_) => TvCopyScreen(link: l)));
+    }).catchError((Object _) => ''));
     unawaited(cast.link.lost.then((_) {
       if (_gone || _cast != cast) return;
       messenger?.showSnackBar(const SnackBar(content: Text('The TV is not there any more. The music plays on this phone.')));
