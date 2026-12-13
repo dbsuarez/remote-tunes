@@ -3,12 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/core/file_access.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/tv/tv_display_screen.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../karaoke/karaoke_session_test.dart' show FakeKaraokeEngine, song;
+
+class _Room extends FileAccess {
+  const _Room();
+  @override
+  Future<({int free, int total})?> space([String path = '']) async => (free: 5200000000, total: 8000000000);
+}
 
 void main() {
   late FakeKaraokeEngine engine;
@@ -48,6 +55,15 @@ void main() {
     expect(find.text('4821'), findsOneWidget);
     expect(find.text('Living room'), findsOneWidget);
     expect(find.byKey(const Key('tv-bar')), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('the start page says how much room the TV has, for copying songs to it', (tester) async {
+    expect(find.byKey(const Key('tv-room')), findsNothing);
+    server = TvDisplayServer(engine: engine, store: SoundfontStore(folder: () async => throw UnimplementedError()), name: 'Living room', newPin: () => '4821', files: const _Room());
+    await open(tester);
+    await tester.pump();
+    expect(find.text('Free space on this TV: 5.2 GB of 8.0 GB'), findsOneWidget);
     await close(tester);
   });
 

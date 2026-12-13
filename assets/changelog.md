@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.132 — The TV's free space on its start page
+
+- **The TV's start page shows its free space** ("Free space on this TV: 5.2 GB of 8.0 GB"), so you can see before copying songs from a phone whether they fit.
+
 ## 1.0.131 — Copy the songs from the phone to the TV
 
 - **Copy songs to this TV:** with the phone linked to a TV, the *Where should the music play?* sheet has **Copy songs to this TV**. It shows how much room the TV has, what it has already, and copies the rest of the RemoteTunes folder (the songs, the packs, the backgrounds, the score and applause sounds, the fonts and the vocal numbers) so the TV can hold a party with no phone. Of the sound fonts, only the two the party uses (Platinum Major and Reyna SE) are ticked at first.

@@ -469,7 +469,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     if (d.cast != null && !_browsing) return _castView(d);
     if (d.cast == null && (file != null || d.party != null)) return _song(d);
     if (d.phone != null && (d.rows != null || d.cast != null)) return TvHome(display: d, onAsk: _askFromHome, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, onNowPlaying: () => setState(() => _browsing = false), onDisconnect: () => unawaited(_server.disconnect()), registerBack: (f) => _onBack('home', f));
-    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onParty: widget.exitable ? null : _startParty, whyNot: _whyNot, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone);
+    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onParty: widget.exitable ? null : _startParty, whyNot: _whyNot, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone, room: _server.room);
   }
 
   /// Music from the phone: the now-playing screen (see `tv_now_playing.dart`). The remote's buttons ask the phone.
@@ -931,7 +931,7 @@ class _StartPartyState extends State<_StartParty> {
 
 /// The page before a phone is connected: what to do, and the four digits.
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call, this.onParty, this.whyNot});
+  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call, this.onParty, this.whyNot, this.room});
 
   /// Starts the TV's own party (no phone needed); [whyNot] says why it did not.
   final VoidCallback? onParty;
@@ -946,6 +946,9 @@ class _Waiting extends StatelessWidget {
   final String pin;
   final String? error;
   final VoidCallback? onLeave;
+
+  /// The room on the TV, for copying songs from a phone.
+  final Future<({int free, int total})?> Function()? room;
 
   @override
   Widget build(BuildContext context) {
@@ -985,6 +988,7 @@ class _Waiting extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(pin, key: const Key('tv-pin'), style: const TextStyle(color: Colors.white, fontSize: 96, fontWeight: FontWeight.w900, letterSpacing: 24)),
                   if (error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(error!, key: const Key('tv-error'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
+                  if (room != null) _Room(room: room!),
                   if (phones != null && call != null) ...[const SizedBox(height: 32), _Phones(discovery: phones!, call: call!)],
                   if (update != null) ...[const SizedBox(height: 32), update!],
                   if (onLeave != null) ...[
@@ -1129,6 +1133,52 @@ class _CopyBanner extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "Free space on this TV", for whoever copies songs to it from a phone; looked at again now and then (a copy fills it).
+class _Room extends StatefulWidget {
+  const _Room({required this.room});
+  final Future<({int free, int total})?> Function() room;
+
+  @override
+  State<_Room> createState() => _RoomState();
+}
+
+class _RoomState extends State<_Room> {
+  ({int free, int total})? _room;
+  Timer? _again;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_look());
+    _again = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_look()));
+  }
+
+  Future<void> _look() async {
+    final r = await widget.room();
+    if (mounted && r != _room) setState(() => _room = r);
+  }
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _room;
+    if (r == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Text(
+        'Free space on this TV: ${sizeText(r.free)} of ${sizeText(r.total)}',
+        key: const Key('tv-room'),
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white70),
       ),
     );
   }

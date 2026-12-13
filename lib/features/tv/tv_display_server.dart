@@ -425,10 +425,13 @@ class TvDisplayServer {
     } catch (_) {}
   }
 
+  /// Free and total bytes where the copied songs go (null: it cannot be told).
+  Future<({int free, int total})?> room() => files.space(copyRoot.substring(0, copyRoot.lastIndexOf('/')));
+
   /// How much room the TV has and what it has already, for the phone to work out what to copy.
   Future<void> _space() async {
     final writable = await files.canWriteAll();
-    final room = await files.space(copyRoot.substring(0, copyRoot.lastIndexOf('/')));
+    final room = await this.room();
     final have = writable ? filesUnder(copyRoot, [...tvCopyFolders, tvCopySoundfonts]) : const <String, int>{};
     _send(tvEncode(TvFrom.space, {
       'writable': writable,
