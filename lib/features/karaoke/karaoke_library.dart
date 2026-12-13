@@ -73,7 +73,7 @@ String songSubtitleOf(String path) {
 String _fileSongName(String path) => p.basenameWithoutExtension(path).replaceFirst(RegExp(r'^\d{6} - '), '').replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.openPath, this.linkedTv});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.openPath, this.linkedTv});
 
   /// The TV the music is linked to, to sing on (null: none).
   final TvKaraokeEngine? Function()? linkedTv;
@@ -83,6 +83,13 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
 
   /// Opens the party screen as soon as the songs are found, when the owner's setting says so (the app does; a test does not).
   final bool startInParty;
+
+  /// With [startInParty]: the party opens even when the owner's "Start on Party Mode" is off (the Party icon on the
+  /// home screen asks for the party itself).
+  final bool alwaysParty;
+
+  /// Called when the party screen opened by [startInParty] is ended (the Party icon closes the app then).
+  final VoidCallback? afterParty;
 
   /// The two places the songs are read from (a test points them at its own folders).
   final String dataFolder;
@@ -302,7 +309,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     return _reservations.putBack(songs) > 0;
   }
 
-  Future<void> _startParty() async {
+  Future<void> _startParty({bool first = false}) async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
     final restored = await _offerLastQueue();
@@ -332,6 +339,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         ),
       ),
     ));
+    if (first && mounted) widget.afterParty?.call();
   }
 
   Future<void> _invite() => showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (_) => PartyInviteSheet(server: _party, port: _rules.port));
@@ -370,7 +378,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     }
     if (mounted && widget.startInParty && !_openedParty) {
       _openedParty = true;
-      if (_songs.isNotEmpty && await startInPartyMode() && mounted) unawaited(_startParty());
+      if (_songs.isNotEmpty && (widget.alwaysParty || await startInPartyMode()) && mounted) unawaited(_startParty(first: true));
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_actions/quick_actions.dart';
 
@@ -7,6 +8,13 @@ const shortcutAudiobooks = 'audiobooks';
 const shortcutCloud = 'cloud';
 const shortcutOnline = 'online';
 const shortcutKaraoke = 'karaoke';
+
+/// The extra home-screen icons (IconLauncherActivity): each opens its screen, and leaving that screen leaves the app.
+const shortcutPartyIcon = 'party_icon';
+const shortcutAmbienceIcon = 'ambience_icon';
+
+/// Leaves the app, as Back on its first screen does (a test puts its own here).
+Future<void> Function() leaveTheApp = SystemNavigator.pop;
 
 /// The choices shown when the app's icon on the home screen is held.
 abstract class LauncherShortcuts {

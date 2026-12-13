@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.137 — Party and Ambience icons on the home screen
+
+- **Two more icons on the home screen (phones and tablets):** *Party* opens straight into the karaoke party (even when *Start on Party Mode* is off), and ending the party closes the app. *Ambience* opens Ambience, and leaving it leaves the app (the sounds keep playing, as they do when Back leaves the app). Drag them out of the app drawer like any app.
+- A shortcut tapped while a party is on show no longer closes the party screen: the app just comes forward.
+
 ## 1.0.136 — The TV's saved logs come to the phone
 
 - **Logs saved on the TV come to the phone:** when the phone links to a TV, it brings the logs saved there with *Something went wrong? Save a log* (only the ones it has not got). A message says so, with a *Read* button. They are kept in RemoteTunes/Logs/TV and the TV's name, and the *Where should the music play?* sheet has *Logs from this TV* while that TV is connected.

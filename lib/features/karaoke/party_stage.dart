@@ -47,6 +47,9 @@ import '../../core/app_orientation.dart';
 enum _Side { none, keypad, join }
 
 class PartyStageScreen extends StatefulWidget {
+  /// How many party screens are on show (not a TV's hidden one): the home-screen icons leave a running party alone.
+  static int showing = 0;
+
   const PartyStageScreen({
     super.key,
     required this.engine,
@@ -321,6 +324,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   void initState() {
     super.initState();
     if (!widget.headless) {
+      PartyStageScreen.showing++;
       AppOrientation.hold(this, AppOrientation.sideways);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
@@ -454,6 +458,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   @override
   void dispose() {
+    if (!widget.headless) PartyStageScreen.showing--;
     _rules.removeListener(_changed);
     _res.removeListener(_changed);
     widget.server.hostControl = null;

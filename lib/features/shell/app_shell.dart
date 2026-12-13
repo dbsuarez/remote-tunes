@@ -37,6 +37,7 @@ import '../../providers/shell_providers.dart';
 import '../ambience/ambience_screen.dart';
 import '../youtube/youtube_screen.dart';
 import '../karaoke/karaoke_library.dart';
+import '../karaoke/party_stage.dart' show PartyStageScreen;
 import '../controller/controller_client.dart';
 import '../controller/remote_session.dart';
 import '../group/group_card.dart';
@@ -161,6 +162,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   /// The app was opened, or brought back, by holding its icon on the home screen.
   void _openShortcut(String type) {
     if (!mounted) return;
+    // A party on show stays: the app only comes forward (closing the pages would end it without the recap).
+    if (PartyStageScreen.showing > 0) return;
+    final asked = ++_shortcutsAsked;
     // Back to the main screen first, whatever was open.
     final navigator = Navigator.of(context, rootNavigator: true);
     navigator.popUntil((route) => route.settings is Page || route.isFirst);
@@ -179,19 +183,36 @@ class _AppShellState extends ConsumerState<AppShell> {
         _tab = 1;
         _wanted = type;
       });
-    } else if (type == shortcutAmbience || type == shortcutKaraoke) {
+    } else if (type == shortcutAmbience || type == shortcutKaraoke || type == shortcutAmbienceIcon || type == shortcutPartyIcon) {
+      // The Party and Ambience icons are apps of their own to the owner: when their screen is left, so is RemoteTunes
+      // (not when another icon or shortcut has been used since).
+      void leave() {
+        if (mounted && asked == _shortcutsAsked) unawaited(leaveTheApp());
+      }
+
       // After the pages above are gone, or this one would leave with them.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
-        navigator.push(MaterialPageRoute<void>(builder: (_) => type == shortcutAmbience ? const AmbienceScreen() : _karaoke()));
+        final page = switch (type) {
+          shortcutAmbience || shortcutAmbienceIcon => const AmbienceScreen(),
+          shortcutPartyIcon => _karaoke(alwaysParty: true, afterParty: leave),
+          _ => _karaoke(),
+        };
+        await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+        if (type == shortcutAmbienceIcon) leave();
       });
       WidgetsBinding.instance.ensureVisualUpdate();
     }
   }
 
+  /// Counts the icons and shortcuts used, so only the newest one may leave the app.
+  int _shortcutsAsked = 0;
+
   /// Karaoke, as the menu opens it.
-  Widget _karaoke() => KaraokeLibraryScreen(
+  Widget _karaoke({bool alwaysParty = false, VoidCallback? afterParty}) => KaraokeLibraryScreen(
         startInParty: true,
+        alwaysParty: alwaysParty,
+        afterParty: afterParty,
         linkedTv: _linkedTv,
         // The music stops when a song is opened: the two do not play over each other.
         beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),

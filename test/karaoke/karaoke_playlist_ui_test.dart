@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_library.dart';
 import 'package:remote_tunes/features/karaoke/last_queue.dart';
+import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_player.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlist_ui.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
@@ -123,7 +124,7 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, Size size = const Size(500, 1200), bool opened = false, void Function()? before}) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, Size size = const Size(500, 1200), bool opened = false, void Function()? before}) async {
       await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
@@ -139,6 +140,8 @@ void main() {
             dataFolder: '${mine.path}${Platform.pathSeparator}no-data',
             customFolder: mine.path,
             startInParty: startInParty,
+            alwaysParty: alwaysParty,
+            afterParty: afterParty,
             openPath: opened ? '${mine.path}${Platform.pathSeparator}Alpha Song.kar' : null,
           ),
         ),
@@ -246,6 +249,30 @@ void main() {
       expect(find.byKey(const Key('karaoke-list')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('the Party icon opens the party even with Start on Party Mode off, and says when it ends', (tester) async {
+      SharedPreferences.setMockInitialValues({'karaoke_start_party': false});
+      var ended = 0;
+      await openLibrary(tester, startInParty: true, alwaysParty: true, afterParty: () => ended++, size: const Size(1000, 500));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(find.byKey(const Key('party-select')), findsOneWidget);
+      expect(PartyStageScreen.showing, 1);
+      expect(ended, 0);
+      await tester.tap(find.byKey(const Key('party-host-button')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('hp-end')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byKey(const Key('end-yes')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(ended, 1);
+      expect(PartyStageScreen.showing, 0);
+      await done(tester);
     });
 
     group('the last queue', () {

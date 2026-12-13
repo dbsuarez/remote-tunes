@@ -115,6 +115,38 @@
             </intent-filter>
         </activity>
 
+        <!-- Two more home-screen icons, Party and Ambience (phones and tablets only: no TV launcher category).
+             Each opens the one real screen above through IconLauncherActivity. -->
+        <activity
+            android:name=".IconLauncherActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name=".PartyIcon"
+            android:targetActivity=".IconLauncherActivity"
+            android:label="Party"
+            android:icon="@mipmap/ic_party"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AmbienceIcon"
+            android:targetActivity=".IconLauncherActivity"
+            android:label="Ambience"
+            android:icon="@mipmap/ic_ambience"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"
