@@ -66,6 +66,8 @@ class TvLog {
   /// A message that was sent ([out]) or heard.
   void message(Map<String, Object?> m, {required bool out}) {
     final kind = m['t'];
+    // Twice a second while songs are copied: the start and the end of it are written down instead.
+    if (kind == TvFrom.copying) return;
     final side = out ? 'sent ' : 'heard';
     final repeats = kind == TvFrom.state || kind == TvTo.castState;
     final text = repeats ? '$kind playing=${m['playing']}${m['done'] == true ? ' done' : ''}' : describe(m);

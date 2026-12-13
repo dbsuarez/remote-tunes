@@ -44,6 +44,12 @@ class MusicCast extends ChangeNotifier implements CastControl {
   @override
   String? get tv => _cast?.tv;
 
+  /// The line to the TV the music is linked to (null: none, or it is gone).
+  TvLink? get link {
+    final l = _cast?.link;
+    return l is TvLink && !l.isLost ? l : null;
+  }
+
   /// Sends a Tube-oke list to the TV that is linked (false: there is none).
   Future<bool> sendYt(String name, List<String> ids) async {
     final cast = _cast;

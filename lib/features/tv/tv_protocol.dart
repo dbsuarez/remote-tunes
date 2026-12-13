@@ -42,6 +42,10 @@ class TvTo {
   static const logAsk = 'logAsk'; // the phone wants the TV's log (answered with `log`)
   static const logSaved = 'logSaved'; // ok, message: what became of the log the TV sent
   static const unload = 'unload'; // the karaoke song on the TV is put away and the TV shows its home screen again
+  static const spaceAsk = 'spaceAsk'; // the phone wants to copy the songs to the TV: how much room, and what it has (answered with `space`)
+  static const copy = 'copy'; // port, key, files: [[i, rel, size], ...]: fetch these from the phone (see tv_copy.dart)
+  static const copyStop = 'copyStop';
+  static const access = 'access'; // open the TV's page for "All files access" (the copy needs it)
 }
 
 /// TV to phone.
@@ -57,6 +61,9 @@ class TvFrom {
   static const unsaid = 'unsaid'; // text: the TV has no voice to say it with
   static const note = 'note'; // text: something went wrong on the TV (a phone writes it in its log, as it does every message)
   static const log = 'log'; // name, version, system, lines, playback: the TV's log; asked: the phone asked for it (else the person pressed Send log on the TV)
+  static const space = 'space'; // writable, free, total (bytes; free and total may be missing), files: [[rel, size], ...] under RemoteTunes
+  static const copying = 'copying'; // done, total (bytes), file, n, of (files)
+  static const copied = 'copied'; // ok, failed (files), stopped
   static const ask = 'ask'; // what: next, previous, tempoUp, tempoDown, keyUp, keyDown, toggle, seekBack, seekForward (the person pressed it on the TV's remote)
   // Library asks: list {kind, id, offset}, playAll {kind, id, startId, shuffle}, queue {id, next}.
   // Karaoke asks: klist {q, offset} (answered with a `list` of kind `karaoke`, id = q), kplay {id} (sing now), kreserve {id}, kstop.

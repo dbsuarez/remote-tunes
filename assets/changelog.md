@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.131 — Copy the songs from the phone to the TV
+
+- **Copy songs to this TV:** with the phone linked to a TV, the *Where should the music play?* sheet has **Copy songs to this TV**. It shows how much room the TV has, what it has already, and copies the rest of the RemoteTunes folder (the songs, the packs, the backgrounds, the score and applause sounds, the fonts and the vocal numbers) so the TV can hold a party with no phone. Of the sound fonts, only the two the party uses (Platinum Major and Reyna SE) are ticked at first.
+- What the TV has already is skipped, and a copy that stopped (the phone went away, or Stop) goes on from where it was the next time. The TV shows how far the copy is.
+- If the TV may not keep files yet, the phone says so and can open the TV's setting for it.
+- The release build downloads its tools from Google's copy of Maven Central first, so a busy Maven Central (which stopped the 1.0.130 build) no longer stops a release.
+
 ## 1.0.130 — A party on the TV alone
 
 - **The TV can hold a party by itself, with no phone:** put the songs and the rest in the TV's RemoteTunes folder (as on a phone), then press **Start a party** on the TV's start page. Guests pick songs from their phones with the QR code (the page is called *Aaliyah-oke* until it is given a name in the settings), or with the remote's number keys.

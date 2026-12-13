@@ -44,6 +44,12 @@ jobs:
           channel: stable
           cache: true
 
+      # Maven Central refuses GitHub's machines at times (HTTP 429): Google's copy of it is asked first.
+      - name: Download build tools from Google's copy of Maven Central
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/google-mirror.gradle ~/.gradle/init.d/
+
       - name: Check the signing key is there
         env:
           KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}

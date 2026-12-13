@@ -31,6 +31,7 @@ import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
 import 'cast_player.dart';
+import 'tv_copy.dart';
 import 'tv_display_server.dart';
 import 'tv_party.dart';
 import 'tv_party_menu.dart';
@@ -419,6 +420,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       children: [
                         _body(d, file),
                         if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!, own: TvParty.current.value),
+                        if (d.copy != null) _CopyBanner(copy: d.copy!),
                         if (_sure)
                           const Align(
                             alignment: Alignment.topCenter,
@@ -1083,4 +1085,51 @@ class _TvButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Songs coming from the phone (see tv_copy.dart): how far along, or how it went.
+class _CopyBanner extends StatelessWidget {
+  const _CopyBanner({required this.copy});
+  final Map<String, Object?> copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final over = copy['over'] == true;
+    final done = (copy['done'] as int?) ?? 0, total = (copy['total'] as int?) ?? 0;
+    final String text;
+    if (over) {
+      final ok = copy['ok'] ?? 0, failed = (copy['failed'] as int?) ?? 0;
+      text = copy['stopped'] == true
+          ? 'Copying stopped: $ok files came. The phone can go on with it later.'
+          : failed == 0
+              ? 'All songs are on this TV now ($ok files). It can hold a party without the phone.'
+              : '$ok files came, $failed did not. Copy again from the phone to get the rest.';
+    } else {
+      text = 'Copying songs from the phone: ${copy['n']} of ${copy['of']} files, ${sizeText(done)} of ${sizeText(total)}';
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Material(
+          key: const Key('tv-copy'),
+          color: Colors.black87,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+            child: SizedBox(
+              width: 1100,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, color: Colors.white)),
+                if (!over) ...[
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(value: total == 0 ? null : done / total, minHeight: 10),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

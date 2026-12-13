@@ -18,6 +18,16 @@ class FileAccess {
     }
   }
 
+  /// The room on the storage that holds [path]: free and total bytes (null when it cannot be told: not Android, a test).
+  Future<({int free, int total})?> space([String path = '/storage/emulated/0']) async {
+    try {
+      final m = await _channel.invokeMapMethod<String, Object?>('freeSpace', {'path': path});
+      final free = m?['free'], total = m?['total'];
+      if (free is int && total is int) return (free: free, total: total);
+    } catch (_) {}
+    return null;
+  }
+
   /// Opens the phone's page where the right is switched on.
   Future<void> openSettings() async {
     try {

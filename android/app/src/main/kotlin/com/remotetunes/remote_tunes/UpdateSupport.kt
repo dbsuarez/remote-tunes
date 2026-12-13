@@ -45,6 +45,15 @@ class UpdateSupport(
                         ),
                     )
                 }
+                "freeSpace" -> {
+                    // How much room the shared storage has (a TV that is given the songs says it before they are copied).
+                    try {
+                        val stat = android.os.StatFs(call.argument<String>("path") ?: "/storage/emulated/0")
+                        result.success(mapOf("free" to stat.availableBytes, "total" to stat.totalBytes))
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                }
                 "canWriteAllFiles" -> result.success(
                     if (Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager() else true,
                 )

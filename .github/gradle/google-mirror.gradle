@@ -1,0 +1,26 @@
+// Downloads from Google's copy of Maven Central first: Maven Central itself refuses GitHub's build machines at times (HTTP 429).
+// Copied into ~/.gradle/init.d by release.yml, so it applies to every build Gradle runs (Flutter's own plugin build too).
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def first = { RepositoryHandler repos ->
+    def m = repos.maven {
+        name = 'GoogleMavenCentral'
+        url = mirror
+    }
+    repos.remove(m)
+    repos.add(0, m)
+}
+beforeSettings { settings ->
+    println "Google's Maven Central copy first for ${settings.rootDir.name}"
+    first(settings.pluginManagement.repositories)
+    first(settings.dependencyResolutionManagement.repositories)
+    settings.gradle.settingsEvaluated {
+        // A build that names no places for its plugins gets Gradle's own (adding one above took that default away).
+        def plugins = settings.pluginManagement.repositories
+        if (plugins.size() == 1) plugins.gradlePluginPortal()
+    }
+    settings.gradle.allprojects { project ->
+        first(project.buildscript.repositories)
+        // A build that keeps its download places in its settings refuses them on a project.
+        if (settings.dependencyResolutionManagement.repositoriesMode.get() == RepositoriesMode.PREFER_PROJECT) first(project.repositories)
+    }
+}

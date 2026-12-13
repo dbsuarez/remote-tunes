@@ -1,0 +1,172 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/core/file_access.dart';
+import 'package:remote_tunes/core/keep_alive.dart';
+import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/tv/tv_copy.dart';
+import 'package:remote_tunes/features/tv/tv_copy_screen.dart';
+import 'package:remote_tunes/features/tv/tv_display_server.dart';
+import 'package:remote_tunes/features/tv/tv_link.dart';
+import 'package:remote_tunes/features/tv/tv_log.dart';
+import 'package:remote_tunes/features/tv/tv_protocol.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../karaoke/karaoke_session_test.dart' show FakeKaraokeEngine;
+
+class _Files extends FileAccess {
+  bool writable = true;
+  var opened = 0;
+  @override
+  Future<bool> canWriteAll() async => writable;
+  @override
+  Future<({int free, int total})?> space([String path = '']) async => (free: 3000000000, total: 8000000000);
+  @override
+  Future<void> openSettings() async => opened++;
+}
+
+void _write(String root, String rel, int size, [int byte = 7]) {
+  File('$root/$rel')
+    ..parent.createSync(recursive: true)
+    ..writeAsBytesSync(List<int>.filled(size, byte));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+  late String phone, tv;
+
+  setUp(() {
+    HttpOverrides.global = null;
+    tmp = Directory.systemTemp.createTempSync('tvcopy');
+    phone = '${tmp.path}/phone'.replaceAll('\\', '/');
+    tv = '${tmp.path}/tv'.replaceAll('\\', '/');
+    Directory(phone).createSync();
+    Directory(tv).createSync();
+  });
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  test('only what the TV lacks is copied, of the folders and fonts chosen', () {
+    final todo = toCopy(
+      {'DATA/a.dat': 10, 'BGV/v.mp4': 20, 'SF/reyna se.sf2': 30, 'SF/other.sf2': 40, 'MyKarMid/s.kar': 5},
+      {'DATA/a.dat': 10, 'MyKarMid/s.kar': 4},
+      folders: {'DATA', 'MyKarMid'},
+      fonts: {'SF/reyna se.sf2'},
+    );
+    expect(todo.map((f) => f.rel), unorderedEquals(['SF/reyna se.sf2', 'MyKarMid/s.kar']));
+  });
+
+  test('the two party fonts are the ones ticked at first', () {
+    expect(tvCopyFontWanted('SF/platinum major. hd 10 soundbank sf2 (custom made by jc).sf2'), isTrue);
+    expect(tvCopyFontWanted('SF/Reyna SE.sf2'), isTrue);
+    expect(tvCopyFontWanted('SF/GeneralUser.sf2'), isFalse);
+  });
+
+  test('filesUnder leaves out unfinished copies', () {
+    _write(phone, 'DATA/a.dat', 3);
+    _write(phone, 'DATA/b.dat.part', 3);
+    _write(phone, 'Other/x', 3);
+    expect(filesUnder(phone, ['DATA', 'BGV']), {'DATA/a.dat': 3});
+  });
+
+  test('the copier fetches the files, goes on from a part, and the server wants its key', () async {
+    _write(phone, 'DATA/a.dat', 3000, 1);
+    _write(phone, 'BGV/sub/v.mp4', 200000, 2);
+    _write(tv, 'BGV/sub/v.mp4.part', 50000, 2);
+    final server = TvCopyServer(['$phone/DATA/a.dat', '$phone/BGV/sub/v.mp4']);
+    final port = await server.start();
+    addTearDown(server.stop);
+    final seen = <CopyProgress>[];
+    final r = await TvCopier(
+      root: tv,
+      base: 'http://127.0.0.1:$port',
+      key: server.key,
+      files: const [(i: 0, rel: 'DATA/a.dat', size: 3000), (i: 1, rel: 'BGV/sub/v.mp4', size: 200000)],
+      onProgress: seen.add,
+      every: Duration.zero,
+    ).run();
+    expect(r, (ok: 2, failed: 0));
+    expect(File('$tv/DATA/a.dat').readAsBytesSync(), File('$phone/DATA/a.dat').readAsBytesSync());
+    expect(File('$tv/BGV/sub/v.mp4').lengthSync(), 200000);
+    expect(File('$tv/BGV/sub/v.mp4.part').existsSync(), isFalse);
+    expect(seen.last, (done: 203000, total: 203000, file: 'BGV/sub/v.mp4', n: 2, of: 2));
+
+    final wrong = await TvCopier(root: '$tv/x', base: 'http://127.0.0.1:$port', key: 'nope', files: const [(i: 0, rel: 'a', size: 3000)], onProgress: (_) {}).run();
+    expect(wrong, (ok: 0, failed: 1));
+    expect(File('$tv/x/a').existsSync(), isFalse);
+  });
+
+  group('through the link', () {
+    late TvDisplayServer server;
+    late _Files files;
+    late TvLink link;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      TvLink.keepAlive = const NoKeepAlive();
+      files = _Files();
+      server = TvDisplayServer(
+        engine: FakeKaraokeEngine()..tick = 0,
+        store: SoundfontStore(folder: () async => throw UnimplementedError()),
+        name: 'Living room',
+        newPin: () => '1234',
+        wrongWait: Duration.zero,
+        copyRoot: tv,
+        files: files,
+        log: TvLog(),
+      );
+      final port = await server.start(port: 0);
+      link = await TvLink.connect('127.0.0.1', port, phoneName: 'Phone', pin: '1234');
+    });
+    tearDown(() async {
+      await link.release();
+      await server.stop();
+    });
+
+    Future<Map<String, Object?>> next(String kind) => link.messages.firstWhere((m) => m['t'] == kind).timeout(const Duration(seconds: 10));
+
+    test('the TV tells its room and what it has, and fetches what the phone hands out', () async {
+      _write(tv, 'DATA/a.dat', 4);
+      var said = next(TvFrom.space);
+      link.send(TvTo.spaceAsk);
+      final space = await said;
+      expect(space['writable'], isTrue);
+      expect(space['free'], 3000000000);
+      expect(space['files'], [
+        ['DATA/a.dat', 4],
+      ]);
+
+      _write(phone, 'MyKarMid/one.kar', 1234);
+      final hand = TvCopyServer(['$phone/MyKarMid/one.kar']);
+      final port = await hand.start();
+      addTearDown(hand.stop);
+      said = next(TvFrom.copied);
+      link.send(TvTo.copy, {
+        'port': port,
+        'key': hand.key,
+        'files': [
+          [0, 'MyKarMid/one.kar', 1234],
+          [1, '../outside', 1],
+        ],
+      });
+      final done = await said;
+      expect(done['ok'], 1);
+      expect(done['failed'], 0);
+      expect(File('$tv/MyKarMid/one.kar').lengthSync(), 1234);
+      expect(File('${tmp.path}/outside').existsSync(), isFalse);
+      expect(server.display.copy?['over'], isTrue);
+    });
+
+    test('a TV that may not write says so, and can be asked to open its settings', () async {
+      files.writable = false;
+      final said = next(TvFrom.space);
+      link.send(TvTo.spaceAsk);
+      expect((await said)['writable'], isFalse);
+      link.send(TvTo.access);
+      for (var i = 0; i < 50 && files.opened == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(files.opened, 1);
+    });
+  });
+}

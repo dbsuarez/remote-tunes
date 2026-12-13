@@ -13,6 +13,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../core/file_access.dart';
 import '../../core/theme/skin.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/lyric_font.dart' show LyricFont, knownLyricFamily;
@@ -21,6 +22,7 @@ import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
+import 'tv_copy.dart';
 import 'tv_log.dart';
 import '../youtube/youtube_player.dart';
 import 'tv_models.dart';
@@ -113,6 +115,9 @@ class TvDisplay extends ChangeNotifier {
   /// What became of the log the person sent to the phone (null: nothing to say).
   String? logSaid;
 
+  /// Songs being copied from the phone: done, total, file, n, of; or, once over, over, ok, failed, stopped (null: none).
+  Map<String, Object?>? copy;
+
   /// What the phone has set (the speed, and the key in semitones), to show on the TV.
   double tempo = 1;
   int key = 0;
@@ -151,12 +156,19 @@ class TvDisplayServer {
     String Function()? newPin,
     this.pollEvery = const Duration(milliseconds: 100),
     this.holdFor = const Duration(minutes: 6),
+    this.copyRoot = remoteTunesRoot,
+    this.files = const FileAccess(),
   })  : log = log ?? TvLog.instance,
         _newPin = newPin ?? _randomPin,
         pin = (newPin ?? _randomPin)();
 
   final KaraokeEngine engine;
   final SoundfontStore store;
+
+  /// Where songs copied from the phone go (see tv_copy.dart), and what tells the room there and whether the app may write.
+  final String copyRoot;
+  final FileAccess files;
+  TvCopier? _copier;
 
   /// What was said between the phone and this TV, and what went wrong here.
   final TvLog log;
@@ -413,6 +425,64 @@ class TvDisplayServer {
     } catch (_) {}
   }
 
+  /// How much room the TV has and what it has already, for the phone to work out what to copy.
+  Future<void> _space() async {
+    final writable = await files.canWriteAll();
+    final room = await files.space(copyRoot.substring(0, copyRoot.lastIndexOf('/')));
+    final have = writable ? filesUnder(copyRoot, [...tvCopyFolders, tvCopySoundfonts]) : const <String, int>{};
+    _send(tvEncode(TvFrom.space, {
+      'writable': writable,
+      if (room != null) 'free': room.free,
+      if (room != null) 'total': room.total,
+      'files': [for (final e in have.entries) [e.key, e.value]],
+    }));
+  }
+
+  /// Fetches the files the phone hands out (from the address it is linked from), telling it and the screen how it goes.
+  Future<void> _copy(Map<String, Object?> m, String remote) async {
+    if (_copier != null) return;
+    final port = m['port'], key = m['key'], list = m['files'];
+    if (port is! int || key is! String || list is! List) return;
+    final todo = <CopyFile>[
+      for (final f in list)
+        if (f is List && f.length == 3 && f[0] is int && f[1] is String && f[2] is int && !(f[1] as String).contains('..')) (i: f[0] as int, rel: f[1] as String, size: f[2] as int),
+    ];
+    final copier = TvCopier(
+      root: copyRoot,
+      base: _base(remote, port),
+      key: key,
+      files: todo,
+      onProgress: (p) {
+        final said = {'done': p.done, 'total': p.total, 'file': p.file, 'n': p.n, 'of': p.of};
+        display.copy = said;
+        display.changed();
+        _send(tvEncode(TvFrom.copying, said));
+      },
+    );
+    _copier = copier;
+    log.add('copying ${todo.length} files from the phone', sticky: true);
+    display.copy = {'done': 0, 'total': todo.fold<int>(0, (s, f) => s + f.size), 'file': '', 'n': 0, 'of': todo.length};
+    display.changed();
+    ({int ok, int failed}) r;
+    try {
+      r = await copier.run();
+    } catch (e) {
+      logProblem('copying from the phone', e);
+      r = (ok: 0, failed: todo.length);
+    }
+    _copier = null;
+    log.add('copied from the phone: ${r.ok} came, ${r.failed} did not${copier.stopped ? ' (stopped)' : ''}', sticky: true);
+    display.copy = {'over': true, 'ok': r.ok, 'failed': r.failed, 'stopped': copier.stopped};
+    display.changed();
+    _send(tvEncode(TvFrom.copied, {'ok': r.ok, 'failed': r.failed, 'stopped': copier.stopped}));
+    Timer(const Duration(seconds: 40), () {
+      if (_copier == null && display.copy?['over'] == true) {
+        display.copy = null;
+        display.changed();
+      }
+    });
+  }
+
   void _send(String frame) {
     try {
       _phone?.sink.add(frame);
@@ -533,6 +603,14 @@ class TvDisplayServer {
           unawaited(hush?.call());
         case TvTo.logAsk:
           await _giveLog(asked: true);
+        case TvTo.spaceAsk:
+          await _space();
+        case TvTo.copy:
+          unawaited(_copy(m, remote));
+        case TvTo.copyStop:
+          _copier?.stop();
+        case TvTo.access:
+          await files.openSettings();
         case TvTo.logSaved:
           _logResult((m['message'] as String?) ?? (m['ok'] == true ? 'The log is on the phone.' : 'The phone could not keep the log.'));
         case TvTo.unload:

@@ -18,6 +18,7 @@ import '../computer/computer_screen.dart';
 import '../controller/controller_client.dart';
 import '../player/player_core.dart';
 import '../tv/music_cast.dart';
+import '../tv/tv_copy_screen.dart';
 import '../tv/tv_models.dart';
 import '../../data/repositories/settings_repository.dart';
 
@@ -141,6 +142,18 @@ class _WhereSheet extends ConsumerWidget {
                         if (cast.tv == null) unawaited(share.takeBack().then((_) => screen.mounted ? cast.toggle(screen) : null));
                       },
               ),
+              if (tv != null && cast?.link != null)
+                PlaceRow(
+                  key: const Key('place-tv-copy'),
+                  icon: Icons.drive_file_move_rounded,
+                  title: 'Copy songs to this TV',
+                  says: 'So $tv can hold a party with no phone',
+                  onTap: () {
+                    final link = cast!.link!;
+                    close();
+                    Navigator.of(screen).push(MaterialPageRoute<void>(builder: (_) => TvCopyScreen(link: link)));
+                  },
+                ),
               PlaceRow(
                 key: const Key('place-other'),
                 icon: Icons.settings_remote_rounded,
