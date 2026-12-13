@@ -43,6 +43,16 @@ class PartyAdmin {
     } catch (_) {}
   };
 
+  /// Asks Android to put an icon on the home screen ('app', 'ambience' or 'party'). False: this phone cannot (a test puts its own
+  /// here).
+  static Future<bool> Function(String which) pinIcon = (which) async {
+    try {
+      return await _icons.invokeMethod<bool>('pin', {'which': which}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  };
+
   static Future<void> load() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -203,6 +213,30 @@ class _AdminSheet extends StatefulWidget {
 }
 
 class _AdminSheetState extends State<_AdminSheet> {
+  Future<void> _pin() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final which = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Which icon?'),
+        children: [
+          for (final (key, name, icon) in const [('app', 'RemoteTunes', Icons.music_note_rounded), ('ambience', 'Ambience', Icons.waves_rounded), ('party', 'Party', Icons.celebration_rounded)])
+            SimpleDialogOption(
+              key: Key('admin-pin-$key'),
+              onPressed: () => Navigator.pop(ctx, key),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              child: Row(children: [Icon(icon), const SizedBox(width: 16), Text(name)]),
+            ),
+        ],
+      ),
+    );
+    if (which == null) return;
+    final asked = await PartyAdmin.pinIcon(which);
+    messenger?.showSnackBar(SnackBar(
+      content: Text(asked ? 'Android asks to add it: tap Add.' : 'This home screen cannot take it from here. Hold the app in the app list and drag it.'),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
         child: SingleChildScrollView(
@@ -241,6 +275,14 @@ class _AdminSheetState extends State<_AdminSheet> {
                   if (mounted) setState(() {});
                 },
               ),
+              if (!PartyAdmin.iconsHidden)
+                ListTile(
+                  key: const Key('admin-pin'),
+                  leading: const Icon(Icons.add_to_home_screen_rounded),
+                  title: const Text('Put an icon on the home screen'),
+                  subtitle: const Text('RemoteTunes, Ambience or Party.'),
+                  onTap: _pin,
+                ),
               ListTile(
                 key: const Key('admin-change'),
                 leading: const Icon(Icons.password_rounded),
