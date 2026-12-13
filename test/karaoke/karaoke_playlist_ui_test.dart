@@ -124,7 +124,7 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, Size size = const Size(500, 1200), bool opened = false, void Function()? before}) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, List<String> Function()? startQueue, Size size = const Size(500, 1200), bool opened = false, void Function()? before}) async {
       await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
@@ -142,6 +142,7 @@ void main() {
             startInParty: startInParty,
             alwaysParty: alwaysParty,
             afterParty: afterParty,
+            startQueue: startQueue?.call() ?? const [],
             openPath: opened ? '${mine.path}${Platform.pathSeparator}Alpha Song.kar' : null,
           ),
         ),
@@ -272,6 +273,22 @@ void main() {
       }
       expect(ended, 1);
       expect(PartyStageScreen.showing, 0);
+      await done(tester);
+    });
+
+    testWidgets('a Karaoke Night opens the party with its songs waiting (those still here), and none starts by itself', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await openLibrary(tester, startInParty: true, alwaysParty: true, size: const Size(1000, 500),
+          startQueue: () => [songPath(3, 'Charlie Song'), '${mine.path}${Platform.pathSeparator}gone.kar', songPath(1, 'Alpha Song')]);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      await tester.tap(find.byKey(const Key('party-host-button')));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('hp-queue-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hp-queue-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hp-queue-2')), findsNothing, reason: 'the gone song is left out');
+      expect(find.descendant(of: find.byKey(const ValueKey('hp-queue-0')), matching: find.textContaining('Charlie')), findsOneWidget);
       await done(tester);
     });
 

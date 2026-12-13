@@ -91,7 +91,7 @@ class PartyOpeningCover extends StatelessWidget {
 }
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.openPath, this.linkedTv});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv});
 
   /// The TV the music is linked to, to sing on (null: none).
   final TvKaraokeEngine? Function()? linkedTv;
@@ -108,6 +108,9 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
 
   /// Called when the party screen opened by [startInParty] is ended (the Party icon closes the app then).
   final VoidCallback? afterParty;
+
+  /// Songs (paths) waiting in the queue when the party opens by itself, e.g. a Karaoke Night setlist (the host starts them).
+  final List<String> startQueue;
 
   /// The two places the songs are read from (a test points them at its own folders).
   final String dataFolder;
@@ -289,6 +292,20 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
 
   /// A queue left from a party that closed by itself: brought back, as the setting says (asked, at once, or not). True when it came
   /// back (it then waits for Start the queue).
+  /// [KaraokeLibraryScreen.startQueue] goes in the queue, under the host's name (the songs no longer here are left out).
+  Future<bool> _queueGiven() async {
+    _kept = Future.value(); // the last party's queue is not offered as well
+    await _rules.load();
+    final known = _songs.toSet();
+    final host = _rules.hostName;
+    var added = 0;
+    for (final path in widget.startQueue) {
+      if (known.contains(path) && _reservations.reserve(path, by: host) > 0) added++;
+    }
+    if (added > 0) _rules.addSinger(host);
+    return added > 0;
+  }
+
   Future<bool> _offerLastQueue() async {
     final kept = await _kept;
     _kept = Future.value(); // asked once a run
@@ -330,7 +347,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   Future<void> _startParty({bool first = false}) async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
-    final restored = await _offerLastQueue();
+    final restored = first && widget.startQueue.isNotEmpty ? await _queueGiven() : await _offerLastQueue();
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PartyStageScreen(

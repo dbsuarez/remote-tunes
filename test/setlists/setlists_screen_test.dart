@@ -34,6 +34,8 @@ void main() {
   late List<(String, List<Object>)> saved;
   var libraryReads = 0;
 
+  List<String>? partied;
+
   Future<void> open(WidgetTester tester, {List<SetlistSong>? library, List<SetlistSong>? karaoke, int seed = 1}) async {
     tester.view.physicalSize = const Size(500, 1400);
     tester.view.devicePixelRatio = 1;
@@ -42,6 +44,7 @@ void main() {
       child: MaterialApp(
         home: SetlistsScreen(
           random: Random(seed),
+          startParty: (paths) async => partied = paths,
           actions: SetlistActions(
             librarySongs: () async {
               libraryReads++;
@@ -91,6 +94,23 @@ void main() {
     expect(saved.single.$1, 'Friday');
     expect(saved.single.$2.first, isA<String>());
     expect(find.text('Saved the karaoke playlist "Friday".'), findsOneWidget);
+  });
+
+  testWidgets('Party opens a party with the Karaoke Night in its order; the music lists have none', (tester) async {
+    partied = null;
+    await open(tester);
+    final first = title(tester, 0);
+    await tester.tap(find.byKey(const Key('setlist-party')));
+    await tester.pump();
+    expect(partied, isNotNull);
+    expect(partied!.first, '/k/${first.split(' ').last}.kar');
+    await tester.tap(find.byKey(const Key('setlist-kind-chill')));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('setlist-party')), findsNothing);
+    expect(find.byKey(const Key('setlist-play')), findsOneWidget);
   });
 
   testWidgets('Warm Up plays from the library in the order shown; Regenerate makes another list', (tester) async {

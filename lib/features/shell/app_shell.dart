@@ -246,10 +246,11 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
   int _shortcutsAsked = 0;
 
   /// Karaoke, as the menu opens it.
-  Widget _karaoke({bool alwaysParty = false, VoidCallback? afterParty}) => KaraokeLibraryScreen(
+  Widget _karaoke({bool alwaysParty = false, VoidCallback? afterParty, List<String> startQueue = const []}) => KaraokeLibraryScreen(
         startInParty: true,
         alwaysParty: alwaysParty,
         afterParty: afterParty,
+        startQueue: startQueue,
         linkedTv: _linkedTv,
         // The music stops when a song is opened: the two do not play over each other.
         beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
@@ -453,7 +454,17 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         onHelp: () => context.push(AppRoutes.help),
         onSkins: () => context.push(AppRoutes.skins),
         onInsights: remote ? null : () => context.push(AppRoutes.insights),
-        onSetlists: remote ? null : () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SetlistsScreen())),
+        onSetlists: remote
+            ? null
+            : () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SetlistsScreen(
+                    // A Karaoke Night goes straight into a party's queue; when the party ends, back to the setlist.
+                    startParty: (paths) {
+                      final navigator = Navigator.of(context);
+                      return navigator.push(MaterialPageRoute<void>(builder: (_) => _karaoke(alwaysParty: true, startQueue: paths, afterParty: navigator.pop)));
+                    },
+                  ),
+                )),
         ambienceName: ref.watch(settingsProvider).valueOrNull?.ambienceName ?? AppSettings.defaultAmbienceName,
         youTubeName: ref.watch(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,
         onAmbience: () => Navigator.of(context).push(

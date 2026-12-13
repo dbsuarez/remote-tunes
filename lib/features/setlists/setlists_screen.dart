@@ -1,6 +1,6 @@
 /// The Setlists screen (in the menu): pick a kind, and the app makes an ordered list from the songs it knows. The list can be
-/// made again, reordered (drag), cut (swipe), played, or saved as a playlist; a Karaoke Night is saved as a karaoke playlist,
-/// to add to a party (Playlists, Add all). The last list of each kind is kept on the phone.
+/// made again, reordered (drag), cut (swipe), played, or saved as a playlist; a Karaoke Night opens a party with its songs
+/// waiting, or is saved as a karaoke playlist. The last list of each kind is kept on the phone.
 library;
 
 import 'dart:async';
@@ -59,9 +59,12 @@ class SetlistStore {
 }
 
 class SetlistsScreen extends ConsumerStatefulWidget {
-  const SetlistsScreen({super.key, this.actions, this.random});
+  const SetlistsScreen({super.key, this.actions, this.random, this.startParty});
 
   final SetlistActions? actions;
+
+  /// Opens a karaoke party with these songs waiting (null: not offered).
+  final Future<void> Function(List<String> paths)? startParty;
   final Random? random;
 
   @override
@@ -280,6 +283,20 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
                     Expanded(child: OutlinedButton.icon(key: const Key('setlist-again'), onPressed: _busy ? null : _regenerate, icon: const Icon(Icons.refresh_rounded), label: const Text('Regenerate'))),
                     const SizedBox(width: 8),
                     Expanded(child: OutlinedButton.icon(key: const Key('setlist-save'), onPressed: _save, icon: const Icon(Icons.playlist_add_rounded), label: const Text('Save'))),
+                    if (_kind.karaoke && widget.startParty != null) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const Key('setlist-party'),
+                          onPressed: () {
+                            Haptics.fire(HapticKind.medium);
+                            unawaited(widget.startParty!([for (final s in _lists[_kind]!) s.key as String]));
+                          },
+                          icon: const Icon(Icons.mic_external_on_rounded),
+                          label: const Text('Party'),
+                        ),
+                      ),
+                    ],
                     if (!_kind.karaoke) ...[
                       const SizedBox(width: 8),
                       Expanded(child: FilledButton.icon(key: const Key('setlist-play'), onPressed: _play, icon: const Icon(Icons.play_arrow_rounded), label: const Text('Play'))),
