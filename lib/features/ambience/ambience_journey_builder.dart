@@ -8,6 +8,7 @@ import 'ambience_journey.dart';
 import 'ambience_journey_goals.dart';
 import 'ambience_journey_view.dart';
 import 'ambience_models.dart';
+import '../../core/plain_error.dart';
 
 /// How the minutes of a new journey are shared between the five stages (as in Build).
 const _shares = [2.0, 8.0, 10.0, 5.0, 5.0];
@@ -112,7 +113,7 @@ class _JourneyBuilderScreenState extends State<JourneyBuilderScreen> {
         await controls.previewJourney(withMinutes(_result, journeyPreviewMinutes));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plainMessage(e))));
     }
   }
 

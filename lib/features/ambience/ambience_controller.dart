@@ -15,6 +15,7 @@ import 'ambience_sbg_synth.dart';
 import 'ambience_models.dart';
 import 'ambience_picture.dart';
 import 'ambience_tones.dart';
+import '../../core/plain_error.dart';
 
 /// Plays looping sounds together (the phone uses SoLoud; tests use a pretend one).
 abstract class AmbienceEngine {
@@ -94,8 +95,9 @@ abstract class AmbienceStore {
   Future<void> write(String value);
 }
 
-class AmbienceException implements Exception {
+class AmbienceException implements Exception, PlainError {
   const AmbienceException(this.message);
+  @override
   final String message;
   @override
   String toString() => message;
@@ -1658,7 +1660,7 @@ class AmbienceController extends ChangeNotifier implements AmbienceControls, Amb
       await setTimer(_schedule.timerMinutes);
       await startMix(_schedule.mixId);
     } catch (e) {
-      _error = 'The bedtime mix could not start: $e';
+      _error = 'The bedtime mix could not start.${e is PlainError ? ' ${e.message}' : ''}';
       notifyListeners();
     }
   }

@@ -6,6 +6,7 @@ import '../../providers/connection_providers.dart' show playerCoreProvider;
 import '../../data/repositories/settings_repository.dart' show SettingsRepository;
 import '../../providers/providers.dart';
 import '../music/local_music_source.dart';
+import '../../core/plain_error.dart';
 import 'insights_charts.dart';
 import 'insights_data.dart';
 import '../../core/format.dart';
@@ -59,7 +60,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       await LocalMusicSource(core.library, core.engine).playSongs(ids, startSongId: start);
       say('Playing ${ids.length} song${ids.length == 1 ? '' : 's'}');
     } catch (e) {
-      say('$e');
+      say(plainMessage(e));
     }
   }
 

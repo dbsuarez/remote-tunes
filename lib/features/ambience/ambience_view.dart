@@ -30,6 +30,7 @@ import 'ambience_tone_editor.dart';
 import 'ambience_tones.dart';
 import '../../core/format.dart';
 import '../../core/widgets/name_dialog.dart';
+import '../../core/plain_error.dart';
 
 /// A group's own banner as the view needs it.
 typedef AmbienceBannerView = ({ImageProvider image, String? sourcePath, BannerFraming framing});
@@ -586,7 +587,7 @@ class _AmbienceViewState extends State<AmbienceView> with WidgetsBindingObserver
       final error = _c.state.error;
       if (error != null) _snack(error);
     } catch (e) {
-      _snack('$e');
+      _snack(plainMessage(e));
     }
   }
 

@@ -28,6 +28,7 @@ import 'studio/studio_shell.dart';
 import 'web_skin.dart';
 import 'web_storage.dart';
 import '../core/widgets/room_code_field.dart';
+import '../core/plain_error.dart';
 
 /// The browser's storage. Overridden in `main_web.dart` (and in tests).
 final webStorageProvider = Provider<WebStorage>(
@@ -205,7 +206,7 @@ class _WebHomeState extends ConsumerState<WebHome> {
       messenger?.hideCurrentSnackBar();
       ref.read(webGoToProvider)?.call(ComputerHop(code: '${r['code']}', back: Uri.base.removeFragment().toString(), play: c.code).linkTo(address));
     } catch (e) {
-      say('$e');
+      say(plainMessage(e));
     }
   }
 

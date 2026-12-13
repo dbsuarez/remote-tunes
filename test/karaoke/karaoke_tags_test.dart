@@ -59,6 +59,6 @@ void main() {
     done = run((_) async => Uint8List.fromList([1, 2, 3]));
     await tester.pumpAndSettle();
     expect(await done, isFalse);
-    expect(find.textContaining('Could not read the file'), findsOneWidget);
+    expect(find.textContaining('This file could not be read'), findsOneWidget);
   });
 }

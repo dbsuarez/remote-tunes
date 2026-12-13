@@ -18,7 +18,7 @@ Future<bool> editKaraokeTags(BuildContext context, String path, {Future<Uint8Lis
   try {
     file = MidiFile.parse(await (read ?? readSongBytes)(path), fallbackTitle: songNameOf(path));
   } catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text('Could not read the file: $e')));
+    messenger?.showSnackBar(SnackBar(content: Text('This file could not be read. It may be damaged.')));
     return false;
   }
   if (!context.mounted) return false;
@@ -33,7 +33,7 @@ Future<bool> editKaraokeTags(BuildContext context, String path, {Future<Uint8Lis
     messenger?.showSnackBar(const SnackBar(content: Text('Saved in the file.')));
     return true;
   } catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text('Could not save: $e')));
+    messenger?.showSnackBar(SnackBar(content: Text('The file could not be saved. Is it on a card the app may not write to?')));
     return false;
   }
 }

@@ -4,6 +4,7 @@ import '../../core/protocol/protocol.dart';
 import '../player/playback_engine.dart';
 import 'ambience_journey.dart';
 import 'ambience_models.dart';
+import '../../core/plain_error.dart';
 
 /// A picture of the Player's own (a group's banner or the background) for a Controller: {picture: base64 JPEG,
 /// aspect}, or {} when there is none.
@@ -123,7 +124,7 @@ Future<Map<String, dynamic>> runAmbienceCommand(AmbienceControls ambience, Map<S
   } on PlaybackException {
     rethrow;
   } catch (e) {
-    bad('$e');
+    bad(plainMessage(e));
   }
   return {'state': ambience.state.toJson(readyOnly: true), if (missing.isNotEmpty) 'missing': missing};
 }

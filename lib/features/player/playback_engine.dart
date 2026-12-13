@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import '../../core/protocol/protocol.dart';
+import '../../core/plain_error.dart';
 
 /// Thrown by an engine when a command cannot be carried out. [code] is one of
 /// the protocol [ErrorCodes].
-class PlaybackException implements Exception {
+class PlaybackException implements Exception, PlainError {
   PlaybackException(this.code, this.message);
   final String code;
+  @override
   final String message;
 
   @override

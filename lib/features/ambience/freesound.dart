@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import '../../core/plain_error.dart';
 
 /// Where a free key is asked for.
 final freesoundKeyPage = Uri.parse('https://freesound.org/apiv2/apply/');
@@ -66,8 +67,9 @@ String shortLicense(String license) {
   return license.isEmpty ? 'licence not given' : license;
 }
 
-class FreesoundException implements Exception {
+class FreesoundException implements Exception, PlainError {
   const FreesoundException(this.message, {this.badKey = false});
+  @override
   final String message;
 
   /// The key was refused.

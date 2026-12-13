@@ -14,6 +14,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
+import '../../core/plain_error.dart';
 
 const packIndexName = 'songs.rtidx';
 const packDataName = 'songs.rtpack';
@@ -44,8 +45,9 @@ class PackSong {
   String get label => artist.isEmpty ? title : '$title - $artist';
 }
 
-class SongPackException implements Exception {
+class SongPackException implements Exception, PlainError {
   const SongPackException(this.message);
+  @override
   final String message;
   @override
   String toString() => message;

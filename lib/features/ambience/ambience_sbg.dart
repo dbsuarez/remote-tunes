@@ -4,6 +4,8 @@
 /// Plain code, shared by the playing phone and the one controlling it.
 library;
 
+import '../../core/plain_error.dart';
+
 /// The group the imported sessions are in.
 const ambienceSbgCategory = 'SBG sessions';
 
@@ -21,8 +23,9 @@ const sbgMostBytes = 300 * 1024;
 const sbgMostLines = 5000;
 
 /// A file that cannot be read, with the reason in plain words.
-class SbgFormatException implements Exception {
+class SbgFormatException implements Exception, PlainError {
   const SbgFormatException(this.message);
+  @override
   final String message;
   @override
   String toString() => message;

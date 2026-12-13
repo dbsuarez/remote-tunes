@@ -9,6 +9,7 @@ import 'ambience_models.dart';
 import 'ambience_sbg.dart' show ambienceSbgCategory;
 import 'ambience_style.dart';
 import '../../core/widgets/name_dialog.dart';
+import '../../core/plain_error.dart';
 
 /// "Play once · Play alone" of what is switched on.
 String ambienceSwitchWords({required bool once, required bool alone, required bool headphones, bool asIs = false}) => [
@@ -80,7 +81,7 @@ Future<void> _try(BuildContext context, Future<void> Function() change) async {
     if (context.mounted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('$e')));
+        ..showSnackBar(SnackBar(content: Text(plainMessage(e))));
     }
   }
 }

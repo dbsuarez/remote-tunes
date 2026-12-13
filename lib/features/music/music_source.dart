@@ -8,6 +8,7 @@ import '../../core/protocol/protocol.dart';
 import '../controller/controller_client.dart';
 import '../library/import_exception.dart';
 import '../player/playback_engine.dart';
+import '../../core/plain_error.dart';
 
 /// Everything the library and queue screens need. The Controller implements it
 /// by talking to the Player over the network; the Player implements it
@@ -295,6 +296,7 @@ String friendlyError(Object error) {
   if (error is ControllerException) return error.message;
   if (error is PlaybackException) return error.message;
   if (error is ImportException) return error.message;
+  if (error is PlainError) return error.message;
   // The words say nothing of what failed, so the real error is kept in the Diagnostics memory (Settings > Diagnostics).
   final detail = error.toString().replaceAll(RegExp(r'\s+'), ' ');
   PlaybackLog.add('error: ${error.runtimeType}: ${detail.length > 160 ? detail.substring(0, 160) : detail}');

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'freesound.dart';
+import '../../core/plain_error.dart';
 
 /// What getting sounds from the web needs from the phone.
 class AmbienceOnline {
@@ -186,7 +187,7 @@ class _FreesoundScreenState extends State<FreesoundScreen> {
     try {
       done = await widget.onUse(context, s);
     } catch (e) {
-      if (mounted) _say('$e');
+      if (mounted) _say(plainMessage(e));
     }
     if (!mounted) return;
     setState(() => _taking = null);
