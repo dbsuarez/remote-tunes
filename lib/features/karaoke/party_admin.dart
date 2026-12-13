@@ -1,8 +1,8 @@
 /// The admin of the party phone: for friends who may sing but not touch the rest of the app. There is no button for it: on the
 /// party's keypad, 000000 and Play (no song has that number) asks for the admin password (chosen the first time; only a
 /// salted hash of it is kept on this phone). Inside:
-/// - **Karaoke only**: however the app is opened it goes to the party, and ending the party, its settings and Back ask for the
-///   password.
+/// - **Karaoke only**: however the app is opened it goes to the party, and its settings ask for the password.
+/// - **Ending the party needs the password** (off at first): with Karaoke only, End Session (and Back) ask for it too.
 /// - **Hide the other icons**: the RemoteTunes and Ambience icons leave the home screen and the app drawer (the Party icon stays).
 library;
 
@@ -20,13 +20,19 @@ class PartyAdmin {
   /// Typed on the party's keypad, then Play: the way in.
   static const code = '000000';
 
-  static const _hashKey = 'admin_hash', _saltKey = 'admin_salt', kioskKey = 'admin_kiosk', _hideKey = 'admin_hide_icons';
+  static const _hashKey = 'admin_hash', _saltKey = 'admin_salt', kioskKey = 'admin_kiosk', _hideKey = 'admin_hide_icons', _endKey = 'admin_end_password';
 
   /// Karaoke only is on (read at start: see [load]).
   static bool kiosk = false;
 
   /// The other icons are hidden.
   static bool iconsHidden = false;
+
+  /// With Karaoke only: ending the party asks for the password (off at first).
+  static bool endNeedsPassword = false;
+
+  /// Ending the party asks for the password now.
+  static bool get guardsEnd => kiosk && endNeedsPassword;
 
   static const _icons = MethodChannel('remotetunes/icons');
 
@@ -42,6 +48,7 @@ class PartyAdmin {
       final p = await SharedPreferences.getInstance();
       kiosk = p.getBool(kioskKey) ?? false;
       iconsHidden = p.getBool(_hideKey) ?? false;
+      endNeedsPassword = p.getBool(_endKey) ?? false;
     } catch (_) {}
   }
 
@@ -77,6 +84,13 @@ class PartyAdmin {
     kiosk = on;
     try {
       await (await SharedPreferences.getInstance()).setBool(kioskKey, on);
+    } catch (_) {}
+  }
+
+  static Future<void> setEndNeedsPassword(bool on) async {
+    endNeedsPassword = on;
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_endKey, on);
     } catch (_) {}
   }
 
@@ -199,13 +213,24 @@ class _AdminSheetState extends State<_AdminSheet> {
               SwitchListTile(
                 key: const Key('admin-kiosk'),
                 title: const Text('Karaoke only'),
-                subtitle: const Text('However the app is opened, it goes to the party. Ending it, its settings and Back ask for the password.'),
+                subtitle: const Text('However the app is opened, it goes to the party. Its settings ask for the password.'),
                 value: PartyAdmin.kiosk,
                 onChanged: (v) async {
                   await PartyAdmin.setKiosk(v);
                   if (mounted) setState(() {});
                 },
               ),
+              if (PartyAdmin.kiosk)
+                SwitchListTile(
+                  key: const Key('admin-end'),
+                  title: const Text('Ending the party needs the password'),
+                  subtitle: const Text('End Session (and Back) ask for it too. Off: anyone can end the party, which closes the app.'),
+                  value: PartyAdmin.endNeedsPassword,
+                  onChanged: (v) async {
+                    await PartyAdmin.setEndNeedsPassword(v);
+                    if (mounted) setState(() {});
+                  },
+                ),
               SwitchListTile(
                 key: const Key('admin-hide'),
                 title: const Text('Hide the other icons'),

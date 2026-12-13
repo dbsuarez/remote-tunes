@@ -366,7 +366,10 @@ void main() {
   });
 
   group('the admin', () {
-    tearDown(() => PartyAdmin.kiosk = false);
+    tearDown(() {
+      PartyAdmin.kiosk = false;
+      PartyAdmin.endNeedsPassword = false;
+    });
 
     Future<void> password(WidgetTester tester, String text, {String? again}) async {
       await tester.enterText(find.byKey(const Key('admin-password')), text);
@@ -395,9 +398,10 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('with Karaoke only on, ending the party and its settings need the password', (tester) async {
+    testWidgets('with Karaoke only on, its settings need the password, and ending it only when that switch is on', (tester) async {
       await PartyAdmin.setPassword('abcd');
       PartyAdmin.kiosk = true;
+      PartyAdmin.endNeedsPassword = true;
       await open(tester);
       await tester.tap(find.byKey(const Key('party-host-button')));
       await ui(tester);
@@ -414,6 +418,14 @@ void main() {
       expect(find.byKey(const Key('admin-password')), findsOneWidget);
       await password(tester, 'abcd');
       expect(find.byKey(const Key('end-yes')), findsOneWidget, reason: 'then the usual question');
+      await tester.tap(find.byKey(const Key('end-no')));
+      await settle(tester, rounds: 2);
+      // The switch off (as at first): End Session asks only the usual question.
+      PartyAdmin.endNeedsPassword = false;
+      await tester.tap(find.byKey(const Key('hp-end')));
+      await settle(tester, rounds: 3);
+      expect(find.byKey(const Key('admin-password')), findsNothing);
+      expect(find.byKey(const Key('end-yes')), findsOneWidget);
       await tester.tap(find.byKey(const Key('end-no')));
       await settle(tester, rounds: 2);
       await finish(tester);

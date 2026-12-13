@@ -7,6 +7,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     PartyAdmin.kiosk = false;
     PartyAdmin.iconsHidden = false;
+    PartyAdmin.endNeedsPassword = false;
   });
 
   test('the password is kept only as a salted hash, and checked against it', () async {
@@ -31,14 +32,18 @@ void main() {
     final asked = <bool>[];
     PartyAdmin.setIconsHidden = (h) async => asked.add(h);
     await PartyAdmin.load();
-    expect([PartyAdmin.kiosk, PartyAdmin.iconsHidden], [false, false]);
+    expect([PartyAdmin.kiosk, PartyAdmin.iconsHidden, PartyAdmin.endNeedsPassword], [false, false, false]);
+    expect(PartyAdmin.guardsEnd, isFalse);
+    await PartyAdmin.setEndNeedsPassword(true);
+    expect(PartyAdmin.guardsEnd, isFalse, reason: 'only with Karaoke only');
     await PartyAdmin.setKiosk(true);
     await PartyAdmin.setHidden(true);
     expect(asked, [true]);
     PartyAdmin.kiosk = false;
     PartyAdmin.iconsHidden = false;
     await PartyAdmin.load();
-    expect([PartyAdmin.kiosk, PartyAdmin.iconsHidden], [true, true]);
+    expect([PartyAdmin.kiosk, PartyAdmin.iconsHidden, PartyAdmin.endNeedsPassword], [true, true, true]);
+    expect(PartyAdmin.guardsEnd, isTrue);
     await PartyAdmin.setHidden(false);
     expect(asked, [true, false]);
   });

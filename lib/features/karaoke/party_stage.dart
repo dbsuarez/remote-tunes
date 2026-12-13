@@ -967,8 +967,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   double _savedVolume = KaraokeSession.defaultVolume;
 
   Future<void> _end({bool ask = true}) async {
-    // Karaoke only (the admin): only the one with the password ends the party.
-    if (ask && !widget.headless && PartyAdmin.kiosk && !await askAdminPassword(context, why: 'Ending the party')) return;
+    // Karaoke only, with its switch on (the admin): only the one with the password ends the party.
+    if (ask && !widget.headless && PartyAdmin.guardsEnd && !await askAdminPassword(context, why: 'Ending the party')) return;
     if (!mounted) return;
     final yes = !ask || widget.headless ? true : await showDialog<bool>(
       context: context,

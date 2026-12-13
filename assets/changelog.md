@@ -5,6 +5,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.138 — The Party icon opens straight to the party
 
+- **Admin: "Ending the party needs the password"** (off at first). With *Karaoke only* on, End Session no longer asks for the password unless this is switched on. The party's settings still ask.
 - **The Party icon** (and *Karaoke only*) no longer shows the player and the list of songs for a moment first: a dark *Opening the party…* shows until the party is up.
 
 ## 1.0.137 — Setlists, Party and Ambience icons, a karaoke-only admin, a photo collage, and host settings
