@@ -144,6 +144,9 @@ class TvKaraokeEngine implements KaraokeEngine {
   /// Tells the TV what the party stage shows between songs (see `TvTo.party`).
   void tellParty(Map<String, Object?> what) => _tell(TvTo.party, _party = what);
 
+  /// The TV shows the photo collage of the song just sung (null: it goes).
+  void tellCollage(Uint8List? jpg) => _tell(TvTo.collage, {if (jpg != null) 'jpg': base64Encode(jpg)});
+
   /// Tells the TV what is sung and what waits.
   void tellQueue(String? now, List<String> next) => _tell(TvTo.kqueue, _queue = {'now': now, 'next': next});
 

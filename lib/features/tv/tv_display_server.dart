@@ -70,6 +70,9 @@ class TvDisplay extends ChangeNotifier {
   /// What the party stage on the phone shows between songs (the idle list or the score), drawn over the TV's screen; null: nothing.
   Map<String, Object?>? party;
 
+  /// The photo collage of the song just sung, shown over everything; null: none.
+  Uint8List? collage;
+
   /// A party on the phone uses this TV (it has told what its stage shows): the number keys of a keyboard type on its keypad.
   bool partyOn = false;
 
@@ -411,6 +414,7 @@ class TvDisplayServer {
       ..kNow = null
       ..kNext = const []
       ..party = null
+      ..collage = null
       ..playing = false
       ..done = false
       ..tick = 0
@@ -626,6 +630,13 @@ class TvDisplayServer {
           display.party = const {'idle', 'score', 'wait', 'next', 'count', 'typing', 'music', 'recap'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
           display.partyOn = true;
           display.karaokeFromTv = false;
+          display.changed();
+        case TvTo.collage:
+          try {
+            display.collage = m['jpg'] is String ? base64Decode(m['jpg'] as String) : null;
+          } on FormatException {
+            display.collage = null;
+          }
           display.changed();
         case TvTo.bgv:
           unawaited(_background(m, remote));
@@ -1082,6 +1093,7 @@ class TvDisplayServer {
       ..kNow = null
       ..kNext = const []
       ..party = null
+      ..collage = null
       ..partyOn = false
       ..karaokeFromTv = false;
     display.changed();

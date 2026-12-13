@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
@@ -58,6 +60,15 @@ void main() {
     phone.tellParty({'kind': 'nonsense'});
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(tv.display.party, isNull, reason: 'only the known kinds are kept');
+  });
+
+  test('the collage of a song is shown on the TV, and goes when the phone says so', () async {
+    final jpg = Uint8List.fromList(List.generate(300, (i) => i % 256));
+    phone.tellCollage(jpg);
+    await until(() => tv.display.collage != null);
+    expect(tv.display.collage, jpg);
+    phone.tellCollage(null);
+    await until(() => tv.display.collage == null);
   });
 
   test('a karaoke song puts away the music or the video the TV was showing, and says what the song is', () async {
@@ -203,6 +214,16 @@ void main() {
     expect(find.byKey(const Key('tv-party-recap')), findsOneWidget);
     expect(find.byKey(const Key('recap-star')), findsOneWidget);
     expect(find.text('3 songs • 2 singers • 40 min'), findsOneWidget);
+    // A song's photos show over everything until the phone takes them away.
+    server.display.collage = Uint8List.fromList(const [0xFF, 0xD8, 0xFF, 0xD9]);
+    server.display.changed();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('tv-collage')), findsOneWidget);
+    server.display.collage = null;
+    server.display.changed();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('tv-collage')), findsNothing);
+    tester.takeException(); // the made-up picture cannot be drawn
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

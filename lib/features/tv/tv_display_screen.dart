@@ -421,6 +421,22 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       children: [
                         _body(d, file),
                         if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!, own: TvParty.current.value),
+                        // The photos of the song just sung, over everything until the phone takes them away.
+                        if (d.collage != null && d.yt == null && d.cast == null)
+                          IgnorePointer(
+                            child: ColoredBox(
+                              color: Colors.black54,
+                              child: Center(
+                                child: Container(
+                                  key: const Key('tv-collage'),
+                                  margin: const EdgeInsets.all(90),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 40)]),
+                                  child: ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(d.collage!, gaplessPlayback: true)),
+                                ),
+                              ),
+                            ),
+                          ),
                         if (d.copy != null) _CopyBanner(copy: d.copy!),
                         if (_sure)
                           const Align(

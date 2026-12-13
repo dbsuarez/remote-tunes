@@ -315,6 +315,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       _collageComing = false;
       if (!mounted || jpg == null) return;
       setState(() => _collage = jpg);
+      _tv.engine?.tellCollage(jpg);
       // Gone after a while, even when no song follows.
       _collageTimer?.cancel();
       _collageTimer = Timer(const Duration(seconds: 15), _clearCollage);
@@ -323,6 +324,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   void _clearCollage() {
     _collageTimer?.cancel();
+    if (_collage != null) _tv.engine?.tellCollage(null);
     if (_collage != null && mounted) setState(() => _collage = null);
     _collage = null;
   }
