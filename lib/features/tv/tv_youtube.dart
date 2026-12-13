@@ -14,11 +14,14 @@ import 'tv_models.dart';
 import 'tv_widgets.dart';
 
 class TvYoutube extends StatefulWidget {
-  const TvYoutube({super.key, required this.yt, required this.skin, required this.onStop, this.makePlayer, this.registerBack, this.onNote, this.onEvent, this.pauses});
+  const TvYoutube({super.key, required this.yt, required this.skin, required this.onStop, this.makePlayer, this.registerBack, this.onNote, this.onEvent, this.pauses, this.volumes});
 
   /// Told all the player says, and what asks it to wait (true) or go on: for a party's video.
   final void Function(YtEvent e)? onEvent;
   final Stream<bool>? pauses;
+
+  /// How loud a party's video plays (quiet hours), from now on.
+  final Stream<double>? volumes;
 
   /// Told what happens, for the log.
   final void Function(String what)? onNote;
@@ -41,6 +44,9 @@ class _TvYoutubeState extends State<TvYoutube> {
   late final YtPlayer _player;
   StreamSubscription<YtEvent>? _sub;
   StreamSubscription<bool>? _pauses;
+  StreamSubscription<double>? _volumes;
+  late double _volume = widget.yt.volume;
+  bool _volumeTold = false;
   final _focus = FocusNode(debugLabel: 'tv-yt', skipTraversal: true); // only listens: the arrows must not land on it
   final _playFocus = FocusNode(debugLabel: 'tv-yt-play');
   Timer? _hide;
@@ -59,6 +65,10 @@ class _TvYoutubeState extends State<TvYoutube> {
     _player = widget.makePlayer?.call() ?? WebViewYtPlayer();
     _sub = _player.events.listen(_heard);
     _pauses = widget.pauses?.listen((on) => unawaited(on ? _player.pause() : _player.play()));
+    _volumes = widget.volumes?.listen((v) {
+      _volume = v;
+      unawaited(_player.setVolume(v));
+    });
     widget.registerBack?.call(_closeBar);
     unawaited(_player.load(YtRequest(videos: widget.yt.ids, start: widget.yt.start, at: widget.yt.at, paused: widget.yt.paused)));
     _showBar();
@@ -70,6 +80,7 @@ class _TvYoutubeState extends State<TvYoutube> {
     _hide?.cancel();
     _sub?.cancel();
     _pauses?.cancel();
+    _volumes?.cancel();
     _focus.dispose();
     _playFocus.dispose();
     _player.dispose();
@@ -80,6 +91,11 @@ class _TvYoutubeState extends State<TvYoutube> {
     if (!mounted) return;
     widget.onEvent?.call(e);
     if (e.problem != null) widget.onNote?.call('youtube: ${e.problem}');
+    // The player forgets the volume while a video is got ready: it is told again once it plays.
+    if (e.isPlaying == true && (!_playing || !_volumeTold) && _volume < 1) {
+      _volumeTold = true;
+      unawaited(_player.setVolume(_volume));
+    }
     if (e.title != null && e.title!.isNotEmpty && e.title != _title) widget.onNote?.call('youtube: video ${(e.index ?? _index) + 1}, "${e.title}"');
     setState(() {
       _title = e.title ?? _title;

@@ -592,6 +592,7 @@ class PartyFlow extends ChangeNotifier {
 
   Future<void> _playVideo(PartyVideo v, {int at = 0, bool paused = false}) async {
     _video = v;
+    v.limit = rules.volumeLimit;
     // On the TV there is nothing to wait for here.
     _loading = v.view != null;
     var was = v.playing;
@@ -617,6 +618,8 @@ class PartyFlow extends ChangeNotifier {
         return;
       }
       position.value = v.position * 1000;
+      // Quiet hours start (or end) during a song: the sound follows.
+      if (v.limit != rules.volumeLimit) unawaited(v.setLimit(rules.volumeLimit));
       if ((_loading && v.started) || was != v.playing) {
         was = v.playing;
         if (v.started) _loading = false;

@@ -23,6 +23,18 @@ void main() {
     expect(again.singerOf('/c.kar'), 'Ben');
   });
 
+  test('a duet comes back with its partner', () async {
+    final r = KaraokeReservations()
+      ..reserve('/a.kar', by: 'Ana')
+      ..reserve('/b.kar');
+    r.setPartner('/a.kar', 'Ben');
+    await LastQueue.keep(r);
+    final again = KaraokeReservations()..putBack((await LastQueue.read())!.entries);
+    expect(again.partnerOf('/a.kar'), 'Ben');
+    expect(again.whoOf('/a.kar', 'Host'), contains('Ben'));
+    expect(again.partnerOf('/b.kar'), isNull);
+  });
+
   test('an empty list takes the kept queue away; one older than a day is not offered and is let go', () async {
     final r = KaraokeReservations()..reserve('/a.kar');
     await LastQueue.keep(r);

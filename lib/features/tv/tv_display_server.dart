@@ -619,6 +619,8 @@ class TvDisplayServer {
           await _ytPlay(m);
         case TvTo.ytPause:
           _ytOrders.add(m['on'] == true);
+        case TvTo.ytVolume:
+          if (m['volume'] case final num v) _ytVolumes.add(v.toDouble().clamp(0, 1));
         case TvTo.ytStop:
           _ytStop();
         case TvTo.kqueue:
@@ -789,7 +791,7 @@ class TvDisplayServer {
         ..playing = false;
     }
     if (display.cast != null) await _castStop();
-    display.yt = TvYt(name: (m['name'] as String?) ?? 'Tube-oke', ids: ids, start: (m['start'] as num?)?.toInt() ?? 0, paused: m['paused'] == true, at: (m['at'] as num?)?.toInt() ?? 0, party: m['party'] == true);
+    display.yt = TvYt(name: (m['name'] as String?) ?? 'Tube-oke', ids: ids, start: (m['start'] as num?)?.toInt() ?? 0, paused: m['paused'] == true, at: (m['at'] as num?)?.toInt() ?? 0, party: m['party'] == true, volume: ((m['volume'] as num?)?.toDouble() ?? 1).clamp(0, 1));
     display.error = null;
     display.changed();
   }
@@ -802,6 +804,11 @@ class TvDisplayServer {
   }
 
   final _ytOrders = StreamController<bool>.broadcast();
+
+  final _ytVolumes = StreamController<double>.broadcast();
+
+  /// The phone says how loud the party's video plays (quiet hours).
+  Stream<double> get ytVolumes => _ytVolumes.stream;
 
   /// The phone says the party's video must wait (true) or go on.
   Stream<bool> get ytPauses => _ytOrders.stream;

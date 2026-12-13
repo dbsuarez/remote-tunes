@@ -71,6 +71,18 @@ void main() {
     await until(() => tv.display.collage == null);
   });
 
+  test('a YouTube song of the party in quiet hours plays quieter on the TV too', () async {
+    final heard = <double>[];
+    final sub = tv.ytVolumes.listen(heard.add);
+    phone.playVideo('dQw4w9WgXcQ', 'Never', volume: 0.4);
+    await until(() => tv.display.yt != null);
+    expect(tv.display.yt!.volume, 0.4);
+    phone.videoVolume(1);
+    await until(() => heard.isNotEmpty);
+    expect(heard, [1.0]);
+    await sub.cancel();
+  });
+
   test('a karaoke song puts away the music or the video the TV was showing, and says what the song is', () async {
     tv.display
       ..cast = const TvCast(title: 'Old', artist: 'Song')

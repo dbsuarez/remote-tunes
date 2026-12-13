@@ -33,6 +33,7 @@ class TvTo {
   // ... with `party` (a song of a party) and `at` (seconds into it) too: the TV then tells how it goes with `TvFrom.yt`.
   static const ytPause = 'ytPause'; // on: a party's video waits, or goes on
   static const ytStop = 'ytStop';
+  static const ytVolume = 'ytVolume'; // volume (0-1): the share of its sound a party's video plays at (quiet hours)
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
   static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, title, artist (the number being typed and its song; not t: that is the kind), typing (typed, title, artist) is a number typed while a song is sung, and music (left, of) the instrumental timer (typing may have left, of too): what the party stage shows between songs, shown over the TV's screen

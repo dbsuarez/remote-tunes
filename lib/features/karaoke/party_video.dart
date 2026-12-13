@@ -33,6 +33,12 @@ abstract class PartyVideo extends ChangeNotifier {
   int position = 0;
   bool _closed = false;
 
+  /// The share of its volume it plays at (quiet hours: see `PartyRules.volumeLimit`).
+  double limit = 1;
+
+  /// Plays at [value] of its volume from now on.
+  Future<void> setLimit(double value) async => limit = value;
+
   Future<void> start({int at = 0, bool paused = false});
   Future<void> play();
   Future<void> pause();
@@ -63,7 +69,18 @@ abstract class PartyVideo extends ChangeNotifier {
 
 class PhoneVideo extends PartyVideo {
   PhoneVideo(super.id, {YtPlayer Function()? makePlayer}) : _player = (makePlayer ?? WebViewYtPlayer.new)() {
-    _sub = _player.events.listen((e) => _heard(on: e.isPlaying, at: e.position, over: e.ended, wrong: e.problem, code: e.code));
+    _sub = _player.events.listen((e) {
+      // The player forgets the volume while a video is got ready: it is told again once it plays.
+      if (e.isPlaying == true && (!playing || !started) && limit < 1) unawaited(_player.setVolume(limit));
+      _heard(on: e.isPlaying, at: e.position, over: e.ended, wrong: e.problem, code: e.code);
+    });
+  }
+
+  @override
+  Future<void> setLimit(double value) async {
+    if (value == limit) return;
+    limit = value;
+    await _player.setVolume(value);
   }
 
   final YtPlayer _player;
@@ -114,7 +131,14 @@ class TvVideo extends PartyVideo {
   Widget? get view => null;
 
   @override
-  Future<void> start({int at = 0, bool paused = false}) async => tv.playVideo(id, title, at: at, paused: paused);
+  Future<void> start({int at = 0, bool paused = false}) async => tv.playVideo(id, title, at: at, paused: paused, volume: limit);
+
+  @override
+  Future<void> setLimit(double value) async {
+    if (value == limit) return;
+    limit = value;
+    tv.videoVolume(value);
+  }
 
   @override
   Future<void> play() async => tv.pauseVideo(false);

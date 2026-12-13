@@ -623,6 +623,34 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('in quiet hours a YouTube song plays at the quiet volume too', (tester) async {
+    PartyYoutube.key = '';
+    youtube = PartyYoutube(
+      bundled: () async => null,
+      client: MockClient((r) async => http.Response('{"title":"Waterloo (Karaoke)","author_name":"Sing"}', 200)),
+    );
+    final m = DateTime.now().hour * 60 + DateTime.now().minute;
+    rules
+      ..quietOn = true
+      ..quietFrom = m
+      ..quietTo = (m + 60) % 1440
+      ..quietVolume = 40
+      ..quietNoSongs = false;
+    await open(tester);
+    await tester.runAsync(() => youtube!.fromLink('https://youtu.be/dQw4w9WgXcQ?si=x'));
+    res.reserve('yt:dQw4w9WgXcQ', by: 'Ana');
+    await settle(tester);
+    video.said.add(const YtEvent(isPlaying: true, position: 3));
+    await settle(tester);
+    expect(video.calls, contains('volume 0.4'));
+    // Quiet hours end during the song: the sound comes back.
+    rules.quietOn = false;
+    video.said.add(const YtEvent(isPlaying: true, position: 4));
+    await settle(tester);
+    expect(video.calls.last, 'volume 1.0');
+    await finish(tester);
+  });
+
   test('when a song is over', () {
     expect(songEnd(lastWordMs: 60000, lastNoteMs: 90000, afterWords: 0), (ms: 91000, fade: false));
     expect(songEnd(lastWordMs: 60000, lastNoteMs: 90000, afterWords: 8), (ms: 68000, fade: true));

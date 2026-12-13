@@ -16,7 +16,7 @@ class KeptQueue {
   const KeptQueue(this.at, this.entries);
 
   final DateTime at;
-  final List<({String path, String? by, bool first})> entries;
+  final List<QueueEntry> entries;
 }
 
 abstract final class LastQueue {
@@ -36,7 +36,7 @@ abstract final class LastQueue {
       }
       await p.setString(key, jsonEncode({
         'at': (now ?? DateTime.now()).millisecondsSinceEpoch,
-        'songs': [for (final x in e) {'p': x.path, if (x.by != null) 'by': x.by, if (x.first) 'f': true}],
+        'songs': [for (final x in e) {'p': x.path, if (x.by != null) 'by': x.by, if (x.partner != null) 'w': x.partner, if (x.first) 'f': true}],
       }));
     } catch (_) {}
   }
@@ -55,7 +55,7 @@ abstract final class LastQueue {
       }
       final songs = [
         for (final s in m['songs'] as List)
-          if (s is Map && s['p'] is String) (path: s['p'] as String, by: s['by'] as String?, first: s['f'] == true),
+          if (s is Map && s['p'] is String) (path: s['p'] as String, by: s['by'] as String?, partner: s['w'] as String?, first: s['f'] == true),
       ];
       return songs.isEmpty ? null : KeptQueue(at, songs);
     } catch (_) {

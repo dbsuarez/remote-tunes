@@ -96,9 +96,15 @@ class TvKaraokeEngine implements KaraokeEngine {
   Map<String, Object?>? _yt;
 
   /// The TV plays a YouTube video of the party itself.
-  void playVideo(String id, String title, {int at = 0, bool paused = false}) {
+  void playVideo(String id, String title, {int at = 0, bool paused = false, double volume = 1}) {
     _midi = null;
-    _tell(TvTo.ytPlay, _yt = {'name': title, 'ids': [id], 'party': true, 'at': at, 'paused': paused});
+    _tell(TvTo.ytPlay, _yt = {'name': title, 'ids': [id], 'party': true, 'at': at, 'paused': paused, if (volume < 1) 'volume': volume});
+  }
+
+  /// The party's video plays at [volume] of its sound (quiet hours).
+  void videoVolume(double volume) {
+    if (_yt != null) _yt = {..._yt!, 'volume': volume};
+    _tell(TvTo.ytVolume, {'volume': volume});
   }
 
   void pauseVideo(bool on) {

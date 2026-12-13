@@ -482,7 +482,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   bool _waitingShown = false;
 
   Widget _bodyOf(TvDisplay d, MidiFile? file) {
-    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, registerBack: (f) => _onBack('yt', f));
+    if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, volumes: _server.ytVolumes, registerBack: (f) => _onBack('yt', f));
     if (d.cast != null && !_browsing) return _castView(d);
     if (d.cast == null && (file != null || d.party != null)) return _song(d);
     if (d.phone != null && (d.rows != null || d.cast != null)) return TvHome(display: d, onAsk: _askFromHome, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, onNowPlaying: () => setState(() => _browsing = false), onDisconnect: () => unawaited(_server.disconnect()), registerBack: (f) => _onBack('home', f));

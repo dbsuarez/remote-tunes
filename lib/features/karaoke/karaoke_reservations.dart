@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart';
 
 import 'duet.dart';
 
+/// A waiting song as kept on disk: who asked, their duet partner, and whether it was put first.
+typedef QueueEntry = ({String path, String? by, String? partner, bool first});
+
 class KaraokeReservations extends ChangeNotifier {
   final List<String> _items = [];
 
@@ -189,18 +192,19 @@ class KaraokeReservations extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  /// The waiting songs in the order they were asked for, with who asked and whether they were put first (to be kept on disk).
-  List<({String path, String? by, bool first})> get entries => [for (final p in _items) (path: p, by: _by[p], first: _firsts.contains(p))];
+  /// The waiting songs in the order they were asked for, with who asked (and with whom) and whether they were put first (to be kept on disk).
+  List<QueueEntry> get entries => [for (final p in _items) (path: p, by: _by[p], partner: _with[p], first: _firsts.contains(p))];
 
   /// Puts kept [entries] back behind what is waiting now, those that were put first in front (songs waiting already are left as
   /// they are). Returns how many came back.
-  int putBack(Iterable<({String path, String? by, bool first})> entries) {
+  int putBack(Iterable<QueueEntry> entries) {
     var n = 0, front = 0;
     for (final e in entries) {
       if (_items.contains(e.path)) continue;
       // One that was put first goes before what waits now (as FIRST would put it), in the order it had.
       e.first ? _items.insert(front++, e.path) : _items.add(e.path);
       if (e.by != null) _by[e.path] = e.by!;
+      if (e.partner != null) _with[e.path] = e.partner!;
       if (e.first) _firsts.add(e.path);
       n++;
     }
