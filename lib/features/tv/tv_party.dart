@@ -42,6 +42,28 @@ Future<void> setTvPartyOnOpen(bool on) async {
   } catch (_) {}
 }
 
+const _qrSmallKey = 'tv_party_qr_small';
+
+/// The code guests scan, in the corner of the TV's own party: small (true) or normal. The pages keep clear of it either way.
+final tvQrSmall = ValueNotifier<bool>(false);
+
+/// Reads [tvQrSmall] as it was kept on this TV.
+Future<void> loadTvQrSize() async {
+  try {
+    tvQrSmall.value = (await SharedPreferences.getInstance()).getBool(_qrSmallKey) ?? false;
+  } catch (_) {}
+}
+
+Future<void> setTvQrSmall(bool small) async {
+  tvQrSmall.value = small;
+  try {
+    await (await SharedPreferences.getInstance()).setBool(_qrSmallKey, small);
+  } catch (_) {}
+}
+
+/// How much of the right side of the screen (in the TV's 1920 x 1080 picture) the code's corner takes, with its margins.
+double tvQrRoom(bool small) => small ? 230 : 300;
+
 /// What a TV's own party is called on the guests' page, until it is given a name in the settings.
 const tvPartyName = 'Aaliyah-oke';
 
@@ -139,6 +161,7 @@ class TvParty {
     final songs = KaraokeShelf.songs();
     if (songs.isEmpty) return 'No songs on this TV. Put the song pack in RemoteTunes/DATA.';
     final reservations = KaraokeReservations();
+    await loadTvQrSize();
     final rules = PartyRules(reservations: reservations, nameDefault: tvPartyName);
     await rules.load();
     if (guestPort != null) rules.port = guestPort;
@@ -189,6 +212,9 @@ class TvParty {
     current.value = party;
     // The guests' page and the host's are ready from the start (the stage starts the same server; it is started once).
     await party._lookUp();
+    // The sounds are got ready now, while the first song is chosen (a big soundfont takes a slow TV half a minute). After the
+    // party's own screen is up, so that comes first.
+    unawaited(server.readySounds().catchError((Object e) => logProblem('tv party: getting the sounds ready', e)));
     return null;
   }
 
@@ -320,6 +346,8 @@ class _Silent implements KaraokeEngine {
   Future<void> setTempo(double factor) async {}
   @override
   Future<void> setGain(double gain) async {}
+  @override
+  Future<void> setChannelLevel(Set<int> channels, int level) async {}
   @override
   Future<KaraokeState> state() async => const KaraokeState();
   @override

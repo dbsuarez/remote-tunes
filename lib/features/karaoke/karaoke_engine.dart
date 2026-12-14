@@ -2,6 +2,7 @@
 /// it can be tried in tests without a phone.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -37,6 +38,10 @@ abstract class KaraokeEngine {
 
   /// How loud the synthesizer is (a multiplier: 1 is its own level, more is louder). Kept across songs.
   Future<void> setGain(double gain);
+
+  /// How loud the instruments on [channels] play, 0 to 100 % (the guide melody), changed live while the song plays: nothing is
+  /// loaded again, so there is no gap. The other channels play at full. A new song starts with every channel at full.
+  Future<void> setChannelLevel(Set<int> channels, int level);
   Future<KaraokeState> state();
 
   /// Lets the audio go (when the screen is left).
@@ -95,6 +100,42 @@ class MidiProEngine implements KaraokeEngine {
     if (sf == null) throw const KaraokeException('The sounds are not loaded yet.');
     _pausedAt = null;
     await _midi.loadMidiData(data: midi, sfId: sf);
+    // Every channel at full again: a melody turned down in the song before is not this song's.
+    _levelled = const {};
+    for (var c = 0; c < 16; c++) {
+      await _expression(c, 127);
+    }
+  }
+
+  /// The channels turned down, and how far (the MIDI expression control, 0 to 127).
+  Set<int> _levelled = const {};
+  int _levelValue = 127;
+  DateTime _levelSent = DateTime(0);
+
+  @override
+  Future<void> setChannelLevel(Set<int> channels, int level) async {
+    final value = (127 * level.clamp(0, 100) / 100).round();
+    for (final c in _levelled.difference(channels)) {
+      await _expression(c, 127);
+    }
+    _levelled = {...channels};
+    _levelValue = value;
+    await _sendLevel();
+  }
+
+  Future<void> _sendLevel() async {
+    _levelSent = DateTime.now();
+    for (final c in _levelled) {
+      await _expression(c, _levelValue);
+    }
+  }
+
+  Future<void> _expression(int channel, int value) async {
+    final sf = _soundfont;
+    if (sf == null || !_midi.isInitialized) return;
+    try {
+      await _midi.controlChange(controller: 11, value: value, channel: channel, sfId: sf);
+    } catch (_) {}
   }
 
   @override
@@ -139,6 +180,8 @@ class MidiProEngine implements KaraokeEngine {
 
   @override
   Future<KaraokeState> state() async {
+    // A song may set its own expression (or reset every control) as it plays: the level is told again now and then.
+    if (_levelled.isNotEmpty && DateTime.now().difference(_levelSent) > const Duration(milliseconds: 500)) unawaited(_sendLevel());
     final s = await _midi.getMidiPlayerState();
     // The synthesizer's pause is a stop, and it calls a stopped song "done": a paused song is not done.
     final paused = _pausedAt;

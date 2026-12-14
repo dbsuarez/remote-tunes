@@ -44,8 +44,16 @@ const partyPage = r'''<!DOCTYPE html>
   .ready b { font-size:1.35em; display:block; }
   @keyframes pulse { from { transform:scale(1); } to { transform:scale(1.03); } }
   #mine { margin-top:10px; }
-  #melodybox { margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  #melodypref { display:flex; align-items:center; gap:8px; margin:4px 4px 8px; font-size:14px; }
+  /* The melody of the song being sung, as on the TV: a note, the percent and a bar; each tap one step louder. */
+  .melbtn { display:inline-flex; flex-direction:column; align-items:stretch; gap:6px; }
+  .melbtn .mellab { font-weight:700; }
+  .melbar { display:block; height:8px; border-radius:4px; background:rgba(255,255,255,.15); overflow:hidden; }
+  .melbar i { display:block; height:100%; width:0; background:var(--gold); transition:width .25s; }
+  .melbtn.off .mellab { color:var(--dim); }
+  #padmelody { justify-content:center; padding:6px 12px; }
+  #padmelody .mellab { white-space:nowrap; }
+  #melodypref { margin:4px 4px 8px; padding:6px 14px; font-size:14px; border-radius:999px; }
+  #melodypref.off { color:var(--gold); border-color:var(--gold); }
   #stopask small { margin-bottom:8px; }
   #stopyes { background:linear-gradient(180deg,#ff7b7b,#e04848); color:#fff; }
   textarea { width:100%; margin:8px 0; padding:10px; border-radius:14px; border:1px solid var(--line); background:rgba(0,0,0,.35); color:var(--ink); font:14px system-ui, sans-serif; }
@@ -128,10 +136,11 @@ const partyPage = r'''<!DOCTYPE html>
   #join .card b { font-size:22px; display:block; margin-bottom:6px; }
   #join p { color:var(--dim); }
   #go { width:100%; margin-top:12px; min-height:52px; font-size:17px; }
-  .hint { color:var(--dim); font-size:12.5px; margin:6px 4px 0; }
   .search { position:relative; }
-  .search svg { position:absolute; left:14px; top:50%; width:20px; height:20px; margin-top:-10px; fill:none; stroke:var(--dim); stroke-width:2; stroke-linecap:round; pointer-events:none; }
-  .search input { padding-left:44px; }
+  .search svg { position:absolute; left:14px; top:50%; width:20px; height:20px; margin-top:-10px; fill:none; stroke:var(--accent); stroke-width:2.4; stroke-linecap:round; pointer-events:none; }
+  /* The search box stands out: a coloured border, a lighter inside. */
+  .search input { padding-left:44px; border:2px solid rgba(65,217,227,.6); background:rgba(255,255,255,.08); }
+  .search input::placeholder { color:#b9c3d6; }
   /* The keypad: a number shown like a karaoke machine's, the keys under it. */
   .lcd { margin:10px 0 8px; padding:14px 10px; border-radius:18px; text-align:center; font:700 44px/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing:.14em; color:#6ff0ff; text-shadow:0 0 12px rgba(80,230,255,.7); background:linear-gradient(180deg,rgba(0,20,30,.85),rgba(0,10,16,.9)); border:1px solid rgba(80,230,255,.3); box-shadow:inset 0 2px 14px rgba(0,0,0,.6); font-variant-numeric:tabular-nums; }
   .lcd i { font-style:normal; opacity:.22; }
@@ -143,9 +152,9 @@ const partyPage = r'''<!DOCTYPE html>
   .keys button.clr { color:#ff6b6b; font-size:17px; font-weight:800; }
   .keys button.back { font-size:22px; }
   .padact { display:flex; gap:10px; margin-top:12px; }
-  .padact button { min-height:58px; font-size:16px; }
-  #padres { flex:2; background:linear-gradient(180deg,#ffb347,#ff8a00); color:#2a1500; letter-spacing:.04em; }
-  #padstar { flex:1; }
+  /* Melody, Save and RESERVE: three of the same size. */
+  .padact button { flex:1 1 0; min-width:0; min-height:58px; font-size:16px; }
+  #padres { background:linear-gradient(180deg,#ffb347,#ff8a00); color:#2a1500; letter-spacing:.04em; }
   #padstar.on { color:var(--gold); border-color:var(--gold); background:rgba(255,212,59,.16); }
   /* Sounds: big pads to cheer the singer on. */
   .pads { display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:12px; margin-top:12px; }
@@ -214,7 +223,6 @@ const partyPage = r'''<!DOCTYPE html>
    <div id="overview" hidden>
     <div class="favbar" id="mebar"><span class="sub">Singing as <b id="mename"></b></span><button class="ghost" id="rename">Change name</button></div>
     <div class="now"><div id="now"></div>
-      <div id="melodybox" hidden><button class="ghost" id="melodybtn">Melody: 100%</button><small>How loud the instrument that plays the tune is. Tap for louder; 0%: you carry it.</small></div>
       <div id="mine" hidden><button class="ghost" id="stop">Stop my turn</button>
         <div id="stopask" hidden><small>The next song will play. There is no score for this one.</small><button id="stopyes">Yes, stop</button> <button class="ghost" id="stopno">Keep singing</button></div>
       </div>
@@ -236,13 +244,12 @@ const partyPage = r'''<!DOCTYPE html>
    <div id="songs">
     <div class="now" id="welcome" hidden><b id="welcometext"></b><p class="sub" id="welcomelist"></p><button id="welcomeyes">Add them</button> <button class="ghost" id="welcomeno">Not mine</button></div>
     <div class="tabs" id="maintabs"><button id="tab-search" title="Search" aria-label="Search" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Search</span></button><button id="tab-pad" title="Keypad" aria-label="Keypad"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="4" height="4" rx="1"/><rect x="10" y="3" width="4" height="4" rx="1"/><rect x="16" y="3" width="4" height="4" rx="1"/><rect x="4" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/><rect x="16" y="10" width="4" height="4" rx="1"/><rect x="10" y="17" width="4" height="4" rx="1"/></svg><span>Keypad</span></button><button id="tab-book" title="Songbook" aria-label="Songbook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C10 4.5 6.500 4 3 4v14.500c3.500 0 7 .5 9 2 2-1.500 5.500-2 9-2V4c-3.500 0-7 .5-9 2zM12 6v14.500"/></svg><span>Songbook</span></button><button id="tab-fav" title="Saved" aria-label="Saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.800 5.700 6.200.9-4.500 4.400 1.100 6.200L12 17.300 6.400 20.200l1.100-6.200L3 9.600l6.200-.9z"/></svg><span>Saved</span></button><button id="tab-yt" title="YouTube" aria-label="YouTube" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="5" width="19" height="14" rx="4"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><span>YouTube</span></button></div>
-    <div id="searchbox"><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="q" placeholder="Search a title, an artist or a number" type="search"></div>
-      <p class="hint">To say it instead: tap the microphone on your keyboard.</p></div>
+    <div id="searchbox"><div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><input id="q" placeholder="Search a title, an artist or a number" type="search"></div></div>
     <div id="padbox" hidden>
       <div class="lcd" id="lcd" aria-live="polite"><i>000000</i></div>
       <div class="padsong" id="padsong"><span>Type the number of a song</span></div>
       <div class="keys" id="keys"></div>
-      <div class="padact"><button class="ghost" id="padstar" disabled>☆ Save</button><button id="padres" disabled>RESERVE</button></div>
+      <div class="padact"><button class="ghost melbtn" id="padmelody" disabled><span class="mellab">♪ Melody</span><span class="melbar"><i></i></span></button><button class="ghost" id="padstar" disabled>☆ Save</button><button id="padres" disabled>RESERVE</button></div>
     </div>
     <div id="bookbox" hidden>
       <div class="tabs"><button id="by-title" class="on">By title</button><button id="by-artist">By artist</button></div>
@@ -254,7 +261,7 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="sub">On YouTube, open the video, tap <b>Share</b>, then <b>Copy link</b>. Come back and paste it in the box above.</div>
     </div>
     <div class="sub" id="quota"></div>
-    <label id="melodypref" hidden><input type="checkbox" id="melodyoff"> Sing my songs without the melody (I carry the tune)</label>
+    <button id="melodypref" class="ghost" hidden></button>
     <div class="msg" id="msg"></div>
     <div class="list" id="results"></div>
     <div class="list" id="bookrows" hidden></div>
@@ -433,18 +440,37 @@ const partyPage = r'''<!DOCTYPE html>
   }
   // Sing without the guide melody: this guest's choice, sent with each song they reserve (kept on this phone).
   function melodyOff() { try { return localStorage.getItem('party-melody-off') === '1'; } catch (e) { return false; } }
-  $('melodyoff').checked = melodyOff();
-  $('melodyoff').onchange = function () { try { localStorage.setItem('party-melody-off', $('melodyoff').checked ? '1' : '0'); } catch (e) {} };
+  // A small button, not a line of text: tap it to sing your songs with or without the melody.
+  function showMelodyPref() {
+    var off = melodyOff(), b = $('melodypref');
+    b.textContent = off ? '♪ My songs: no melody' : '♪ My songs: with melody';
+    b.className = 'ghost' + (off ? ' off' : '');
+    b.title = off ? 'Your songs play without the guide melody (you carry the tune). Tap to have it.' : 'Your songs play with the guide melody. Tap to sing without it.';
+  }
+  showMelodyPref();
+  $('melodypref').onclick = function () { try { localStorage.setItem('party-melody-off', melodyOff() ? '0' : '1'); } catch (e) {} showMelodyPref(); };
   var melodyChoice = true, melodyNow = null;
   // The one who sings makes the melody one step louder (0, 25, 50, 75, 100 % and round again), there and then.
-  $('melodybtn').onclick = function () {
+  function melodyTap() {
     if (melodyNow === null) return;
-    $('melodybtn').disabled = true;
+    melodyBtns(function (b) { b.disabled = true; });
     api('melody', { token: token }).then(function (j) {
-      if (j.error) say(j.error); else say(j.melody > 0 ? 'The melody is at ' + j.melody + '%.' : 'The melody is off: the tune is yours.', true);
+      if (j.error) say(j.error); else { melodyNow = j.melody; showMelody(); }
       refresh();
-    }).catch(function () { say('The host cannot be reached. Try again.'); }).then(function () { $('melodybtn').disabled = false; });
-  };
+    }).catch(function () { say('The host cannot be reached. Try again.'); }).then(showMelody);
+  }
+  function melodyBtns(f) { f($('padmelody')); }
+  // The melody button is always there (Melody, Save, RESERVE): its bar shows how loud, no number.
+  // Grey while it cannot be changed: not this guest's turn, or a song with no melody found.
+  function showMelody() {
+    var b = $('padmelody'), on = melodyNow !== null;
+    b.disabled = !on;
+    b.querySelector('.melbar i').style.width = (on ? melodyNow : 0) + '%';
+    b.className = 'ghost melbtn' + (on && melodyNow > 0 ? '' : ' off');
+    b.title = !on ? 'The melody can be changed while you sing a song that has one.' : melodyNow > 0 ? 'Melody ' + melodyNow + '%: tap for louder (after the loudest it goes off).' : 'Melody off: tap to have it.';
+    b.setAttribute('aria-label', on ? 'Melody ' + melodyNow + '%, tap for louder' : 'Melody, while you sing');
+  }
+  $('padmelody').onclick = melodyTap;
   // A waiting song of this guest: with the melody, or without.
   function melodyOf(s) { api('melody', ref(s, { on: s.melody === false })).then(function (j) { if (j.error) say(j.error); else refresh(); }); }
   function reserve(s, btn, again) {
@@ -1060,9 +1086,7 @@ const partyPage = r'''<!DOCTYPE html>
       melodyChoice = j.melodyChoice !== false;
       $('melodypref').hidden = !melodyChoice;
       melodyNow = j.now && typeof j.now.melody === 'number' ? j.now.melody : null;
-      $('melodybox').hidden = melodyNow === null;
-      $('melodybtn').textContent = 'Melody: ' + (melodyNow === null ? '' : melodyNow + '%');
-      $('melodybtn').setAttribute('aria-pressed', !!melodyNow);
+      showMelody();
       var canStop = !!(j.now && j.now.canStop);
       if (!canStop) stopAsk(false);
       $('mine').hidden = !canStop;

@@ -67,6 +67,109 @@ void main() {
     await close(tester);
   });
 
+  Future<Completer<String?>> openAuto(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final started = Completer<String?>();
+    await tester.pumpWidget(MaterialApp(home: TvDisplayScreen(server: server, exitable: false, autoParty: true, startParty: (_, {restore = false}) => started.future)));
+    await tester.pump();
+    await tester.pump();
+    return started;
+  }
+
+  testWidgets('opening straight into the party: a loading screen, like a karaoke machine booting, until the songs and the sounds are ready', (tester) async {
+    final hold = engine.holdPrepare = Completer<void>();
+    final started = await openAuto(tester);
+    expect(find.byKey(const Key('tv-boot')), findsOneWidget);
+    expect(find.byKey(const Key('tv-boot-songs')), findsOneWidget);
+    // Back does nothing while it loads.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-boot')), findsOneWidget);
+    started.complete(null);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-boot')), findsOneWidget, reason: 'the party waits for the sounds');
+    expect(find.byKey(const Key('tv-boot-sounds')), findsOneWidget);
+    hold.complete();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(find.byKey(const Key('tv-boot')), findsNothing);
+    expect(engine.calls, contains('prepare bundled'));
+    await close(tester);
+  });
+
+  testWidgets('no songs on the TV: the loading screen goes and the start page shows as it was', (tester) async {
+    final started = await openAuto(tester);
+    expect(find.byKey(const Key('tv-boot')), findsOneWidget);
+    started.complete('No songs on this TV. Put the song pack in RemoteTunes/DATA.');
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-boot')), findsNothing);
+    expect(find.byKey(const Key('tv-start-party')), findsOneWidget);
+    expect(engine.calls, isEmpty, reason: 'no sounds loaded for nothing');
+    await close(tester);
+  });
+
+  testWidgets('a TV box with its transition animations off (a Mi Box comes so) still counts the score up and throws the confetti', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(MaterialApp(home: TvDisplayScreen(server: server, exitable: false)));
+    await tester.pump();
+    withSong();
+    server.display.party = {'kind': 'score', 'singer': 'Ana', 'title': 'Waterloo', 'score': 80, 'votes': 0};
+    server.display.changed();
+    var rained = false;
+    for (var i = 0; i < 60 && !rained; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      rained = find.byKey(const Key('party-confetti')).evaluate().isNotEmpty;
+    }
+    expect(rained, isTrue);
+    await close(tester);
+  });
+
+  testWidgets('a change of the melody shows a moment on the TV: its percent and a bar', (tester) async {
+    await open(tester);
+    withSong();
+    server.display.melody = 50;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-melody-osd')), findsNothing, reason: 'a song coming with its melody is not a change');
+    server.display.melody = 75;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-melody-osd')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('tv-melody-osd')), matching: find.text('Melody 75%')), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.descendant(of: find.byKey(const Key('tv-melody-osd')), matching: find.byType(LinearProgressIndicator))).value, 0.75);
+    server.display.melody = 0;
+    server.display.changed();
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const Key('tv-melody-osd')), matching: find.text('Melody off')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(const Key('tv-melody-osd')), findsNothing, reason: 'it goes by itself');
+    await close(tester);
+  });
+
+  testWidgets('while the sounds are got ready the TV says so at the bottom (the countdown would seem stuck)', (tester) async {
+    await open(tester);
+    withSong();
+    server.display.loadingSounds = true;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-loading-sounds')), findsOneWidget);
+    expect(find.textContaining('Loading the sounds'), findsOneWidget);
+    server.display.loadingSounds = false;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-loading-sounds')), findsNothing);
+    await close(tester);
+  });
+
   testWidgets('with a song: the words, and the bar is hidden until a key of the remote is pressed', (tester) async {
     await open(tester);
     withSong();

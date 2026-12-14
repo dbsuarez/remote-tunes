@@ -49,6 +49,16 @@ class _Menu extends StatelessWidget {
             _Item(key: const Key('tpm-skip'), icon: Icons.skip_next_rounded, label: 'Skip this song', onPressed: () => then(() async => party.control.skip?.call())),
             _Item(key: const Key('tpm-look'), icon: Icons.lyrics_rounded, label: 'Background (BGV)', onPressed: () => then(() => showTvLook(outer, party))),
             _Item(key: const Key('tpm-sound'), icon: Icons.piano_rounded, label: 'Sound font', onPressed: () => then(() => showTvSoundfonts(outer, party.store))),
+            // The code in the corner, normal or small: changed here and now, the menu stays open.
+            ValueListenableBuilder<bool>(
+              valueListenable: tvQrSmall,
+              builder: (_, small, _) => _Item(
+                key: const Key('tpm-qr-size'),
+                icon: Icons.qr_code_rounded,
+                label: small ? 'QR code: Small' : 'QR code: Normal',
+                onPressed: () => unawaited(setTvQrSmall(!small)),
+              ),
+            ),
             _Item(key: const Key('tpm-settings'), icon: Icons.settings_rounded, label: 'Settings', onPressed: () => then(() => showPartySettings(outer, party.rules, onLook: () => unawaited(party.control.reloadBackdrop?.call())))),
             _Item(key: const Key('tpm-log'), icon: Icons.bug_report_rounded, label: 'Something went wrong? Save a log', onPressed: () => then(() => _saveLog(outer, party))),
             _Item(key: const Key('tpm-home'), icon: Icons.home_rounded, label: 'Show start screen', onPressed: () => then(() => _home(outer, party))),
@@ -204,13 +214,18 @@ Future<void> _hostPhone(BuildContext context, TvParty party) {
     );
 }
 
-/// The songs matching [words]: a number (the pack's or the machine's), else words of the title and the artist.
-List<PartySong> tvFindSongs(String words, {int limit = 40}) {
+/// The songs matching [words]: a number, else words of the title and the artist. With [machine] (the keypads take another
+/// machine's numbers) a number is theirs, as on the keypad: Reyna 2835 is not our 2835.
+List<PartySong> tvFindSongs(String words, {int limit = 40, bool machine = false}) {
   final w = words.trim();
   if (w.isEmpty) return const [];
   final n = int.tryParse(w);
+  final m = MachineNumbers.current;
+  if (n != null && machine && m != null) {
+    return [for (final ours in m.oursStartingWith(w)) if (KaraokeShelf.byNumber(ours) case final s?) s].take(limit).toList();
+  }
   if (n != null) {
-    final ours = MachineNumbers.current?.ourOf(n);
+    final ours = m?.ourOf(n);
     final exact = KaraokeShelf.byNumber(n) ?? (ours == null ? null : KaraokeShelf.byNumber(ours));
     if (exact != null) return [exact];
   }
@@ -276,8 +291,8 @@ class _FindState extends State<_Find> {
               onTap: _keyboard,
               style: const TextStyle(fontSize: 26),
               decoration: const InputDecoration(hintText: 'Song number, title or singer'),
-              onChanged: (w) => setState(() => _found = tvFindSongs(w)),
-              onSubmitted: (w) => setState(() => _found = tvFindSongs(w)),
+              onChanged: (w) => setState(() => _found = tvFindSongs(w, machine: widget.party.rules.machineNumbers)),
+              onSubmitted: (w) => setState(() => _found = tvFindSongs(w, machine: widget.party.rules.machineNumbers)),
             ),
             if (_said != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_said!, key: const Key('tpm-said'), style: const TextStyle(fontSize: 20, color: Colors.amberAccent))),
             const SizedBox(height: 8),
@@ -287,7 +302,7 @@ class _FindState extends State<_Find> {
                   ListTile(
                     key: Key('tpm-song-${s.number}'),
                     title: Text(s.title, style: const TextStyle(fontSize: 24)),
-                    subtitle: Text([MachineNumbers.current?.labelOf(s.number) ?? '${s.number}', if (s.artist.isNotEmpty) s.artist].join('  ·  '), style: const TextStyle(fontSize: 18)),
+                    subtitle: Text([shownNumber(s.number, machine: widget.party.rules.machineNumbers), if (s.artist.isNotEmpty) s.artist].join('  ·  '), style: const TextStyle(fontSize: 18)),
                     onTap: () => _reserve(s),
                   ),
               ]),

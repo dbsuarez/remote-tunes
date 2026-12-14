@@ -27,8 +27,9 @@ enum IdleKind {
   final String heading;
 }
 
-/// A row: a song's number or a place ([n]), what it is, who it is by, and what stands at the end.
-typedef IdleRow = ({int n, String title, String sub, String end});
+/// A row: a song's number or a place ([n]), what it is, who it is by, and what stands at the end;
+/// [shown]: the number as the keypads take it (the other machine's, with Reyna numbers on), null for six digits.
+typedef IdleRow = ({int n, String? shown, String title, String sub, String end});
 
 class IdlePage {
   const IdlePage({required this.heading, this.rows = const [], this.ranked = false, this.qr});
@@ -49,14 +50,14 @@ class IdlePage {
         'heading': heading,
         if (ranked) 'ranked': true,
         if (qr != null) 'qr': qr,
-        'rows': [for (final r in rows) {'n': r.n, 't': r.title, 'a': r.sub, if (r.end.isNotEmpty) 'e': r.end}],
+        'rows': [for (final r in rows) {'n': r.n, if (r.shown != null) 's': r.shown, 't': r.title, 'a': r.sub, if (r.end.isNotEmpty) 'e': r.end}],
       };
 
   /// Null: there is no page in it (the stage asks to select a song).
   static IdlePage? fromJson(Map<String, Object?> j) {
     final rows = <IdleRow>[
       for (final r in j['rows'] as List? ?? const [])
-        if (r is Map) (n: (r['n'] as num?)?.toInt() ?? 0, title: '${r['t'] ?? ''}', sub: '${r['a'] ?? ''}', end: '${r['e'] ?? ''}'),
+        if (r is Map) (n: (r['n'] as num?)?.toInt() ?? 0, shown: r['s'] as String?, title: '${r['t'] ?? ''}', sub: '${r['a'] ?? ''}', end: '${r['e'] ?? ''}'),
     ];
     final qr = j['qr'] as String?;
     if (rows.isEmpty && qr == null) return null;
@@ -66,9 +67,12 @@ class IdlePage {
 
 /// [page] over the whole of its space.
 class IdlePageView extends StatelessWidget {
-  const IdlePageView({super.key, required this.page});
+  const IdlePageView({super.key, required this.page, this.endGap = 0});
 
   final IdlePage page;
+
+  /// Room kept free at the right side (a TV's own party has its code there): the rows stay clear of it.
+  final double endGap;
 
   static const _amber = Color(0xFFFFC107);
 
@@ -80,7 +84,7 @@ class IdlePageView extends StatelessWidget {
     return MediaQuery.withNoTextScaling(
       child: LayoutBuilder(
         builder: (context, box) {
-          final h = box.maxHeight, w = box.maxWidth;
+          final h = box.maxHeight, w = max(box.maxWidth - endGap, box.maxWidth * 0.5);
           final gap = min(h * 0.05, w * 0.05);
           final head = min(h * 0.09, w * 0.065);
           final foot = head * 0.5;
@@ -91,7 +95,7 @@ class IdlePageView extends StatelessWidget {
           return Container(
             key: const Key('party-suggest'),
             color: const Color(0xB3101016),
-            padding: EdgeInsets.symmetric(horizontal: w * 0.05, vertical: gap),
+            padding: EdgeInsets.fromLTRB(w * 0.05, gap, w * 0.05 + (box.maxWidth - w), gap),
             child: Column(
               children: [
                 SizedBox(
@@ -143,7 +147,7 @@ class IdlePageView extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(page.ranked ? '${r.n}' : (r.n == 0 ? '▶' : padNumber(r.n)), style: TextStyle(color: lead, fontSize: size, fontWeight: FontWeight.w900, fontFeatures: const [FontFeature.tabularFigures()])),
+              child: Text(page.ranked ? '${r.n}' : (r.n == 0 ? '▶' : r.shown ?? padNumber(r.n)), style: TextStyle(color: lead, fontSize: size, fontWeight: FontWeight.w900, fontFeatures: const [FontFeature.tabularFigures()])),
             ),
           ),
           SizedBox(width: size * 0.5),

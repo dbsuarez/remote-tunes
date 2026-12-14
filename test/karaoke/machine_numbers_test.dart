@@ -54,23 +54,23 @@ void main() {
     expect(shownNumber(0, machine: true), 'YouTube');
   });
 
-  test('the setting is kept', () async {
+  test('on from a fresh install (it only counts where a numbers file is), and kept when turned off', () async {
     SharedPreferences.setMockInitialValues({});
     final rules = PartyRules(reservations: KaraokeReservations());
     await rules.load();
-    expect(rules.machineNumbers, isFalse);
-    rules.machineNumbers = true;
+    expect(rules.machineNumbers, isTrue);
+    rules.machineNumbers = false;
     rules.changed();
     await rules.save();
     final again = PartyRules(reservations: KaraokeReservations());
     await again.load();
-    expect(again.machineNumbers, isTrue);
+    expect(again.machineNumbers, isFalse);
   });
 
   test('the guests\' search gives the other machine\'s number with a song', () async {
     SharedPreferences.setMockInitialValues({});
     MachineNumbers.current = MachineNumbers.parse(_file);
-    final rules = PartyRules(reservations: KaraokeReservations());
+    final rules = PartyRules(reservations: KaraokeReservations())..machineNumbers = false;
     const songs = [
       PartySong(number: 2106, title: '(Everything I Do) I Do It for You', artist: 'Bryan Adams', path: 'pack:002106'),
       PartySong(number: 5, title: 'Song Five', artist: '', path: 'pack:000005'),

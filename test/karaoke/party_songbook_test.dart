@@ -37,4 +37,23 @@ void main() {
     list = [...songs, const PartySong(number: 9, title: 'Queen', artist: 'X', path: 'p9')];
     expect(book.browse(letter: 'Q').total, 1);
   });
+
+  test('the same songs are sorted once, not at every page (60,000 songs on a TV)', () {
+    var keys = 0;
+    final big = [for (var i = 0; i < 2000; i++) PartySong(number: i, title: 'T${(i * 7919) % 2000}', artist: 'A', path: 'p$i')];
+    final book = PartySongbook(() {
+      keys++;
+      return big;
+    });
+    final sw = Stopwatch()..start();
+    book.browse();
+    final once = sw.elapsedMicroseconds;
+    sw.reset();
+    for (var i = 0; i < 20; i++) {
+      book.browse(page: i);
+    }
+    expect(keys, 21);
+    expect(sw.elapsedMicroseconds, lessThan(once * 5), reason: 'later pages use the sorted list');
+    expect(book.browse().songs.first.title, 'T0');
+  });
 }

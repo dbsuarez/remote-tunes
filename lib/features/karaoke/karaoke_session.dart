@@ -56,8 +56,13 @@ class KaraokeSession extends ChangeNotifier {
   /// Whether the song has a melody that can be turned off.
   bool get hasMelody => melodyChannels.isNotEmpty;
 
-  /// The file as it is played now: at its key, with or without the melody.
-  Uint8List get _playing => file.render(key: key, melody: melodyChannels, level: melodyLevel);
+  /// The file as it is played now: at its key. How loud the melody is, is told to the engine live (see [_level]): no gap.
+  Uint8List get _playing => file.render(key: key);
+
+  /// Tells the engine how loud the melody instruments play.
+  Future<void> _level() async {
+    if (hasMelody) await engine.setChannelLevel(melodyChannels, melodyLevel);
+  }
 
   /// The part that plays over and over (both set), in ticks.
   int? loopFrom;
@@ -117,6 +122,7 @@ class KaraokeSession extends ChangeNotifier {
       if (_gone) return;
       await engine.load(_playing);
       if (_gone) return;
+      await _level();
       if (tempo != 1) await engine.setTempo(tempo);
       if (fromTick > 0) {
         await engine.seek(fromTick);
@@ -286,20 +292,29 @@ class KaraokeSession extends ChangeNotifier {
     await _reload('The key could not be changed');
   }
 
-  /// How loud the guide melody is (0 to 100 %): the song is loaded again so and goes on from where it was.
+  /// How loud the guide melody is (0 to 100 %): changed live, the song goes on without a gap.
   Future<void> setMelodyLevel(int level) async {
     level = level.clamp(0, 100);
     if (level == melodyLevel || !hasMelody) return;
     melodyLevel = level;
     notifyListeners();
-    await _reload('The melody could not be changed');
+    await _liveLevel();
   }
 
-  /// Which instruments are the melody (chosen by hand for this song); played again at once when the melody is not at full.
+  /// Which instruments are the melody (chosen by hand for this song): the others go back to full, live.
   Future<void> setMelodyChannels(Set<int> channels) async {
     melodyChannels = {...channels};
     notifyListeners();
-    if (melodyLevel < 100) await _reload('The melody could not be changed');
+    await _liveLevel();
+  }
+
+  Future<void> _liveLevel() async {
+    if (loading || error != null) return;
+    try {
+      await engine.setChannelLevel(melodyChannels, melodyLevel);
+    } catch (e) {
+      logProblem('karaoke: the melody level', e);
+    }
   }
 
   /// Loads the song again as it is to be played now (key, melody) and goes on from where it was.
@@ -309,6 +324,7 @@ class KaraokeSession extends ChangeNotifier {
     final wasPlaying = playing;
     try {
       await engine.load(_playing);
+      await _level();
       await engine.setTempo(tempo);
       if (at > 0) await engine.seek(at);
       if (wasPlaying) await engine.play();

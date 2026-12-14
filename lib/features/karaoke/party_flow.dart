@@ -569,7 +569,23 @@ class PartyFlow extends ChangeNotifier {
       }
       if (!identical(_session, session)) return;
       // The TV went away while the song was being got ready.
-      if (sound is TvKaraokeEngine && sound.isLost && session.error != null) await _carryOn(session);
+      if (sound is TvKaraokeEngine && sound.isLost && session.error != null) {
+        await _carryOn(session);
+      } else if (session.error case final why?) {
+        // It could not start (the TV gave up waiting for its sounds, say): not left on the screen as if it were being sung, with
+        // the count stopped on a number.
+        if (run != _run) return;
+        _error = why;
+        // The sound failed, not the song: the party waits (the next songs would fail the same way, and be lost), and a reserved
+        // song goes back to the top of the list for another try.
+        held = true;
+        if (reserved) {
+          reservations.reserveFirst(path, by: reservations.singerOf(path) ?? by);
+          if (partner != null) reservations.setPartner(path, partner);
+        }
+        await _failed();
+        return;
+      }
       if (_gone || run != _run) return;
       _moment(PartyMoment.singing);
     } on MidiFormatException catch (e) {

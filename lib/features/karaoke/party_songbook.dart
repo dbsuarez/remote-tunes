@@ -37,12 +37,14 @@ class PartySongbook {
       _length = all.length;
     }
     return _sorted.putIfAbsent(by, () {
-      String key(PartySong s) => (by == 'artist' ? s.artist : s.title).toLowerCase();
-      final copy = [...all]..sort((a, b) {
-          final c = key(a).compareTo(key(b));
-          return c != 0 ? c : (by == 'artist' ? a.title.toLowerCase().compareTo(b.title.toLowerCase()) : a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+      // The names are lowered once per song, not at every comparison (60,000 songs on a TV).
+      final keyed = [
+        for (final s in all) (by == 'artist' ? s.artist.toLowerCase() : s.title.toLowerCase(), by == 'artist' ? s.title.toLowerCase() : s.artist.toLowerCase(), s),
+      ]..sort((a, b) {
+          final c = a.$1.compareTo(b.$1);
+          return c != 0 ? c : a.$2.compareTo(b.$2);
         });
-      return copy;
+      return [for (final k in keyed) k.$3];
     });
   }
 

@@ -143,8 +143,9 @@ class PartyRules extends ChangeNotifier {
   /// only the phone's, short enough to type, and the same at every party.
   bool askCode = false;
 
-  /// The keypads take another machine's numbers (a Platinum songbook's, from `machine-numbers.csv`) instead of ours.
-  bool machineNumbers = false;
+  /// The keypads take another machine's numbers (a Platinum songbook's, from `machine-numbers.csv`) instead of ours. On from a
+  /// fresh install: it only counts where the numbers file is.
+  bool machineNumbers = true;
 
   /// A queue left from a party that closed by itself: asked about, brought back at once, or let go.
   LastQueueMode lastQueue = LastQueueMode.ask;

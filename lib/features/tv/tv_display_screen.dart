@@ -121,6 +121,11 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   bool _sure = false;
   Timer? _sureTimer;
 
+  /// The melody level last seen, and the one shown a moment after it changed (null: nothing shown).
+  int? _melodySeen;
+  int? _melodyShown;
+  Timer? _melodyTimer;
+
   TvDisplay get _display => _server.display;
 
   /// The sound after a song.
@@ -167,7 +172,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   Future<void> _autoParty() async {
     await _opened;
     if (!mounted || !await tvPartyOnOpen() || !mounted || _display.phone != null) return;
-    await (widget.startParty ?? _startTvParty)(_server);
+    await _openParty();
     if (mounted && TvParty.current.value != null) _keys.requestFocus();
   }
 
@@ -194,6 +199,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   void dispose() {
     _hide?.cancel();
     _sureTimer?.cancel();
+    _melodyTimer?.cancel();
     _display.removeListener(_changed);
     _keys.dispose();
     _playFocus.dispose();
@@ -209,6 +215,18 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   }
 
   void _changed() {
+    // The melody made louder or softer (the remote, the keypad, a phone): its level shows a moment, with a bar.
+    final melody = _display.melody;
+    if (melody != _melodySeen) {
+      if (_melodySeen != null && melody != null) {
+        _melodyShown = melody;
+        _melodyTimer?.cancel();
+        _melodyTimer = Timer(const Duration(milliseconds: 2500), () {
+          if (mounted) setState(() => _melodyShown = null);
+        });
+      }
+      _melodySeen = melody;
+    }
     if (_display.cast == null) _browsing = false;
     if (_display.phone == null) _sure = false;
     if (mounted) setState(() {});
@@ -235,6 +253,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // Opening the party: the remote waits (Back too), as a karaoke machine does while it boots.
+    if (_boot != null) return KeyEventResult.handled;
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
     final casting = _display.cast != null;
@@ -329,13 +349,39 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
 
   String? _whyNot;
 
+  /// The TV's party is being opened, like a karaoke machine booting: reading the songs, then getting the sounds ready (a big
+  /// soundfont takes a slow TV half a minute). A loading screen covers everything, and the remote waits (null: not opening).
+  _Boot? _boot;
+
+  /// Opens the TV's own party behind the loading screen; the party shows once its songs are read and its sounds are ready.
+  /// Null when it runs; else why not (the start page shows again).
+  Future<String?> _openParty({bool restore = false}) async {
+    if (_boot != null) return null;
+    setState(() => _boot = _Boot.songs);
+    try {
+      final why = await (widget.startParty ?? _startTvParty)(_server, restore: restore);
+      if (why != null || !mounted) return why;
+      setState(() => _boot = _Boot.sounds);
+      try {
+        await _server.readySounds();
+      } catch (e) {
+        logProblem('tv: getting the sounds ready', e);
+      }
+      return null;
+    } finally {
+      if (mounted) setState(() => _boot = null);
+    }
+  }
+
   void _keysBack() {
     if (mounted) _keys.requestFocus();
   }
 
   /// The start page's Start a party: the TV's own party, with the songs in its RemoteTunes folder.
   Future<void> _startParty() async {
-    final why = await (widget.startParty ?? _startTvParty)(_server, restore: true);
+    if (_boot != null) return;
+    setState(() => _whyNot = null);
+    final why = await _openParty(restore: true);
     if (!mounted) return;
     setState(() => _whyNot = why);
     // The button goes with the start page: the remote's keys come back to the screen (Menu, Back, the numbers).
@@ -391,7 +437,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
+        if (!didPop && _boot == null) _back();
       },
       child: Focus(
         focusNode: _keys,
@@ -413,9 +459,10 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                     width: 1920,
                     height: 1080,
                     // What is inside is told the size of the picture, not of the panel, and that letters are as large as drawn: a TV
-                    // set to large letters would push the buttons and the words out of it.
+                    // set to large letters would push the buttons and the words out of it. And the party moves: TV boxes come with their
+                    // transition animations off (a Mi Box does), which Flutter takes for "no animations" — no count-up, no confetti.
                     child: MediaQuery(
-                      data: MediaQuery.of(context).copyWith(size: const Size(1920, 1080), textScaler: TextScaler.noScaling, padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
+                      data: MediaQuery.of(context).copyWith(size: const Size(1920, 1080), textScaler: TextScaler.noScaling, padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero, viewInsets: EdgeInsets.zero, disableAnimations: false),
                       child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -438,6 +485,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                             ),
                           ),
                         if (d.copy != null) _CopyBanner(copy: d.copy!),
+                        if (d.loadingSounds) const _SoundsNote(),
+                        if (_melodyShown case final level? when d.file != null) _MelodyOsd(level: level),
+                        if (_boot case final step?) _BootScreen(step: step, name: _server.name),
                         if (_sure)
                           const Align(
                             alignment: Alignment.topCenter,
@@ -808,7 +858,14 @@ class _PartyOverlay extends StatelessWidget {
             : page != null
             ? AnimatedSwitcher(
                 duration: const Duration(milliseconds: 500),
-                child: IdlePageView(key: ValueKey('${party['heading']}${party['rows']}'), page: page),
+                // The TV's own party: a list keeps clear of the code in the corner (as large as it is set).
+                child: own == null || page.qr != null
+                    ? IdlePageView(key: ValueKey('${party['heading']}${party['rows']}'), page: page)
+                    : ValueListenableBuilder<bool>(
+                        key: ValueKey('${party['heading']}${party['rows']}'),
+                        valueListenable: tvQrSmall,
+                        builder: (_, small, _) => IdlePageView(page: page, endGap: tvQrRoom(small)),
+                      ),
               )
             : Column(
                 mainAxisSize: MainAxisSize.min,
@@ -824,7 +881,8 @@ class _PartyOverlay extends StatelessWidget {
               ),
       ),
     );
-    if (own == null || score) return shown;
+    // The big "scan to join" page has the code already: no small one in the corner then.
+    if (own == null || score || page?.qr != null) return shown;
     // The TV's own party: the code to join stays in the corner between songs.
     return Stack(fit: StackFit.expand, children: [
       shown,
@@ -851,21 +909,26 @@ class _JoinCorner extends StatelessWidget {
   final ValueNotifier<String?> join;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
-        valueListenable: join,
-        builder: (_, at, _) => at == null
-            ? const SizedBox.shrink()
-            : Container(
-                key: const Key('tv-party-qr'),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(16)),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(color: Colors.white, padding: const EdgeInsets.all(8), child: QrImageView(data: at, size: 170, padding: EdgeInsets.zero)),
-                  const SizedBox(height: 8),
-                  const Text('Scan to pick songs', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
-                  Text(at.replaceFirst('http://', ''), style: const TextStyle(color: Color(0xFFFFC107), fontSize: 18)),
-                ]),
-              ),
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: tvQrSmall,
+        builder: (_, small, _) => ValueListenableBuilder<String?>(
+          valueListenable: join,
+          builder: (_, at, _) => at == null
+              ? const SizedBox.shrink()
+              : Container(
+                  key: const Key('tv-party-qr'),
+                  padding: EdgeInsets.all(small ? 8 : 12),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(16)),
+                  // A set width (the pages keep that much clear, see tvQrRoom): the words shrink to fit it.
+                  width: small ? 160 : 230,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Container(color: Colors.white, padding: EdgeInsets.all(small ? 6 : 8), child: QrImageView(data: at, size: small ? 110 : 170, padding: EdgeInsets.zero)),
+                    SizedBox(height: small ? 6 : 8),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(small ? 'Scan to pick' : 'Scan to pick songs', style: TextStyle(color: Colors.white, fontSize: small ? 17 : 22, fontWeight: FontWeight.w700))),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(at.replaceFirst('http://', ''), style: TextStyle(color: const Color(0xFFFFC107), fontSize: small ? 14 : 18))),
+                  ]),
+                ),
+        ),
       );
 }
 
@@ -1112,6 +1175,121 @@ class _TvButton extends StatelessWidget {
               side: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 5) : null),
               backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? const Color(0xFF6C4DFF) : Colors.white24),
               foregroundColor: const WidgetStatePropertyAll(Colors.white),
+            ),
+          ),
+        ),
+      );
+}
+
+/// What opening the TV's party is doing (see [_BootScreen]).
+enum _Boot { songs, sounds }
+
+/// The loading screen while the TV's party opens, like a karaoke machine booting: the songs are read, then the sounds are got ready.
+class _BootScreen extends StatelessWidget {
+  const _BootScreen({required this.step, required this.name});
+
+  final _Boot step;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(Key key, String text, {required bool done, required bool now}) => Padding(
+          key: key,
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: done
+                  ? const Icon(Icons.check_circle_rounded, color: Color(0xFF41D9E3), size: 40)
+                  : now
+                      ? const Padding(padding: EdgeInsets.all(4), child: CircularProgressIndicator(strokeWidth: 4, color: Color(0xFFFFD43B)))
+                      : const Icon(Icons.radio_button_unchecked_rounded, color: Colors.white24, size: 40),
+            ),
+            const SizedBox(width: 20),
+            Text(text, style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700, color: done || now ? Colors.white : Colors.white38)),
+          ]),
+        );
+    return Container(
+      key: const Key('tv-boot'),
+      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF080A14), Color(0xFF1B1038)])),
+      child: Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.mic_external_on_rounded, size: 140, color: Colors.white.withValues(alpha: 0.92)),
+          const SizedBox(height: 20),
+          const Text('RemoteTunes Karaoke', style: TextStyle(fontSize: 72, fontWeight: FontWeight.w900, color: Colors.white)),
+          const SizedBox(height: 8),
+          Text(name, style: const TextStyle(fontSize: 30, color: Colors.white60)),
+          const SizedBox(height: 56),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            line(const Key('tv-boot-songs'), step == _Boot.songs ? 'Reading the songs…' : 'Songs ready', done: step != _Boot.songs, now: step == _Boot.songs),
+            line(const Key('tv-boot-sounds'), step == _Boot.sounds ? 'Loading the sounds…' : 'Sounds', done: false, now: step == _Boot.sounds),
+          ]),
+          const SizedBox(height: 48),
+          const Text('The party starts in a moment', style: TextStyle(fontSize: 28, color: Colors.white54)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// How loud the guide melody is now, shown a moment after it changed: the percent and a bar.
+class _MelodyOsd extends StatelessWidget {
+  const _MelodyOsd({required this.level});
+
+  final int level;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Align(
+          alignment: const Alignment(0, -0.75),
+          child: Material(
+            key: const Key('tv-melody-osd'),
+            color: Colors.black87,
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 18, 28, 22),
+              child: SizedBox(
+                width: 460,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(level == 0 ? Icons.music_off_rounded : Icons.music_note_rounded, color: Colors.white, size: 36),
+                    const SizedBox(width: 12),
+                    Text(level == 0 ? 'Melody off' : 'Melody $level%', style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
+                  ]),
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(value: level / 100, minHeight: 14, color: const Color(0xFFFFD43B), backgroundColor: Colors.white24),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// At the bottom while the sounds (the soundfont) are got ready: a big one takes a slow TV half a minute, and the song waits.
+class _SoundsNote extends StatelessWidget {
+  const _SoundsNote();
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Material(
+            key: const Key('tv-loading-sounds'),
+            color: Colors.black87,
+            borderRadius: BorderRadius.circular(16),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 4)),
+                SizedBox(width: 18),
+                Text('Loading the sounds… the song starts when they are ready', style: TextStyle(fontSize: 28, color: Colors.white)),
+              ]),
             ),
           ),
         ),

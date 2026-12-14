@@ -12,6 +12,7 @@ import 'package:remote_tunes/features/karaoke/karaoke_playlist_file.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/duet.dart' show DuetTurns;
+import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/party_songbook.dart';
@@ -502,6 +503,20 @@ void main() {
       await ruled.start(wanted: 0);
     });
     tearDown(() => ruled.dispose());
+
+    test('with Reyna numbers on, a number searched is a Reyna number: that song first, then those starting so; not our numbers', () async {
+      // Reyna 2835 is our 21 (as Smooth Criminal is Reyna 2835, our 25686); our 20 is Reyna 9140, so a search for 20 is not it.
+      MachineNumbers.current = MachineNumbers('Reyna', {2835: 21, 28350: 22, 9140: 20, 20: 23});
+      addTearDown(() => MachineNumbers.current = null);
+      rules.machineNumbers = true;
+      List<Object?> numbers(Map<String, dynamic> j) => [for (final s in j['songs'] as List) (s as Map)['number']];
+      expect(numbers((await callRuled('songs?q=2835')).$2), [21, 22]);
+      expect(numbers((await callRuled('songs?q=9140')).$2), [20]);
+      expect(numbers((await callRuled('songs?q=20')).$2), [23], reason: 'Reyna 20, not our song 20');
+      expect(((await callRuled('songs?q=2835')).$2['songs'] as List).first['shown'], '2835');
+      rules.machineNumbers = false;
+      expect(numbers((await callRuled('songs?q=2835')).$2), isEmpty, reason: 'off: the usual search (none in this test)');
+    });
 
     test("joining lists the guest as a singer, and the host's name cannot be taken", () async {
       await joinRuled('Ana');

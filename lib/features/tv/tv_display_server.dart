@@ -124,6 +124,9 @@ class TvDisplay extends ChangeNotifier {
   /// Songs being copied from the phone: done, total, file, n, of; or, once over, over, ok, failed, stopped (null: none).
   Map<String, Object?>? copy;
 
+  /// The sounds (the soundfont) are being got ready: the TV says so at the bottom (a big one takes a slow TV half a minute).
+  bool loadingSounds = false;
+
   /// What the phone has set (the speed, and the key in semitones), to show on the TV.
   double tempo = 1;
   int key = 0;
@@ -527,6 +530,46 @@ class TvDisplayServer {
     });
   }
 
+  Future<void>? _sounds;
+
+  /// How often the phone is told the sounds are still being got ready.
+  Duration stillLoadingEvery = const Duration(seconds: 10);
+
+  /// Gets the sounds chosen ready, one at a time: a song that comes while they are being got ready waits for them (they are not
+  /// loaded twice at once). A TV's own party starts it when it opens, so the first song does not wait. When it takes a moment the
+  /// TV says "Loading the sounds" at the bottom.
+  Future<void> readySounds() async {
+    for (var going = _sounds; going != null; going = _sounds) {
+      await going.then((_) {}, onError: (Object _) {});
+    }
+    final f = _readySounds();
+    _sounds = f;
+    try {
+      await f;
+    } finally {
+      if (identical(_sounds, f)) _sounds = null;
+    }
+  }
+
+  Future<void> _readySounds() async {
+    final choice = await store.choice();
+    final slow = Timer(const Duration(milliseconds: 300), () {
+      if (_stopped) return;
+      display.loadingSounds = true;
+      display.changed();
+    });
+    try {
+      await engine.prepare(choice);
+    } finally {
+      slow.cancel();
+      // The TV's screen may have closed meanwhile (the app left while a big soundfont loaded).
+      if (!_stopped && display.loadingSounds) {
+        display.loadingSounds = false;
+        display.changed();
+      }
+    }
+  }
+
   void _send(String frame) {
     try {
       _phone?.sink.add(frame);
@@ -542,7 +585,13 @@ class TvDisplayServer {
           _ytStop();
           final bytes = Uint8List.fromList(base64.decode(m['bytes'] as String));
           final file = MidiFile.parse(bytes, fallbackTitle: (m['title'] as String?) ?? '');
-          await engine.prepare(await store.choice());
+          // The phone is told the TV is still at it, or it would give up on a big soundfont.
+          final busy = Timer.periodic(stillLoadingEvery, (_) => _send(tvEncode(TvFrom.loading)));
+          try {
+            await readySounds();
+          } finally {
+            busy.cancel();
+          }
           await engine.load(bytes);
           final look = m['look'];
           display
@@ -571,6 +620,8 @@ class TvDisplayServer {
           await engine.stop();
         case TvTo.seek:
           await engine.seek((m['tick'] as num).toInt());
+        case TvTo.level:
+          await engine.setChannelLevel({for (final c in (m['ch'] as List? ?? const [])) (c as num).toInt()}, (m['v'] as num? ?? 100).toInt());
         case TvTo.tempo:
           display.tempo = (m['v'] as num).toDouble();
           display.changed();
@@ -1136,7 +1187,10 @@ class TvDisplayServer {
     _send(tvEncode(TvFrom.ask, {'what': what, ...more}));
   }
 
+  bool _stopped = false;
+
   Future<void> stop() async {
+    _stopped = true;
     TvLog.onProblem = null;
     LyricFont.sent = null;
     _timer?.cancel();

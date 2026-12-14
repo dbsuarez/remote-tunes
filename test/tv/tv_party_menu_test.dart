@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:remote_tunes/features/tv/tv_log_file.dart';
 import 'package:remote_tunes/core/file_access.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_shelf.dart';
+import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/song_pack.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
@@ -98,6 +100,10 @@ void main() {
   Future<void> startParty(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('tv-start-party')));
     await settle(tester, rounds: 10);
+    // The party's screen comes to the TV over a real line: with every test running at once it can take longer.
+    for (var i = 0; i < 40 && tv.display.party == null; i++) {
+      await settle(tester, rounds: 1);
+    }
   }
 
   Future<void> finish(WidgetTester tester) async {
@@ -120,6 +126,58 @@ void main() {
     expect(TvParty.current.value, isNotNull);
     expect(tv.display.party?['kind'], 'idle');
     await finish(tester);
+  });
+
+  testWidgets('the score lists keep clear of the code in the corner; the menu makes the code small, kept on the TV', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await open(tester);
+    await startParty(tester);
+    final party = TvParty.current.value!;
+    for (var i = 0; i < 40 && party.join.value == null; i++) {
+      await settle(tester, rounds: 1);
+    }
+    expect(party.join.value, isNotNull);
+    Future<void> scores() async {
+      tv.display.party = {'kind': 'idle', 'heading': 'TOP SCORES', 'ranked': true, 'rows': [for (var i = 0; i < 8; i++) {'n': i + 1, 't': 'Ana Marie Dela Cruz Santos', 'a': 'A Very Long Song Title That Goes On', 'e': '9$i'}]};
+      tv.display.changed();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    await scores();
+    double qrLeft() => tester.getRect(find.byKey(const Key('tv-party-qr'))).left;
+    double rowsRight() => tester.getRect(find.byKey(const Key('party-suggest-8'))).right;
+    double qrSize() => tester.getSize(find.descendant(of: find.byKey(const Key('tv-party-qr')), matching: find.byType(QrImageView))).width;
+    expect(rowsRight(), lessThanOrEqualTo(qrLeft()), reason: 'no score under the code');
+    final big = qrSize();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.byKey(const Key('tpm-qr-size')));
+    await tester.pump();
+    expect(find.text('QR code: Normal'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tpm-qr-size')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('QR code: Small'), findsOneWidget, reason: 'the menu stays open: it can be put back at once');
+    expect((await tester.runAsync(SharedPreferences.getInstance))!.getBool('tv_party_qr_small'), isTrue);
+    Navigator.of(tester.element(find.byKey(const Key('tpm-qr-size')))).pop();
+    await tester.pump(const Duration(milliseconds: 300));
+    await scores();
+    expect(qrSize(), lessThan(big));
+    expect(rowsRight(), lessThanOrEqualTo(qrLeft()));
+    // The big "scan to join" page: only its own code, none in the corner.
+    tv.display.party = {'kind': 'idle', 'heading': 'SCAN TO JOIN', 'qr': party.join.value, 'rows': []};
+    tv.display.changed();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const Key('party-idle-qr')), findsOneWidget);
+    expect(find.byKey(const Key('tv-party-qr')), findsNothing);
+    await scores();
+    expect(find.byKey(const Key('tv-party-qr')), findsOneWidget, reason: 'back with the next page');
+    await finish(tester);
+    await tester.runAsync(() => setTvQrSmall(false));
   });
 
   testWidgets('the select page of the TV\'s party shows where the menu is, and the code to join', (tester) async {
@@ -280,8 +338,12 @@ void main() {
   testWidgets('a TV with songs opens straight into its party', (tester) async {
     await open(tester, auto: true);
     await settle(tester, rounds: 10);
+    for (var i = 0; i < 40 && (tv.display.party == null || find.byKey(const Key('tv-boot')).evaluate().isNotEmpty); i++) {
+      await settle(tester, rounds: 1);
+    }
     expect(TvParty.current.value, isNotNull);
     expect(tv.display.party?['kind'], 'idle');
+    expect(find.byKey(const Key('tv-boot')), findsNothing, reason: 'the loading screen goes once the songs and the sounds are ready');
     await finish(tester);
   });
 
@@ -333,6 +395,20 @@ void main() {
   test('a song is found by its number too', () {
     KaraokeShelf.custom = const [];
     expect(tvFindSongs(''), isEmpty);
+  });
+
+  test('with Reyna numbers on, a number is a Reyna number in Find a song (as on the keypad); off, it is ours', () {
+    PackSong p(int n, String t) => PackSong(number: n, title: t, artist: 'A', offset: 0, packed: 0, size: 0);
+    SongPack.current = SongPack.forTest([p(2835, 'Early in the Morning'), p(25686, 'Smooth Criminal')]);
+    KaraokeShelf.custom = const [];
+    MachineNumbers.current = MachineNumbers('Reyna', {2835: 25686, 9140: 2835});
+    addTearDown(() {
+      SongPack.current = null;
+      MachineNumbers.current = null;
+    });
+    expect(tvFindSongs('2835', machine: true).first.title, 'Smooth Criminal');
+    expect(tvFindSongs('9140', machine: true).first.title, 'Early in the Morning');
+    expect(tvFindSongs('2835').first.title, 'Early in the Morning');
   });
 }
 

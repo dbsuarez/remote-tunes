@@ -22,6 +22,7 @@ class TvTo {
   static const castStop = 'castStop';
   static const castNext = 'castNext'; // path, port, key | url: the song that follows, to be got ready
   static const castLyrics = 'castLyrics'; // lines: [[ms, text], ...] of the song that is playing
+  static const level = 'level'; // ch: [channels], v (0-100): how loud those instruments (the guide melody) play, changed live
   static const info = 'info'; // key (semitones): what the phone has set, for the TV to show
   static const skin = 'skin'; // bg, surface, surfaceHigh, outline, primary, secondary, radius: the colours the owner chose
   static const castQueue = 'castQueue'; // name, items: [{id, t, a, art}]: what follows the song that is playing
@@ -58,6 +59,7 @@ class TvFrom {
   static const bye = 'bye'; // the TV ends it on purpose: do not come back
   static const denied = 'denied'; // why
   static const loaded = 'loaded';
+  static const loading = 'loading'; // the sounds are still being got ready for the song sent (a big soundfont takes a slow TV a while): wait on
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
   static const yt = 'yt'; // id, on, at (seconds), over, problem, code | id, stopped (Stop on the remote): how a party's video goes

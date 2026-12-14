@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +80,58 @@ void main() {
     await expectLater(phone(pin: '1234'), throwsA(isA<KaraokeException>().having((e) => e.message, 'why', contains('Wait'))));
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     expect((await phone(pin: '1234')).tv, 'Living room');
+  });
+
+  test('the sounds are got ready ahead (the party starts it); a song that comes meanwhile waits for them, and the TV says so', () async {
+    final hold = tvEngine.holdPrepare = Completer<void>();
+    final ready = server.readySounds();
+    await until(() => server.display.loadingSounds);
+    final p = await phone(pin: '1234');
+    final loading = p.load(song().bytes);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(tvEngine.loaded, isNull, reason: 'the song waits for the sounds');
+    expect(tvEngine.calls.where((c) => c.startsWith('prepare')).length, 1, reason: 'they are not loaded twice at once');
+    hold.complete();
+    await ready;
+    await loading;
+    expect(tvEngine.loaded, isNotNull);
+    expect(server.display.loadingSounds, isFalse);
+  });
+
+  test('a song waits as long as the TV says it is still getting the sounds ready (35 s on a Mi Box), not 30 s', () async {
+    server.stillLoadingEvery = const Duration(milliseconds: 100);
+    final hold = tvEngine.holdPrepare = Completer<void>();
+    final p = await phone(pin: '1234');
+    p.answerWait = const Duration(milliseconds: 300);
+    final loading = p.load(song().bytes);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    hold.complete();
+    await loading;
+    expect(tvEngine.loaded, isNotNull);
+  });
+
+  test('a TV that says nothing is still given up on', () async {
+    tvEngine.holdPrepare = Completer<void>();
+    server.stillLoadingEvery = const Duration(hours: 1);
+    final p = await phone(pin: '1234');
+    p.answerWait = const Duration(milliseconds: 300);
+    await expectLater(p.load(song().bytes), throwsA(isA<KaraokeException>()));
+  });
+
+  test('the melody level goes to the TV by itself, not the song again (no gap in the music)', () async {
+    final p = await phone(pin: '1234');
+    await p.prepare(SoundfontChoice.bundled);
+    await p.load(song().bytes);
+    tvEngine.calls.clear();
+    await p.setChannelLevel({1, 4}, 25);
+    await until(() => tvEngine.levels.isNotEmpty);
+    expect(tvEngine.levels, {1: 25, 4: 25});
+    expect(tvEngine.calls, isNot(contains('load')));
+  });
+
+  test('sounds that are ready at once show nothing', () async {
+    await server.readySounds();
+    expect(server.display.loadingSounds, isFalse);
   });
 
   test('the song is sent, played and moved on the TV; the phone reads where the TV is', () async {

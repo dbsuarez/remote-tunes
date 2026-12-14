@@ -449,7 +449,7 @@ const partyHostPage = r'''<!DOCTYPE html>
     if (!l.songs.length) box.appendChild(el('p', 'sub', 'No songs in it yet. Add some below.'));
     l.songs.forEach(function (s, i) {
       var row = el('div', 'row'), t = el('div', 't');
-      if (s.number) row.appendChild(el('span', 'num', pad(s.number)));
+      if (s.number) row.appendChild(el('span', 'num', s.shown || pad(s.number)));
       t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist || ''));
       row.appendChild(t);
       var up = el('button', 'ghost', '↑'), down = el('button', 'ghost', '↓'), x = el('button', 'danger', '✕');
@@ -484,7 +484,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       (j.songs || []).forEach(function (s) {
         var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Add');
         t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
-        row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
+        row.appendChild(el('span', 'num', s.shown || pad(s.number))); row.appendChild(t); row.appendChild(b);
         b.onclick = function () { act('hlistadd', { id: editing.id, number: s.number }).then(function (r) { if (!r.error) { b.textContent = 'Added'; b.disabled = true; } }); };
         box.appendChild(row);
       });
@@ -524,7 +524,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       (j.songs || []).forEach(function (s) {
         var row = el('div', 'row'), t = el('div', 't'), b = el('button', '', 'Add');
         t.appendChild(el('b', '', s.title)); t.appendChild(el('span', '', s.artist));
-        row.appendChild(el('span', 'num', pad(s.number))); row.appendChild(t); row.appendChild(b);
+        row.appendChild(el('span', 'num', s.shown || pad(s.number))); row.appendChild(t); row.appendChild(b);
         b.onclick = function () { act('hadd', { number: s.number }); b.textContent = 'Added'; b.disabled = true; };
         box.appendChild(row);
       });

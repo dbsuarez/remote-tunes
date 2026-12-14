@@ -66,8 +66,8 @@ void main() {
     expect(j['join'], isNull);
 
     server.overview = () => [
-          (kind: IdleKind.most, page: const IdlePage(heading: 'MOST SUNG', rows: [(n: 21, title: 'Waterloo', sub: 'ABBA', end: '×3')])),
-          (kind: IdleKind.top, page: const IdlePage(heading: 'TOP SCORES', ranked: true, rows: [(n: 1, title: 'Ben', sub: 'Waterloo', end: '98')])),
+          (kind: IdleKind.most, page: const IdlePage(heading: 'MOST SUNG', rows: [(n: 21, shown: null, title: 'Waterloo', sub: 'ABBA', end: '×3')])),
+          (kind: IdleKind.top, page: const IdlePage(heading: 'TOP SCORES', ranked: true, rows: [(n: 1, shown: null, title: 'Ben', sub: 'Waterloo', end: '98')])),
           (kind: IdleKind.recent, page: const IdlePage(heading: 'RECENTLY PLAYED')),
         ];
     j = (await call('overview?token=$token')).$2;

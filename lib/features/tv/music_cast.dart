@@ -91,7 +91,7 @@ class MusicCast extends ChangeNotifier implements CastControl {
   Future<void> _begin(TvLink link, ScaffoldMessengerState? messenger) async {
     final server = CastFileServer(library);
     // The TV's Karaoke tab takes the owner's setting for another machine's numbers (Reyna), the same one the party uses.
-    final machine = (await SharedPreferences.getInstance()).getBool('party_machineNumbers') ?? false;
+    final machine = (await SharedPreferences.getInstance()).getBool('party_machineNumbers') ?? true;
     late final TvCastController cast;
     cast = TvCastController(
       engine: engine,

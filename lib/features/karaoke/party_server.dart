@@ -585,7 +585,7 @@ class PartyServer {
               'name': open.name,
               'songs': [
                 for (final p in open.songs)
-                  if (_songOf(p) case final song?) {'number': song.number, 'title': song.title, 'artist': song.artist} else {'number': 0, 'title': p.split(RegExp(r'[\\/]')).last, 'artist': ''},
+                  if (_songOf(p) case final song?) {'number': song.number, if (_shown(song.number) case final shown?) 'shown': shown, 'title': song.title, 'artist': song.artist} else {'number': 0, 'title': p.split(RegExp(r'[\\/]')).last, 'artist': ''},
               ],
             };
           }
@@ -835,7 +835,13 @@ class PartyServer {
   }
 
   Response _songs(String words) {
-    final found = search(words, 40);
+    // A number, while the keypads take another machine's: it is theirs (Reyna 2835 is Smooth Criminal), not ours (our 2835 is
+    // another song), as on the keypad.
+    final w = words.trim();
+    final m = MachineNumbers.current;
+    final found = (rules?.machineNumbers ?? false) && m != null && RegExp(r'^\d+$').hasMatch(w)
+        ? [for (final n in m.oursStartingWith(w)) if (byNumber(n) case final s?) s].take(40).toList()
+        : search(words, 40);
     return _json({
       'songs': [for (final s in found) _songJson(s)],
     });

@@ -24,9 +24,24 @@ class FakeKaraokeEngine implements KaraokeEngine {
   Uint8List? loaded;
   String? failWith;
 
+  /// How loud each channel's melody level is now (0 to 100; a channel not in it is at full).
+  final levels = <int, int>{};
+
+  @override
+  Future<void> setChannelLevel(Set<int> channels, int level) async {
+    calls.add('level ${(channels.toList()..sort()).join(',')} $level');
+    levels
+      ..clear()
+      ..addAll({for (final c in channels) c: level});
+  }
+
+  /// Set: getting the sounds ready waits for it (a big soundfont on a slow TV).
+  Completer<void>? holdPrepare;
+
   @override
   Future<void> prepare(SoundfontChoice choice) async {
     calls.add('prepare ${choice.kind.name}');
+    if (holdPrepare case final hold?) await hold.future;
     if (failWith != null) throw KaraokeException(failWith!);
   }
 

@@ -229,7 +229,11 @@ class SongPack {
     if (s != null) _rename(s);
   }
 
+  /// Goes up each time a song's names change (so a list made from [songs] is made again).
+  int changes = 0;
+
   void _rename(PackSong s) {
+    changes++;
     _byNumber[s.number] = s;
     final i = songs.indexWhere((x) => x.number == s.number);
     if (i >= 0) songs[i] = s;

@@ -34,7 +34,7 @@ import 'package:remote_tunes/features/youtube/youtube_player.dart';
 import '../youtube_test.dart' show FakeYtPlayer;
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 import 'midi_file_test.dart' show smf;
-import 'melody_test.dart' as mel show song, soundingNotes, loudest;
+import 'melody_test.dart' as mel show song;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_lock.dart';
@@ -231,18 +231,18 @@ void main() {
     await open(tester);
     await settle(tester, rounds: 20);
     expect(rules.singerNow, 'Ana');
-    expect(mel.soundingNotes(engine.loaded!)[3], isNull, reason: 'the melody is silent');
-    expect(mel.soundingNotes(engine.loaded!)[0], isNotNull, reason: 'the band plays');
+    expect(engine.levels[3], 0, reason: 'the melody is silent');
+    expect(engine.levels.containsKey(0), isFalse, reason: 'the band plays');
     expect(server.hostControl!.melody!(), 0);
     await openKeypad(tester);
     expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, '0%');
     await tester.tap(find.byKey(const Key('pk-melody')));
     await settle(tester, rounds: 4);
-    expect(mel.loudest(engine.loaded!)[3], 23);
+    expect(engine.levels[3], 25);
     expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, '25%');
     await server.hostControl!.setMelody!(0);
     await settle(tester, rounds: 4);
-    expect(mel.soundingNotes(engine.loaded!)[3], isNull, reason: "from the host's page");
+    expect(engine.levels[3], 0, reason: "from the host's page");
     await finish(tester);
   });
 
@@ -252,7 +252,7 @@ void main() {
     res.reserve(songs[2].path, by: 'Ana');
     await open(tester);
     await settle(tester, rounds: 20);
-    expect(mel.soundingNotes(engine.loaded!)[3], isNull);
+    expect(engine.levels[3], 0);
     await openKeypad(tester);
     await tester.tap(find.byKey(const Key('pk-stop')));
     await settle(tester, rounds: 6);
@@ -503,6 +503,25 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a song that cannot start (the TV gave up waiting for its sounds) does not leave the count on the screen', (tester) async {
+    rules.countdown = true;
+    engine.failWith = 'The TV did not answer.';
+    await open(tester);
+    res.reserve(songs[2].path, by: 'Ana');
+    res.reserve(songs[1].path, by: 'Ben');
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester, rounds: 2);
+    }
+    expect(engine.playing, isFalse);
+    expect(find.byKey(const Key('party-countdown')), findsNothing);
+    expect(nowPlaying.last, isNull, reason: 'nothing is being sung');
+    expect(engine.calls.where((c) => c.startsWith('prepare')).length, 1, reason: 'the next one is not tried (it would fail the same way)');
+    expect(res.items, [songs[2].path, songs[1].path], reason: "Ana's song is back on top, Ben's still waits");
+    expect(res.singerOf(songs[2].path), 'Ana');
+    await finish(tester);
+  });
+
   testWidgets('a song started on the score card while the card is still going away is sung, not lost behind Select a Song', (tester) async {
     await open(tester, afterScore: const Duration(minutes: 5));
     await openKeypad(tester);
@@ -748,6 +767,26 @@ void main() {
     expect(find.byKey(const Key('party-confetti')), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     expect(find.byKey(const Key('party-confetti')), findsNothing, reason: 'the confetti is over');
+    await finish(tester);
+  });
+
+  testWidgets('with Reyna numbers on, the idle page shows the Reyna number, and only songs that have one', (tester) async {
+    MachineNumbers.current = MachineNumbers.parse('name,Reyna\n1611,${songs[1].number}\n');
+    addTearDown(() => MachineNumbers.current = null);
+    rules
+      ..machineNumbers = true
+      ..suggestAfter = 15;
+    await open(tester);
+    await tester.pump(const Duration(seconds: 17));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(const Key('party-suggest-heading'))).data, 'TRY ONE OF THESE');
+    final row = find.byKey(Key('party-suggest-${songs[1].number}'));
+    expect(row, findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text('1611')), findsOneWidget);
+    for (final s in songs) {
+      if (s != songs[1]) expect(find.byKey(Key('party-suggest-${s.number}')), findsNothing, reason: 'no Reyna number: nothing to type');
+    }
     await finish(tester);
   });
 
@@ -1177,6 +1216,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pk-play')));
     await settle(tester, rounds: 3);
     expect(rules.singerNow, 'Host');
+    debugPrint('NOW $nowPlaying CALLS ${engine.calls} ITEMS ${res.items}');
     expect(res.items, [songs[2].path], reason: 'the next one still waits');
     await finish(tester);
     await tester.pump(const Duration(seconds: 4));

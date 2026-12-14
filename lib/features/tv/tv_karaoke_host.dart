@@ -57,10 +57,23 @@ class TvKaraokeHost {
   PartySong? get now => _now;
   List<PartySong> get waiting => List.unmodifiable(_waiting);
 
+  /// The songs by title: sorted again only when the songs change (each name lowered once; 60,000 songs took seconds).
+  List<PartySong> _byTitle() {
+    final from = songs();
+    final kept = _sorted;
+    if (kept != null && identical(kept.$1, from)) return kept.$2;
+    final keyed = [for (final s in from) (s.title.toLowerCase(), s)]..sort((a, b) => a.$1.compareTo(b.$1));
+    final sorted = List<PartySong>.unmodifiable([for (final k in keyed) k.$2]);
+    _sorted = (from, sorted);
+    return sorted;
+  }
+
+  (List<PartySong>, List<PartySong>)? _sorted;
+
   /// Songs matching [q]: a number (the songs whose number starts so; with Reyna on, whose Reyna number does) or words (all of them in
   /// the title or the artist).
   List<PartySong> find(String q) {
-    final all = [...songs()]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    final all = _byTitle();
     final text = q.trim().toLowerCase();
     if (text.isEmpty) return all;
     if (RegExp(r'^\d+$').hasMatch(text)) {

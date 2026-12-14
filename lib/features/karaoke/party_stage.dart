@@ -566,9 +566,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// The idle page of [kind] as it is now (null: it has nothing to show).
   IdlePage? _idlePage(IdleKind kind) {
     const most = IdlePage.most;
-    IdleRow songRow(PartySong s, [String end = '']) => (n: s.number, title: s.title, sub: s.artist, end: end);
+    IdleRow songRow(PartySong s, [String end = '']) => (n: s.number, shown: _rules.machineNumbers ? _num(s.number) : null, title: s.title, sub: s.artist, end: end);
     IdlePage? of(List<IdleRow> rows, {bool ranked = false}) => rows.isEmpty ? null : IdlePage(heading: kind.heading, rows: rows, ranked: ranked);
-    List<IdleRow> placed(List<(String, String, String)> rows) => [for (var i = 0; i < rows.length; i++) (n: i + 1, title: rows[i].$1, sub: rows[i].$2, end: rows[i].$3)];
+    List<IdleRow> placed(List<(String, String, String)> rows) => [for (var i = 0; i < rows.length; i++) (n: i + 1, shown: null, title: rows[i].$1, sub: rows[i].$2, end: rows[i].$3)];
     switch (kind) {
       case IdleKind.recent:
         return of([
@@ -590,7 +590,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             if (_byPath[song.path] case final s?) songRow(s, '×$times'),
         ].take(most).toList());
       case IdleKind.tryThese:
-        return of([for (final s in ([...widget.songs]..shuffle(_random)).take(most)) songRow(s)]);
+        // With Reyna numbers on, only songs that have one: a guest can type what is shown.
+        final m = _rules.machineNumbers ? MachineNumbers.current : null;
+        final pool = m == null ? widget.songs : [for (final s in widget.songs) if (m.theirsOf(s.number).isNotEmpty) s];
+        return of([for (final s in ([...pool]..shuffle(_random)).take(most)) songRow(s)]);
       case IdleKind.join:
         final at = _joinAt;
         return at == null ? null : IdlePage(heading: kind.heading, qr: at);

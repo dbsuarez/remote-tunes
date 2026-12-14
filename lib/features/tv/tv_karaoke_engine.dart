@@ -218,6 +218,8 @@ class TvKaraokeEngine implements KaraokeEngine {
         if (yt == null) return;
         if (m['at'] is num) _yt = {...yt, 'at': m['at'], 'paused': m['on'] == false};
         _videos.add(m);
+      case TvFrom.loading:
+        _stillLoading = DateTime.now();
       case TvFrom.loaded:
         if (_loading case final c?) {
           _state = const KaraokeState();
@@ -246,8 +248,15 @@ class TvKaraokeEngine implements KaraokeEngine {
     if (isLost) throw const KaraokeException('The TV went away.');
   }
 
+  /// How long a song sent is waited for without a word from the TV.
+  Duration answerWait = const Duration(seconds: 30);
+
+  /// When the TV last said it was still getting the sounds ready.
+  DateTime? _stillLoading;
+
   @override
   Future<void> load(Uint8List midi) async {
+    _stillLoading = null;
     if (isLost) throw const KaraokeException('The TV went away.');
     final wait = Completer<void>();
     _loading = wait;
@@ -264,9 +273,12 @@ class TvKaraokeEngine implements KaraokeEngine {
     try {
       while (true) {
         try {
-          await wait.future.timeout(const Duration(seconds: 30));
+          await wait.future.timeout(answerWait);
           return;
         } on TimeoutException {
+          // A TV still getting the sounds ready says so (a big soundfont takes a slow one half a minute or more): it is waited for.
+          final heard = _stillLoading;
+          if (heard != null && DateTime.now().difference(heard) < answerWait) continue;
           // With the line broken it is sent again once the TV is back, or the TV is lost.
           if (!link.isDown) throw const KaraokeException('The TV did not answer.');
         }
@@ -314,6 +326,9 @@ class TvKaraokeEngine implements KaraokeEngine {
 
   @override
   Future<void> setGain(double gain) async => _tell(TvTo.gain, {'v': _gain = gain});
+
+  @override
+  Future<void> setChannelLevel(Set<int> channels, int level) async => _tell(TvTo.level, {'ch': channels.toList()..sort(), 'v': level});
 
   @override
   Future<KaraokeState> state() async => _state;

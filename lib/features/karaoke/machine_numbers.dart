@@ -38,6 +38,16 @@ class MachineNumbers {
   /// Their numbers for our song [ours] (empty: none).
   List<int> theirsOf(int ours) => _theirs[ours] ?? const [];
 
+  /// Our songs whose number of theirs starts with [digits]: the exact one first, then the rest by their number (a search typed
+  /// as a number, while the keypads take theirs).
+  List<int> oursStartingWith(String digits) {
+    final wanted = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    final hits = [for (final e in _ours.entries) if (e.key.toString().startsWith(wanted)) e]
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final seen = <int>{};
+    return [for (final e in hits) if (seen.add(e.value)) e.value];
+  }
+
   /// "Reyna 28419" for our song [ours] (null: it has no number of theirs).
   String? labelOf(int ours) {
     final t = theirsOf(ours);
