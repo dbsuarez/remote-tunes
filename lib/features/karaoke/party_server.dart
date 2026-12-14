@@ -17,6 +17,7 @@ import 'package:qr_flutter/qr_flutter.dart' show QrCode, QrErrorCorrectLevel, Qr
 import '../../core/keep_alive.dart';
 import '../../core/network_addresses.dart';
 import 'direct_connect.dart' show DirectConnect;
+import 'duet.dart' show DuetTurns;
 import 'karaoke_playlist_file.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
@@ -46,7 +47,33 @@ class PartySong {
 
 /// What the host's page can do to the stage (the stage fills it in while it is open).
 class PartyHostControl {
-  const PartyHostControl({required this.togglePlay, required this.stop, required this.playing, this.volume, this.setVolume, this.key, this.changeKey});
+  const PartyHostControl({
+    required this.togglePlay,
+    required this.stop,
+    required this.playing,
+    this.volume,
+    this.setVolume,
+    this.key,
+    this.changeKey,
+    this.tempo,
+    this.changeTempo,
+    this.background,
+    this.setBackground,
+    this.nextVideo,
+  });
+
+  /// The speed of the song being sung, in percent from its own (null: no song whose speed can change).
+  final int? Function()? tempo;
+  final Future<void> Function(int delta)? changeTempo;
+
+  /// What is behind the words ('video', 'colors', 'camera' or 'other'), the video shown (its file name), and the videos there are.
+  final ({String kind, String? video, List<String> videos}) Function()? background;
+
+  /// Puts [kind] behind the words ('video' with the file name [video], 'colors' or 'camera'). Null when done, else what was wrong.
+  final String? Function(String kind, String? video)? setBackground;
+
+  /// Another video of the rotation now. Null when done, else what was wrong.
+  final String? Function()? nextVideo;
 
   /// The songs' volume, 0 to 1 (null: not known here).
   final double Function()? volume;
@@ -597,6 +624,17 @@ class PartyServer {
           'guestBoo': r.guestBoo,
           if (hostControl?.volume?.call() case final v?) 'volume': (v * 100).round(),
           if (hostControl?.key?.call() case final k?) 'key': k,
+          if (hostControl?.tempo?.call() case final t?) 'tempo': t,
+          if (hostControl?.background?.call() case final b?) 'background': {'kind': b.kind, 'video': b.video, 'videos': b.videos},
+          for (final e in _flags.entries) e.key: e.value.get(r),
+          for (final e in _numbers.entries) e.key: e.value.get(r),
+          for (final e in _kinds.entries) e.key: e.value.get(r),
+          'quietFrom': r.quietFrom,
+          'quietTo': r.quietTo,
+          'choices': {
+            for (final e in _numbers.entries) e.key: e.value.choices,
+            for (final e in _kinds.entries) e.key: [for (final c in e.value.choices) [c.$1, c.$2]],
+          },
         },
       'board': [for (final b in r?.leaderboard() ?? const []) {'name': b.name, 'average': b.average, 'best': b.best, 'sung': b.sung}],
       if (playlists case final p?) 'lists': [for (final l in p.lists) if (l.songs.isNotEmpty) {'id': l.id, 'name': l.name, 'count': l.songs.length}],
@@ -605,6 +643,54 @@ class PartyServer {
       'open': ?opened,
     });
   }
+
+  /// The switches of the rules the host's page can change mid-party (beyond the ones with a case of their own in [_hostSet]).
+  static final Map<String, ({bool Function(PartyRules r) get, void Function(PartyRules r, bool v) set})> _flags = {
+    'announce': (get: (r) => r.announce, set: (r, v) => r.announce = v),
+    'announceSpeak': (get: (r) => r.announceSpeak, set: (r, v) => r.announceSpeak = v),
+    'countdown': (get: (r) => r.countdown, set: (r, v) => r.countdown = v),
+    'countToWords': (get: (r) => r.countToWords, set: (r, v) => r.countToWords = v),
+    'countBreaks': (get: (r) => r.countBreaks, set: (r, v) => r.countBreaks = v),
+    'instrumentalTimer': (get: (r) => r.instrumentalTimer, set: (r, v) => r.instrumentalTimer = v),
+    'getReady': (get: (r) => r.getReady, set: (r, v) => r.getReady = v),
+    'breakCard': (get: (r) => r.breakCard, set: (r, v) => r.breakCard = v),
+    'autoScore': (get: (r) => r.autoScore, set: (r, v) => r.autoScore = v),
+    'confettiAlways': (get: (r) => r.confettiAlways, set: (r, v) => r.confettiAlways = v),
+    'topVotedOnly': (get: (r) => r.topVotedOnly, set: (r, v) => r.topVotedOnly = v),
+    'preventDuplicates': (get: (r) => r.preventDuplicates, set: (r, v) => r.preventDuplicates = v),
+    'allowFirst': (get: (r) => r.allowFirst, set: (r, v) => r.allowFirst = v),
+    'shareLists': (get: (r) => r.shareLists, set: (r, v) => r.shareLists = v),
+    'bgvRotate': (get: (r) => r.bgvRotate, set: (r, v) => r.bgvRotate = v),
+    'quietNoSongs': (get: (r) => r.quietNoSongs, set: (r, v) => r.quietNoSongs = v),
+    'tvSounds': (get: (r) => r.tvSounds, set: (r, v) => r.tvSounds = v),
+  };
+
+  /// The numbers, each with the values the phone's settings offer.
+  static final Map<String, ({int Function(PartyRules r) get, void Function(PartyRules r, int v) set, List<int> choices})> _numbers = {
+    'getReadySeconds': (get: (r) => r.getReadySeconds, set: (r, v) => r.getReadySeconds = v, choices: PartyRules.getReadyTimes),
+    'breakSeconds': (get: (r) => r.breakSeconds, set: (r, v) => r.breakSeconds = v, choices: PartyRules.breakTimes),
+    'endAfterWords': (get: (r) => r.endAfterWords, set: (r, v) => r.endAfterWords = v, choices: PartyRules.endTimes),
+    'scoreDelay': (get: (r) => r.scoreDelay, set: (r, v) => r.scoreDelay = v, choices: PartyRules.scoreDelays),
+    'confetti': (get: (r) => r.confetti, set: (r, v) => r.confetti = v, choices: PartyRules.confettiAmounts),
+    'confettiMs': (get: (r) => r.confettiMs, set: (r, v) => r.confettiMs = v, choices: PartyRules.confettiLengths),
+    'cooldown': (get: (r) => r.cooldown, set: (r, v) => r.cooldown = v, choices: [for (var s = 0; s <= 300; s += 15) s]),
+    'quietVolume': (get: (r) => r.quietVolume, set: (r, v) => r.quietVolume = v, choices: PartyRules.quietVolumes),
+    'bgvEvery': (get: (r) => r.bgvEvery, set: (r, v) => r.bgvEvery = v, choices: PartyRules.bgvTimes),
+  };
+
+  /// The choices by name, each with its label.
+  static final Map<String, ({String Function(PartyRules r) get, void Function(PartyRules r, String v) set, List<(String, String)> choices})> _kinds = {
+    'duetTurns': (
+      get: (r) => r.duetTurns.name,
+      set: (r, v) => r.duetTurns = DuetTurns.values.byName(v),
+      choices: [for (final t in DuetTurns.values) (t.name, t.label)],
+    ),
+    'scoreLevel': (
+      get: (r) => r.scoreLevel.name,
+      set: (r, v) => r.scoreLevel = ScoreLevel.values.byName(v),
+      choices: const [('easy', 'Easy'), ('normal', 'Normal'), ('hard', 'Hard')],
+    ),
+  };
 
   /// A setting changed from the host's page, mid-party. Null when done, else what was wrong.
   Future<String?> _hostSet(Object? name, Object? value) async {
@@ -622,6 +708,31 @@ class PartyServer {
         if (value is! int || value == 0 || change == null || hostControl?.key?.call() == null) return 'The key cannot be changed now.';
         await change(value.sign);
         return null;
+      case 'tempo':
+        final change = hostControl?.changeTempo;
+        if (value is! int || value == 0 || change == null || hostControl?.tempo?.call() == null) return 'The speed cannot be changed now.';
+        await change(value.sign);
+        return null;
+      case 'background':
+        final set = hostControl?.setBackground;
+        if (value is! Map || set == null) return 'The background cannot be changed now.';
+        return set('${value['kind'] ?? ''}', value['video'] as String?);
+      case 'nextVideo':
+        final next = hostControl?.nextVideo;
+        if (next == null) return 'The background cannot be changed now.';
+        return next();
+      case 'quietFrom' || 'quietTo':
+        if (value is! int || value < 0 || value >= 24 * 60 || value % 30 != 0) return 'That time cannot be chosen.';
+        name == 'quietFrom' ? r.quietFrom = value : r.quietTo = value;
+      case final String n when _flags.containsKey(n):
+        if (value is! bool) return 'That cannot be chosen.';
+        _flags[n]!.set(r, value);
+      case final String n when _numbers.containsKey(n):
+        if (value is! int || !_numbers[n]!.choices.contains(value)) return 'That cannot be chosen.';
+        _numbers[n]!.set(r, value);
+      case final String n when _kinds.containsKey(n):
+        if (!_kinds[n]!.choices.any((c) => c.$1 == value)) return 'That cannot be chosen.';
+        _kinds[n]!.set(r, value as String);
       case 'limit':
         if (value is! int || !limits.contains(value)) return 'That limit cannot be chosen.';
         r.limit = value;

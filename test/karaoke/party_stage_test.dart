@@ -464,6 +464,37 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a song started on the score card while the card is still going away is sung, not lost behind Select a Song', (tester) async {
+    await open(tester, afterScore: const Duration(minutes: 5));
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 90);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 4);
+    expect(find.byKey(const Key('party-result')), findsOneWidget);
+    // The card goes (STOP), and the old song takes a moment to stop...
+    final gate = engine.stopGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await tester.pump();
+    // ...while a number is typed and played.
+    engine
+      ..done = false
+      ..tick = 0;
+    await type(tester, '145');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester, rounds: 3);
+    gate.complete();
+    engine.stopGate = null;
+    await settle(tester, rounds: 4);
+    expect(engine.playing, isTrue);
+    expect(find.byKey(const Key('party-select')), findsNothing, reason: 'the song being sung is shown');
+    expect(nowPlaying.last, songs[1].path);
+    await finish(tester);
+  });
+
   testWidgets('with Photo collage on, 4 pictures are taken while the song plays and shown together beside the score', (tester) async {
     var shots = 0;
     photographer = PartyPhotographer(

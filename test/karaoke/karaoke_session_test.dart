@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -49,8 +50,12 @@ class FakeKaraokeEngine implements KaraokeEngine {
     if (doneAfterPause) done = true;
   }
 
+  /// While set, a stop waits for it (the real engine takes a moment to stop).
+  Completer<void>? stopGate;
+
   @override
   Future<void> stop() async {
+    if (stopGate case final gate?) await gate.future;
     calls.add('stop');
     playing = false;
     tick = 0;

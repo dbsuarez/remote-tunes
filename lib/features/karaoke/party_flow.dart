@@ -771,8 +771,10 @@ class PartyFlow extends ChangeNotifier {
   }
 
   Future<void> _failed() async {
+    final run = _run;
     rules.cancelSong();
     await _teardown();
+    if (run != _run) return;
     if (!_gone) now.value = null;
     onNow?.call(null);
     if (!_gone) {
@@ -871,11 +873,16 @@ class PartyFlow extends ChangeNotifier {
       await start(waiting);
       return;
     }
+    final run = _run;
     await _teardown();
+    // A song started while the last one was stopping (a number played on the score card) is not forgotten: it is the one sung.
+    if (_gone || run != _run) return;
     _result = null;
     _song = null;
     _lines = const [];
     _tell();
+    // One reserved meanwhile starts, as it would on an empty stage.
+    autoStart();
   }
 
   Future<void> key(int delta) async {

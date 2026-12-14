@@ -491,6 +491,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       },
       key: () => _flow.session?.key,
       changeKey: _flow.key,
+      tempo: () => switch (_flow.session?.tempo) { final t? => ((t - 1) * 100).round(), null => null },
+      changeTempo: _flow.tempo,
+      background: _hostBackground,
+      setBackground: _hostSetBackground,
+      nextVideo: _hostNextVideo,
     );
     unawaited(SharedPreferences.getInstance().then((p) => _savedVolume = p.getDouble(KaraokeSession.volumeKey) ?? _savedVolume, onError: (_) => _savedVolume));
     _flow.holdUnscored = _holdUnscored;
@@ -745,6 +750,52 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _rotateBgv();
     backdrop.save();
     _mirror();
+  }
+
+  /// What is behind the words, for the host's page.
+  ({String kind, String? video, List<String> videos}) _hostBackground() {
+    String name(String p) => p.split(RegExp(r'[\\/]')).last;
+    return (
+      kind: switch (backdrop.kind) {
+        BackdropKind.video => 'video',
+        BackdropKind.aurora => 'colors',
+        BackdropKind.camera => 'camera',
+        _ => 'other',
+      },
+      video: backdrop.kind == BackdropKind.video && backdrop.path != null ? name(backdrop.path!) : null,
+      videos: [for (final p in widget.bgvList()) name(p)],
+    );
+  }
+
+  /// The host's page puts a video (by its file name), the moving colours or the camera behind the words.
+  String? _hostSetBackground(String kind, String? video) {
+    if (!mounted) return 'The stage is closed.';
+    switch (kind) {
+      case 'video':
+        final path = widget.bgvList().where((p) => p.split(RegExp(r'[\\/]')).last == video).firstOrNull;
+        if (path == null) return 'That video is not in RemoteTunes/BGV.';
+        changeBackdrop(backdrop.copyWith(kind: BackdropKind.video, path: path, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0));
+      case 'colors':
+        changeBackdrop(backdrop.copyWith(kind: BackdropKind.aurora));
+      case 'camera':
+        changeBackdrop(backdrop.copyWith(kind: BackdropKind.camera, path: 'front'));
+      default:
+        return 'That background cannot be chosen.';
+    }
+    _mirror();
+    return null;
+  }
+
+  /// Another video of the rotation, from the host's page.
+  String? _hostNextVideo() {
+    if (!mounted) return 'The stage is closed.';
+    if (StageBackdrop.onlyChosen(widget.bgvList()).where((p) => p != backdrop.path).isEmpty) {
+      return widget.bgvList().length > 1 ? 'No other video is in the rotation.' : 'Put videos in RemoteTunes/BGV to change the background.';
+    }
+    _rotateBgv();
+    backdrop.save();
+    _mirror();
+    return null;
   }
 
   Future<void> _pickBgv() async {

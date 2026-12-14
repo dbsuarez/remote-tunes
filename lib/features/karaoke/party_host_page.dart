@@ -76,6 +76,17 @@ const partyHostPage = r'''<!DOCTYPE html>
   .set button.sw::after { content:''; position:absolute; top:4px; left:28px; width:26px; height:26px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.4); transition:left .15s; }
   .set button.sw.off { background:rgba(255,255,255,.12); border:1px solid var(--line); }
   .set button.sw.off::after { left:4px; background:#cdd6dd; }
+  .groups { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:8px 0 10px; padding:4px; border-radius:16px; background:rgba(0,0,0,.3); border:1px solid var(--line); }
+  .groups button { background:transparent; color:var(--dim); box-shadow:none; border-radius:12px; font-weight:700; font-size:13px; min-height:40px; padding:6px 4px; }
+  .groups button.on { background:rgba(255,255,255,.13); color:var(--ink); box-shadow:inset 0 1px 0 rgba(255,255,255,.12); }
+  .set select { max-width:46%; }
+  .set.wide { flex-wrap:wrap; }
+  .set.wide .chips { width:100%; justify-content:flex-start; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .chips button { min-width:0; min-height:38px; padding:6px 12px; background:rgba(255,255,255,.08); color:var(--dim); box-shadow:none; border:1px solid var(--line); }
+  .chips button.on { background:linear-gradient(180deg,#ff7cbc,#e0287f); color:#fff; border-color:transparent; }
+  .vids { max-height:300px; overflow:auto; }
+  .vids .row.on b { color:#ff7cbc; }
   select { padding:10px; border-radius:12px; background:rgba(0,0,0,.35); color:var(--ink); border:1px solid var(--line); font-size:15px; min-height:44px; }
   .rename { display:flex; gap:8px; margin-top:6px; }
   .rename input { flex:1; }
@@ -127,6 +138,7 @@ const partyHostPage = r'''<!DOCTYPE html>
 
   <section id="tSet" hidden>
     <h2>Settings</h2>
+    <div class="groups" id="groups"></div>
     <div class="list" id="settings"></div>
   </section>
 
@@ -245,14 +257,27 @@ const partyHostPage = r'''<!DOCTYPE html>
 
   // The settings worth changing mid-party. Each change goes to the main phone at once (and is kept there).
   function setting(name, value) { act('hset', { name: name, value: value }); }
+  // The settings come in groups, one shown at a time (a long list was too much on a phone).
+  var groups = [['now', 'Now playing'], ['bg', 'Background'], ['flow', 'Party flow'], ['score', 'Scoring'], ['queue', 'Queue & guests'], ['photo', 'Photos & sounds']];
+  var group = localStorage.getItem('host-group') || 'now';
   // Drawn again only when something changed: the page asks every 2 seconds, and a list being picked from would close.
-  var shownSettings = null;
+  var shownSettings = null, lastSettings = null;
+  function clock(m) { var h = Math.floor(m / 60), mm = m % 60; return (h % 12 || 12) + ':' + (mm < 10 ? '0' : '') + mm + (h < 12 ? ' AM' : ' PM'); }
   function drawSettings(st) {
-    var now = JSON.stringify(st || null);
+    var now = JSON.stringify(st || null) + group;
     if (now === shownSettings) return;
-    shownSettings = now;
+    shownSettings = now; lastSettings = st;
+    var tabs = $('groups'); tabs.textContent = '';
+    tabs.hidden = !st;
+    groups.forEach(function (g) {
+      var b = el('button', g[0] === group ? 'on' : '', g[1]);
+      b.id = 'group-' + g[0];
+      b.onclick = function () { group = g[0]; localStorage.setItem('host-group', group); drawSettings(lastSettings); };
+      tabs.appendChild(b);
+    });
     var box = $('settings'); box.textContent = '';
     if (!st) { box.appendChild(el('p', 'sub', 'The settings are on the main phone only.')); return; }
+    var choices = st.choices || {};
     function row(label, help) {
       var r = el('div', 'set'), t = el('div', 't');
       t.appendChild(el('b', '', label)); if (help) t.appendChild(el('span', '', help));
@@ -265,33 +290,127 @@ const partyHostPage = r'''<!DOCTYPE html>
       minus.onclick = function () { setting(name, down); }; plus.onclick = function () { setting(name, up); };
       r.appendChild(minus); r.appendChild(el('span', 'val', shown)); r.appendChild(plus);
     }
-    if ('volume' in st) stepper('Volume', 'How loud the songs play.', st.volume + '%', 'volume', Math.max(0, st.volume - 10), Math.min(100, st.volume + 10));
-    if ('key' in st) stepper('Key of this song', 'Lower or higher for the one singing now.', (st.key > 0 ? '+' : '') + st.key, 'key', -1, 1);
     function toggle(name, label, help) {
+      if (!(name in st)) return;
       var r = row(label, help), b = el('button', 'sw' + (st[name] ? '' : ' off'), st[name] ? 'On' : 'Off');
       b.id = 'set-' + name; b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', !!st[name]); b.setAttribute('aria-label', label);
       b.onclick = function () { setting(name, !st[name]); };
       r.appendChild(b);
     }
-    var lim = row('Songs per person', 'How many songs one singer can have waiting.'), pick = el('select');
-    pick.id = 'set-limit';
-    [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].forEach(function (n) {
-      var o = el('option', '', n < 0 ? 'No limit' : String(n)); o.value = String(n); if (n === st.limit) o.selected = true; pick.appendChild(o);
-    });
-    pick.onchange = function () { setting('limit', parseInt(pick.value, 10)); };
-    lim.appendChild(pick);
-    toggle('fair', 'Fair queue', 'Everyone gets a turn before anyone sings twice. Off: first come, first served.');
-    toggle('locked', 'Lock the room', 'No new guests can join. Those already here can go on.');
-    toggle('scoring', 'Score the songs', 'Guests who are not singing give a score.');
-    toggle('quiet', 'Quiet hours', 'Softer songs from ' + st.quietTimes + '.');
-    toggle('youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube.');
-    toggle('photos', 'Photo collage', 'The main phone takes 4 pictures of the singer during each song and shows them together at the end.');
-    if (st.photos) toggle('keepPhotos', 'Keep the photos', 'Saved in RemoteTunes/Party photos on the main phone, a folder for each party. Off: guests can still get them during the party.');
-    if (st.photos) toggle('guestOldPhotos', 'Guests see earlier parties\' photos', 'Off: only this party\'s.');
-    toggle('guestSounds', 'Guest sounds', 'Guests can cheer or applaud from their page while someone sings.');
-    if (st.guestSounds) toggle('guestBoo', 'Boo too', 'Adds a Boo button for the guests.');
-    toggle('guestsRemove', 'Guests can remove their songs', '');
-    toggle('guestsStop', 'Guests can stop their own turn', '');
+    // A list to pick from: [value, shown] pairs.
+    function select(name, label, help, options) {
+      var r = row(label, help), pick = el('select');
+      pick.id = 'set-' + name; pick.setAttribute('aria-label', label);
+      options.forEach(function (o) {
+        var opt = el('option', '', o[1]); opt.value = String(o[0]); if (o[0] === st[name]) opt.selected = true; pick.appendChild(opt);
+      });
+      pick.onchange = function () { setting(name, typeof options[0][0] === 'number' ? parseInt(pick.value, 10) : pick.value); };
+      r.appendChild(pick);
+    }
+    function numbers(name, label, help, show) {
+      if (!choices[name]) return;
+      select(name, label, help, choices[name].map(function (n) { return [n, show(n)]; }));
+    }
+    function chips(name, label, help) {
+      if (!choices[name]) return;
+      var r = row(label, help), box2 = el('div', 'chips');
+      r.className = 'set wide';
+      choices[name].forEach(function (c) {
+        var b = el('button', c[0] === st[name] ? 'on' : '', c[1]);
+        b.id = 'set-' + name + '-' + c[0];
+        b.onclick = function () { setting(name, c[0]); };
+        box2.appendChild(b);
+      });
+      r.appendChild(box2);
+    }
+    if (group === 'now') {
+      if ('volume' in st) stepper('Volume', 'How loud the songs play.', st.volume + '%', 'volume', Math.max(0, st.volume - 10), Math.min(100, st.volume + 10));
+      if ('key' in st) stepper('Key of this song', 'Lower or higher for the one singing now.', (st.key > 0 ? '+' : '') + st.key, 'key', -1, 1);
+      if ('tempo' in st) stepper('Speed of this song', 'Slower or faster for the one singing now.', (st.tempo > 0 ? '+' : '') + st.tempo + '%', 'tempo', -1, 1);
+      if (!('key' in st) && !('tempo' in st)) box.appendChild(el('p', 'sub', 'The key and the speed can be changed while a karaoke song plays.'));
+    } else if (group === 'bg') {
+      var bg = st.background;
+      if (!bg) { box.appendChild(el('p', 'sub', 'The background is chosen on the main phone.')); return; }
+      var r = row('Behind the words', bg.kind === 'other' ? 'A picture chosen on the main phone.' : ''), c = el('div', 'chips');
+      r.className = 'set wide';
+      [['video', 'Video'], ['colors', 'Colours'], ['camera', 'Camera']].forEach(function (k) {
+        var b = el('button', bg.kind === k[0] ? 'on' : '', k[1]);
+        b.id = 'set-bg-' + k[0];
+        b.onclick = function () {
+          if (k[0] === 'video') {
+            if (!bg.videos.length) return say('Put videos in RemoteTunes/BGV on the main phone.');
+            setting('background', { kind: 'video', video: bg.video || bg.videos[0] });
+          } else setting('background', { kind: k[0] });
+        };
+        c.appendChild(b);
+      });
+      r.appendChild(c);
+      var nx = row('Another video', bg.video ? 'Now: ' + bg.video.replace(/\.[^.]+$/, '') : 'One from the rotation, now.'), nb = el('button', 'ghost', 'Next');
+      nb.id = 'set-bg-next'; nb.onclick = function () { setting('nextVideo', true); };
+      nx.appendChild(nb);
+      toggle('bgvRotate', 'Rotate the BGV', 'The videos in RemoteTunes/BGV take turns behind the words.');
+      if (st.bgvRotate) numbers('bgvEvery', 'Change', 'How long a video stays.', function (n) { return n === 0 ? 'Each song' : n < 60 ? n + ' s' : n / 60 + ' min'; });
+      if (bg.videos.length) {
+        box.appendChild(el('h3', 'sub', 'Videos in RemoteTunes/BGV'));
+        var list = el('div', 'vids');
+        bg.videos.forEach(function (v, i) {
+          var vr = el('div', 'row' + (v === bg.video ? ' on' : '')), t = el('div', 't'), b = el('button', 'ghost', v === bg.video ? 'Showing' : 'Show');
+          t.appendChild(el('b', '', v.replace(/\.[^.]+$/, '')));
+          b.id = 'bgv-' + i; b.disabled = v === bg.video;
+          b.onclick = function () { setting('background', { kind: 'video', video: v }); };
+          vr.appendChild(t); vr.appendChild(b); list.appendChild(vr);
+        });
+        box.appendChild(list);
+      }
+    } else if (group === 'flow') {
+      toggle('announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".');
+      if (st.announce) toggle('announceSpeak', 'Say it aloud', 'A voice reads the announcement.');
+      toggle('tvSounds', 'Voice and sounds on the TV', 'With a TV, the announcement, the spoken numbers and the score sounds come from it. Off: from the main phone.');
+      toggle('countdown', 'Countdown 3-2-1', 'So the singer knows when to start.');
+      if (st.countdown) toggle('countToWords', 'Count to the first word', 'The 3-2-1 ends when the singing starts. Off: it comes before the music starts.');
+      if (st.countdown) toggle('countBreaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after a long stretch of music.');
+      toggle('instrumentalTimer', 'Instrumental timer', 'While only music plays, a ring in the corner counts down the seconds until the words.');
+      toggle('getReady', 'Call the next singer', 'Near the end of a song the next singer is told to get ready.');
+      if (st.getReady) numbers('getReadySeconds', 'Call them', 'This long before the song ends.', function (n) { return n + ' s before'; });
+      toggle('breakCard', 'The song again in a long break', 'The song\'s name, the singer and who is next show again until the words come back.');
+      if (st.instrumentalTimer || st.breakCard || (st.countdown && st.countBreaks)) numbers('breakSeconds', 'A long break is', 'This long without words, or more.', function (n) { return n + ' s'; });
+      chips('duetTurns', 'Duet turns', 'How the two singers share the words.');
+    } else if (group === 'score') {
+      toggle('scoring', 'Score the songs', 'Guests who are not singing give a score from 0 to 100.');
+      toggle('autoScore', 'Auto score when no one votes', 'Otherwise no score is shown.');
+      if (st.autoScore) chips('scoreLevel', 'How generous the auto score is', 'Easy 85 to 99, Normal 80 to 99, Hard 60 to 89.');
+      numbers('endAfterWords', 'Music after the last words', 'How long the music plays on before it fades out.', function (n) { return n === 0 ? 'To the end' : n + ' s'; });
+      numbers('scoreDelay', 'Score shows after', 'How long after the song ends the score card comes.', function (n) { return n === 0 ? 'At once' : n + ' s'; });
+      numbers('confetti', 'Confetti', 'How much falls after a score of 70 and up.', function (n) { return ({ 0: 'Off', 30: 'A little', 70: 'Usual', 150: 'Lots' })[n] || 'A storm'; });
+      if (st.confetti) numbers('confettiMs', 'Confetti for', 'How long it keeps falling.', function (n) { return (n / 1000) + ' s'; });
+      if (st.confetti) toggle('confettiAlways', 'Confetti for every score', 'Not only for 70 and up: everyone gets some.');
+      toggle('topVotedOnly', 'Top scores: from guests only', 'Off: scores the app makes up count too.');
+    } else if (group === 'queue') {
+      select('limit', 'Songs per person', 'How many songs one singer can have waiting.', [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return [n, n < 0 ? 'No limit' : String(n)]; }));
+      toggle('fair', 'Fair queue', 'Everyone gets a turn before anyone sings twice. Off: first come, first served.');
+      numbers('cooldown', 'Cooldown', 'Seconds to wait after singing before reserving again.', function (n) { return n === 0 ? 'None' : n + ' s'; });
+      toggle('preventDuplicates', 'Prevent duplicates', 'A singer cannot reserve the same song twice.');
+      toggle('allowFirst', 'Allow FIRST', 'The host can put a song at the front of the queue.');
+      toggle('shareLists', 'Guests can share lists', 'With each other, or with you: you are asked before one becomes a playlist.');
+      toggle('locked', 'Lock the room', 'No new guests can join. Those already here can go on.');
+      toggle('youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube.');
+      toggle('guestsRemove', 'Guests can remove their songs', '');
+      toggle('guestsStop', 'Guests can stop their own turn', '');
+      toggle('quiet', 'Quiet hours', 'Softer songs from ' + st.quietTimes + '.');
+      if (st.quiet) {
+        var times = []; for (var m = 0; m < 1440; m += 30) times.push([m, clock(m)]);
+        select('quietFrom', 'Quiet from', '', times);
+        select('quietTo', 'Quiet until', '', times);
+        numbers('quietVolume', 'Volume in quiet hours', 'Of the usual volume.', function (n) { return n + '%'; });
+        toggle('quietNoSongs', 'No new songs from guests', 'The songs waiting are still sung, and the host can still add songs.');
+      }
+    } else {
+      toggle('photos', 'Photo collage', 'The main phone takes 4 pictures of the singer during each song and shows them together at the end.');
+      if (st.photos) toggle('keepPhotos', 'Keep the photos', 'Saved in RemoteTunes/Party photos on the main phone, a folder for each party. Off: guests can still get them during the party.');
+      if (st.photos) toggle('guestOldPhotos', 'Guests see earlier parties\' photos', 'Off: only this party\'s.');
+      toggle('guestSounds', 'Guest sounds', 'Guests can cheer or applaud from their page while someone sings.');
+      if (st.guestSounds) toggle('guestBoo', 'Boo too', 'Adds a Boo button for the guests.');
+    }
   }
 
   // Changing a playlist: its name, its songs (up, down, out, more), a copy under a new name, a file, or gone.

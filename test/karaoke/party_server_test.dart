@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlist_file.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
+import 'package:remote_tunes/features/karaoke/duet.dart' show DuetTurns;
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/party_songbook.dart';
@@ -602,6 +603,90 @@ void main() {
       await set('key', 1);
       await set('key', -3);
       expect(moved, [1, -1], reason: 'one half step at a time');
+    });
+
+    test("the host's page changes the party's flow, scoring and queue rules, only to the phone's choices", () async {
+      SharedPreferences.setMockInitialValues({});
+      final k = ruled.hostKey;
+      Future<int> set(String name, Object? value) async => (await callRuled('hset?k=$k', body: {'name': name, 'value': value})).$1;
+      Future<Map> settings() async => (await callRuled('hstate?k=$k')).$2['settings'] as Map;
+      var st = await settings();
+      expect(st['choices']['cooldown'], [for (var s = 0; s <= 300; s += 15) s]);
+      expect(st['choices']['duetTurns'], [for (final t in DuetTurns.values) [t.name, t.label]]);
+      expect(st['choices']['scoreLevel'].map((c) => c[0]), ['easy', 'normal', 'hard']);
+
+      for (final name in ['announce', 'announceSpeak', 'countdown', 'countToWords', 'countBreaks', 'instrumentalTimer', 'getReady', 'breakCard', 'autoScore', 'confettiAlways', 'topVotedOnly', 'preventDuplicates', 'allowFirst', 'shareLists', 'bgvRotate', 'quietNoSongs', 'tvSounds']) {
+        final before = st[name] as bool;
+        expect(await set(name, !before), 200, reason: name);
+        expect((await settings())[name], !before, reason: name);
+        expect(await set(name, 1), 400, reason: name);
+      }
+      expect(await set('cooldown', 45), 200);
+      expect(rules.cooldown, 45);
+      expect(await set('cooldown', 44), 400, reason: 'not one of the choices');
+      expect(await set('getReadySeconds', 30), 200);
+      expect(rules.getReadySeconds, 30);
+      expect(await set('confettiMs', 6000), 200);
+      expect(rules.confettiMs, 6000);
+      expect(await set('bgvEvery', 7), 400);
+      expect(await set('duetTurns', 'line'), 200);
+      expect(rules.duetTurns, DuetTurns.line);
+      expect(await set('duetTurns', 'word'), 400);
+      expect(await set('scoreLevel', 'hard'), 200);
+      expect(rules.scoreLevel, ScoreLevel.hard);
+      expect(await set('quietFrom', 21 * 60 + 30), 200);
+      expect(rules.quietFrom, 21 * 60 + 30);
+      expect(await set('quietTo', 25), 400, reason: 'on the half hour only');
+      expect(await set('quietTo', 24 * 60), 400);
+      // Kept for the next party, like the phone's own settings.
+      expect((await SharedPreferences.getInstance()).getInt('party_cooldown'), 45);
+    });
+
+    test("the host's page changes the speed and the background through the stage", () async {
+      final k = ruled.hostKey;
+      Future<(int, Map<String, dynamic>)> set(String name, Object? value) => callRuled('hset?k=$k', body: {'name': name, 'value': value});
+      int? tempo;
+      final sped = <int>[];
+      var bg = (kind: 'colors', video: null as String?, videos: ['Beach.mp4', 'City.mp4']);
+      final asked = <String>[];
+      var nexts = 0;
+      ruled.hostControl = PartyHostControl(
+        togglePlay: () async {},
+        stop: () async {},
+        playing: () => true,
+        tempo: () => tempo,
+        changeTempo: (d) async => sped.add(d),
+        background: () => bg,
+        setBackground: (kind, video) {
+          asked.add('$kind ${video ?? ''}'.trim());
+          if (kind == 'video' && !bg.videos.contains(video)) return 'That video is not in RemoteTunes/BGV.';
+          bg = (kind: kind, video: video, videos: bg.videos);
+          return null;
+        },
+        nextVideo: () {
+          nexts++;
+          return null;
+        },
+      );
+      var st = (await callRuled('hstate?k=$k')).$2['settings'] as Map;
+      expect(st.containsKey('tempo'), isFalse, reason: 'no song whose speed can change');
+      expect((await set('tempo', 1)).$1, 400);
+      expect(st['background'], {'kind': 'colors', 'video': null, 'videos': ['Beach.mp4', 'City.mp4']});
+      tempo = 10;
+      expect((await callRuled('hstate?k=$k')).$2['settings']['tempo'], 10);
+      await set('tempo', 5);
+      await set('tempo', -1);
+      expect(sped, [1, -1], reason: 'one step at a time');
+
+      expect((await set('background', {'kind': 'video', 'video': 'City.mp4'})).$1, 200);
+      expect((await callRuled('hstate?k=$k')).$2['settings']['background']['video'], 'City.mp4');
+      final wrong = await set('background', {'kind': 'video', 'video': 'Nope.mp4'});
+      expect((wrong.$1, wrong.$2['error']), (400, 'That video is not in RemoteTunes/BGV.'));
+      expect((await set('background', 'video')).$1, 400);
+      await set('background', {'kind': 'camera'});
+      expect(asked, ['video City.mp4', 'video Nope.mp4', 'camera']);
+      expect((await set('nextVideo', true)).$1, 200);
+      expect(nexts, 1);
     });
 
     test('guests share lists with everyone, and give them to the host', () async {
