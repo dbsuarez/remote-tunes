@@ -1,10 +1,12 @@
 # Builds the app and installs it on the phone that is plugged in, to try a change before it is tagged.
 #
-#   powershell -File tool\preview.ps1
+#   powershell -File tool\preview.ps1                  opens the Party icon after installing
+#   powershell -File tool\preview.ps1 -Open app        the RemoteTunes icon (also: ambience, none)
 #
 # The preview gets the version name and number the phone has now (so Android accepts it over the app that is
 # there) and keeps its data. The next GitHub release has a higher number and updates it as usual.
 # Signed with this computer's key, the same one the releases are signed with (tool\export_signing_key.ps1).
+param([ValidateSet('party', 'app', 'ambience', 'none')][string]$Open = 'party')
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
@@ -43,5 +45,11 @@ if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 $apk = 'build\app\outputs\flutter-apk\app-arm64-v8a-release.apk'
 & $adb install -r $apk
 if ($LASTEXITCODE -ne 0) { throw 'The install failed (a different signing key needs the app removed first, which loses its data).' }
-& $adb shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
-Write-Host 'Installed and opened on the phone.'
+# One icon by name: "monkey" took any of the app's three launcher icons, so a preview opened Ambience as often as not.
+$icon = @{ party = '.PartyIcon'; app = '.MainActivity'; ambience = '.AmbienceIcon' }[$Open]
+if ($icon) {
+  & $adb shell am start -n "$package/$icon" | Out-Null
+  Write-Host "Installed and opened on the phone ($Open)."
+} else {
+  Write-Host 'Installed on the phone.'
+}

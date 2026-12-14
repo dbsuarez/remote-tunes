@@ -3,7 +3,7 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.140 — Guests cheer, search by number and get the photos; a new look for the guest and host pages
+## 1.0.140 — Guests cheer, search by number and get the photos; a new look for the guest and host pages; change pack songs; text on the collage
 
 - **A new look for the guests' page and the host's page**: dark glass panels over teal and magenta light, big buttons, the parts of the page in a bar at the bottom, and a *Connected* light at the top (it says *Reconnecting* when the phone cannot be reached).
 - **Sounds for guests**: a *Sounds* part on the guests' page with **Cheers** and **Applause** (and **Boo**, if the host turns it on). They play at the party over the song, on the TV when it has the sound. Each guest waits 5 seconds between sounds. A file named cheer, applause or boo in RemoteTunes/Guest sounds plays instead of the app's own. Settings: *Guest sounds* (on at first) and *Boo too* (off at first).
