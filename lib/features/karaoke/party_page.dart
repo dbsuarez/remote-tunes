@@ -191,6 +191,11 @@ const partyPage = r'''<!DOCTYPE html>
   .scorebar button { flex:1; }
   #queue .row button { min-width:40px; padding:6px 9px; font-size:14px; }
   #queue .row button.x { color:var(--warn); }
+  /* The guest's own song: the title has the whole first line; their name and the buttons share the second. */
+  #queue .row.mine .t span.by { display:flex; align-items:center; gap:6px; margin-top:6px; white-space:normal; overflow:visible; }
+  #queue .row.mine .by .who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #queue .row.mine .by button { flex:none; color:var(--ink); }
+  #queue .row.mine .by button.x { color:var(--warn); }
   #extras .row { padding:11px 12px; margin:6px 0; background:var(--glass); border:1px solid var(--line); border-radius:14px; }
   #extras .row:last-child { border-bottom:1px solid var(--line); }
   .snd { position:relative; overflow:hidden; flex-direction:column; min-height:128px; border-radius:22px; color:#fff; font-size:15px; letter-spacing:.06em; text-transform:uppercase; border:1px solid rgba(255,255,255,.14); }
@@ -1161,17 +1166,22 @@ const partyPage = r'''<!DOCTYPE html>
       var box = $('queue'); box.textContent = '';
       if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved yet.'));
       j.queue.forEach(function (s, i) {
-        var row = el('div', 'row'), t = el('div', 't');
-        t.appendChild(el('b', '', (i + 1) + '. ' + s.title)); t.appendChild(el('span', '', s.singer || 'Host'));
-        row.appendChild(t);
-        if (s.mine) {
+        var row = el('div', s.mine ? 'row mine' : 'row'), t = el('div', 't');
+        t.appendChild(el('b', '', (i + 1) + '. ' + s.title));
+        if (!s.mine) t.appendChild(el('span', '', s.singer || 'Host'));
+        else {
+          // One's own song: the name, then the buttons on the same line (the title keeps the whole line above).
+          var by = el('span', 'by'); by.appendChild(el('span', 'who', s.singer || 'Host'));
           var up = el('button', 'ghost', '↑'), down = el('button', 'ghost', '↓');
           up.title = 'Sing it earlier'; down.title = 'Sing it later';
+          up.setAttribute('aria-label', 'Sing ' + s.title + ' earlier'); down.setAttribute('aria-label', 'Sing ' + s.title + ' later');
           up.onclick = function () { move(s, -1); }; down.onclick = function () { move(s, 1); };
-          row.appendChild(up); row.appendChild(down);
+          by.appendChild(up); by.appendChild(down);
+          var d = el('button', 'ghost', s.with ? 'Duet ✓' : 'Duet'); d.title = 'Sing it with someone'; d.onclick = function () { duet(s); }; by.appendChild(d);
+          if (j.canRemove !== false) { var x = el('button', 'ghost x', '✕'); x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + s.title); x.onclick = function () { remove(s); }; by.appendChild(x); }
+          t.appendChild(by);
         }
-        if (s.mine) { var d = el('button', 'ghost', s.with ? 'Duet ✓' : 'Duet'); d.title = 'Sing it with someone'; d.onclick = function () { duet(s); }; row.appendChild(d); }
-        if (s.mine && j.canRemove !== false) { var x = el('button', 'ghost x', '✕'); x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + s.title); x.onclick = function () { remove(s); }; row.appendChild(x); }
+        row.appendChild(t);
         box.appendChild(row);
       });
     }).catch(function () {});
