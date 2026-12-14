@@ -539,13 +539,20 @@ class PartyFlow extends ChangeNotifier {
         if (before == 3) count.value = 0; // else the song goes on with the next number
         if (_gone || !identical(_session, session)) return;
       }
+      // Left, or another song taken, while this one was got ready: it does not start (nothing would show it or stop it).
+      if (_gone || !identical(_session, session)) return;
       final sound = session.engine;
       if (sound is TvKaraokeEngine) {
         sound.song = (title: title, artist: song?.artist ?? '');
         sound.duet = _duet;
       }
       await session.start(choice);
-      if (_gone || !identical(_session, session)) return;
+      if (_gone) {
+        // The party was left while the song was starting: it stops with it.
+        unawaited(session.engine.stop().catchError((_) {}));
+        return;
+      }
+      if (!identical(_session, session)) return;
       // The TV went away while the song was being got ready.
       if (sound is TvKaraokeEngine && sound.isLost && session.error != null) await _carryOn(session);
       if (_gone || run != _run) return;

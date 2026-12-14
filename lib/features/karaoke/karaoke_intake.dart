@@ -14,6 +14,10 @@ const myKarMidFolder = '/storage/emulated/0/RemoteTunes/MyKarMid';
 /// Songs already in the pack are moved here (inside the folder above).
 const rejectedFolder = 'rejected';
 
+/// The owner's changed copies of songs of the pack (inside the folder above): not sorted, they play instead of the pack's (see
+/// edited_songs.dart).
+const editedFolder = 'Edited';
+
 const _extensions = {'mid', 'kar', 'midi'};
 
 String _ext(String path) => path.split('.').last.toLowerCase();
@@ -78,14 +82,14 @@ Future<void> _moveToRejected(File file, Directory root) async {
   }
 }
 
-/// Sorts the files of [root] (the folders inside too, but not `rejected`) as described at the top. [pack] is the song pack in use.
+/// Sorts the files of [root] (the folders inside too, but not `rejected` or `Edited`) as described at the top. [pack] is the song pack in use.
 Future<IntakeResult> sortMyKarMid(Directory root, {SongPack? pack}) async {
   if (!root.existsSync()) return const IntakeResult();
   final files = <File>[];
   for (final e in root.listSync(recursive: true, followLinks: false)) {
     if (e is! File || !_extensions.contains(_ext(e.path))) continue;
     final inside = e.path.substring(root.path.length).split(RegExp(r'[\\/]'));
-    if (inside.contains(rejectedFolder)) continue;
+    if (inside.contains(rejectedFolder) || inside.contains(editedFolder)) continue;
     files.add(e);
   }
   files.sort((a, b) => _name(a.path).toLowerCase().compareTo(_name(b.path).toLowerCase()));

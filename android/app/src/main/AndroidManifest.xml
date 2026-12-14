@@ -53,10 +53,13 @@
         android:banner="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="true">
+        <!-- singleTask: there is only ever one of this screen. With singleTop, the Party icon after Back (the screen sent away,
+             the app still running) started a second copy in a task of its own: two apps, two parties (the second on another
+             port), the songs of one playing behind the other's empty stage. Icons and "open with" now come to the one there is. -->
         <activity
             android:name=".AppActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

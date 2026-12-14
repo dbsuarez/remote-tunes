@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import 'edited_songs.dart';
 import 'karaoke_intake.dart';
 import 'karaoke_library.dart' show songNameOf;
 import 'machine_numbers.dart';
@@ -35,6 +36,8 @@ Future<ShelfLoad> loadKaraokeShelf({required String dataFolder, required String 
   final clashes = <String, int>{};
   final small = await openPacksIn(Directory(packsFolder), problems: problems);
   if (small.isNotEmpty) pack = SongPack.merge([if (pack != null) ('the song pack', pack), ...small], clashes: clashes);
+  // The owner's changed copies of the pack's songs play instead of them (RemoteTunes/MyKarMid/Edited).
+  if (pack != null) await loadEditedSongs(pack, editedDir(customFolder));
   SongPack.current = pack;
   MachineNumbers.current = await MachineNumbers.load('$dataFolder/$machineNumbersName');
   final intake = await sortMyKarMid(Directory(customFolder), pack: pack);

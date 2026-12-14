@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/keep_alive.dart' as core;
 import '../library/folder_browser.dart';
+import 'edited_songs.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
 import 'karaoke_intake.dart';
@@ -63,7 +64,8 @@ String songSubtitleOf(String path) {
     final s = SongPack.current?.byPath(path);
     if (s == null) return '';
     final other = MachineNumbers.current?.labelOf(s.number);
-    return '${s.number.toString().padLeft(6, '0')}${s.artist.isEmpty ? '' : ' · ${s.artist}'}${other == null ? '' : ' · $other'}';
+    final edited = SongPack.current?.edited.containsKey(s.number) ?? false;
+    return '${s.number.toString().padLeft(6, '0')}${s.artist.isEmpty ? '' : ' · ${s.artist}'}${other == null ? '' : ' · $other'}${edited ? ' · Edited' : ''}';
   }
   final own = customNumberOf(path);
   if (own != null) return '${own.toString().padLeft(6, '0')} · My songs';
@@ -643,7 +645,11 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                               } else if (v == 'first') {
                                 _reservations.reserveFirst(path);
                               } else if (v == 'tags') {
-                                editKaraokeTags(context, path);
+                                unawaited(_editTags(path));
+                              } else if (v == 'editout') {
+                                unawaited(_copyOut(path));
+                              } else if (v == 'original') {
+                                unawaited(_packsVersion(path));
                               } else if (v == 'all') {
                                 // Everything shown now, from this song on, one after the other.
                                 _open(path, queue: shown);
@@ -656,6 +662,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                               const PopupMenuItem(value: 'playlist', child: Text('Add to a playlist')),
                               const PopupMenuItem(value: 'tags', child: Text('Edit title and artist')),
                               const PopupMenuItem(value: 'all', child: Text('Play this list from here')),
+                              if (isPackPath(path)) const PopupMenuItem(value: 'editout', child: Text('Copy out to edit')),
+                              if (_editedPath(path) != null) const PopupMenuItem(value: 'original', child: Text("Use the pack's version")),
                             ],
                           ),
                         );
@@ -667,6 +675,72 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
               ],
             ),
     );
+  }
+
+  /// The owner's changed copy of a song of the pack (null: none, or not a pack song).
+  String? _editedPath(String path) {
+    final n = packNumberOf(path);
+    return n == null ? null : SongPack.current?.edited[n];
+  }
+
+  /// A song of the pack copied out to RemoteTunes/MyKarMid/Edited, to be changed with any editor; it plays instead of the pack's.
+  Future<String?> _copyOut(String path, {bool tell = true}) async {
+    final pack = SongPack.current;
+    final n = packNumberOf(path);
+    if (pack == null || n == null) return null;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final had = _editedPath(path) != null;
+      final file = await copyOutToEdit(pack, n, editedDir(widget.customFolder));
+      if (mounted) setState(() {});
+      if (tell) {
+        messenger.showSnackBar(SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text('${had ? 'Already copied out' : 'Copied out'}: MyKarMid/$editedFolder/${p.basename(file)}. Change it there with any editor; it plays instead of the pack\'s song.'),
+        ));
+      }
+      return file;
+    } catch (e) {
+      logProblem('karaoke: copying a song out of the pack', e);
+      messenger.showSnackBar(const SnackBar(content: Text('The song could not be copied out of the pack.')));
+      return null;
+    }
+  }
+
+  /// Title and artist: a song of the pack is copied out first (the pack itself cannot be changed).
+  Future<void> _editTags(String path) async {
+    if (!isPackPath(path)) {
+      await editKaraokeTags(context, path);
+      return;
+    }
+    final file = await _copyOut(path, tell: false);
+    if (file == null || !mounted) return;
+    if (await editKaraokeTags(context, file)) {
+      final pack = SongPack.current;
+      if (pack != null) await useEditedFile(pack, packNumberOf(path)!, file);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// The changed copy is deleted: the pack's song plays again.
+  Future<void> _packsVersion(String path) async {
+    final pack = SongPack.current;
+    final n = packNumberOf(path);
+    if (pack == null || n == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Use the pack's version?"),
+        content: Text('Your changed copy (MyKarMid/$editedFolder/${p.basename(_editedPath(path) ?? '')}) is deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('karaoke-use-pack'), onPressed: () => Navigator.pop(context, true), child: const Text('Delete my copy')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await useThePacksVersion(pack, n);
+    if (mounted) setState(() {});
   }
 
   /// The playlists: each opens its page; a button makes a new one.

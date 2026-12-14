@@ -160,6 +160,11 @@ Future<Uint8List> readSongBytes(String path) async {
   if (number == null) return File(path).readAsBytes();
   final pack = SongPack.current;
   if (pack == null) throw const SongPackException('The song pack is not open.');
+  // The owner's own copy of it (RemoteTunes/MyKarMid/Edited) plays instead; gone, the pack's plays again.
+  if (pack.edited[number] case final own?) {
+    final file = File(own);
+    if (file.existsSync()) return file.readAsBytes();
+  }
   return pack.bytes(number);
 }
 
@@ -199,6 +204,36 @@ class SongPack {
   final Map<int, PackSong> _byNumber;
 
   PackSong? byNumber(int number) => _byNumber[number];
+
+  /// Songs of the pack the owner changed: a plain file each (RemoteTunes/MyKarMid/Edited), played instead of the pack's. See
+  /// edited_songs.dart.
+  final Map<int, String> edited = {};
+
+  /// The pack's own names of the songs in [edited].
+  final Map<int, PackSong> _original = {};
+
+  /// Song [number] plays from [file], named [title] and [artist] when the file has them (else the pack's names stay).
+  void useEdited(int number, String file, {String? title, String? artist}) {
+    final s = _original[number] ?? _byNumber[number];
+    if (s == null) return;
+    _original[number] = s;
+    edited[number] = file;
+    final named = title != null && title.trim().isNotEmpty;
+    _rename(PackSong(number: number, title: named ? title.trim() : s.title, artist: named ? (artist ?? '').trim() : s.artist, offset: s.offset, packed: s.packed, size: s.size));
+  }
+
+  /// Song [number] is the pack's again, with its names.
+  void useOriginal(int number) {
+    edited.remove(number);
+    final s = _original.remove(number);
+    if (s != null) _rename(s);
+  }
+
+  void _rename(PackSong s) {
+    _byNumber[s.number] = s;
+    final i = songs.indexWhere((x) => x.number == s.number);
+    if (i >= 0) songs[i] = s;
+  }
 
   PackSong? byPath(String path) {
     final n = packNumberOf(path);

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/song_pack.dart' show buildSongPack;
 import 'package:remote_tunes/features/karaoke/karaoke_library.dart';
 import 'package:remote_tunes/features/karaoke/last_queue.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
@@ -124,7 +125,7 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, List<String> Function()? startQueue, Size size = const Size(500, 1200), bool opened = false, void Function()? before}) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, List<String> Function()? startQueue, Size size = const Size(500, 1200), bool opened = false, void Function()? before, String? dataFolder}) async {
       await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
@@ -137,7 +138,7 @@ void main() {
           home: KaraokeLibraryScreen(
             engine: FakeKaraokeEngine(),
             store: SoundfontStore(folder: () async => throw UnimplementedError()),
-            dataFolder: '${mine.path}${Platform.pathSeparator}no-data',
+            dataFolder: dataFolder ?? '${mine.path}${Platform.pathSeparator}no-data',
             customFolder: mine.path,
             startInParty: startInParty,
             alwaysParty: alwaysParty,
@@ -152,6 +153,45 @@ void main() {
         await tester.pump(const Duration(milliseconds: 40));
       }
     }
+
+    testWidgets("a pack song is copied out to MyKarMid/Edited to be changed, and the pack's version comes back", (tester) async {
+      final packDir = (await tester.runAsync(() async {
+        final d = Directory.systemTemp.createTempSync('pack');
+        final src = Directory('${d.path}/src')..createSync();
+        File('${src.path}/000145 - Hark - Christmas Song.kar').writeAsBytesSync(song().bytes);
+        await buildSongPack(src, Directory('${d.path}/data'));
+        return d;
+      }))!;
+      addTearDown(() => packDir.deleteSync(recursive: true));
+      await openLibrary(tester, dataFolder: '${packDir.path}/data');
+      Future<void> wait() async {
+        for (var i = 0; i < 25; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await wait();
+      final copy = File('${mine.path}${Platform.pathSeparator}Edited${Platform.pathSeparator}000145 - Hark - Christmas Song.kar');
+      await tester.tap(find.byKey(const ValueKey('karaoke-menu-pack:000145')));
+      await tester.pumpAndSettle();
+      expect(find.text("Use the pack's version"), findsNothing);
+      await tester.tap(find.text('Copy out to edit'));
+      await wait();
+      expect(copy.existsSync(), isTrue);
+      expect(find.textContaining('· Edited'), findsOneWidget);
+      expect(find.byKey(ValueKey('karaoke-song-${songPath(146, 'Alpha Song')}')), findsOneWidget, reason: 'my songs are numbered after the pack, as before');
+
+      await tester.tap(find.byKey(const ValueKey('karaoke-menu-pack:000145')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Use the pack's version"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('karaoke-use-pack')));
+      await wait();
+      expect(copy.existsSync(), isFalse);
+      expect(find.textContaining('· Edited'), findsNothing);
+      await done(tester);
+    });
 
     testWidgets('a song opened from another app plays at once', (tester) async {
       await openLibrary(tester, opened: true);
