@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_engine.dart';
+import 'melody_memory.dart';
 import 'midi_file.dart';
 import 'soundfont_store.dart';
 import '../tv/tv_log.dart';
@@ -16,7 +17,15 @@ import '../tv/tv_log.dart';
 const karaokeWhenLockedKey = 'karaoke_play_locked';
 
 class KaraokeSession extends ChangeNotifier {
-  KaraokeSession({required this.engine, required this.file, this.pollEvery = const Duration(milliseconds: 60)});
+  /// [melody]: with the guide melody or without (null: as the setting says, read as the song starts). [song]: where the song is,
+  /// to use the melody instruments chosen for it (read as it starts too).
+  KaraokeSession({required this.engine, required this.file, this.pollEvery = const Duration(milliseconds: 60), bool? melody, this.song})
+      : melodyOn = melody ?? true,
+        _melodyAsSet = melody == null,
+        melodyChannels = file.melody.channels;
+
+  final String? song;
+  final bool _melodyAsSet;
 
   final KaraokeEngine engine;
   final MidiFile file;
@@ -33,6 +42,18 @@ class KaraokeSession extends ChangeNotifier {
 
   /// Semitones the song is moved (-6 to 6).
   int key = 0;
+
+  /// The guide melody (the instrument that plays the tune that is sung) is heard (off: the singer carries the tune alone).
+  bool melodyOn;
+
+  /// The instruments that are the melody: the song's own guess, or those chosen for it.
+  Set<int> melodyChannels;
+
+  /// Whether the song has a melody that can be turned off.
+  bool get hasMelody => melodyChannels.isNotEmpty;
+
+  /// The file as it is played now: at its key, with or without the melody.
+  Uint8List get _playing => file.render(key: key, quiet: melodyOn ? const {} : melodyChannels);
 
   /// The part that plays over and over (both set), in ticks.
   int? loopFrom;
@@ -80,13 +101,17 @@ class KaraokeSession extends ChangeNotifier {
       try {
         volume = ((await SharedPreferences.getInstance()).getDouble(volumeKey) ?? defaultVolume).clamp(0.0, 1.0);
       } catch (_) {}
+      if (_melodyAsSet) melodyOn = await melodyAtStart();
+      if (song case final path?) {
+        if (await MelodyMemory.recall(path) case final chosen?) melodyChannels = chosen;
+      }
       // Closed while it was being got ready: it must not start playing behind what came after it.
       if (_gone) return;
       await engine.prepare(choice);
       if (_gone) return;
       await engine.setGain(gainOf(volume) * limit);
       if (_gone) return;
-      await engine.load(key == 0 ? file.bytes : file.transposed(key));
+      await engine.load(_playing);
       if (_gone) return;
       if (tempo != 1) await engine.setTempo(tempo);
       if (fromTick > 0) {
@@ -254,17 +279,37 @@ class KaraokeSession extends ChangeNotifier {
     if (n == key) return;
     key = n;
     notifyListeners();
+    await _reload('The key could not be changed');
+  }
+
+  /// Turns the guide melody on or off: the song is loaded again without it (or with it) and goes on from where it was.
+  Future<void> setMelody(bool on) async {
+    if (on == melodyOn || !hasMelody) return;
+    melodyOn = on;
+    notifyListeners();
+    await _reload('The melody could not be changed');
+  }
+
+  /// Which instruments are the melody (chosen by hand for this song); played again at once when the melody is off.
+  Future<void> setMelodyChannels(Set<int> channels) async {
+    melodyChannels = {...channels};
+    notifyListeners();
+    if (!melodyOn) await _reload('The melody could not be changed');
+  }
+
+  /// Loads the song again as it is to be played now (key, melody) and goes on from where it was.
+  Future<void> _reload(String failure) async {
     if (loading || error != null) return;
     final at = tick;
     final wasPlaying = playing;
     try {
-      await engine.load(file.transposed(n));
+      await engine.load(_playing);
       await engine.setTempo(tempo);
       if (at > 0) await engine.seek(at);
       if (wasPlaying) await engine.play();
     } catch (e) {
-      error = 'The key could not be changed ($e).';
-      logProblem('karaoke: changing the key', e);
+      error = '$failure ($e).';
+      logProblem('karaoke: playing the song again', e);
       notifyListeners();
     }
   }

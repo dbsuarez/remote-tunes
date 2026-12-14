@@ -128,6 +128,9 @@ class TvDisplay extends ChangeNotifier {
   double tempo = 1;
   int key = 0;
 
+  /// Whether the guide melody plays (null: the song has none that can be turned off).
+  bool? melody;
+
   /// Where the song is, in milliseconds of the song (the words are timed in these).
   final position = ValueNotifier<int>(0);
 
@@ -547,6 +550,7 @@ class TvDisplayServer {
             ..lyricLook = LyricLook.fromJson(look)
             ..playing = false
             ..done = false
+            ..melody = null
             ..tick = 0
             ..error = null;
           // The phone's pixel font, if it chose one (else the TV's usual letters).
@@ -569,6 +573,7 @@ class TvDisplayServer {
           await engine.setTempo(display.tempo);
         case TvTo.info:
           display.key = (m['key'] as num?)?.toInt() ?? 0;
+          display.melody = m['m'] is bool ? m['m'] as bool : null;
           display.changed();
         case TvTo.gain:
           await engine.setGain((m['v'] as num).toDouble());

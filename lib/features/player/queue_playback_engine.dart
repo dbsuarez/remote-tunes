@@ -300,7 +300,16 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
 
   /// The volume given to the audio player: the chosen volume times the Replay
   /// Gain adjustment of the song that is loaded.
-  double _effectiveVolume() => _silent ? 0.0 : (_volume * _replayGainFactor()).clamp(0.0, 1.0);
+  double _effectiveVolume() => _silent ? 0.0 : (_volume * _replayGainFactor() * _sleepShare).clamp(0.0, 1.0);
+
+  /// The sleep timer fading the music out: the share of the volume it is held to (1: not fading).
+  double _sleepShare = 1;
+
+  /// Holds the music to [share] of its volume while the sleep timer fades it out (1 gives it all back).
+  Future<void> setSleepFade(double share) => _serial(() async {
+        _sleepShare = share.isNaN ? 1 : share.clamp(0.0, 1.0);
+        await _backend.setVolume(_effectiveVolume());
+      });
 
   double _replayGainFactor() {
     if (_replayGain == ReplayGainMode.off) return 1.0;
@@ -517,7 +526,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
       _crossfading = false;
       PlaybackLog.add('engine: the fade into entry $fadedInto finished');
       if (_loadedEntryId == fadedInto) {
-        if (_replayGain != ReplayGainMode.off || _silent) {
+        if (_replayGain != ReplayGainMode.off || _silent || _sleepShare < 1) {
           unawaited(_backend.setVolume(_effectiveVolume()));
         }
         // The new song has been playing since the fade began: say where it is now, not 0.
@@ -554,7 +563,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
     _endTracking(finished: true);
     _loadedEntryId = next.id;
     _findCut(next);
-    if (_replayGain != ReplayGainMode.off || _silent) {
+    if (_replayGain != ReplayGainMode.off || _silent || _sleepShare < 1) {
       unawaited(_backend.setVolume(_effectiveVolume()));
     }
     _readFormat(next);
@@ -849,7 +858,7 @@ class QueuePlaybackEngine implements QueueAwareEngine, GroupSyncSource {
               : await _backend.load(path!);
           _loadedEntryId = current.id;
           _findCut(current);
-          if (_replayGain != ReplayGainMode.off || _silent) await _backend.setVolume(_effectiveVolume());
+          if (_replayGain != ReplayGainMode.off || _silent || _sleepShare < 1) await _backend.setVolume(_effectiveVolume());
           // Loading cleared whatever was lined up behind the old track.
           _crossfading = false;
           _readFormat(current);

@@ -43,7 +43,11 @@ class MidiFile {
     required this.title,
     required this.artist,
     required Int32List noteBytes,
-  }) : _noteBytes = noteBytes;
+    required Map<int, Int32List> loudBytes,
+    required this.melody,
+    required this.instruments,
+  })  : _noteBytes = noteBytes,
+        _loudBytes = loudBytes;
 
   /// The file as it was read.
   final Uint8List bytes;
@@ -67,6 +71,15 @@ class MidiFile {
 
   /// Where in [bytes] the note numbers of the notes that are not drums are, to shift them.
   final Int32List _noteBytes;
+
+  /// Where in [bytes] the loudness of each sounding note is, by channel (a 0 there silences the note: it becomes a note off).
+  final Map<int, Int32List> _loudBytes;
+
+  /// Which instruments play the tune that is sung (the guide melody), found from the words.
+  final MelodyGuess melody;
+
+  /// The instruments that play notes, by channel (not the drums), in channel order.
+  final List<SongInstrument> instruments;
 
   bool get hasLyrics => lines.isNotEmpty;
 
@@ -105,6 +118,19 @@ class MidiFile {
     final out = Uint8List.fromList(bytes);
     for (final at in _noteBytes) {
       out[at] = (out[at] + semitones).clamp(0, 127);
+    }
+    return out;
+  }
+
+  /// The file as it is played: moved by [key] semitones, and with the instruments on the channels in [quiet] silent (the guide
+  /// melody turned off). Nothing else changes: the length, the timing and the words stay. With neither, the file itself.
+  Uint8List render({int key = 0, Set<int> quiet = const {}}) {
+    final shifted = transposed(key);
+    final silent = [for (final c in quiet) ?_loudBytes[c]];
+    if (silent.isEmpty) return shifted;
+    final out = identical(shifted, bytes) ? Uint8List.fromList(bytes) : shifted;
+    for (final at in silent.expand((l) => l)) {
+      out[at] = 0;
     }
     return out;
   }
@@ -272,6 +298,11 @@ class MidiFile {
 
     final tempos = <(int, int)>[];
     final noteBytes = <int>[];
+    // The sounding notes of each channel: when they start and where their loudness is; and what each channel is.
+    final noteOns = <int, List<int>>{};
+    final loudBytes = <int, List<int>>{};
+    final programs = <int, int>{};
+    final trackNames = <int, String>{};
     var totalTicks = 0;
     var lastNoteTick = 0;
     // The words, per track and kind, to choose from after all are read.
@@ -288,6 +319,7 @@ class MidiFile {
       at = i + length;
       var tick = 0;
       var running = 0;
+      var trackName = '';
 
       int? variable() {
         var v = 0;
@@ -326,7 +358,8 @@ class MidiFile {
             case 0x05:
               lyricEvents.add((tick, _decode(body)));
             case 0x03:
-              if (firstName.isEmpty && t <= 1) firstName = _decode(body).trim();
+              trackName = _decode(body).trim();
+              if (firstName.isEmpty && t <= 1) firstName = trackName;
             case 0x2F:
               i = end;
           }
@@ -351,7 +384,14 @@ class MidiFile {
         if (i + size > end) break;
         // Notes: on, off and the pressure of a key hold the note number first (drums are on channel 10 and are not moved).
         if ((kind == 0x80 || kind == 0x90) && tick > lastNoteTick) lastNoteTick = tick;
-        if ((kind == 0x80 || kind == 0x90 || kind == 0xA0) && (status & 0x0F) != 9) noteBytes.add(i);
+        final channel = status & 0x0F;
+        if ((kind == 0x80 || kind == 0x90 || kind == 0xA0) && channel != 9) noteBytes.add(i);
+        if (kind == 0x90 && channel != 9 && bytes[i + 1] > 0) {
+          (noteOns[channel] ??= []).add(tick);
+          (loudBytes[channel] ??= []).add(i + 1);
+          if (trackName.isNotEmpty) trackNames.putIfAbsent(channel, () => trackName);
+        }
+        if (kind == 0xC0) programs.putIfAbsent(channel, () => bytes[i]);
         i += size;
       }
       if (tick > totalTicks) totalTicks = tick;
@@ -387,6 +427,12 @@ class MidiFile {
       title: title.isEmpty ? fallbackTitle : title,
       artist: artist,
       noteBytes: Int32List.fromList(noteBytes),
+      loudBytes: {for (final e in loudBytes.entries) e.key: Int32List.fromList(e.value)},
+      melody: MelodyGuess.find(ppq: ppq, words: [for (final l in lines) for (final w in l.words) w.tick], notes: noteOns),
+      instruments: [
+        for (final c in noteOns.keys.toList()..sort())
+          SongInstrument(channel: c, name: trackNames[c] ?? '', kind: programs[c] == null ? null : instrumentKind(programs[c]!)),
+      ],
     );
   }
 
@@ -444,5 +490,76 @@ class MidiFile {
     }
     end();
     return lines;
+  }
+}
+
+/// An instrument of a song: its channel (0 to 15), the name of its track (or empty) and what kind it is (from its General MIDI
+/// sound; null when the file does not say).
+class SongInstrument {
+  const SongInstrument({required this.channel, required this.name, this.kind});
+  final int channel;
+  final String name;
+  final String? kind;
+
+  /// "Channel 4 · Flute · Melody", for a list to choose from.
+  String get label => ['Channel ${channel + 1}', ?kind, if (name.isNotEmpty) name].join(' · ');
+}
+
+/// The kind of a General MIDI sound (0 to 127), in a word.
+String instrumentKind(int program) => const [
+      'Piano', 'Bells', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass', //
+      'Sax', 'Flute', 'Synth lead', 'Synth pad', 'Synth effect', 'World', 'Percussion', 'Sound effect',
+    ][(program.clamp(0, 127)) ~/ 8];
+
+/// Which instruments play the guide melody (the tune that is sung), and whether that is sure.
+///
+/// The melody is the instrument that starts a note on (almost) every sung word and plays few notes that are not on a word. A
+/// song often has it on two instruments at once; both are the melody. Found on the real songs: sure for about 9 in 10.
+class MelodyGuess {
+  const MelodyGuess(this.channels, {this.sure = false});
+  static const none = MelodyGuess({});
+
+  final Set<int> channels;
+  final bool sure;
+
+  /// [words]: when each word is sung; [notes]: when each note starts, by channel (the drums left out).
+  static MelodyGuess find({required int ppq, required List<int> words, required Map<int, List<int>> notes}) {
+    final sung = words.toSet().toList()..sort();
+    if (sung.length < 8) return none;
+    final near = ppq ~/ 8 < 1 ? 1 : ppq ~/ 8;
+    bool close(List<int> sorted, int at) {
+      var lo = 0, hi = sorted.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (sorted[mid] < at - near) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      return lo < sorted.length && sorted[lo] <= at + near;
+    }
+
+    final scores = <(int, double, double)>[]; // channel, the share of words it plays on, the share of its notes on a word
+    for (final e in notes.entries) {
+      if (e.key == 9 || e.value.isEmpty) continue;
+      final starts = [...e.value]..sort();
+      final onWords = sung.where((w) => close(starts, w)).length / sung.length;
+      final onNotes = starts.where((t) => close(sung, t)).length / starts.length;
+      scores.add((e.key, onWords, onNotes));
+    }
+    // Sure: on most words, and most of its notes are on words. Also sure: on nearly every word, with a few notes between.
+    final good = [for (final s in scores) if ((s.$2 >= 0.6 && s.$3 >= 0.75) || (s.$2 >= 0.85 && s.$3 >= 0.5)) s];
+    if (good.isNotEmpty) {
+      final top = good.map((s) => s.$2).reduce((a, b) => a > b ? a : b);
+      return MelodyGuess({for (final s in good) if (s.$2 >= top - 0.15) s.$1}, sure: true);
+    }
+    // Not sure: the best one, when it is on words often enough to be worth turning off.
+    (int, double, double)? best;
+    for (final s in scores) {
+      if (best == null || s.$2 * s.$3 > best.$2 * best.$3) best = s;
+    }
+    if (best != null && best.$2 >= 0.4 && best.$3 >= 0.4) return MelodyGuess({best.$1});
+    return none;
   }
 }

@@ -73,7 +73,7 @@ class TvKaraokeEngine implements KaraokeEngine {
       link.send(TvTo.seek, {'tick': _state.tick});
     }
     link.send(TvTo.tempo, {'v': _tempo});
-    link.send(TvTo.info, {'key': _key});
+    link.send(TvTo.info, {'key': _key, 'm': _melody});
     if (_gain != null) link.send(TvTo.gain, {'v': _gain});
     if (!_state.done) link.send(_wantPlaying ? TvTo.play : TvTo.pause);
   }
@@ -306,7 +306,11 @@ class TvKaraokeEngine implements KaraokeEngine {
   Future<void> setTempo(double factor) async => _tell(TvTo.tempo, {'v': _tempo = factor});
 
   /// Tells the TV the key the song is in (it is shown there).
-  void tellKey(int semitones) => _tell(TvTo.info, {'key': _key = semitones});
+  void tellKey(int semitones) => _tell(TvTo.info, {'key': _key = semitones, 'm': _melody});
+
+  /// Tells the TV whether the guide melody plays (null: the song has none that can be turned off).
+  void tellMelody(bool? on) => _tell(TvTo.info, {'key': _key, 'm': _melody = on});
+  bool? _melody;
 
   @override
   Future<void> setGain(double gain) async => _tell(TvTo.gain, {'v': _gain = gain});

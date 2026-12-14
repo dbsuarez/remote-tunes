@@ -12,6 +12,8 @@ import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_practice.dart';
+import 'melody_controls.dart';
+import 'melody_memory.dart';
 import 'karaoke_reservations.dart';
 import 'song_pack.dart' show PackSong, SongPack, isPackPath, readSongBytes;
 import 'karaoke_session.dart';
@@ -178,7 +180,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
       final bytes = (_path == widget.path ? widget.bytes : null) ?? await readSongBytes(_path);
       final file = MidiFile.parse(Uint8List.fromList(bytes), fallbackTitle: songNameOf(_path));
       if (!mounted) return;
-      final session = KaraokeSession(engine: _engine, file: file);
+      final session = KaraokeSession(engine: _engine, file: file, melody: _melodyChoice, song: _path);
       // The words with the time each is sung in the song (not in ticks, which follow the speed).
       _stageLines = [
         for (final l in file.lines) StageLine([for (final w in l.words) StageWord((file.secondsAt(w.tick) * 1000).round(), w.text)]),
@@ -222,6 +224,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
       _carryKey = 0;
       _toldKey = 0;
       _tv?.tellKey(session.key);
+      _tv?.tellMelody(session.hasMelody ? session.melodyOn : null);
     } on MidiFormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -235,6 +238,55 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   double _carryTempo = 1;
   int _carryKey = 0;
   int? _carryFrom, _carryTo;
+
+  /// The melody as it was last turned on or off here: the songs after it start that way too (null: as the setting says).
+  bool? _melodyChoice;
+
+  /// Turns the guide melody of the song on or off.
+  Future<void> _toggleMelody(KaraokeSession s) async {
+    if (!s.hasMelody || s.loading) return;
+    _melodyChoice = !s.melodyOn;
+    await s.setMelody(_melodyChoice!);
+    _tv?.tellMelody(s.melodyOn);
+  }
+
+  /// Which instruments are the melody of this song (kept for it).
+  void _chooseMelody(KaraokeSession s) {
+    unawaited(showMelodyChooser(context, file: s.file, current: s.melodyChannels, onChoose: (channels) async {
+      await MelodyMemory.save(_path, channels);
+      await s.setMelodyChannels(channels ?? s.file.melody.channels);
+      _tv?.tellMelody(s.hasMelody ? s.melodyOn : null);
+    }));
+  }
+
+  /// The melody button: tap to turn it on or off, hold to choose the instrument.
+  Widget _melodyButton(KaraokeSession s) => ListenableBuilder(
+        listenable: s,
+        builder: (context, _) {
+          final off = s.hasMelody && !s.melodyOn;
+          final says = !s.hasMelody
+              ? 'No melody found: tap to choose its instrument'
+              : (s.melodyOn ? 'Melody on: tap to sing without it, hold to choose the instrument' : 'Melody off: tap to hear it again');
+          // No tooltip: a hold is for choosing the instrument (the words are read out instead).
+          return Semantics(
+            button: true,
+            label: says,
+            child: InkResponse(
+              key: const Key('karaoke-melody'),
+              radius: 22,
+              onTap: s.loading ? null : (s.hasMelody ? () => _toggleMelody(s) : () => _chooseMelody(s)),
+              onLongPress: s.loading ? null : () => _chooseMelody(s),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Icon(
+                  off ? Icons.music_off_rounded : (s.hasMelody ? Icons.music_note_rounded : Icons.music_note_outlined),
+                  color: off ? Theme.of(context).colorScheme.primary : (s.hasMelody ? null : Colors.white38),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 
   /// The sound goes to a TV: the song carries on from the same second, there.
   Future<void> _toTv() async {
@@ -271,6 +323,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     _resumeAt = old?.tick ?? 0;
     _carryTempo = old?.tempo ?? 1;
     _carryKey = old?.key ?? 0;
+    if (old != null && old.hasMelody) _melodyChoice = old.melodyOn;
     _carryFrom = old?.loopFrom;
     _carryTo = old?.loopTo;
     try {
@@ -302,6 +355,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         unawaited(s.setKey(s.key + 1).then((_) => _tv?.tellKey(s.key)));
       case 'keyDown':
         unawaited(s.setKey(s.key - 1).then((_) => _tv?.tellKey(s.key)));
+      case 'melody':
+        unawaited(_toggleMelody(s));
     }
   }
 
@@ -420,6 +475,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
               icon: Icon(s.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
             ),
             IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _navNext == null ? null : () => _goNext(), icon: const Icon(Icons.skip_next_rounded)),
+            _melodyButton(s),
             if (widget.connectTv != null) _tvButton(),
           ],
         ),
@@ -488,6 +544,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (widget.connectTv != null) _tvButton(),
+          if (session != null) _melodyButton(session),
           IconButton(key: const Key('karaoke-practice'), tooltip: 'Practice', isSelected: _practice, selectedIcon: Icon(Icons.school_rounded, color: Theme.of(context).colorScheme.primary), icon: const Icon(Icons.school_outlined), onPressed: session == null ? null : () => setState(() => _practice = !_practice)),
           IconButton(key: const Key('karaoke-full'), tooltip: 'Full screen', icon: const Icon(Icons.fullscreen_rounded), onPressed: session == null ? null : () => _setFull(true)),
           if (session != null && _packSong == null && _artist.isNotEmpty)

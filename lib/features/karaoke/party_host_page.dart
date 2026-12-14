@@ -327,7 +327,8 @@ const partyHostPage = r'''<!DOCTYPE html>
       if ('volume' in st) stepper('Volume', 'How loud the songs play.', st.volume + '%', 'volume', Math.max(0, st.volume - 10), Math.min(100, st.volume + 10));
       if ('key' in st) stepper('Key of this song', 'Lower or higher for the one singing now.', (st.key > 0 ? '+' : '') + st.key, 'key', -1, 1);
       if ('tempo' in st) stepper('Speed of this song', 'Slower or faster for the one singing now.', (st.tempo > 0 ? '+' : '') + st.tempo + '%', 'tempo', -1, 1);
-      if (!('key' in st) && !('tempo' in st)) box.appendChild(el('p', 'sub', 'The key and the speed can be changed while a karaoke song plays.'));
+      toggle('melody', 'Melody of this song', 'The instrument that plays the tune. Off: the singer carries the tune alone.');
+      if (!('key' in st) && !('tempo' in st)) box.appendChild(el('p', 'sub', 'The key, the speed and the melody can be changed while a karaoke song plays.'));
     } else if (group === 'bg') {
       var bg = st.background;
       if (!bg) { box.appendChild(el('p', 'sub', 'The background is chosen on the main phone.')); return; }
@@ -396,6 +397,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       toggle('youtube', 'YouTube songs', 'Guests can add karaoke videos from YouTube.');
       toggle('guestsRemove', 'Guests can remove their songs', '');
       toggle('guestsStop', 'Guests can stop their own turn', '');
+      toggle('singerMelody', 'Singers can turn the melody on or off', 'On their phone, when they reserve and while they sing.');
       toggle('quiet', 'Quiet hours', 'Softer songs from ' + st.quietTimes + '.');
       if (st.quiet) {
         var times = []; for (var m = 0; m < 1440; m += 30) times.push([m, clock(m)]);

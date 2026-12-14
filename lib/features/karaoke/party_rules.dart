@@ -130,6 +130,9 @@ class PartyRules extends ChangeNotifier {
   /// The guest who sings can stop the song.
   bool guestsStop = true;
 
+  /// The guest who sings can turn the guide melody on or off: on their phone while they sing, and when they reserve.
+  bool singerMelody = true;
+
   /// The songs guests saved are kept here too, to give back when their own phone does not have them.
   bool keepSaved = true;
 
@@ -513,6 +516,7 @@ class PartyRules extends ChangeNotifier {
       speakAlways = p.getBool('${_prefix}speakAlways') ?? speakAlways;
       guestsRemove = p.getBool('${_prefix}remove') ?? guestsRemove;
       guestsStop = p.getBool('${_prefix}guestStop') ?? guestsStop;
+      singerMelody = p.getBool('${_prefix}singerMelody') ?? singerMelody;
       keepSaved = p.getBool('${_prefix}keepSaved') ?? keepSaved;
       shareLists = p.getBool('${_prefix}shareLists') ?? shareLists;
       askCode = p.getBool('${_prefix}askCode') ?? askCode;
@@ -590,6 +594,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speakAlways', speakAlways);
       await p.setBool('${_prefix}remove', guestsRemove);
       await p.setBool('${_prefix}guestStop', guestsStop);
+      await p.setBool('${_prefix}singerMelody', singerMelody);
       await p.setBool('${_prefix}keepSaved', keepSaved);
       await p.setBool('${_prefix}shareLists', shareLists);
       await p.setBool('${_prefix}askCode', askCode);

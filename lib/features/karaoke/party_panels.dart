@@ -754,7 +754,17 @@ class PartyKeypadPanel extends StatelessWidget {
     required this.playing,
     this.canTune = false,
     this.listCount = 0,
+    this.melody,
+    this.onMelody,
+    this.onMelodyChoose,
   });
+
+  /// The guide melody of the song being sung: on, off, or null (no song with a melody that can be turned off).
+  final bool? melody;
+
+  /// Turns the melody on or off; a long press chooses which instrument it is.
+  final VoidCallback? onMelody;
+  final VoidCallback? onMelodyChoose;
 
   final String keyText;
   final String tempoText;
@@ -843,7 +853,45 @@ class PartyKeypadPanel extends StatelessWidget {
                     Text('SONG KEYPAD', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 2)),
                   ]),
                 ),
-                Expanded(child: Row(children: [stepper('KEY', keyText, const Key('pk-key-minus'), const Key('pk-key-plus'), const Key('pk-key'), onKey), stepper('TEMPO', tempoText, const Key('pk-tempo-minus'), const Key('pk-tempo-plus'), const Key('pk-tempo'), onTempo)])),
+                Expanded(
+                  child: Row(children: [
+                    stepper('KEY', keyText, const Key('pk-key-minus'), const Key('pk-key-plus'), const Key('pk-key'), onKey),
+                    stepper('TEMPO', tempoText, const Key('pk-tempo-minus'), const Key('pk-tempo-plus'), const Key('pk-tempo'), onTempo),
+                    // The guide melody: tap to turn it off (the singer carries the tune) or on; hold to choose its instrument.
+                    SizedBox(
+                      width: 76,
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Material(
+                          color: melody == false ? const Color(0xFF8A5A12) : partyKey,
+                          borderRadius: BorderRadius.circular(14),
+                          child: InkWell(
+                            key: const Key('pk-melody'),
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: melody == null ? null : onMelody,
+                            onLongPress: canTune ? onMelodyChoose : null,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text('MELODY', style: TextStyle(fontSize: 10, letterSpacing: 0.8, color: Colors.white60)))),
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      switch (melody) { true => 'ON', false => 'OFF', null => '–' },
+                                      key: const Key('pk-melody-value'),
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: melody == null ? Colors.white38 : Colors.white),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
                 row([digit('1'), digit('2'), digit('3')]),
                 row([digit('4'), digit('5'), digit('6')]),
                 row([digit('7'), digit('8'), digit('9')]),

@@ -60,7 +60,15 @@ class PartyHostControl {
     this.background,
     this.setBackground,
     this.nextVideo,
+    this.melody,
+    this.setMelody,
   });
+
+  /// The guide melody of the song being sung: on, off, or null (no song whose melody can be turned off).
+  final bool? Function()? melody;
+
+  /// Turns the guide melody of the song being sung on or off.
+  final Future<void> Function(bool on)? setMelody;
 
   /// The speed of the song being sung, in percent from its own (null: no song whose speed can change).
   final int? Function()? tempo;
@@ -447,6 +455,8 @@ class PartyServer {
         return _savedFind(body);
       case 'stop':
         return _stopOwn(body);
+      case 'melody':
+        return _melodyOwn(body);
       case 'report':
         return _report(body);
       case 'sound':
@@ -625,6 +635,7 @@ class PartyServer {
           if (hostControl?.volume?.call() case final v?) 'volume': (v * 100).round(),
           if (hostControl?.key?.call() case final k?) 'key': k,
           if (hostControl?.tempo?.call() case final t?) 'tempo': t,
+          if (hostControl?.melody?.call() case final m?) 'melody': m,
           if (hostControl?.background?.call() case final b?) 'background': {'kind': b.kind, 'video': b.video, 'videos': b.videos},
           for (final e in _flags.entries) e.key: e.value.get(r),
           for (final e in _numbers.entries) e.key: e.value.get(r),
@@ -660,6 +671,7 @@ class PartyServer {
     'preventDuplicates': (get: (r) => r.preventDuplicates, set: (r, v) => r.preventDuplicates = v),
     'allowFirst': (get: (r) => r.allowFirst, set: (r, v) => r.allowFirst = v),
     'shareLists': (get: (r) => r.shareLists, set: (r, v) => r.shareLists = v),
+    'singerMelody': (get: (r) => r.singerMelody, set: (r, v) => r.singerMelody = v),
     'bgvRotate': (get: (r) => r.bgvRotate, set: (r, v) => r.bgvRotate = v),
     'quietNoSongs': (get: (r) => r.quietNoSongs, set: (r, v) => r.quietNoSongs = v),
     'tvSounds': (get: (r) => r.tvSounds, set: (r, v) => r.tvSounds = v),
@@ -712,6 +724,11 @@ class PartyServer {
         final change = hostControl?.changeKey;
         if (value is! int || value == 0 || change == null || hostControl?.key?.call() == null) return 'The key cannot be changed now.';
         await change(value.sign);
+        return null;
+      case 'melody':
+        final set = hostControl?.setMelody;
+        if (value is! bool || set == null || hostControl?.melody?.call() == null) return 'This song has no melody to turn off.';
+        await set(value);
         return null;
       case 'tempo':
         final change = hostControl?.changeTempo;
@@ -937,7 +954,15 @@ class PartyServer {
           final by = reservations.singerOf(path);
           final video = ytIdOf(path);
           final partner = reservations.partnerOf(path);
-          return {'number': song?.number ?? 0, if (video != null) 'video': video, 'title': song?.title ?? path, 'singer': partner == null ? by : reservations.whoOf(path, rules?.hostName ?? 'Host'), 'with': ?partner, 'mine': by == me};
+          return {
+            'number': song?.number ?? 0,
+            if (video != null) 'video': video,
+            'title': song?.title ?? path,
+            'singer': partner == null ? by : reservations.whoOf(path, rules?.hostName ?? 'Host'),
+            'with': ?partner,
+            'mine': by == me,
+            if (by == me && video == null) 'melody': reservations.melodyOf(path),
+          };
         }(),
     ];
     final now = nowPlaying();
@@ -955,6 +980,7 @@ class PartyServer {
               'title': _songOf(now)?.title ?? now,
               'singer': r?.shownNow ?? singerNow,
               if (_mayStop(me)) 'canStop': true,
+              if (_mayMelody(me)) 'melody': hostControl!.melody!()!,
               'canVote': r != null && r.scoring && singerNow != null && singerNow != me && r.partnerNow != me,
               'myVote': r?.voteOf(me),
             },
@@ -963,6 +989,7 @@ class PartyServer {
       'limit': limit,
       'youtube': _yt == null ? null : {'search': _yt!.canSearch},
       'canRemove': r?.guestsRemove ?? true,
+      'melodyChoice': r?.singerMelody ?? true,
       if (onSound != null && (r?.guestSounds ?? true)) 'sounds': {'boo': r?.guestBoo ?? false},
       if ((r?.photos ?? false) || photos.now.isNotEmpty || ((r?.guestOldPhotos ?? false) && photos.root != null)) 'photos': true,
       if (_sharing) 'sharing': {'lists': shared.lists.length, 'host': takeList != null},
@@ -1075,6 +1102,8 @@ class PartyServer {
       }
     }
     final position = reservations.reserve(song.path, by: me);
+    // With or without the guide melody, as the singer chose (when the host lets singers choose).
+    if (body['melody'] is bool && (r?.singerMelody ?? true) && ytIdOf(song.path) == null) reservations.setMelody(song.path, body['melody'] as bool);
     return _json({'ok': true, 'title': song.title, 'position': position});
   }
 
@@ -1180,6 +1209,33 @@ class PartyServer {
 
   /// Whether [guest] sings now and may give up the turn.
   bool _mayStop(String guest) => hostControl != null && (rules?.guestsStop ?? false) && nowPlaying() != null && rules!.singerNow == guest;
+
+  /// Whether [guest] sings now (or sings with the one who does) and may turn the guide melody on or off.
+  bool _mayMelody(String guest) {
+    final r = rules;
+    if (r == null || !r.singerMelody || hostControl?.setMelody == null || nowPlaying() == null) return false;
+    if (r.singerNow != guest && r.partnerNow != guest) return false;
+    return hostControl?.melody?.call() != null;
+  }
+
+  /// The singer turns the guide melody on or off ('on'): of the song they sing now, or ('number') of one of their waiting songs
+  /// ('on' null: as the setting says).
+  Future<Response> _melodyOwn(Map<String, dynamic> body) async {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    if (!(rules?.singerMelody ?? true)) return _json({'error': 'The host does not let singers change the melody.'}, 403);
+    final on = body['on'];
+    if (body['number'] != null || body['path'] != null) {
+      final song = _wanted(body);
+      if (song == null || reservations.singerOf(song.path) != me) return _json({'error': 'That is not your song.'}, 403);
+      reservations.setMelody(song.path, on is bool ? on : null);
+      return _json({'ok': true});
+    }
+    if (on is! bool) return _json({'error': 'Say on or off.'}, 400);
+    if (!_mayMelody(me)) return _json({'error': 'You are not singing now.'}, 403);
+    await hostControl!.setMelody!(on);
+    return _json({'ok': true, 'melody': hostControl!.melody?.call()});
+  }
 
   /// The guest who sings gives up the turn: the next song plays.
   Future<Response> _stopOwn(Map<String, dynamic> body) async {

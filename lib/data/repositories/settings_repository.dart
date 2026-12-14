@@ -37,6 +37,7 @@ class SettingKeys {
   static const studioEngine = 'studio_engine';
   static const sleepMinutes = 'sleep_minutes';
   static const sleepFinishSong = 'sleep_finish_song';
+  static const sleepFade = 'sleep_fade';
   static const sleepMost = 'sleep_most';
   static const queueSortRewrites = 'queue_sort_rewrites';
   static const swipeNowPlaying = 'swipe_now_playing';
@@ -123,6 +124,7 @@ class AppSettings {
     this.studioEngine = false,
     this.sleepMinutes = 30,
     this.sleepFinishSong = false,
+    this.sleepFade = true,
     this.sleepMost = 120,
     this.swipeNowPlaying = false,
     this.landscapeNowPlaying = true,
@@ -204,6 +206,9 @@ class AppSettings {
   /// What the sleep timer was set to last.
   final int sleepMinutes;
   final bool sleepFinishSong;
+
+  /// The sleep timer fades the music out over its last half minute.
+  final bool sleepFade;
 
   /// How far the sleep timer's dial goes, in minutes.
   final int sleepMost;
@@ -332,6 +337,7 @@ class AppSettings {
       studioEngine: m[SettingKeys.studioEngine] == 'true',
       sleepMinutes: (int.tryParse(m[SettingKeys.sleepMinutes] ?? '') ?? 30).clamp(1, 720),
       sleepFinishSong: m[SettingKeys.sleepFinishSong] == 'true',
+      sleepFade: m[SettingKeys.sleepFade] != 'false',
       sleepMost: (int.tryParse(m[SettingKeys.sleepMost] ?? '') ?? 120).clamp(30, 720),
       swipeNowPlaying: m[SettingKeys.swipeNowPlaying] == 'true',
       landscapeNowPlaying: m[SettingKeys.landscapeNowPlaying] != 'false',
@@ -520,6 +526,8 @@ class SettingsRepository {
     await _put(SettingKeys.sleepMinutes, minutes.clamp(1, 720).toString());
     await _put(SettingKeys.sleepFinishSong, finishSong.toString());
   }
+
+  Future<void> setSleepFade(bool fade) => _put(SettingKeys.sleepFade, fade.toString());
 
   Future<void> setSleepMost(int minutes) => _put(SettingKeys.sleepMost, minutes.clamp(30, 720).toString());
 

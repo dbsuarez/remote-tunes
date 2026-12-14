@@ -44,6 +44,8 @@ const partyPage = r'''<!DOCTYPE html>
   .ready b { font-size:1.35em; display:block; }
   @keyframes pulse { from { transform:scale(1); } to { transform:scale(1.03); } }
   #mine { margin-top:10px; }
+  #melodybox { margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  #melodypref { display:flex; align-items:center; gap:8px; margin:4px 4px 8px; font-size:14px; }
   #stopask small { margin-bottom:8px; }
   #stopyes { background:linear-gradient(180deg,#ff7b7b,#e04848); color:#fff; }
   textarea { width:100%; margin:8px 0; padding:10px; border-radius:14px; border:1px solid var(--line); background:rgba(0,0,0,.35); color:var(--ink); font:14px system-ui, sans-serif; }
@@ -212,6 +214,7 @@ const partyPage = r'''<!DOCTYPE html>
    <div id="overview" hidden>
     <div class="favbar" id="mebar"><span class="sub">Singing as <b id="mename"></b></span><button class="ghost" id="rename">Change name</button></div>
     <div class="now"><div id="now"></div>
+      <div id="melodybox" hidden><button class="ghost" id="melodybtn">Melody: On</button><small>The instrument that plays the tune. Off: you carry it.</small></div>
       <div id="mine" hidden><button class="ghost" id="stop">Stop my turn</button>
         <div id="stopask" hidden><small>The next song will play. There is no score for this one.</small><button id="stopyes">Yes, stop</button> <button class="ghost" id="stopno">Keep singing</button></div>
       </div>
@@ -251,6 +254,7 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="sub">On YouTube, open the video, tap <b>Share</b>, then <b>Copy link</b>. Come back and paste it in the box above.</div>
     </div>
     <div class="sub" id="quota"></div>
+    <label id="melodypref" hidden><input type="checkbox" id="melodyoff"> Sing my songs without the melody (I carry the tune)</label>
     <div class="msg" id="msg"></div>
     <div class="list" id="results"></div>
     <div class="list" id="bookrows" hidden></div>
@@ -427,9 +431,25 @@ const partyPage = r'''<!DOCTYPE html>
     btn.textContent = look === 'busy' ? '…' : look === 'done' ? '✓' : '+';
     btn.title = look === 'busy' ? 'Reserving…' : look === 'done' ? 'Reserved' : 'Reserve'; btn.setAttribute('aria-label', btn.title);
   }
+  // Sing without the guide melody: this guest's choice, sent with each song they reserve (kept on this phone).
+  function melodyOff() { try { return localStorage.getItem('party-melody-off') === '1'; } catch (e) { return false; } }
+  $('melodyoff').checked = melodyOff();
+  $('melodyoff').onchange = function () { try { localStorage.setItem('party-melody-off', $('melodyoff').checked ? '1' : '0'); } catch (e) {} };
+  var melodyChoice = true, melodyNow = null;
+  // The one who sings turns the melody on or off, there and then.
+  $('melodybtn').onclick = function () {
+    if (melodyNow === null) return;
+    $('melodybtn').disabled = true;
+    api('melody', { token: token, on: !melodyNow }).then(function (j) {
+      if (j.error) say(j.error); else say(j.melody ? 'The melody plays again.' : 'The melody is off: the tune is yours.', true);
+      refresh();
+    }).catch(function () { say('The host cannot be reached. Try again.'); }).then(function () { $('melodybtn').disabled = false; });
+  };
+  // A waiting song of this guest: with the melody, or without.
+  function melodyOf(s) { api('melody', ref(s, { on: s.melody === false })).then(function (j) { if (j.error) say(j.error); else refresh(); }); }
   function reserve(s, btn, again) {
     addLook(btn, 'busy');
-    return api('reserve', ref(s)).then(function (j) {
+    return api('reserve', ref(s, melodyChoice && !s.video && melodyOff() ? { melody: false } : null)).then(function (j) {
       // A video saved at another party: this host is told of it first.
       if (j.status === 404 && s.video && !again) {
         return api('ytlink', { token: token, url: 'https://www.youtube.com/watch?v=' + s.video }).then(function (l) {
@@ -1037,6 +1057,12 @@ const partyPage = r'''<!DOCTYPE html>
       var now = $('now'); now.textContent = '';
       if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
+      melodyChoice = j.melodyChoice !== false;
+      $('melodypref').hidden = !melodyChoice;
+      melodyNow = j.now && typeof j.now.melody === 'boolean' ? j.now.melody : null;
+      $('melodybox').hidden = melodyNow === null;
+      $('melodybtn').textContent = melodyNow ? 'Melody: On' : 'Melody: Off';
+      $('melodybtn').setAttribute('aria-pressed', !!melodyNow);
       var canStop = !!(j.now && j.now.canStop);
       if (!canStop) stopAsk(false);
       $('mine').hidden = !canStop;
@@ -1082,6 +1108,7 @@ const partyPage = r'''<!DOCTYPE html>
           up.onclick = function () { move(s, -1); }; down.onclick = function () { move(s, 1); };
           row.appendChild(up); row.appendChild(down);
         }
+        if (s.mine && 'melody' in s && melodyChoice) { var m = el('button', 'ghost', s.melody === false ? 'No melody' : 'Melody'); m.title = s.melody === false ? 'Sung without the melody: tap to have it' : 'Sung with the melody: tap to sing without it'; m.onclick = function () { melodyOf(s); }; row.appendChild(m); }
         if (s.mine) { var d = el('button', 'ghost', s.with ? 'Duet ✓' : 'Duet'); d.title = 'Sing it with someone'; d.onclick = function () { duet(s); }; row.appendChild(d); }
         if (s.mine && j.canRemove !== false) { var x = el('button', 'ghost x', '✕'); x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + s.title); x.onclick = function () { remove(s); }; row.appendChild(x); }
         box.appendChild(row);

@@ -34,6 +34,7 @@ import 'package:remote_tunes/features/youtube/youtube_player.dart';
 import '../youtube_test.dart' show FakeYtPlayer;
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 import 'midi_file_test.dart' show smf;
+import 'melody_test.dart' as mel show song, soundingNotes;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_lock.dart';
@@ -220,6 +221,44 @@ void main() {
     await tester.pump();
     await type(tester, '999');
     expect(find.text('No song 999'), findsWidgets);
+    await finish(tester);
+  });
+
+  testWidgets('a song reserved without the melody starts without it; MELODY on the keypad turns it back on, for the host page too', (tester) async {
+    File(songs[2].path).writeAsBytesSync(mel.song(melody: {3}));
+    res.reserve(songs[2].path, by: 'Ana');
+    res.setMelody(songs[2].path, false);
+    await open(tester);
+    await settle(tester, rounds: 20);
+    expect(rules.singerNow, 'Ana');
+    expect(mel.soundingNotes(engine.loaded!)[3], isNull, reason: 'the melody is silent');
+    expect(mel.soundingNotes(engine.loaded!)[0], isNotNull, reason: 'the band plays');
+    expect(server.hostControl!.melody!(), isFalse);
+    await openKeypad(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, 'OFF');
+    await tester.tap(find.byKey(const Key('pk-melody')));
+    await settle(tester, rounds: 4);
+    expect(mel.soundingNotes(engine.loaded!)[3], 32);
+    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, 'ON');
+    await server.hostControl!.setMelody!(false);
+    await settle(tester, rounds: 4);
+    expect(mel.soundingNotes(engine.loaded!)[3], isNull, reason: "from the host's page");
+    await finish(tester);
+  });
+
+  testWidgets('with the setting "Melody" off, songs start without it; a song with no melody shows a dash', (tester) async {
+    SharedPreferences.setMockInitialValues({'karaoke_melody': false});
+    File(songs[2].path).writeAsBytesSync(mel.song(melody: {3}));
+    res.reserve(songs[2].path, by: 'Ana');
+    await open(tester);
+    await settle(tester, rounds: 20);
+    expect(mel.soundingNotes(engine.loaded!)[3], isNull);
+    await openKeypad(tester);
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 6);
+    await singFirst(tester);
+    expect(server.hostControl!.melody!(), isNull, reason: 'a song with one instrument and no melody found');
+    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, '–');
     await finish(tester);
   });
 

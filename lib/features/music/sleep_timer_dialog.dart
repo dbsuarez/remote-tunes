@@ -15,6 +15,10 @@ class SleepTimerMemory {
   static int minutes = 30;
   static bool finishSong = false;
 
+  /// The music fades out over the last half minute (unless the last song plays to its end).
+  static bool fade = true;
+  static Future<void> Function(bool fade)? saveFade;
+
   /// How far the dial goes (Settings): two hours unless changed.
   static int most = 120;
   static Future<void> Function(int minutes, bool finishSong)? save;
@@ -53,6 +57,7 @@ class _SleepTimerDialogState extends State<_SleepTimerDialog> {
   late int _minutes =
       (widget.secondsLeft > 0 ? (widget.secondsLeft / 60).ceil() : SleepTimerMemory.minutes).clamp(1, _most);
   late bool _finishSong = SleepTimerMemory.finishSong;
+  bool _fade = SleepTimerMemory.fade;
 
   /// The dial's end: the setting, or more if a longer timer is already running (set elsewhere).
   late final int _most =
@@ -137,6 +142,21 @@ class _SleepTimerDialogState extends State<_SleepTimerDialog> {
                   _touched = true;
                 }),
               ),
+            CheckboxListTile(
+              key: const Key('sleep-fade'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Fade out at the end'),
+              subtitle: const Text('Softer over the last 30 seconds'),
+              value: widget.offerFinishSong && _finishSong ? false : _fade,
+              onChanged: widget.offerFinishSong && _finishSong
+                  ? null
+                  : (v) => setState(() {
+                        _fade = v ?? true;
+                        SleepTimerMemory.fade = _fade;
+                        SleepTimerMemory.saveFade?.call(_fade).catchError((Object _) {});
+                      }),
+            ),
           ],
         ),
       ),

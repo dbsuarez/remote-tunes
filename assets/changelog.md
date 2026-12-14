@@ -3,6 +3,15 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.141 — The melody on or off, and the sleep timer fades out
+
+- **The melody, on or off:** a karaoke song has an instrument that plays the tune you sing (the guide melody). Turn it off and only the band plays: you carry the tune, like a real minus-one. Turn it back on to hear the tune again. It changes at once, in the middle of a song, without losing your place, and works on the TV too. The app finds which instrument is the melody by itself: for about 9 songs in 10 it is sure, and many songs have it on two instruments (both go quiet).
+  - **In the karaoke player:** the note button at the top (and in full screen). Hold it to choose which instrument is the melody, for a song where the app guessed wrong or found none; that choice is kept for the song.
+  - **At a party:** the new **MELODY** key beside KEY and TEMPO on the song keypad (hold it to choose the instrument); *Melody of this song* on the host's page (Now playing); and *Melody* on the TV's remote bar.
+  - **The singer decides:** on their own phone, the one singing (and their duet partner) gets a *Melody: On/Off* button while they sing. Before singing, *Sing my songs without the melody* under the search sends each song they reserve without it, and a *Melody* / *No melody* button on each of their waiting songs changes it. The host can take that away: Party settings > *Singers can turn the melody on or off* (on at first; also on the host's page).
+  - **Setting:** Karaoke settings > Sound > *Melody*: songs start with it (on at first) or without it.
+- **The sleep timer fades out:** the music gets softer over the last 30 seconds, pauses, and its volume is back for the next time. *Fade out at the end* in the sleep timer (on at first; not used with *Play last song to end*, where the song ends by itself).
+
 ## 1.0.140 — Guests cheer, search by number and get the photos; a new look for the guest and host pages; change pack songs; text on the collage
 
 - **A new look for the guests' page and the host's page**: dark glass panels over teal and magenta light, big buttons, the parts of the page in a bar at the bottom, and a *Connected* light at the top (it says *Reconnecting* when the phone cannot be reached).

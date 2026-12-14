@@ -27,6 +27,9 @@ class KaraokeReservations extends ChangeNotifier {
   /// Who sings the song that was taken from the list last (null: the host, or not known).
   String? nowBy;
 
+  /// The melody chosen for the song taken from the list last (see [melodyOf]).
+  bool? nowMelody;
+
   /// The song [nowBy] is about (the singer is only believed for this song).
   String? nowPath;
 
@@ -45,6 +48,17 @@ class KaraokeReservations extends ChangeNotifier {
 
   /// The partner of the song taken from the list last (with [nowBy]).
   String? nowWith;
+
+  /// Whether a waiting song is to be sung with the guide melody (true), without it (false), or as the setting says (null).
+  final Map<String, bool> _melody = {};
+  bool? melodyOf(String path) => _melody[path];
+
+  /// Chooses the melody for a waiting song (null: as the setting says).
+  void setMelody(String path, bool? on) {
+    if (!_items.contains(path) || _melody[path] == on) return;
+    on == null ? _melody.remove(path) : _melody[path] = on;
+    notifyListeners();
+  }
 
   /// Makes [path] a duet with [partner] (empty or null: sung alone again).
   void setPartner(String path, String? partner) {
@@ -116,6 +130,7 @@ class KaraokeReservations extends ChangeNotifier {
     _drop(path);
     nowBy = _by.remove(path);
     nowWith = _with.remove(path);
+    nowMelody = _melody.remove(path);
     nowPath = path;
     notifyListeners();
     return path;
@@ -127,6 +142,7 @@ class KaraokeReservations extends ChangeNotifier {
       _drop(path);
       nowBy = _by.remove(path);
       nowWith = _with.remove(path);
+      nowMelody = _melody.remove(path);
       nowPath = path;
       notifyListeners();
     }
@@ -140,6 +156,7 @@ class KaraokeReservations extends ChangeNotifier {
     _drop(path);
     _by.remove(path);
     _with.remove(path);
+    _melody.remove(path);
     notifyListeners();
   }
 
@@ -217,6 +234,7 @@ class KaraokeReservations extends ChangeNotifier {
     _items.clear();
     _by.clear();
     _with.clear();
+    _melody.clear();
     _firsts.clear();
     notifyListeners();
   }

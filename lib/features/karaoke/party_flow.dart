@@ -16,6 +16,7 @@ import 'karaoke_session.dart';
 import 'key_memory.dart';
 import 'lyric_look.dart';
 import 'lyric_stage.dart';
+import 'melody_memory.dart';
 import 'midi_file.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
@@ -325,8 +326,9 @@ class PartyFlow extends ChangeNotifier {
     if (old == null || old.loading || old.engine is TvKaraokeEngine) return;
     final run = _run;
     final paused = !old.playing && old.error == null;
-    final session = KaraokeSession(engine: tv, file: old.file)
+    final session = KaraokeSession(engine: tv, file: old.file, melody: old.melodyOn)
       ..limit = rules.volumeLimit
+      ..melodyChannels = old.melodyChannels
       ..key = old.key
       ..tempo = old.tempo;
     _follow(session);
@@ -357,7 +359,8 @@ class PartyFlow extends ChangeNotifier {
   Future<void> _carryOn(KaraokeSession old) async {
     final run = _run;
     final paused = !old.playing && old.error == null;
-    final session = KaraokeSession(engine: phone, file: old.file)
+    final session = KaraokeSession(engine: phone, file: old.file, melody: old.melodyOn)
+      ..melodyChannels = old.melodyChannels
       ..key = old.key
       ..tempo = old.tempo;
     _follow(session);
@@ -468,6 +471,8 @@ class PartyFlow extends ChangeNotifier {
         ? (reservations.singerOf(path) ?? rules.hostName)
         : rules.hostName;
     final partner = reserved ? reservations.partnerOf(path) : null;
+    // With or without the guide melody, as the singer chose when reserving (else as the setting says).
+    final wantMelody = reserved ? reservations.melodyOf(path) : null;
     // Who is shown and announced: both, in a duet.
     final who = partner == null ? by : duetName(by, partner);
     reservations.forget(path);
@@ -501,7 +506,7 @@ class PartyFlow extends ChangeNotifier {
         fallbackTitle: title,
       );
       if (_gone || run != _run) return;
-      final session = KaraokeSession(engine: tv() ?? phone, file: file)..limit = rules.volumeLimit;
+      final session = KaraokeSession(engine: tv() ?? phone, file: file, melody: wantMelody, song: path)..limit = rules.volumeLimit;
       // Where this song (or this singer) was left, in key and speed.
       await LyricLook.nextSong();
       final mem = await KeyMemory.recall(rules.keyMemory, song: path, singer: by);
@@ -580,7 +585,10 @@ class PartyFlow extends ChangeNotifier {
     if (!_gone && run == _run) {
       _loading = false;
       _tell();
-      if (_session case final s?) tv()?.tellKey(s.key);
+      if (_session case final s?) {
+        tv()?.tellKey(s.key);
+        tv()?.tellMelody(s.hasMelody ? s.melodyOn : null);
+      }
     }
   }
 
@@ -900,6 +908,31 @@ class PartyFlow extends ChangeNotifier {
     _tell();
     // One reserved meanwhile starts, as it would on an empty stage.
     autoStart();
+  }
+
+  /// The guide melody of the song being sung: on, off, or null (no song, or none with a melody that can be turned off).
+  bool? get melody {
+    final s = _session;
+    return s == null || s.loading || s.error != null || !s.hasMelody ? null : s.melodyOn;
+  }
+
+  /// Turns the guide melody of the song being sung on or off (it goes on from where it is).
+  Future<void> setMelody(bool on) async {
+    final s = _session;
+    if (s == null || s.loading || !s.hasMelody) return;
+    await s.setMelody(on);
+    tv()?.tellMelody(s.melodyOn);
+    _tell();
+  }
+
+  /// The instruments that are the melody of the song being sung, chosen by hand; kept for that song (null: back to the guess).
+  Future<void> chooseMelody(Set<int>? channels) async {
+    final s = _session, song = _song;
+    if (s == null || song == null) return;
+    await MelodyMemory.save(song.path, channels);
+    await s.setMelodyChannels(channels ?? s.file.melody.channels);
+    tv()?.tellMelody(s.hasMelody ? s.melodyOn : null);
+    _tell();
   }
 
   Future<void> key(int delta) async {

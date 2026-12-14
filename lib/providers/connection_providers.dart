@@ -148,12 +148,19 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
     afterSong: (done) async =>
         engine.controlMode == ControlMode.local && await localEngine.stopAfterSong(done),
     cancelAfterSong: localEngine.cancelStopAfterSong,
+    // The music on this phone fades out over the last half minute (another app's cannot be).
+    fade: (share) async {
+      if (engine.controlMode == ControlMode.local) await localEngine.setSleepFade(share);
+    },
+    fadeOn: () => SleepTimerMemory.fade,
   );
   // What the sleep timer's dialog was set to last.
   SleepTimerMemory.minutes = settings.sleepMinutes;
   SleepTimerMemory.finishSong = settings.sleepFinishSong;
+  SleepTimerMemory.fade = settings.sleepFade;
   final settingsKeeper = ref.watch(settingsRepositoryProvider);
   SleepTimerMemory.save = settingsKeeper.setSleepTimerChoice;
+  SleepTimerMemory.saveFade = settingsKeeper.setSleepFade;
 
   final settingsRepo = ref.watch(settingsRepositoryProvider);
   final equalizer = EqualizerController(

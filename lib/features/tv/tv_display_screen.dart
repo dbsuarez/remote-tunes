@@ -1064,6 +1064,16 @@ class _TvBar extends StatelessWidget {
               _TvButton(key: const Key('tv-key-down'), icon: Icons.arrow_downward_rounded, label: 'Key', onPressed: () => server.ask('keyDown')),
               Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('Key $key', key: const Key('tv-key'), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700))),
               _TvButton(key: const Key('tv-key-up'), icon: Icons.arrow_upward_rounded, label: 'Key', onPressed: () => server.ask('keyUp')),
+              // The guide melody: on or off (only for a song that has one).
+              if (display.melody case final on?) ...[
+                const SizedBox(width: 24),
+                _TvButton(
+                  key: const Key('tv-melody'),
+                  icon: on ? Icons.music_note_rounded : Icons.music_off_rounded,
+                  label: on ? 'Melody on' : 'Melody off',
+                  onPressed: () => server.ask('melody'),
+                ),
+              ],
               ],
               const SizedBox(width: 24),
               if (onMenu != null)

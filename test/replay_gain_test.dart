@@ -95,6 +95,21 @@ void main() {
       expect(backend.volume, closeTo(0.8, 1e-9));
     });
 
+    test('the sleep timer fading out holds the volume to a share of it, the next song too, and gives it back', () async {
+      await engine.playSongs([song(1), song(2)]);
+      await settle();
+      await engine.setSleepFade(0.25);
+      expect(backend.volume, closeTo(0.2, 1e-9));
+      await engine.next();
+      await settle();
+      expect(backend.volume, closeTo(0.2, 1e-9), reason: 'a song that starts while fading starts soft');
+      await engine.setVolume(0.4);
+      expect(backend.volume, closeTo(0.1, 1e-9));
+      await engine.setSleepFade(1);
+      expect(backend.volume, closeTo(0.4, 1e-9));
+      expect(engine.state.volume, 0.4, reason: 'the volume shown is the chosen one');
+    });
+
     test('changing the volume keeps the adjustment', () async {
       await engine.setReplayGainMode(ReplayGainMode.track);
       await engine.playSongs([song(1, track: -6)]);

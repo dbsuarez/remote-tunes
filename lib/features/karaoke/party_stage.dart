@@ -22,6 +22,7 @@ import 'karaoke_keypad.dart' show ReservationsSheet;
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
+import 'melody_controls.dart';
 import 'karaoke_session.dart';
 import 'party_admin.dart';
 import 'party_flow.dart';
@@ -419,6 +420,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         unawaited(_flow.key(1));
       case 'keyDown':
         unawaited(_flow.key(-1));
+      case 'melody':
+        if (_flow.melody case final on?) unawaited(_flow.setMelody(!on));
       // The number keys of a keyboard on the TV: they type as the keypad does.
       case 'kdel':
         _delete();
@@ -504,6 +507,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       background: _hostBackground,
       setBackground: _hostSetBackground,
       nextVideo: _hostNextVideo,
+      melody: () => _flow.melody,
+      setMelody: _flow.setMelody,
     );
     unawaited(SharedPreferences.getInstance().then((p) => _savedVolume = p.getDouble(KaraokeSession.volumeKey) ?? _savedVolume, onError: (_) => _savedVolume));
     _flow.holdUnscored = _holdUnscored;
@@ -1183,6 +1188,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     );
   }
 
+  /// Which instruments are the melody of the song being sung (for one where the app's guess is wrong).
+  void _chooseMelody() {
+    final s = _flow.session;
+    if (s == null || s.loading) return;
+    unawaited(showMelodyChooser(context, file: s.file, current: s.melodyChannels, onChoose: _flow.chooseMelody));
+  }
+
   Widget _keypad() {
     final s = _flow.session;
     final key = s?.key ?? 0;
@@ -1193,6 +1205,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       canTune: s != null && !s.loading,
       onKey: _flow.key,
       onTempo: _flow.tempo,
+      melody: _flow.melody,
+      onMelody: () {
+        if (_flow.melody case final on?) unawaited(_flow.setMelody(!on));
+      },
+      onMelodyChoose: _chooseMelody,
       onDigit: _press,
       onDelete: _delete,
       onClear: () => _digits.value = '',

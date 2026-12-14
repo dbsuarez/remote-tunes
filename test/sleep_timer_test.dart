@@ -60,4 +60,90 @@ void main() {
       t.dispose();
     });
   });
+
+  group('fading out', () {
+    test('the music gets softer over the last 30 seconds, pauses, then the volume comes back for next time', () {
+      fakeAsync((async) {
+        final steps = <double>[];
+        var fired = 0;
+        double? atFire;
+        final t = SleepTimerService(
+          onFire: () async {
+            fired++;
+            atFire = steps.isEmpty ? null : steps.last;
+          },
+          fade: (f) async => steps.add(f),
+          fadeOn: () => true,
+          now: async.getClock(DateTime(2026)).now,
+        );
+        t.set(const Duration(minutes: 2));
+        async.elapse(const Duration(seconds: 89));
+        expect(steps, isEmpty, reason: 'not before the last 30 seconds');
+        async.elapse(const Duration(seconds: 16));
+        expect(steps.last, closeTo(0.5, 0.05), reason: 'half way down 15 s before the end');
+        for (var i = 1; i < steps.length; i++) {
+          expect(steps[i], lessThan(steps[i - 1]));
+        }
+        async.elapse(const Duration(seconds: 16));
+        async.flushMicrotasks();
+        expect(fired, 1);
+        expect(atFire, lessThan(0.1), reason: 'almost silent when it pauses');
+        expect(steps.last, 1, reason: 'the volume is given back after the pause');
+        t.dispose();
+      });
+    });
+
+    test('cancelled while fading, the volume comes back at once', () {
+      fakeAsync((async) {
+        final steps = <double>[];
+        final t = SleepTimerService(onFire: () async {}, fade: (f) async => steps.add(f), fadeOn: () => true, now: async.getClock(DateTime(2026)).now);
+        t.set(const Duration(minutes: 1));
+        async.elapse(const Duration(seconds: 45));
+        expect(steps.last, lessThan(1));
+        t.set(null);
+        async.flushMicrotasks();
+        expect(steps.last, 1);
+        final n = steps.length;
+        async.elapse(const Duration(seconds: 30));
+        expect(steps.length, n, reason: 'no more steps');
+        t.dispose();
+      });
+    });
+
+    test('no fade with the setting off, nor when the last song is played to its end', () {
+      fakeAsync((async) {
+        final steps = <double>[];
+        var on = false;
+        final t = SleepTimerService(
+          onFire: () async {},
+          afterSong: (done) async => true,
+          fade: (f) async => steps.add(f),
+          fadeOn: () => on,
+          now: async.getClock(DateTime(2026)).now,
+        );
+        t.set(const Duration(minutes: 1));
+        async.elapse(const Duration(seconds: 61));
+        expect(steps, isEmpty);
+        on = true;
+        t.set(const Duration(minutes: 1), finishSong: true);
+        async.elapse(const Duration(seconds: 61));
+        expect(steps, isEmpty);
+        t.dispose();
+      });
+    });
+
+    test('a timer shorter than the fade fades over all of it', () {
+      fakeAsync((async) {
+        final steps = <double>[];
+        final t = SleepTimerService(onFire: () async {}, fade: (f) async => steps.add(f), fadeOn: () => true, now: async.getClock(DateTime(2026)).now);
+        t.set(const Duration(seconds: 10));
+        async.elapse(const Duration(seconds: 5));
+        expect(steps.last, closeTo(0.5, 0.1));
+        async.elapse(const Duration(seconds: 6));
+        async.flushMicrotasks();
+        expect(steps.last, 1);
+        t.dispose();
+      });
+    });
+  });
 }
