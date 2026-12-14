@@ -25,6 +25,7 @@ import 'lyric_stage.dart';
 import 'karaoke_session.dart';
 import 'party_admin.dart';
 import 'party_flow.dart';
+import 'guest_sounds.dart';
 import 'party_photos.dart';
 import 'party_invite.dart';
 import 'direct_connect.dart';
@@ -271,7 +272,20 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   // ---- the photo collage (the setting; never on a TV) ----
 
-  late final _photos = widget.photographer ?? PartyPhotographer();
+  /// This party's folder of kept collages (in RemoteTunes/Party photos).
+  final _photoFolder = partyFolderName(DateTime.now());
+  late final _photos = widget.photographer ?? PartyPhotographer(folder: '$partyPhotosFolder/$_photoFolder');
+
+  /// The guests' cheers.
+  final _guestSounds = GuestSounds();
+
+  Future<void> _guestSound(String sound) async {
+    final file = await _guestSounds.fileFor(sound);
+    if (file == null || !mounted) return;
+    final tv = _tv.engine;
+    if (tv != null && tv.makesSounds) return tv.playSound(file);
+    await _guestSounds.playHere(file);
+  }
 
   /// The pictures of the song being sung are being taken.
   bool _photosOn = false;
@@ -310,12 +324,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (!_photosOn) return;
     _photosOn = false;
     final title = _flow.song?.title ?? '';
+    final singer = _rules.shownNow;
     _collageComing = true;
-    unawaited(_photos.end(keep: _rules.keepPhotos, singer: _rules.shownNow, title: title).then((jpg) {
+    unawaited(_photos.end(keep: _rules.keepPhotos, singer: singer, title: title).then((jpg) {
       _collageComing = false;
       if (!mounted || jpg == null) return;
       setState(() => _collage = jpg);
       _tv.engine?.tellCollage(jpg);
+      // Guests can see it and keep it from their page, while the party lasts.
+      widget.server.photos.add(jpg, singer: singer, title: title);
       // Gone after a while, even when no song follows.
       _collageTimer?.cancel();
       _collageTimer = Timer(const Duration(seconds: 15), _clearCollage);
@@ -441,6 +458,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.youtube = widget.youtube;
     widget.server.playlists = widget.playlists;
     widget.server.overview = _overview;
+    widget.server.onSound = _guestSound;
+    widget.server.photos
+      ..root = partyPhotosFolder
+      ..current = _photoFolder;
     final yt = widget.youtube;
     unawaited(yt?.load().then((_) {
       for (final s in yt.saved()) {
@@ -569,6 +590,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.youtube = null;
     widget.server.playlists = null;
     widget.server.overview = null;
+    widget.server.onSound = null;
+    unawaited(_guestSounds.dispose());
     widget.server.readyCall = null;
     widget.server.shared.removeListener(_given);
     _idleTimer?.cancel();

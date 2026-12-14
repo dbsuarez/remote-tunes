@@ -192,3 +192,110 @@ class _PhotoCamera {
     await c?.dispose();
   }
 }
+
+/// The folder of one party's kept collages, inside [partyPhotosFolder]: when it started ("2026-12-14 20-05").
+String partyFolderName(DateTime at) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}-${two(at.minute)}';
+}
+
+/// One collage of this party, for the guests' page.
+typedef PartyPhoto = ({int id, DateTime at, String? singer, String title, Uint8List jpg});
+
+/// The collages guests can see and download: this party's (kept here, whether or not they are saved) and, when the host lets them,
+/// the kept ones of earlier parties (a folder for each in [root]; older loose files show as one more party).
+class PartyPhotoBook {
+  PartyPhotoBook({this.root, this.current});
+
+  /// Where the kept collages are (null: there are no earlier ones to show).
+  String? root;
+
+  /// This party's folder in [root] (not shown among the earlier ones).
+  String? current;
+
+  /// This party's collages kept here at most (the oldest go first).
+  static const most = 60;
+
+  final List<PartyPhoto> _now = [];
+  int _next = 1;
+
+  List<PartyPhoto> get now => List.unmodifiable(_now);
+
+  void add(Uint8List jpg, {String? singer, required String title, DateTime? at}) {
+    _now.add((id: _next++, at: at ?? DateTime.now(), singer: singer, title: title, jpg: jpg));
+    if (_now.length > most) _now.removeAt(0);
+  }
+
+  Uint8List? jpgOf(int id) => _now.where((p) => p.id == id).firstOrNull?.jpg;
+
+  void clear() => _now.clear();
+
+  static final _stamp = RegExp(r'^(\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d)(?:-(\d\d))?');
+
+  /// The name of a kept collage without its time and ".jpg".
+  static String titleOf(String file) => file.replaceFirst(_stamp, '').replaceFirst(RegExp(r'\.jpe?g$', caseSensitive: false), '').trim();
+
+  static DateTime? _when(String name) {
+    final m = _stamp.firstMatch(name);
+    if (m == null) return null;
+    int g(int i) => int.parse(m.group(i) ?? '0');
+    return DateTime(g(1), g(2), g(3), g(4), g(5));
+  }
+
+  static bool _jpg(String name) => RegExp(r'\.jpe?g$', caseSensitive: false).hasMatch(name);
+
+  /// The earlier parties, the latest first: when it was (null: loose files from before the folders), and its collages by their
+  /// path in [root] ("folder/file.jpg").
+  Future<List<({DateTime? at, List<({String file, String title})> photos})>> earlier({int parties = 30, int each = 100}) async {
+    final r = root;
+    if (r == null) return const [];
+    final dir = Directory(r);
+    if (!await dir.exists()) return const [];
+    final folders = <({String name, DateTime? at})>[];
+    final loose = <String>[];
+    try {
+      await for (final e in dir.list(followLinks: false)) {
+        final name = e.uri.pathSegments.where((s) => s.isNotEmpty).last;
+        if (e is Directory && name != current) folders.add((name: name, at: _when(name)));
+        if (e is File && _jpg(name)) loose.add(name);
+      }
+    } on FileSystemException {
+      return const [];
+    }
+    folders.sort((a, b) => b.name.compareTo(a.name));
+    final out = <({DateTime? at, List<({String file, String title})> photos})>[];
+    for (final f in folders.take(parties)) {
+      final files = <String>[];
+      try {
+        await for (final e in Directory('$r/${f.name}').list(followLinks: false)) {
+          final name = e.uri.pathSegments.last;
+          if (e is File && _jpg(name)) files.add(name);
+        }
+      } on FileSystemException {
+        continue;
+      }
+      if (files.isEmpty) continue;
+      files.sort();
+      out.add((at: f.at, photos: [for (final n in files.take(each)) (file: '${f.name}/$n', title: titleOf(n))]));
+    }
+    if (loose.isNotEmpty && out.length < parties) {
+      loose.sort((a, b) => b.compareTo(a));
+      out.add((at: null, photos: [for (final n in loose.take(each)) (file: n, title: titleOf(n))]));
+    }
+    return out;
+  }
+
+  /// A kept collage of an earlier party, by its path in [root] (null: not one of them).
+  Future<Uint8List?> earlierJpg(String file) async {
+    final r = root;
+    final parts = file.split('/');
+    if (r == null || parts.length > 2 || parts.any((p) => p.isEmpty || p == '.' || p == '..' || p.contains('\\')) || !_jpg(file)) return null;
+    if (parts.length == 2 && parts.first == current) return null;
+    final f = File('$r/$file');
+    try {
+      return await f.exists() ? await f.readAsBytes() : null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+}

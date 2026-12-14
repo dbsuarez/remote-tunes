@@ -225,6 +225,14 @@ class PartyRules extends ChangeNotifier {
 
   /// The collages are kept in RemoteTunes/Party photos (else they are gone once shown). Off at first.
   bool keepPhotos = false;
+
+  /// Guests can play a cheer or applause from their page while someone sings (on at first); [guestBoo] adds a boo (off at first:
+  /// not every singer takes it well).
+  bool guestSounds = true;
+  bool guestBoo = false;
+
+  /// Guests can see the photos of earlier parties too (off at first: only this party's).
+  bool guestOldPhotos = false;
   static const quietVolumes = [10, 20, 30, 40, 50, 60, 70, 80];
 
   /// [at] is in the quiet hours (whether they are on or not).
@@ -528,6 +536,9 @@ class PartyRules extends ChangeNotifier {
       quietNoSongs = p.getBool('${_prefix}quietNoSongs') ?? quietNoSongs;
       photos = p.getBool('${_prefix}photos') ?? photos;
       keepPhotos = p.getBool('${_prefix}keepPhotos') ?? keepPhotos;
+      guestSounds = p.getBool('${_prefix}guestSounds') ?? guestSounds;
+      guestBoo = p.getBool('${_prefix}guestBoo') ?? guestBoo;
+      guestOldPhotos = p.getBool('${_prefix}guestOldPhotos') ?? guestOldPhotos;
       duetTurns = DuetTurns.values.where((m) => m.name == p.getString('${_prefix}duetTurns')).firstOrNull ?? duetTurns;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
@@ -598,6 +609,9 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}quietNoSongs', quietNoSongs);
       await p.setBool('${_prefix}photos', photos);
       await p.setBool('${_prefix}keepPhotos', keepPhotos);
+      await p.setBool('${_prefix}guestSounds', guestSounds);
+      await p.setBool('${_prefix}guestBoo', guestBoo);
+      await p.setBool('${_prefix}guestOldPhotos', guestOldPhotos);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setInt('${_prefix}idlePage', idlePage);
       await p.setString('${_prefix}idlePages', idlePages.map((k) => k.name).join(','));

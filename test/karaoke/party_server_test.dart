@@ -671,4 +671,134 @@ void main() {
       expect((last['title'], last['singer'], last['score'], last['tier']), ('Waterloo', 'Ana', 88, 'GREAT JOB'));
     });
   });
+
+  test('guests cheer while someone sings: a few seconds apart each, boo only when the host allows it', () async {
+    final played = <String>[];
+    final ana = await join('Ana'), ben = await join('Ben');
+    var (code, j) = await call('sound', body: {'token': ana, 'sound': 'cheer'});
+    expect(code, 403, reason: 'no sounds where nothing plays them');
+    server.onSound = (s) async => played.add(s);
+    var (_, st) = await call('state?token=$ana');
+    expect(st['sounds'], {'boo': false});
+    (code, j) = await call('sound', body: {'token': ana, 'sound': 'cheer'});
+    expect(code, 409, reason: 'nobody is singing');
+    now = 'pack:000021';
+    (code, j) = await call('sound', body: {'token': ana, 'sound': 'cheer'});
+    expect((code, j['ok']), (200, true));
+    expect(played, ['cheer']);
+    (code, j) = await call('sound', body: {'token': ana, 'sound': 'applause'});
+    expect(code, 429);
+    expect(j['wait'], greaterThan(0));
+    (code, j) = await call('sound', body: {'token': ben, 'sound': 'boo'});
+    expect(code, 403, reason: 'no boo without the host');
+    (code, j) = await call('sound', body: {'token': ben, 'sound': 'nonsense'});
+    expect(code, 403);
+    (code, j) = await call('sound', body: {'token': 'nobody', 'sound': 'cheer'});
+    expect(code, 401);
+  });
+
+  test('the rules turn the sounds off, and boo on', () async {
+    final rules = PartyRules(reservations: KaraokeReservations());
+    final played = <String>[];
+    final s = PartyServer(reservations: rules.reservations, rules: rules, search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => 'x', addressesOf: () async => const [])
+      ..onSound = (x) async => played.add(x);
+    await s.start(wanted: 0);
+    addTearDown(s.stop);
+    Future<(int, Map<String, dynamic>)> at(String path, [Map<String, dynamic>? body]) async {
+      final uri = Uri.parse('http://127.0.0.1:${s.port}/api/$path${path.contains('?') ? '&' : '?'}r=${s.room}');
+      final req = body == null ? await client.getUrl(uri) : await client.postUrl(uri);
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode(body));
+      }
+      final r = await req.close();
+      return (r.statusCode, jsonDecode(await r.transform(utf8.decoder).join()) as Map<String, dynamic>);
+    }
+
+    final t = (await at('join', {'name': 'Ana'})).$2['token'] as String;
+    rules.guestBoo = true;
+    expect((await at('sound', {'token': t, 'sound': 'boo'})).$1, 200);
+    expect(played, ['boo']);
+    rules.guestSounds = false;
+    expect((await at('state?token=$t')).$2.containsKey('sounds'), isFalse);
+    expect((await at('sound', {'token': t, 'sound': 'cheer'})).$1, 403);
+  });
+
+  test('guests see and download this party\'s collages; earlier parties only when the host allows it', () async {
+    final dir = Directory.systemTemp.createTempSync('party_photos');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    Directory('${dir.path}/2026-12-01 20-00').createSync();
+    File('${dir.path}/2026-12-01 20-00/2026-12-01 20-30-00 Ben - Waterloo.jpg').writeAsBytesSync([0xFF, 0xD8, 1, 0xFF, 0xD9]);
+    Directory('${dir.path}/2026-12-14 19-00').createSync();
+    File('${dir.path}/2026-12-14 19-00/2026-12-14 19-10-00 Ana - Now.jpg').writeAsBytesSync([0xFF, 0xD8, 2, 0xFF, 0xD9]);
+    final rules = PartyRules(reservations: KaraokeReservations())..photos = true;
+    final s = PartyServer(reservations: rules.reservations, rules: rules, search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => null, addressesOf: () async => const []);
+    s.photos
+      ..root = dir.path
+      ..current = '2026-12-14 19-00'
+      ..add(Uint8List.fromList([0xFF, 0xD8, 3, 0xFF, 0xD9]), singer: 'Ana', title: 'Boom Boom');
+    await s.start(wanted: 0);
+    addTearDown(s.stop);
+    Future<HttpClientResponse> get(String path) async => (await client.getUrl(Uri.parse('http://127.0.0.1:${s.port}/api/$path&r=${s.room}'))).close();
+    Future<Map<String, dynamic>> json(String path) async => jsonDecode(await (await get(path)).transform(utf8.decoder).join()) as Map<String, dynamic>;
+    final joinReq = await client.postUrl(Uri.parse('http://127.0.0.1:${s.port}/api/join?r=${s.room}'));
+    joinReq.headers.contentType = ContentType.json;
+    joinReq.write(jsonEncode({'name': 'Ben'}));
+    final t = (jsonDecode(await (await joinReq.close()).transform(utf8.decoder).join()) as Map)['token'] as String;
+    expect((await json('state?token=$t'))['photos'], isTrue);
+    var list = await json('photos?token=$t');
+    expect([for (final p in list['now'] as List) p['title']], ['Boom Boom']);
+    expect(list.containsKey('earlier'), isFalse, reason: 'off at first');
+    final id = (list['now'] as List).single['id'];
+    final pic = await get('photo?token=$t&id=$id&dl=1');
+    expect(pic.statusCode, 200);
+    expect(pic.headers.contentType?.mimeType, 'image/jpeg');
+    expect(pic.headers.value('content-disposition'), contains('Ana - Boom Boom.jpg'));
+    expect(await pic.fold<List<int>>([], (a, b) => a..addAll(b)), [0xFF, 0xD8, 3, 0xFF, 0xD9]);
+    expect((await get('photo?token=$t&f=${Uri.encodeQueryComponent('2026-12-01 20-00/2026-12-01 20-30-00 Ben - Waterloo.jpg')}')).statusCode, 404, reason: 'not allowed yet');
+    rules.guestOldPhotos = true;
+    list = await json('photos?token=$t');
+    final earlier = list['earlier'] as List;
+    expect(earlier.length, 1, reason: 'this party\'s own folder is not an earlier one');
+    expect(earlier.single['photos'], [{'f': '2026-12-01 20-00/2026-12-01 20-30-00 Ben - Waterloo.jpg', 'title': 'Ben - Waterloo'}]);
+    expect((await get('photo?token=$t&f=${Uri.encodeQueryComponent('2026-12-01 20-00/2026-12-01 20-30-00 Ben - Waterloo.jpg')}')).statusCode, 200);
+    expect((await get('photo?token=$t&f=${Uri.encodeQueryComponent('../secret.jpg')}')).statusCode, 404);
+    expect((await get('photo?token=nobody&id=$id')).statusCode, 401);
+  });
+
+  test('the host edits a playlist: rename, songs up, down, out and in, save as new, delete', () async {
+    SharedPreferences.setMockInitialValues({});
+    final k = server.hostKey;
+    final lists = KaraokePlaylists();
+    await lists.load();
+    final friday = (await lists.create('Friday', ['pack:000021', 'pack:000022', 'pack:000023']))!;
+    server.playlists = lists;
+    var (code, j) = await call('hlist?k=$k', body: {'id': friday.id});
+    expect(code, 200);
+    expect([for (final s in (j['open'] as Map)['songs'] as List) s['title']], ['Waterloo', 'Dancing Queen', 'Fernando']);
+    (code, j) = await call('hlistrename?k=$k', body: {'id': friday.id, 'name': 'Saturday'});
+    expect(lists.byId(friday.id)!.name, 'Saturday');
+    expect((j['open'] as Map)['name'], 'Saturday');
+    expect((await call('hlistrename?k=$k', body: {'id': friday.id, 'name': ' '})).$1, 400);
+    await call('hlistmove?k=$k', body: {'id': friday.id, 'index': 2, 'dir': -1});
+    expect(lists.byId(friday.id)!.songs, ['pack:000021', 'pack:000023', 'pack:000022']);
+    await call('hlistmove?k=$k', body: {'id': friday.id, 'index': 0, 'dir': 1});
+    expect(lists.byId(friday.id)!.songs, ['pack:000023', 'pack:000021', 'pack:000022']);
+    expect((await call('hlistmove?k=$k', body: {'id': friday.id, 'index': 0, 'dir': -1})).$1, 409);
+    await call('hlistremove?k=$k', body: {'id': friday.id, 'index': 1});
+    expect(lists.byId(friday.id)!.songs, ['pack:000023', 'pack:000022']);
+    expect((await call('hlistadd?k=$k', body: {'id': friday.id, 'number': 1})).$1, 200);
+    expect(lists.byId(friday.id)!.songs.last, 'pack:000001');
+    expect((await call('hlistadd?k=$k', body: {'id': friday.id, 'number': 1})).$1, 409, reason: 'in it already');
+    (code, j) = await call('hlistcopy?k=$k', body: {'id': friday.id, 'name': 'Saturday too'});
+    final copy = lists.lists.firstWhere((l) => l.name == 'Saturday too');
+    expect(copy.songs, lists.byId(friday.id)!.songs);
+    expect((j['open'] as Map)['id'], copy.id, reason: 'the copy is the one open now');
+    (code, j) = await call('hlistdelete?k=$k', body: {'id': friday.id});
+    expect(lists.byId(friday.id), isNull);
+    expect(j.containsKey('open'), isFalse);
+    expect((await call('hlist?k=$k', body: {'id': friday.id})).$1, 404);
+    expect((await call('hlist?k=nope', body: {'id': copy.id})).$1, 403);
+  });
 }
+

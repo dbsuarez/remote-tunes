@@ -3,6 +3,15 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.140 — Guests cheer, search by number and get the photos; a new look for the guest and host pages
+
+- **A new look for the guests' page and the host's page**: dark glass panels over teal and magenta light, big buttons, the parts of the page in a bar at the bottom, and a *Connected* light at the top (it says *Reconnecting* when the phone cannot be reached).
+- **Sounds for guests**: a *Sounds* part on the guests' page with **Cheers** and **Applause** (and **Boo**, if the host turns it on). They play at the party over the song, on the TV when it has the sound. Each guest waits 5 seconds between sounds. A file named cheer, applause or boo in RemoteTunes/Guest sounds plays instead of the app's own. Settings: *Guest sounds* (on at first) and *Boo too* (off at first).
+- **Keypad search for guests**: on Songs, the **Keypad** tab types a song's number like the karaoke machine; the song shows as soon as the number is one, then *Reserve*. Each guest's phone remembers whether they like Search or Keypad.
+- **Say a song**: under the search box, a reminder that the keyboard's microphone types what you say.
+- **Photos for guests**: with the photo collage on, a *Photos* part shows this party's collages; tap one to see it large and *Download* it. Earlier parties' photos show only when the host turns on *Guests see earlier parties' photos* (off at first). Kept photos now go in a folder for each party.
+- **Host page: edit playlists**: *Edit* opens a playlist to rename it, move its songs up or down, take songs out, add songs, *Save as new* (a copy under a new name), *Save file*, or *Delete* it.
+
 ## 1.0.139 — Karaoke Night straight into a party, and the collage on the TV
 
 - **Karaoke Night has a Party button**: the party opens with the night's songs already waiting, in the setlist's order (no *Add all* in Playlists any more).

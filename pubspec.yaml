@@ -83,6 +83,9 @@ flutter:
     - assets/backgrounds/
     # The sounds of the karaoke player (GeneralUser GS, with its licence).
     - assets/soundfonts/
+    # Cheer, applause and boo that guests play while someone sings (cheer and applause made for this app, boo the owner's recording;
+    # a file in RemoteTunes/Guest sounds replaces one).
+    - assets/party_sounds/
     # Personal data for builds made on the owner's computer (never committed, see the README there).
     - assets/local/
     # The licences of the lyrics fonts below.

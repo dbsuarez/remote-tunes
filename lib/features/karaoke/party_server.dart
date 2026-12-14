@@ -22,6 +22,7 @@ import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
 import 'party_host_page.dart';
 import 'party_page.dart';
+import 'party_photos.dart' show PartyPhotoBook;
 import 'party_songbook.dart';
 import 'party_rules.dart';
 import 'party_saved.dart';
@@ -118,6 +119,19 @@ class PartyServer {
 
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
+
+  /// Plays a guest's sound ('cheer', 'applause' or 'boo') while a song is sung (null: guests have no sounds here).
+  Future<void> Function(String sound)? onSound;
+
+  /// How far apart one guest's sounds are, and anyone's (so they do not pile up).
+  static const soundGap = Duration(seconds: 5);
+  static const anySoundGap = Duration(milliseconds: 800);
+  static const sounds = {'cheer', 'applause', 'boo'};
+  final Map<String, DateTime> _lastSound = {};
+  DateTime? _lastAnySound;
+
+  /// The photo collages guests can see and download.
+  final PartyPhotoBook photos = PartyPhotoBook();
 
   /// The guest called to get ready (their song is next and this one is ending): their page says so. Null: nobody.
   String? readyCall;
@@ -408,6 +422,12 @@ class PartyServer {
         return _stopOwn(body);
       case 'report':
         return _report(body);
+      case 'sound':
+        return _sound(body);
+      case 'photos':
+        return _photoList(request.url.queryParameters['token'] ?? '');
+      case 'photo':
+        return _photo(request.url.queryParameters);
       case 'vote':
         final from = request.context['shelf.io.connection_info'];
         return _vote(body, from is HttpConnectionInfo ? from.remoteAddress.address : null);
@@ -415,7 +435,7 @@ class PartyServer {
     return Response.notFound('Not found');
   }
 
-  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile', 'hset'};
+  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile', 'hset', 'hlist', 'hlistrename', 'hlistdelete', 'hlistcopy', 'hlistremove', 'hlistmove', 'hlistadd'};
 
   /// The songs a singer may have waiting, as the settings offer them (-1: no limit).
   static const limits = [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -425,6 +445,7 @@ class PartyServer {
     final items = reservations.items;
     String? said;
     String? savedId;
+    Map<String, Object?>? opened;
     int? index() {
       final i = body['index'];
       return i is int && i >= 0 && i < items.length ? i : null;
@@ -477,6 +498,60 @@ class PartyServer {
         if (added == 0) return _json({'error': 'Those songs are waiting already.'}, 409);
         if (host != null) rules?.addSinger(host);
         said = '$added song${added == 1 ? '' : 's'} of "${list.name}" added to the queue.';
+      // A playlist opened to change it: its songs come back as 'open'.
+      case 'hlist' || 'hlistrename' || 'hlistdelete' || 'hlistcopy' || 'hlistremove' || 'hlistmove' || 'hlistadd':
+        final lists = playlists;
+        if (lists == null) return _json({'error': 'Playlists are on the main phone only.'}, 409);
+        if (!lists.loaded) await lists.load();
+        final list = lists.byId('${body['id'] ?? ''}');
+        if (list == null) return _json({'error': 'That playlist is gone.'}, 404);
+        final name = '${body['name'] ?? ''}'.trim();
+        int? at(Object? i) => i is int && i >= 0 && i < list.songs.length ? i : null;
+        switch (api) {
+          case 'hlistrename':
+            if (name.isEmpty) return _json({'error': 'Give the playlist a name.'}, 400);
+            await lists.rename(list.id, name);
+            said = 'Renamed to "${name.length > 80 ? name.substring(0, 80) : name}".';
+          case 'hlistdelete':
+            await lists.delete(list.id);
+            said = 'Deleted "${list.name}".';
+          case 'hlistcopy':
+            if (name.isEmpty) return _json({'error': 'Give the new playlist a name.'}, 400);
+            final made = await lists.create(name, list.songs);
+            if (made == null) return _json({'error': 'No more playlists can be made (${KaraokePlaylists.mostLists} at most).'}, 409);
+            said = 'Saved as "${made.name}".';
+            savedId = null;
+            body = {...body, 'id': made.id};
+          case 'hlistremove':
+            final i = at(body['index']);
+            if (i == null) return _json({'error': 'That song is gone.'}, 404);
+            await lists.remove(list.id, list.songs[i]);
+          case 'hlistmove':
+            final i = at(body['index']), d = body['dir'];
+            if (i == null || d is! int) return _json({'error': 'That song is gone.'}, 404);
+            final to = i + d.sign;
+            if (to < 0 || to >= list.songs.length) return _json({'error': 'It cannot go further.'}, 409);
+            await lists.move(list.id, i, d > 0 ? to + 1 : to);
+          case 'hlistadd':
+            final number = body['number'];
+            final song = number is int ? byNumber(number) : null;
+            if (song == null) return _json({'error': 'That song is not in the list.'}, 404);
+            if (await lists.add(list.id, [song.path]) == 0) return _json({'error': 'It is in the playlist already (or the playlist is full).'}, 409);
+            said = 'Added "${song.title}".';
+        }
+        if (api != 'hlistdelete') {
+          final open = lists.byId('${body['id']}');
+          if (open != null) {
+            opened = {
+              'id': open.id,
+              'name': open.name,
+              'songs': [
+                for (final p in open.songs)
+                  if (_songOf(p) case final song?) {'number': song.number, 'title': song.title, 'artist': song.artist} else {'number': 0, 'title': p.split(RegExp(r'[\\/]')).last, 'artist': ''},
+              ],
+            };
+          }
+        }
       case 'hset':
         final problem = await _hostSet(body['name'], body['value']);
         if (problem != null) return _json({'error': problem}, 400);
@@ -517,6 +592,9 @@ class PartyServer {
           'youtube': r.youtube,
           'photos': r.photos,
           'keepPhotos': r.keepPhotos,
+          'guestOldPhotos': r.guestOldPhotos,
+          'guestSounds': r.guestSounds,
+          'guestBoo': r.guestBoo,
           if (hostControl?.volume?.call() case final v?) 'volume': (v * 100).round(),
           if (hostControl?.key?.call() case final k?) 'key': k,
         },
@@ -524,6 +602,7 @@ class PartyServer {
       if (playlists case final p?) 'lists': [for (final l in p.lists) if (l.songs.isNotEmpty) {'id': l.id, 'name': l.name, 'count': l.songs.length}],
       'said': ?said,
       'savedId': ?savedId,
+      'open': ?opened,
     });
   }
 
@@ -549,7 +628,7 @@ class PartyServer {
       case 'fair':
         if (on() == null) return 'That cannot be chosen.';
         r.setMode(on()! ? QueueMode.fair : QueueMode.normal);
-      case 'locked' || 'scoring' || 'quiet' || 'guestsRemove' || 'guestsStop' || 'youtube' || 'photos' || 'keepPhotos':
+      case 'locked' || 'scoring' || 'quiet' || 'guestsRemove' || 'guestsStop' || 'youtube' || 'photos' || 'keepPhotos' || 'guestOldPhotos' || 'guestSounds' || 'guestBoo':
         final v = on();
         if (v == null) return 'That cannot be chosen.';
         switch (name) {
@@ -569,6 +648,12 @@ class PartyServer {
             r.photos = v;
           case 'keepPhotos':
             r.keepPhotos = v;
+          case 'guestOldPhotos':
+            r.guestOldPhotos = v;
+          case 'guestSounds':
+            r.guestSounds = v;
+          case 'guestBoo':
+            r.guestBoo = v;
         }
       default:
         return 'That setting is not known.';
@@ -662,6 +747,69 @@ class PartyServer {
     return _json({'ok': true, 'name': name});
   }
 
+  /// A guest's cheer, applause or boo, while someone sings.
+  Future<Response> _sound(Map<String, dynamic> body) async {
+    final token = '${body['token'] ?? ''}';
+    if (_guests[token] == null) return _json({'error': 'Join first.'}, 401);
+    final sound = '${body['sound'] ?? ''}';
+    final play = onSound;
+    final r = rules;
+    if (play == null || !(r?.guestSounds ?? true)) return _json({'error': 'The host turned the sounds off.'}, 403);
+    if (!sounds.contains(sound) || (sound == 'boo' && !(r?.guestBoo ?? false))) return _json({'error': 'That sound is not on.'}, 403);
+    if (nowPlaying() == null) return _json({'error': 'The sounds are for while someone sings.'}, 409);
+    final now = _now();
+    final mine = _lastSound[token];
+    if (mine != null && now.difference(mine) < soundGap) {
+      final wait = (soundGap - now.difference(mine)).inSeconds + 1;
+      return _json({'error': 'Wait a moment before the next one.', 'wait': wait}, 429);
+    }
+    _lastSound[token] = now;
+    // Another guest's sound is still starting: this one is let go quietly (it would only be noise).
+    final any = _lastAnySound;
+    if (any != null && now.difference(any) < anySoundGap) return _json({'ok': true, 'wait': soundGap.inSeconds});
+    _lastAnySound = now;
+    unawaited(play(sound).catchError((Object _) {}));
+    return _json({'ok': true, 'wait': soundGap.inSeconds});
+  }
+
+  /// This party's collages, and those of earlier parties when the host lets guests see them.
+  Future<Response> _photoList(String token) async {
+    if (_guests[token] == null) return _json({'error': 'Join first.'}, 401);
+    final r = rules;
+    return _json({
+      'now': [
+        for (final p in photos.now.reversed) {'id': p.id, 'at': p.at.millisecondsSinceEpoch, 'singer': p.singer, 'title': p.title},
+      ],
+      if (r?.guestOldPhotos ?? false)
+        'earlier': [
+          for (final party in await photos.earlier())
+            {'at': party.at?.millisecondsSinceEpoch, 'photos': [for (final p in party.photos) {'f': p.file, 'title': p.title}]},
+        ],
+    });
+  }
+
+  /// One collage, as a picture (dl=1: to save, under a name that says what it is).
+  Future<Response> _photo(Map<String, String> q) async {
+    if (_guests[q['token'] ?? ''] == null) return _json({'error': 'Join first.'}, 401);
+    Uint8List? jpg;
+    var name = 'party photo';
+    if (q['id'] case final id?) {
+      final p = photos.now.where((p) => '${p.id}' == id).firstOrNull;
+      jpg = p?.jpg;
+      if (p != null) name = [if (p.singer != null && p.singer!.isNotEmpty) p.singer!, p.title].join(' - ');
+    } else if (q['f'] case final f? when rules?.guestOldPhotos ?? false) {
+      jpg = await photos.earlierJpg(f);
+      name = PartyPhotoBook.titleOf(f.split('/').last);
+    }
+    if (jpg == null) return _json({'error': 'That photo is gone.'}, 404);
+    final file = name.replaceAll(RegExp(r'[^\w\- ]+'), '').trim();
+    return Response.ok(jpg, headers: {
+      'content-type': 'image/jpeg',
+      'cache-control': 'private, max-age=3600',
+      if (q['dl'] == '1') 'content-disposition': 'attachment; filename="${file.isEmpty ? 'party photo' : file}.jpg"',
+    });
+  }
+
   Response _state(String token) {
     final me = _guests[token];
     if (me == null) return _json({'error': 'Join first.'}, 401);
@@ -699,6 +847,8 @@ class PartyServer {
       'limit': limit,
       'youtube': _yt == null ? null : {'search': _yt!.canSearch},
       'canRemove': r?.guestsRemove ?? true,
+      if (onSound != null && (r?.guestSounds ?? true)) 'sounds': {'boo': r?.guestBoo ?? false},
+      if ((r?.photos ?? false) || photos.now.isNotEmpty || ((r?.guestOldPhotos ?? false) && photos.root != null)) 'photos': true,
       if (_sharing) 'sharing': {'lists': shared.lists.length, 'host': takeList != null},
       'last': r?.lastResult == null ? null : {'title': r!.lastResult!.title, 'singer': r.lastResult!.singer, 'score': r.lastResult!.score, 'tier': r.lastResult!.tier.title, 'line': r.lastResult!.tier.line},
     });
