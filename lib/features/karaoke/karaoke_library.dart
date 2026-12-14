@@ -346,7 +346,20 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     return _reservations.putBack(songs) > 0;
   }
 
+  /// A party is being opened or is open from here: a second one is not (two parties are two servers, one of them unseen).
+  bool _partyOpen = false;
+
   Future<void> _startParty({bool first = false}) async {
+    if (_partyOpen || PartyStageScreen.showing > 0) return;
+    _partyOpen = true;
+    try {
+      await _openParty(first: first);
+    } finally {
+      _partyOpen = false;
+    }
+  }
+
+  Future<void> _openParty({bool first = false}) async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
     final restored = first && widget.startQueue.isNotEmpty ? await _queueGiven() : await _offerLastQueue();

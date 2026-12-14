@@ -175,6 +175,10 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     if (PartyAdmin.kiosk) type = shortcutPartyIcon;
     if (type == shortcutPartyIcon && !_cover) setState(() => _cover = true);
     final asked = ++_shortcutsAsked;
+    // On its way at once, not a frame later: Android can tell the Party icon twice while the app runs, and the second one
+    // opened a second party under the first (two servers, the guests on the one that could not be seen).
+    final party = type == shortcutPartyIcon;
+    if (party) _partyGoing = true;
     // Back to the main screen first, whatever was open.
     final navigator = Navigator.of(context, rootNavigator: true);
     navigator.popUntil((route) => route.settings is Page || route.isFirst);
@@ -203,13 +207,16 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
       // After the pages above are gone, or this one would leave with them.
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
+        // Only the newest icon acts.
+        if (asked != _shortcutsAsked) {
+          if (party) _partyGoing = false;
+          return;
+        }
         final page = switch (type) {
           shortcutAmbience || shortcutAmbienceIcon => const AmbienceScreen(),
           shortcutPartyIcon => _karaoke(alwaysParty: true, afterParty: leave),
           _ => _karaoke(),
         };
-        final party = type == shortcutPartyIcon;
-        if (party) _partyGoing = true;
         try {
           await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
         } finally {

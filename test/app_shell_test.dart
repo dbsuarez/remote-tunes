@@ -253,6 +253,25 @@ void main() {
     expect((song.id, song.libraryId, song.artist), (0, null, 'Unknown artist'));
   });
 
+  testWidgets('the Party icon told twice at once (Android can) opens one party, not two', (tester) async {
+    await open(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    shortcuts.choose!(shortcutAmbience);
+    await settle();
+    // The app is running (on Ambience); the Party icon's word comes twice before the next frame.
+    shortcuts.choose!(shortcutPartyIcon);
+    shortcuts.choose!(shortcutPartyIcon);
+    await settle();
+    expect(find.byType(KaraokeLibraryScreen, skipOffstage: false), findsOneWidget);
+    expect(find.byType(AmbienceScreen, skipOffstage: false), findsNothing);
+  });
+
   testWidgets('the home-screen shortcuts open Ambience or the player, from wherever you were', (tester) async {
     final container = await open(tester);
     expect(shortcuts.names, ['Ambience']);

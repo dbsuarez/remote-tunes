@@ -248,6 +248,16 @@ class PartyFlow extends ChangeNotifier {
     return _pending != null ? PartyStep.ending : PartyStep.singing;
   }
 
+  /// Tells the stage what moment the song is at. What the stage does about it (photos, the info line...) never fails the song:
+  /// a song that plays must not be taken for one that could not be opened.
+  void _moment(PartyMoment m) {
+    try {
+      onMoment(m);
+    } catch (e) {
+      logProblem('party: the stage at ${m.name}', e);
+    }
+  }
+
   void _tell() {
     if (!_gone) notifyListeners();
   }
@@ -411,7 +421,7 @@ class PartyFlow extends ChangeNotifier {
   Future<void> _teardown() async {
     _revealTimer?.cancel();
     _pending = null;
-    onMoment(PartyMoment.ended);
+    _moment(PartyMoment.ended);
     if (!_gone) {
       count.value = 0;
       instrumental.value = null;
@@ -479,7 +489,7 @@ class PartyFlow extends ChangeNotifier {
     _finishing = false;
     _fading = false;
     _lines = const [];
-    onMoment(PartyMoment.opening);
+    _moment(PartyMoment.opening);
     _tell();
     position.value = 0;
     try {
@@ -515,7 +525,7 @@ class PartyFlow extends ChangeNotifier {
       _follow(session);
       _session = session;
       rules.startSong(title: title, singer: by, partner: partner);
-      onMoment(PartyMoment.opened);
+      _moment(PartyMoment.opened);
       now.value = (title: title, singer: who);
       onNow?.call(path);
       _tell();
@@ -556,7 +566,7 @@ class PartyFlow extends ChangeNotifier {
       // The TV went away while the song was being got ready.
       if (sound is TvKaraokeEngine && sound.isLost && session.error != null) await _carryOn(session);
       if (_gone || run != _run) return;
-      onMoment(PartyMoment.singing);
+      _moment(PartyMoment.singing);
     } on MidiFormatException catch (e) {
       if (run != _run) return;
       _error = e.message;
@@ -580,7 +590,7 @@ class PartyFlow extends ChangeNotifier {
   Future<void> _beginVideo(String id, String path, String title, String by, String? partner, String artist, int run) async {
     final who = partner == null ? by : duetName(by, partner);
     rules.startSong(title: title, singer: by, partner: partner);
-    onMoment(PartyMoment.opened);
+    _moment(PartyMoment.opened);
     now.value = (title: title, singer: who);
     onNow?.call(path);
     _tell();
@@ -594,7 +604,7 @@ class PartyFlow extends ChangeNotifier {
     final on = tv();
     await _playVideo(on == null ? _makeVideo(id) : TvVideo(id, on, title: title));
     if (_gone || run != _run) return;
-    onMoment(PartyMoment.singing);
+    _moment(PartyMoment.singing);
   }
 
   Future<void> _playVideo(PartyVideo v, {int at = 0, bool paused = false}) async {
@@ -794,7 +804,7 @@ class PartyFlow extends ChangeNotifier {
   /// The song ended: it is scored, then the next one follows.
   void _finish() {
     _finishing = true;
-    onMoment(PartyMoment.ended);
+    _moment(PartyMoment.ended);
     final sung = _lines.isEmpty || _lines.last.words.isEmpty ? 0 : _lines.last.words.last.ms;
     final stay = sung <= 0 ? 1.0 : (1 - _skippedMs / sung).clamp(0.0, 1.0);
     final singer = rules.singerNow;
@@ -852,7 +862,7 @@ class PartyFlow extends ChangeNotifier {
     _pending = null;
     if (_gone) return;
     _result = result;
-    onMoment(PartyMoment.score);
+    _moment(PartyMoment.score);
     _tell();
     if (result != null) _sound(_scoreSound ??= ScoreSound(), playScore);
     _cheerTimer?.cancel();
