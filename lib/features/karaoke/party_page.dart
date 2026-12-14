@@ -58,7 +58,7 @@ const partyPage = r'''<!DOCTYPE html>
   .row .t b { font-size:15.5px; }
   .row .t span { color:var(--dim); font-size:13px; margin-top:1px; }
   .row button { min-height:40px; padding:8px 11px; }
-  .num { color:#7fdcff; font-variant-numeric: tabular-nums; font-size:12px; font-weight:700; flex:none; padding:3px 7px; border-radius:7px; border:1px solid rgba(80,170,255,.45); background:rgba(40,120,255,.12); }
+  .num { color:#7fdcff; font-variant-numeric: tabular-nums; font-size:12px; font-weight:700; flex:none; min-width:calc(6ch + 16px); text-align:center; padding:3px 7px; border-radius:7px; border:1px solid rgba(80,170,255,.45); background:rgba(40,120,255,.12); }
   .row.gone { opacity:.5; }
   .msg { color:var(--warn); min-height:0; margin:6px 0; font-size:14px; }
   .msg:empty { display:none; }

@@ -53,7 +53,7 @@ const partyHostPage = r'''<!DOCTYPE html>
   .row .t { flex:1; min-width:0; }
   .row .t b, .row .t span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .row .t span { color:var(--dim); font-size:13px; margin-top:1px; }
-  .num { color:#7fdcff; font-variant-numeric: tabular-nums; font-size:12px; font-weight:700; flex:none; padding:3px 7px; border-radius:7px; border:1px solid rgba(80,170,255,.45); background:rgba(40,120,255,.12); }
+  .num { color:#7fdcff; font-variant-numeric: tabular-nums; font-size:12px; font-weight:700; flex:none; min-width:calc(6ch + 16px); text-align:center; padding:3px 7px; border-radius:7px; border:1px solid rgba(80,170,255,.45); background:rgba(40,120,255,.12); }
   .row button { min-height:40px; padding:8px 11px; }
   .toast { position:fixed; left:12px; right:12px; bottom:96px; max-width:536px; margin:0 auto; padding:14px 16px; border-radius:16px; background:rgba(70,22,22,.92); color:#ffd2cc; border:1px solid #7a3a34; font-weight:600; z-index:5; box-shadow:0 10px 30px rgba(0,0,0,.55); backdrop-filter:blur(10px); }
   .board .row b { font-size:16px; }
