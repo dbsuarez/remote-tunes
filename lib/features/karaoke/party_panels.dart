@@ -12,6 +12,7 @@ import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
 import 'machine_numbers.dart';
 import 'duet.dart';
+import 'melody_memory.dart' show melodyLevelLabel;
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_settings.dart';
@@ -759,10 +760,10 @@ class PartyKeypadPanel extends StatelessWidget {
     this.onMelodyChoose,
   });
 
-  /// The guide melody of the song being sung: on, off, or null (no song with a melody that can be turned off).
-  final bool? melody;
+  /// How loud the guide melody of the song being sung is (0 to 100 %), or null (no song with a melody found).
+  final int? melody;
 
-  /// Turns the melody on or off; a long press chooses which instrument it is.
+  /// The melody one step louder (100 goes to 0); a long press chooses which instrument it is.
   final VoidCallback? onMelody;
   final VoidCallback? onMelodyChoose;
 
@@ -857,13 +858,13 @@ class PartyKeypadPanel extends StatelessWidget {
                   child: Row(children: [
                     stepper('KEY', keyText, const Key('pk-key-minus'), const Key('pk-key-plus'), const Key('pk-key'), onKey),
                     stepper('TEMPO', tempoText, const Key('pk-tempo-minus'), const Key('pk-tempo-plus'), const Key('pk-tempo'), onTempo),
-                    // The guide melody: tap to turn it off (the singer carries the tune) or on; hold to choose its instrument.
+                    // The guide melody: each tap one step louder, 0 to 100 % (0: the singer carries the tune); hold to choose its instrument.
                     SizedBox(
                       width: 76,
                       child: Padding(
                         padding: const EdgeInsets.all(3),
                         child: Material(
-                          color: melody == false ? const Color(0xFF8A5A12) : partyKey,
+                          color: melody == 0 ? const Color(0xFF8A5A12) : partyKey,
                           borderRadius: BorderRadius.circular(14),
                           child: InkWell(
                             key: const Key('pk-melody'),
@@ -878,7 +879,7 @@ class PartyKeypadPanel extends StatelessWidget {
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      switch (melody) { true => 'ON', false => 'OFF', null => '–' },
+                                      melody == null ? '–' : melodyLevelLabel(melody!),
                                       key: const Key('pk-melody-value'),
                                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: melody == null ? Colors.white38 : Colors.white),
                                     ),

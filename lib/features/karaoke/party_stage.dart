@@ -421,7 +421,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       case 'keyDown':
         unawaited(_flow.key(-1));
       case 'melody':
-        if (_flow.melody case final on?) unawaited(_flow.setMelody(!on));
+        unawaited(_flow.nextMelody());
       // The number keys of a keyboard on the TV: they type as the keypad does.
       case 'kdel':
         _delete();
@@ -1206,9 +1206,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       onKey: _flow.key,
       onTempo: _flow.tempo,
       melody: _flow.melody,
-      onMelody: () {
-        if (_flow.melody case final on?) unawaited(_flow.setMelody(!on));
-      },
+      onMelody: () => unawaited(_flow.nextMelody()),
       onMelodyChoose: _chooseMelody,
       onDigit: _press,
       onDelete: _delete,

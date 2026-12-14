@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.143 — How loud the melody is, copying to older TVs, and choosing the videos
+
+- **The melody has a volume now:** the melody button no longer just turns it on or off. Each tap makes it one step louder: **0%, 25%, 50%, 75%, 100%**, then back to 0%. 0% is the old "off" (you carry the tune); 25% or 50% is a soft guide in the background. The button shows the level. It works the same everywhere: the karaoke player, the MELODY key on the party keypad, the host's page, the TV's remote bar, and the singer's own phone while they sing. Holding the button still chooses which instrument is the melody.
+- **Now singing on the TV's own party:** on a party the TV runs by itself, the guests' and the host's pages said "Nobody is singing" even while someone sang. They show the song and the singer now.
+- **Copying songs to an older TV (like a Mi Box on Android 9):** every file failed. The app could not write files there: older Android needs its own storage permission, which the app never asked for, and the TV said it could write when it could not. Now the TV asks (choose **Allow**), and the copy works. If a file still fails, the log says why.
+- **Choose which videos to copy:** on *Copy songs to this TV*, BGV (and BGP) have a **Choose** button: tick the videos (or pictures) to copy one by one, or a whole folder at once. The choice is kept for that TV, also for new songs copied later.
+
 ## 1.0.142 — Tidy the names of your own karaoke songs
 
 - **Tidy song names:** Karaoke > menu > *Tidy song names* looks at your own songs (RemoteTunes/MyKarMid) and proposes better names. It finds which side is the title and which is the artist (with the song pack's nearly 60,000 songs: a song the pack has gets the pack's own name), takes out who made the file and web sites ("Kar by …", "Eldeen", "warezx10.blogspot.com", "Words & music …"), and tidies capitals, underscores and "(1)" copies. Each change can be ticked off, swapped (⇄) or changed by hand; the ones the app is not sure of say *Check*. *A capital letter on each word* can be turned off.

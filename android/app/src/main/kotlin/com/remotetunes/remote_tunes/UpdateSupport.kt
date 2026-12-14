@@ -55,10 +55,22 @@ class UpdateSupport(
                     }
                 }
                 "canWriteAllFiles" -> result.success(
-                    if (Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager() else true,
+                    when {
+                        Build.VERSION.SDK_INT >= 30 -> android.os.Environment.isExternalStorageManager()
+                        // Android 6 to 10: the storage permission (asked for at run time).
+                        Build.VERSION.SDK_INT >= 23 -> activity.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED
+                        else -> true
+                    },
                 )
                 "openAllFilesSettings" -> {
-                    if (Build.VERSION.SDK_INT >= 30) {
+                    if (Build.VERSION.SDK_INT in 23..29) {
+                        // Android 6 to 10 have no "All files access" page: the storage permission is asked for here.
+                        activity.requestPermissions(
+                            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                            4711,
+                        )
+                    } else if (Build.VERSION.SDK_INT >= 30) {
                         val intent = Intent(
                             Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                             Uri.parse("package:${activity.packageName}"),

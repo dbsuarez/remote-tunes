@@ -128,8 +128,8 @@ class TvDisplay extends ChangeNotifier {
   double tempo = 1;
   int key = 0;
 
-  /// Whether the guide melody plays (null: the song has none that can be turned off).
-  bool? melody;
+  /// How loud the guide melody plays, 0 to 100 % (null: the song has none found).
+  int? melody;
 
   /// Where the song is, in milliseconds of the song (the words are timed in these).
   final position = ValueNotifier<int>(0);
@@ -487,11 +487,15 @@ class TvDisplayServer {
       for (final f in list)
         if (f is List && f.length == 3 && f[0] is int && f[1] is String && f[2] is int && !(f[1] as String).contains('..')) (i: f[0] as int, rel: f[1] as String, size: f[2] as int),
     ];
+    var problems = 0;
     final copier = TvCopier(
       root: copyRoot,
       base: _base(remote, port),
       key: key,
       files: todo,
+      onProblem: (file, why) {
+        if (problems++ < 5) log.add('copy: $file did not come: $why', sticky: true);
+      },
       onProgress: (p) {
         final said = {'done': p.done, 'total': p.total, 'file': p.file, 'n': p.n, 'of': p.of};
         display.copy = said;
@@ -514,7 +518,7 @@ class TvDisplayServer {
     log.add('copied from the phone: ${r.ok} came, ${r.failed} did not${copier.stopped ? ' (stopped)' : ''}', sticky: true);
     display.copy = {'over': true, 'ok': r.ok, 'failed': r.failed, 'stopped': copier.stopped};
     display.changed();
-    _send(tvEncode(TvFrom.copied, {'ok': r.ok, 'failed': r.failed, 'stopped': copier.stopped}));
+    _send(tvEncode(TvFrom.copied, {'ok': r.ok, 'failed': r.failed, 'stopped': copier.stopped, 'why': ?copier.firstProblem}));
     Timer(const Duration(seconds: 40), () {
       if (_copier == null && display.copy?['over'] == true) {
         display.copy = null;
@@ -573,7 +577,8 @@ class TvDisplayServer {
           await engine.setTempo(display.tempo);
         case TvTo.info:
           display.key = (m['key'] as num?)?.toInt() ?? 0;
-          display.melody = m['m'] is bool ? m['m'] as bool : null;
+          // (A phone of 1.0.141 says on or off.)
+          display.melody = switch (m['m']) { final int l => l, true => 100, false => 0, _ => null };
           display.changed();
         case TvTo.gain:
           await engine.setGain((m['v'] as num).toDouble());

@@ -27,26 +27,32 @@ Map<String, int> tvFilesOf(Object? files) => {
           if (f is List && f.length == 2 && f[0] is String && f[1] is int) f[0] as String: f[1] as int,
     };
 
-/// What was copied to a TV the last time: the folders and the sound fonts ticked (none: never copied to it).
+/// What was copied to a TV the last time: the folders and the sound fonts ticked, and the videos and pictures left out one by
+/// one (none: never copied to it).
 class TvCopyChoice {
   static String _key(String tv) => 'tv_copy_choice_$tv';
 
-  static Future<({Set<String> folders, Set<String> fonts})?> read(String tv) async {
+  static Future<({Set<String> folders, Set<String> fonts, Set<String> skip})?> read(String tv) async {
     try {
       final p = await SharedPreferences.getInstance();
       final folders = p.getStringList('${_key(tv)}_folders');
       if (folders == null) return null;
-      return (folders: folders.toSet(), fonts: (p.getStringList('${_key(tv)}_fonts') ?? const []).toSet());
+      return (
+        folders: folders.toSet(),
+        fonts: (p.getStringList('${_key(tv)}_fonts') ?? const []).toSet(),
+        skip: (p.getStringList('${_key(tv)}_skip') ?? const []).toSet(),
+      );
     } catch (_) {
       return null;
     }
   }
 
-  static Future<void> save(String tv, {required Set<String> folders, required Set<String> fonts}) async {
+  static Future<void> save(String tv, {required Set<String> folders, required Set<String> fonts, Set<String> skip = const {}}) async {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setStringList('${_key(tv)}_folders', folders.toList());
       await p.setStringList('${_key(tv)}_fonts', fonts.toList());
+      await p.setStringList('${_key(tv)}_skip', skip.toList());
     } catch (_) {}
   }
 }
@@ -97,7 +103,7 @@ Future<String> checkNewSongs(CastLink link, {required ScaffoldMessengerState? me
   }
   if (space['writable'] != true) return 'locked';
   final phone = filesUnder(root, [...tvCopyFolders, tvCopySoundfonts]);
-  final todo = toCopy(phone, tvFilesOf(space['files']), folders: last.folders, fonts: last.fonts);
+  final todo = toCopy(phone, tvFilesOf(space['files']), folders: last.folders, fonts: last.fonts, skip: last.skip);
   if (todo.isEmpty) return 'nothing new';
   final need = todo.fold<int>(0, (s, f) => s + f.size);
   final free = space['free'];
@@ -178,6 +184,9 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
   int? _free, _total;
   final _folders = <String>{...tvCopyFolders};
   final _fonts = <String>{};
+
+  /// Videos and pictures left out one by one.
+  final _skip = <String>{};
   TvCopyServer? _server;
   CopyProgress? _progress;
   ({int ok, int failed, bool stopped})? _result;
@@ -253,18 +262,38 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
       _fonts
         ..clear()
         ..addAll(phone.keys.where((k) => k.startsWith('$tvCopySoundfonts/') && (last == null ? tvCopyFontWanted(k) : last.fonts.contains(k))));
+      _skip
+        ..clear()
+        ..addAll(last?.skip.where(phone.containsKey) ?? const <String>[]);
       _step = m['writable'] == true ? _Step.choose : _Step.locked;
     });
   }
 
-  List<({String rel, int size})> get _todo => toCopy(_phone, _tv, folders: _folders, fonts: _fonts);
+  List<({String rel, int size})> get _todo => toCopy(_phone, _tv, folders: _folders, fonts: _fonts, skip: _skip);
 
   /// What is still to go in [folder] (or, for the fonts, in [rel]).
-  int _left(bool Function(String rel) of) => toCopy(_phone, _tv, folders: {...tvCopyFolders}, fonts: _phone.keys.toSet()).where((f) => of(f.rel)).fold(0, (s, f) => s + f.size);
+  int _left(bool Function(String rel) of) =>
+      toCopy(_phone, _tv, folders: {...tvCopyFolders}, fonts: _phone.keys.toSet(), skip: _skip).where((f) => of(f.rel)).fold(0, (s, f) => s + f.size);
+
+  /// The videos (or pictures) of [folder] to copy: ticked one by one, or a whole folder in it at once.
+  Future<void> _pick(String folder) async {
+    final files = _phone.keys.where((k) => k.startsWith('$folder/')).toList()..sort();
+    final skip = await showModalBottomSheet<Set<String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _PickSheet(folder: folder, noun: tvCopyPickable[folder]!, files: files, sizes: _phone, skip: {..._skip}),
+    );
+    if (skip == null || !mounted) return;
+    setState(() {
+      _skip
+        ..removeWhere((k) => k.startsWith('$folder/'))
+        ..addAll(skip);
+    });
+  }
 
   Future<void> _copy() async {
     final todo = _todo;
-    unawaited(TvCopyChoice.save(widget.link.tv, folders: _folders, fonts: _fonts));
+    unawaited(TvCopyChoice.save(widget.link.tv, folders: _folders, fonts: _fonts, skip: _skip));
     final server = TvCopyServer([for (final f in todo) '${widget.root}/${f.rel}']);
     _server = server;
     final port = await server.start();
@@ -346,8 +375,8 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
       case _Step.locked:
         return Center(
           child: say(
-            'The TV must allow RemoteTunes to keep files first. Tap the button: on the TV, turn on "Allow access to manage all files" '
-            'for RemoteTunes, press Back, then tap Try again.',
+            'The TV must allow RemoteTunes to keep files first. Tap the button, then on the TV choose Allow (or, on a newer TV, turn on '
+            '"Allow access to manage all files" for RemoteTunes and press Back). Then tap Try again.',
             then: Wrap(spacing: 12, children: [
               FilledButton(key: const Key('tvc-access'), onPressed: () => widget.link.send(TvTo.access), child: const Text('Ask the TV')),
               OutlinedButton(key: const Key('tvc-again'), onPressed: _ask, child: const Text('Try again')),
@@ -402,7 +431,7 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
       const SizedBox(height: 8),
       const Text('What the TV has already is skipped. Choose what to copy:'),
       for (final f in tvCopyFolders)
-        if (_phone.keys.any((k) => k.startsWith('$f/')))
+        if (_phone.keys.any((k) => k.startsWith('$f/'))) ...[
           CheckboxListTile(
             key: Key('tvc-f-$f'),
             value: _folders.contains(f),
@@ -410,6 +439,17 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
             subtitle: Text(_leftText(_left((r) => r.startsWith('$f/')))),
             onChanged: (v) => setState(() => v == true ? _folders.add(f) : _folders.remove(f)),
           ),
+          // Videos and pictures: which ones, too.
+          if (tvCopyPickable[f] case final noun? when _folders.contains(f))
+            Padding(
+              padding: const EdgeInsets.only(left: 72, bottom: 4),
+              child: Row(children: [
+                Text('${_phone.keys.where((k) => k.startsWith('$f/') && !_skip.contains(k)).length} of ${_phone.keys.where((k) => k.startsWith('$f/')).length} $noun'),
+                const SizedBox(width: 8),
+                TextButton.icon(key: Key('tvc-pick-$f'), onPressed: () => _pick(f), icon: const Icon(Icons.checklist_rounded), label: const Text('Choose')),
+              ]),
+            ),
+        ],
       if (fonts.isNotEmpty) ...[
         const Divider(),
         const Text('Sound fonts (large: only the ones the party uses are ticked)'),
@@ -447,4 +487,85 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
   }
 
   static String _leftText(int bytes) => bytes == 0 ? 'On the TV already' : '${sizeText(bytes)} to copy';
+}
+
+/// The videos (or pictures) of one folder, by the folder they are in: each ticked to be copied, or a whole folder at once. Gives
+/// the ones left out.
+class _PickSheet extends StatefulWidget {
+  const _PickSheet({required this.folder, required this.noun, required this.files, required this.sizes, required this.skip});
+
+  final String folder;
+  final String noun;
+  final List<String> files;
+  final Map<String, int> sizes;
+  final Set<String> skip;
+
+  @override
+  State<_PickSheet> createState() => _PickSheetState();
+}
+
+class _PickSheetState extends State<_PickSheet> {
+  late final _skip = {...widget.skip};
+
+  static String _dir(String rel) => rel.substring(0, rel.lastIndexOf('/'));
+
+  @override
+  Widget build(BuildContext context) {
+    final byDir = <String, List<String>>{};
+    for (final f in widget.files) {
+      byDir.putIfAbsent(_dir(f), () => []).add(f);
+    }
+    final dirs = byDir.keys.toList()..sort();
+    final chosen = widget.files.where((f) => !_skip.contains(f)).toList();
+    final size = chosen.fold<int>(0, (s, f) => s + (widget.sizes[f] ?? 0));
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.85,
+        child: Column(children: [
+          ListTile(
+            title: Text('${widget.folder}: which ${widget.noun} to copy'),
+            subtitle: Text('${chosen.length} of ${widget.files.length} ticked (${sizeText(size)})'),
+          ),
+          Expanded(
+            child: ListView(children: [
+              for (final d in dirs) ...[
+                CheckboxListTile(
+                  key: Key('tvc-dir-$d'),
+                  tristate: true,
+                  value: byDir[d]!.every((f) => !_skip.contains(f)) ? true : (byDir[d]!.every(_skip.contains) ? false : null),
+                  title: Text(d == widget.folder ? '${widget.folder} (not in a folder)' : d.substring(widget.folder.length + 1),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${byDir[d]!.length} ${widget.noun}'),
+                  // A folder all ticked goes off; otherwise all of it goes on.
+                  onChanged: (_) => setState(() {
+                    final allOn = byDir[d]!.every((f) => !_skip.contains(f));
+                    allOn ? _skip.addAll(byDir[d]!) : _skip.removeAll(byDir[d]!);
+                  }),
+                ),
+                for (final f in byDir[d]!)
+                  CheckboxListTile(
+                    key: Key('tvc-file-$f'),
+                    dense: true,
+                    contentPadding: const EdgeInsets.only(left: 40, right: 16),
+                    value: !_skip.contains(f),
+                    title: Text(f.split('/').last),
+                    subtitle: Text(sizeText(widget.sizes[f] ?? 0)),
+                    onChanged: (v) => setState(() => v == true ? _skip.remove(f) : _skip.add(f)),
+                  ),
+              ],
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              TextButton(onPressed: () => setState(_skip.clear), child: const Text('All')),
+              TextButton(onPressed: () => setState(() => _skip.addAll(widget.files)), child: const Text('None')),
+              const Spacer(),
+              FilledButton(key: const Key('tvc-pick-done'), onPressed: () => Navigator.pop(context, _skip), child: const Text('Done')),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
 }

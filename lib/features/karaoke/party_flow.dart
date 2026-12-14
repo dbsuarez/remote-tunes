@@ -326,7 +326,7 @@ class PartyFlow extends ChangeNotifier {
     if (old == null || old.loading || old.engine is TvKaraokeEngine) return;
     final run = _run;
     final paused = !old.playing && old.error == null;
-    final session = KaraokeSession(engine: tv, file: old.file, melody: old.melodyOn)
+    final session = KaraokeSession(engine: tv, file: old.file, melody: old.melodyLevel)
       ..limit = rules.volumeLimit
       ..melodyChannels = old.melodyChannels
       ..key = old.key
@@ -359,7 +359,7 @@ class PartyFlow extends ChangeNotifier {
   Future<void> _carryOn(KaraokeSession old) async {
     final run = _run;
     final paused = !old.playing && old.error == null;
-    final session = KaraokeSession(engine: phone, file: old.file, melody: old.melodyOn)
+    final session = KaraokeSession(engine: phone, file: old.file, melody: old.melodyLevel)
       ..melodyChannels = old.melodyChannels
       ..key = old.key
       ..tempo = old.tempo;
@@ -472,7 +472,7 @@ class PartyFlow extends ChangeNotifier {
         : rules.hostName;
     final partner = reserved ? reservations.partnerOf(path) : null;
     // With or without the guide melody, as the singer chose when reserving (else as the setting says).
-    final wantMelody = reserved ? reservations.melodyOf(path) : null;
+    final wantMelody = switch (reserved ? reservations.melodyOf(path) : null) { true => 100, false => 0, null => null };
     // Who is shown and announced: both, in a duet.
     final who = partner == null ? by : duetName(by, partner);
     reservations.forget(path);
@@ -587,7 +587,7 @@ class PartyFlow extends ChangeNotifier {
       _tell();
       if (_session case final s?) {
         tv()?.tellKey(s.key);
-        tv()?.tellMelody(s.hasMelody ? s.melodyOn : null);
+        tv()?.tellMelody(s.hasMelody ? s.melodyLevel : null);
       }
     }
   }
@@ -910,19 +910,24 @@ class PartyFlow extends ChangeNotifier {
     autoStart();
   }
 
-  /// The guide melody of the song being sung: on, off, or null (no song, or none with a melody that can be turned off).
-  bool? get melody {
+  /// How loud the guide melody of the song being sung is (0 to 100 %), or null (no song, or none with a melody found).
+  int? get melody {
     final s = _session;
-    return s == null || s.loading || s.error != null || !s.hasMelody ? null : s.melodyOn;
+    return s == null || s.loading || s.error != null || !s.hasMelody ? null : s.melodyLevel;
   }
 
-  /// Turns the guide melody of the song being sung on or off (it goes on from where it is).
-  Future<void> setMelody(bool on) async {
+  /// How loud the guide melody of the song being sung is to be (0 to 100 %; it goes on from where it is).
+  Future<void> setMelody(int level) async {
     final s = _session;
     if (s == null || s.loading || !s.hasMelody) return;
-    await s.setMelody(on);
-    tv()?.tellMelody(s.melodyOn);
+    await s.setMelodyLevel(level);
+    tv()?.tellMelody(s.melodyLevel);
     _tell();
+  }
+
+  /// The guide melody one step louder: 0, 25, 50, 75, 100 % and round again.
+  Future<void> nextMelody() async {
+    if (melody case final level?) await setMelody(nextMelodyLevel(level));
   }
 
   /// The instruments that are the melody of the song being sung, chosen by hand; kept for that song (null: back to the guess).
@@ -931,7 +936,7 @@ class PartyFlow extends ChangeNotifier {
     if (s == null || song == null) return;
     await MelodyMemory.save(song.path, channels);
     await s.setMelodyChannels(channels ?? s.file.melody.channels);
-    tv()?.tellMelody(s.hasMelody ? s.melodyOn : null);
+    tv()?.tellMelody(s.hasMelody ? s.melodyLevel : null);
     _tell();
   }
 

@@ -25,6 +25,7 @@ import 'party_host_page.dart';
 import 'party_page.dart';
 import 'party_photos.dart' show PartyPhotoBook;
 import 'party_songbook.dart';
+import 'melody_memory.dart' show nextMelodyLevel;
 import 'party_rules.dart';
 import 'party_saved.dart';
 import 'party_shared.dart';
@@ -64,11 +65,11 @@ class PartyHostControl {
     this.setMelody,
   });
 
-  /// The guide melody of the song being sung: on, off, or null (no song whose melody can be turned off).
-  final bool? Function()? melody;
+  /// How loud the guide melody of the song being sung is, 0 to 100 % (null: no song with a melody found).
+  final int? Function()? melody;
 
-  /// Turns the guide melody of the song being sung on or off.
-  final Future<void> Function(bool on)? setMelody;
+  /// How loud the guide melody of the song being sung is to be (0 to 100 %).
+  final Future<void> Function(int level)? setMelody;
 
   /// The speed of the song being sung, in percent from its own (null: no song whose speed can change).
   final int? Function()? tempo;
@@ -727,8 +728,9 @@ class PartyServer {
         return null;
       case 'melody':
         final set = hostControl?.setMelody;
-        if (value is! bool || set == null || hostControl?.melody?.call() == null) return 'This song has no melody to turn off.';
-        await set(value);
+        final level = _melodyLevel(value);
+        if (level == null || set == null || hostControl?.melody?.call() == null) return 'This song has no melody to change.';
+        await set(level);
         return null;
       case 'tempo':
         final change = hostControl?.changeTempo;
@@ -1218,8 +1220,11 @@ class PartyServer {
     return hostControl?.melody?.call() != null;
   }
 
-  /// The singer turns the guide melody on or off ('on'): of the song they sing now, or ('number') of one of their waiting songs
-  /// ('on' null: as the setting says).
+  /// A melody level from a page: 0 to 100 (%), or true/false (100/0); null when it is neither.
+  static int? _melodyLevel(Object? value) => switch (value) { final int l when l >= 0 && l <= 100 => l, true => 100, false => 0, _ => null };
+
+  /// The singer changes the guide melody: of the song they sing now ('level' 0 to 100, 'on' true/false, or neither: one step
+  /// louder, 100 going to 0), or ('number') of one of their waiting songs, with it or without ('on'; null: as the setting says).
   Future<Response> _melodyOwn(Map<String, dynamic> body) async {
     final me = _guests[body['token']];
     if (me == null) return _json({'error': 'Join first.'}, 401);
@@ -1231,9 +1236,9 @@ class PartyServer {
       reservations.setMelody(song.path, on is bool ? on : null);
       return _json({'ok': true});
     }
-    if (on is! bool) return _json({'error': 'Say on or off.'}, 400);
     if (!_mayMelody(me)) return _json({'error': 'You are not singing now.'}, 403);
-    await hostControl!.setMelody!(on);
+    final level = _melodyLevel(body['level']) ?? _melodyLevel(on) ?? nextMelodyLevel(hostControl!.melody!()!);
+    await hostControl!.setMelody!(level);
     return _json({'ok': true, 'melody': hostControl!.melody?.call()});
   }
 

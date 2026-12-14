@@ -77,10 +77,45 @@ void main() {
     expect(t.widget<FilledButton>(find.byKey(const Key('tvc-copy'))).onPressed, isNotNull);
   });
 
+  testWidgets('the videos to copy can be chosen one by one or by folder, and the choice is kept for the TV', (t) async {
+    for (final (rel, size) in [('BGV/Party/p1.mp4', 3000), ('BGV/Party/p2.mp4', 4000)]) {
+      File('$root/$rel')
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(List<int>.filled(size, 1));
+    }
+    final link = await open(t);
+    link.say({'t': TvFrom.space, 'writable': true, 'free': 5000000000, 'total': 8000000000, 'files': const []});
+    await t.pump();
+    expect(find.text('To copy: 10 KB'), findsOneWidget, reason: 'all: 1 + 2 + 3 + 4 KB and the font');
+    expect(find.text('3 of 3 videos'), findsOneWidget);
+    await t.tap(find.byKey(const Key('tvc-pick-BGV')));
+    await t.pumpAndSettle();
+    // The Party folder at once, then one of its videos back.
+    await t.tap(find.byKey(const Key('tvc-dir-BGV/Party')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('tvc-file-BGV/Party/p2.mp4')));
+    await t.pump();
+    await t.tap(find.byKey(const Key('tvc-pick-done')));
+    await t.pumpAndSettle();
+    expect(find.text('2 of 3 videos'), findsOneWidget);
+    expect(find.text('To copy: 7 KB'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const Key('tvc-copy')));
+    await t.pumpAndSettle();
+    expect(t.widget<FilledButton>(find.byKey(const Key('tvc-copy'))).onPressed, isNotNull);
+    await t.tap(find.byKey(const Key('tvc-copy')));
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    final kept = await TvCopyChoice.read('Living room');
+    expect(kept!.skip, {'BGV/Party/p1.mp4'}, reason: 'kept for this TV (and for new songs copied by themselves)');
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a copy that does not fit cannot be started', (t) async {
     final link = await open(t);
     link.say({'t': TvFrom.space, 'writable': true, 'free': 1000, 'total': 8000, 'files': const []});
     await t.pump();
+    await t.scrollUntilVisible(find.byKey(const Key('tvc-copy')), 200);
     expect(find.byKey(const Key('tvc-full')), findsOneWidget);
     expect(t.widget<FilledButton>(find.byKey(const Key('tvc-copy'))).onPressed, isNull);
   });

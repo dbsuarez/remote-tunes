@@ -23,6 +23,15 @@ Future<void> setMelodyAtStart(bool on) async {
   } catch (_) {}
 }
 
+/// How loud the guide melody can be, in % of the song's own: each tap of a melody button goes to the next, and 100 to 0.
+const melodyLevels = [0, 25, 50, 75, 100];
+
+/// The level after [level] (100: back to 0).
+int nextMelodyLevel(int level) => melodyLevels.firstWhere((l) => l > level, orElse: () => 0);
+
+/// A level as shown on the buttons.
+String melodyLevelLabel(int level) => '$level%';
+
 const melodyMemoryKey = 'karaoke_melody_channels';
 const _most = 400;
 

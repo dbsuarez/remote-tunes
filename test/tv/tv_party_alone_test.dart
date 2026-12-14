@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -80,6 +81,7 @@ void main() {
         port: 0,
         songs: p.songs,
         linkedTv: p.linkedTv,
+        onNow: p.onNow,
         speakDigit: (_) {},
         playScore: () async {},
         speak: (_) async {},
@@ -187,6 +189,16 @@ void main() {
     expect(party.control.reserve!(KaraokeShelf.byNumber(120130)!), isTrue);
     await settle(tester, rounds: 70);
     expect(sound.calls, contains('play'));
+    // The host's page (and the guests') shows who is singing, not "Nobody is singing".
+    final host = Uri.parse(party.host!);
+    late Map<String, dynamic> state;
+    await tester.runAsync(() async {
+      final client = HttpClient();
+      final res = await (await client.getUrl(host.replace(host: '127.0.0.1', path: '/api/hstate'))).close();
+      state = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+      client.close(force: true);
+    });
+    expect(state['now']?['title'], 'Wrong Way - Sublime');
     await finish(tester);
   });
 

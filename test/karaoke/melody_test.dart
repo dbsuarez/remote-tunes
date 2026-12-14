@@ -97,6 +97,22 @@ Uint8List song({
 /// The note-ons that sound (velocity above 0) on each channel.
 Map<int, int> soundingNotes(Uint8List bytes) {
   final out = <int, int>{};
+  _noteOns(bytes, (ch, v) {
+    if (v > 0) out.update(ch, (n) => n + 1, ifAbsent: () => 1);
+  });
+  return out;
+}
+
+/// The strongest note-on (velocity) on each channel that sounds.
+Map<int, int> loudest(Uint8List bytes) {
+  final out = <int, int>{};
+  _noteOns(bytes, (ch, v) {
+    if (v > (out[ch] ?? 0)) out[ch] = v;
+  });
+  return out;
+}
+
+void _noteOns(Uint8List bytes, void Function(int channel, int velocity) each) {
   var at = 14;
   while (at + 8 <= bytes.length) {
     final len = (bytes[at + 4] << 24) | (bytes[at + 5] << 16) | (bytes[at + 6] << 8) | bytes[at + 7];
@@ -119,12 +135,11 @@ Map<int, int> soundingNotes(Uint8List bytes) {
         i++;
       }
       final kind = running & 0xF0;
-      if (kind == 0x90 && bytes[i + 1] > 0) out.update(running & 0x0F, (n) => n + 1, ifAbsent: () => 1);
+      if (kind == 0x90) each(running & 0x0F, bytes[i + 1]);
       i += (kind == 0xC0 || kind == 0xD0) ? 1 : 2;
     }
     at = end;
   }
-  return out;
 }
 
 void main() {
@@ -169,7 +184,7 @@ void main() {
   test('render without the melody: its notes are silent, everything else plays, the length and timing stay', () {
     final f = MidiFile.parse(song(melody: {1, 4}));
     final before = soundingNotes(f.bytes);
-    final quiet = f.render(quiet: {1, 4});
+    final quiet = f.render(melody: {1, 4}, level: 0);
     final after = soundingNotes(quiet);
     expect(quiet.length, f.bytes.length);
     expect(before[1], 32);
@@ -185,10 +200,25 @@ void main() {
   test('render with a key and no melody does both; with neither it is the file itself', () {
     final f = MidiFile.parse(song());
     expect(f.render(), same(f.bytes));
-    final both = f.render(key: 2, quiet: {3});
+    final both = f.render(key: 2, melody: {3}, level: 0);
     expect(soundingNotes(both)[3], isNull);
     expect(MidiFile.parse(both).render(key: -2).length, f.bytes.length);
     expect(both.contains(50), isTrue, reason: 'the chord 48 moved up 2');
+  });
+
+  test('the melody at a part of its loudness: its notes are softer, the others stay; at full it is the file itself', () {
+    final f = MidiFile.parse(song());
+    expect(loudest(f.bytes)[3], 90);
+    expect(loudest(f.render(melody: {3}, level: 50))[3], 45);
+    expect(loudest(f.render(melody: {3}, level: 25))[3], 23);
+    expect(loudest(f.render(melody: {3}, level: 75))[3], 68);
+    expect(loudest(f.render(melody: {3}, level: 25))[0], 70, reason: 'the piano stays as loud');
+    expect(soundingNotes(f.render(melody: {3}, level: 1))[3], 32, reason: 'a soft note still sounds');
+    expect(f.render(melody: {3}), same(f.bytes));
+  });
+
+  test('the melody button goes 0, 25, 50, 75, 100 and round again', () {
+    expect([for (final l in [0, 25, 50, 75, 100, 30]) nextMelodyLevel(l)], [25, 50, 75, 100, 0, 50]);
   });
 
   final dir = Directory('docs/ambiance/for-app/karaoke');
@@ -206,7 +236,7 @@ void main() {
       withWords++;
       if (m.melody.channels.isNotEmpty) found++;
       if (m.melody.sure) sure++;
-      final quiet = m.render(quiet: m.melody.channels);
+      final quiet = m.render(melody: m.melody.channels, level: 0);
       expect(quiet.length, m.bytes.length);
       expect(MidiFile.parse(quiet).totalTicks, m.totalTicks, reason: file.path);
     }
@@ -216,7 +246,7 @@ void main() {
 
   group('the session', () {
     late FakeKaraokeEngine engine;
-    KaraokeSession open({bool melody = true}) =>
+    KaraokeSession open({int melody = 100}) =>
         KaraokeSession(engine: engine, file: MidiFile.parse(song(melody: {1, 4})), melody: melody, pollEvery: const Duration(hours: 1));
     setUp(() {
       SharedPreferences.setMockInitialValues({});
@@ -224,10 +254,10 @@ void main() {
     });
 
     test('a song starts with the melody as asked: off silences the melody instruments from the first note', () async {
-      final s = open(melody: false);
+      final s = open(melody: 0);
       expect(s.hasMelody, isTrue);
       await s.start(SoundfontChoice.bundled);
-      expect(s.melodyOn, isFalse);
+      expect(s.melodyLevel, 0);
       expect(soundingNotes(engine.loaded!)[1], isNull);
       expect(soundingNotes(engine.loaded!)[4], isNull);
       expect(soundingNotes(engine.loaded!)[0], isNotNull);
@@ -242,18 +272,21 @@ void main() {
       engine.tick = 900;
       await s.refresh();
       engine.calls.clear();
-      await s.setMelody(false);
-      expect(s.melodyOn, isFalse);
+      await s.setMelodyLevel(0);
+      expect(s.melodyLevel, 0);
       expect(engine.calls, ['load', 'tempo 1.00', 'seek 900', 'play']);
       expect(soundingNotes(engine.loaded!)[1], isNull);
       await s.setKey(2);
       expect(soundingNotes(engine.loaded!)[1], isNull, reason: 'a key change keeps the melody off');
-      await s.setMelody(true);
-      expect(soundingNotes(engine.loaded!)[1], 32);
+      await s.setMelodyLevel(50);
+      expect(loudest(engine.loaded!)[1], 45);
+      expect(loudest(engine.loaded!)[4], 45);
+      await s.setMelodyLevel(100);
+      expect(loudest(engine.loaded!)[1], 90);
     });
 
     test('the melody instruments can be chosen by hand (for a song where the guess is wrong)', () async {
-      final s = open(melody: false);
+      final s = open(melody: 0);
       await s.start(SoundfontChoice.bundled);
       await s.setMelodyChannels({0});
       expect(s.melodyChannels, {0});
@@ -266,7 +299,7 @@ void main() {
       await s.start(SoundfontChoice.bundled);
       engine.calls.clear();
       expect(s.hasMelody, isFalse);
-      await s.setMelody(false);
+      await s.setMelodyLevel(0);
       expect(engine.calls, isEmpty);
     });
   });
@@ -315,23 +348,33 @@ void main() {
       }
     }
 
-    testWidgets('the melody button turns the melody off and on while the song plays', (tester) async {
+    testWidgets('each tap of the melody button moves its loudness on: 100, 0, 25, 50, 75, 100', (tester) async {
       await open(tester, song(melody: {3}));
-      expect(soundingNotes(engine.loaded!)[3], 32);
-      await tester.tap(find.byKey(const Key('karaoke-melody')));
-      await tester.pump();
+      expect(loudest(engine.loaded!)[3], 90);
+      expect(find.text('100%'), findsWidgets);
+      Future<void> tap() async {
+        await tester.tap(find.byKey(const Key('karaoke-melody')).first);
+        await tester.pump();
+      }
+
+      await tap();
       expect(soundingNotes(engine.loaded!)[3], isNull);
-      await tester.tap(find.byKey(const Key('karaoke-melody')));
-      await tester.pump();
-      expect(soundingNotes(engine.loaded!)[3], 32);
+      expect(find.text('0%'), findsWidgets);
+      await tap();
+      expect(loudest(engine.loaded!)[3], 23);
+      await tap();
+      await tap();
+      expect(loudest(engine.loaded!)[3], 68);
+      await tap();
+      expect(loudest(engine.loaded!)[3], 90);
       await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('holding it chooses the melody instrument, kept for the song', (tester) async {
       await open(tester, song(melody: {3}));
-      await tester.tap(find.byKey(const Key('karaoke-melody')));
+      await tester.tap(find.byKey(const Key('karaoke-melody')).first);
       await tester.pump();
-      await tester.longPress(find.byKey(const Key('karaoke-melody')));
+      await tester.longPress(find.byKey(const Key('karaoke-melody')).first);
       await tester.pumpAndSettle();
       expect(find.text('Which instrument is the melody?'), findsOneWidget);
       expect(find.text('guess'), findsOneWidget);

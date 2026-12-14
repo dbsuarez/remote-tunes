@@ -31,6 +31,11 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 10 and older (a Mi Box runs 9): writing in RemoteTunes (songs copied from the phone, sorted song names, logs)
+         needs this; Android 11 and newer use "All files access" above instead. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
 
     <uses-permission android:name="android.permission.CAMERA" />
 
@@ -47,6 +52,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
+        android:requestLegacyExternalStorage="true"
         android:label="RemoteTunes"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

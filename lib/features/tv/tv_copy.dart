@@ -51,12 +51,18 @@ String sizeText(int bytes) {
 /// One file to copy: its number on the phone's server, where it goes under the TV's root, and its size.
 typedef CopyFile = ({int i, String rel, int size});
 
-/// The files of [phone] the TV has not got yet (not there, or of another size), of the chosen [folders] and sound fonts [fonts]
-/// (paths from the root, as in [filesUnder]).
-List<({String rel, int size})> toCopy(Map<String, int> phone, Map<String, int> tv, {required Set<String> folders, required Set<String> fonts}) => [
+/// The files of [phone] the TV has not got yet (not there, or of another size), of the chosen [folders] and sound fonts [fonts],
+/// but not those left out one by one ([skip]: videos and pictures). Paths from the root, as in [filesUnder].
+List<({String rel, int size})> toCopy(Map<String, int> phone, Map<String, int> tv,
+        {required Set<String> folders, required Set<String> fonts, Set<String> skip = const {}}) =>
+    [
       for (final e in phone.entries)
-        if ((folders.contains(e.key.split('/').first) || fonts.contains(e.key)) && tv[e.key] != e.value) (rel: e.key, size: e.value),
+        if ((folders.contains(e.key.split('/').first) || fonts.contains(e.key)) && !skip.contains(e.key) && tv[e.key] != e.value)
+          (rel: e.key, size: e.value),
     ];
+
+/// The folders whose files can be chosen one by one (big, and not all wanted on every TV), with what their files are called.
+const tvCopyPickable = {'BGV': 'videos', 'BGP': 'pictures'};
 
 /// The phone's side: hands out [files] (absolute paths), each by its number, only with [key].
 class TvCopyServer {
@@ -92,7 +98,7 @@ typedef CopyProgress = ({int done, int total, String file, int n, int of});
 
 /// The TV's side: fetches [files] from the phone at [base] (`http://ip:port`) into [root].
 class TvCopier {
-  TvCopier({required this.root, required this.base, required this.key, required this.files, required this.onProgress, HttpClient? client, this.every = const Duration(milliseconds: 500)})
+  TvCopier({required this.root, required this.base, required this.key, required this.files, required this.onProgress, this.onProblem, HttpClient? client, this.every = const Duration(milliseconds: 500)})
       : _client = client ?? HttpClient();
 
   final String root;
@@ -100,7 +106,18 @@ class TvCopier {
   final String key;
   final List<CopyFile> files;
   final void Function(CopyProgress p) onProgress;
+
+  /// Why a try at a file failed (for the log): what went wrong, in a few words.
+  final void Function(String file, String why)? onProblem;
   final Duration every;
+
+  /// Why the first file that did not come failed (null: all came).
+  String? firstProblem;
+
+  void _problem(String file, String why) {
+    firstProblem ??= '$file: $why';
+    onProblem?.call(file, why);
+  }
   final HttpClient _client;
 
   bool _stopped = false;
@@ -132,8 +149,9 @@ class TvCopier {
             done = before + bytes;
             tell(f.rel);
           });
-        } catch (_) {
+        } catch (e) {
           came = false;
+          _problem(f.rel, '$e');
         }
         if (!came && !_stopped) await Future<void>.delayed(Duration(seconds: tries + 1));
       }
@@ -166,6 +184,7 @@ class TvCopier {
       final response = await request.close();
       if (response.statusCode != 200 && response.statusCode != 206) {
         await response.drain<void>();
+        _problem(f.rel, 'the phone answered ${response.statusCode}');
         return false;
       }
       // The whole file came (the phone did not take the range): it starts again.
@@ -185,7 +204,10 @@ class TvCopier {
       }
       if (_stopped) return false;
     }
-    if (part.lengthSync() != f.size) return false;
+    if (part.lengthSync() != f.size) {
+      _problem(f.rel, '${part.lengthSync()} of ${f.size} bytes came');
+      return false;
+    }
     if (dest.existsSync()) dest.deleteSync();
     part.renameSync(dest.path);
     return true;

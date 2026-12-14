@@ -122,15 +122,19 @@ class MidiFile {
     return out;
   }
 
-  /// The file as it is played: moved by [key] semitones, and with the instruments on the channels in [quiet] silent (the guide
-  /// melody turned off). Nothing else changes: the length, the timing and the words stay. With neither, the file itself.
-  Uint8List render({int key = 0, Set<int> quiet = const {}}) {
+  /// The file as it is played: moved by [key] semitones, and the instruments on the channels in [melody] (the guide melody) at
+  /// [level] % of their loudness (0: silent). Nothing else changes: the length, the timing and the words stay. With neither, the
+  /// file itself.
+  Uint8List render({int key = 0, Set<int> melody = const {}, int level = 100}) {
     final shifted = transposed(key);
-    final silent = [for (final c in quiet) ?_loudBytes[c]];
-    if (silent.isEmpty) return shifted;
+    if (level >= 100) return shifted;
+    final notes = [for (final c in melody) ?_loudBytes[c]];
+    if (notes.isEmpty) return shifted;
     final out = identical(shifted, bytes) ? Uint8List.fromList(bytes) : shifted;
-    for (final at in silent.expand((l) => l)) {
-      out[at] = 0;
+    final share = level.clamp(0, 100) / 100;
+    for (final at in notes.expand((l) => l)) {
+      // Softer by [level] (a note still sounds: 0 is "note off"); at 0 it is silent.
+      if (out[at] != 0) out[at] = share == 0 ? 0 : (out[at] * share).round().clamp(1, 127);
     }
     return out;
   }

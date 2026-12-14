@@ -17,10 +17,10 @@ import '../tv/tv_log.dart';
 const karaokeWhenLockedKey = 'karaoke_play_locked';
 
 class KaraokeSession extends ChangeNotifier {
-  /// [melody]: with the guide melody or without (null: as the setting says, read as the song starts). [song]: where the song is,
-  /// to use the melody instruments chosen for it (read as it starts too).
-  KaraokeSession({required this.engine, required this.file, this.pollEvery = const Duration(milliseconds: 60), bool? melody, this.song})
-      : melodyOn = melody ?? true,
+  /// [melody]: how loud the guide melody is, 0 to 100 % (null: as the setting says, read as the song starts). [song]: where the
+  /// song is, to use the melody instruments chosen for it (read as it starts too).
+  KaraokeSession({required this.engine, required this.file, this.pollEvery = const Duration(milliseconds: 60), int? melody, this.song})
+      : melodyLevel = melody ?? 100,
         _melodyAsSet = melody == null,
         melodyChannels = file.melody.channels;
 
@@ -43,8 +43,12 @@ class KaraokeSession extends ChangeNotifier {
   /// Semitones the song is moved (-6 to 6).
   int key = 0;
 
-  /// The guide melody (the instrument that plays the tune that is sung) is heard (off: the singer carries the tune alone).
-  bool melodyOn;
+  /// How loud the guide melody (the instrument that plays the tune that is sung) is, in % of the song's own (0: off, the singer
+  /// carries the tune alone).
+  int melodyLevel;
+
+  /// The melody is heard at all.
+  bool get melodyOn => melodyLevel > 0;
 
   /// The instruments that are the melody: the song's own guess, or those chosen for it.
   Set<int> melodyChannels;
@@ -53,7 +57,7 @@ class KaraokeSession extends ChangeNotifier {
   bool get hasMelody => melodyChannels.isNotEmpty;
 
   /// The file as it is played now: at its key, with or without the melody.
-  Uint8List get _playing => file.render(key: key, quiet: melodyOn ? const {} : melodyChannels);
+  Uint8List get _playing => file.render(key: key, melody: melodyChannels, level: melodyLevel);
 
   /// The part that plays over and over (both set), in ticks.
   int? loopFrom;
@@ -101,7 +105,7 @@ class KaraokeSession extends ChangeNotifier {
       try {
         volume = ((await SharedPreferences.getInstance()).getDouble(volumeKey) ?? defaultVolume).clamp(0.0, 1.0);
       } catch (_) {}
-      if (_melodyAsSet) melodyOn = await melodyAtStart();
+      if (_melodyAsSet) melodyLevel = await melodyAtStart() ? 100 : 0;
       if (song case final path?) {
         if (await MelodyMemory.recall(path) case final chosen?) melodyChannels = chosen;
       }
@@ -282,19 +286,20 @@ class KaraokeSession extends ChangeNotifier {
     await _reload('The key could not be changed');
   }
 
-  /// Turns the guide melody on or off: the song is loaded again without it (or with it) and goes on from where it was.
-  Future<void> setMelody(bool on) async {
-    if (on == melodyOn || !hasMelody) return;
-    melodyOn = on;
+  /// How loud the guide melody is (0 to 100 %): the song is loaded again so and goes on from where it was.
+  Future<void> setMelodyLevel(int level) async {
+    level = level.clamp(0, 100);
+    if (level == melodyLevel || !hasMelody) return;
+    melodyLevel = level;
     notifyListeners();
     await _reload('The melody could not be changed');
   }
 
-  /// Which instruments are the melody (chosen by hand for this song); played again at once when the melody is off.
+  /// Which instruments are the melody (chosen by hand for this song); played again at once when the melody is not at full.
   Future<void> setMelodyChannels(Set<int> channels) async {
     melodyChannels = {...channels};
     notifyListeners();
-    if (!melodyOn) await _reload('The melody could not be changed');
+    if (melodyLevel < 100) await _reload('The melody could not be changed');
   }
 
   /// Loads the song again as it is to be played now (key, melody) and goes on from where it was.

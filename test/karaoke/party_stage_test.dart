@@ -34,7 +34,7 @@ import 'package:remote_tunes/features/youtube/youtube_player.dart';
 import '../youtube_test.dart' show FakeYtPlayer;
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 import 'midi_file_test.dart' show smf;
-import 'melody_test.dart' as mel show song, soundingNotes;
+import 'melody_test.dart' as mel show song, soundingNotes, loudest;
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_lock.dart';
@@ -224,7 +224,7 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a song reserved without the melody starts without it; MELODY on the keypad turns it back on, for the host page too', (tester) async {
+  testWidgets('a song reserved without the melody starts without it; each MELODY tap on the keypad makes it louder, the host page too', (tester) async {
     File(songs[2].path).writeAsBytesSync(mel.song(melody: {3}));
     res.reserve(songs[2].path, by: 'Ana');
     res.setMelody(songs[2].path, false);
@@ -233,14 +233,14 @@ void main() {
     expect(rules.singerNow, 'Ana');
     expect(mel.soundingNotes(engine.loaded!)[3], isNull, reason: 'the melody is silent');
     expect(mel.soundingNotes(engine.loaded!)[0], isNotNull, reason: 'the band plays');
-    expect(server.hostControl!.melody!(), isFalse);
+    expect(server.hostControl!.melody!(), 0);
     await openKeypad(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, 'OFF');
+    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, '0%');
     await tester.tap(find.byKey(const Key('pk-melody')));
     await settle(tester, rounds: 4);
-    expect(mel.soundingNotes(engine.loaded!)[3], 32);
-    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, 'ON');
-    await server.hostControl!.setMelody!(false);
+    expect(mel.loudest(engine.loaded!)[3], 23);
+    expect(tester.widget<Text>(find.byKey(const Key('pk-melody-value'))).data, '25%');
+    await server.hostControl!.setMelody!(0);
     await settle(tester, rounds: 4);
     expect(mel.soundingNotes(engine.loaded!)[3], isNull, reason: "from the host's page");
     await finish(tester);

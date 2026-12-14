@@ -214,7 +214,7 @@ const partyPage = r'''<!DOCTYPE html>
    <div id="overview" hidden>
     <div class="favbar" id="mebar"><span class="sub">Singing as <b id="mename"></b></span><button class="ghost" id="rename">Change name</button></div>
     <div class="now"><div id="now"></div>
-      <div id="melodybox" hidden><button class="ghost" id="melodybtn">Melody: On</button><small>The instrument that plays the tune. Off: you carry it.</small></div>
+      <div id="melodybox" hidden><button class="ghost" id="melodybtn">Melody: 100%</button><small>How loud the instrument that plays the tune is. Tap for louder; 0%: you carry it.</small></div>
       <div id="mine" hidden><button class="ghost" id="stop">Stop my turn</button>
         <div id="stopask" hidden><small>The next song will play. There is no score for this one.</small><button id="stopyes">Yes, stop</button> <button class="ghost" id="stopno">Keep singing</button></div>
       </div>
@@ -436,12 +436,12 @@ const partyPage = r'''<!DOCTYPE html>
   $('melodyoff').checked = melodyOff();
   $('melodyoff').onchange = function () { try { localStorage.setItem('party-melody-off', $('melodyoff').checked ? '1' : '0'); } catch (e) {} };
   var melodyChoice = true, melodyNow = null;
-  // The one who sings turns the melody on or off, there and then.
+  // The one who sings makes the melody one step louder (0, 25, 50, 75, 100 % and round again), there and then.
   $('melodybtn').onclick = function () {
     if (melodyNow === null) return;
     $('melodybtn').disabled = true;
-    api('melody', { token: token, on: !melodyNow }).then(function (j) {
-      if (j.error) say(j.error); else say(j.melody ? 'The melody plays again.' : 'The melody is off: the tune is yours.', true);
+    api('melody', { token: token }).then(function (j) {
+      if (j.error) say(j.error); else say(j.melody > 0 ? 'The melody is at ' + j.melody + '%.' : 'The melody is off: the tune is yours.', true);
       refresh();
     }).catch(function () { say('The host cannot be reached. Try again.'); }).then(function () { $('melodybtn').disabled = false; });
   };
@@ -1059,9 +1059,9 @@ const partyPage = r'''<!DOCTYPE html>
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
       melodyChoice = j.melodyChoice !== false;
       $('melodypref').hidden = !melodyChoice;
-      melodyNow = j.now && typeof j.now.melody === 'boolean' ? j.now.melody : null;
+      melodyNow = j.now && typeof j.now.melody === 'number' ? j.now.melody : null;
       $('melodybox').hidden = melodyNow === null;
-      $('melodybtn').textContent = melodyNow ? 'Melody: On' : 'Melody: Off';
+      $('melodybtn').textContent = 'Melody: ' + (melodyNow === null ? '' : melodyNow + '%');
       $('melodybtn').setAttribute('aria-pressed', !!melodyNow);
       var canStop = !!(j.now && j.now.canStop);
       if (!canStop) stopAsk(false);

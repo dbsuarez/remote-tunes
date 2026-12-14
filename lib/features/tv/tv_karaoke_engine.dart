@@ -309,8 +309,8 @@ class TvKaraokeEngine implements KaraokeEngine {
   void tellKey(int semitones) => _tell(TvTo.info, {'key': _key = semitones, 'm': _melody});
 
   /// Tells the TV whether the guide melody plays (null: the song has none that can be turned off).
-  void tellMelody(bool? on) => _tell(TvTo.info, {'key': _key, 'm': _melody = on});
-  bool? _melody;
+  void tellMelody(int? level) => _tell(TvTo.info, {'key': _key, 'm': _melody = level});
+  int? _melody;
 
   @override
   Future<void> setGain(double gain) async => _tell(TvTo.gain, {'v': _gain = gain});

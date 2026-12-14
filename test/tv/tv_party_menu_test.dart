@@ -61,6 +61,7 @@ void main() {
         port: 0,
         songs: p.songs,
         linkedTv: p.linkedTv,
+        onNow: p.onNow,
         speakDigit: (_) {},
         playScore: () async {},
         speak: (_) async {},

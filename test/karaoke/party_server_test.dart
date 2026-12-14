@@ -547,16 +547,16 @@ void main() {
     });
 
     test('the singer (and their duet partner) turns the guide melody on or off while singing; others cannot; the host may say no', () async {
-      bool? melody = true;
-      final set = <bool>[];
+      int? melody = 100;
+      final set = <int>[];
       ruled.hostControl = PartyHostControl(
         togglePlay: () async {},
         stop: () async {},
         playing: () => true,
         melody: () => melody,
-        setMelody: (on) async {
-          set.add(on);
-          melody = on;
+        setMelody: (level) async {
+          set.add(level);
+          melody = level;
         },
       );
       final ana = await joinRuled('Ana');
@@ -565,23 +565,28 @@ void main() {
       expect((await callRuled('melody', body: {'token': ana, 'on': false})).$1, 403, reason: 'nothing plays');
       rules.startSong(title: 'Waterloo', singer: 'Ana', partner: 'Ben');
       now = 'pack:000021';
-      expect((await callRuled('state?token=$ana')).$2['now']['melody'], isTrue);
-      expect((await callRuled('state?token=$ben')).$2['now']['melody'], isTrue, reason: 'the duet partner sings too');
+      expect((await callRuled('state?token=$ana')).$2['now']['melody'], 100);
+      expect((await callRuled('state?token=$ben')).$2['now']['melody'], 100, reason: 'the duet partner sings too');
       expect((await callRuled('state?token=$cy')).$2['now']['melody'], isNull);
       expect((await callRuled('melody', body: {'token': cy, 'on': false})).$1, 403);
-      final r = await callRuled('melody', body: {'token': ana, 'on': false});
+      // Each tap one step louder: 100 goes to 0, then 25...
+      var r = await callRuled('melody', body: {'token': ana});
       expect(r.$1, 200);
-      expect(r.$2['melody'], isFalse);
-      expect(set, [false]);
-      melody = null; // a song with no melody to turn off
+      expect(r.$2['melody'], 0);
+      r = await callRuled('melody', body: {'token': ben});
+      expect(r.$2['melody'], 25);
+      await callRuled('melody', body: {'token': ana, 'level': 75});
+      await callRuled('melody', body: {'token': ana, 'on': true});
+      expect(set, [0, 25, 75, 100]);
+      melody = null; // a song with no melody found
       expect((await callRuled('state?token=$ana')).$2['now']['melody'], isNull);
       expect((await callRuled('melody', body: {'token': ana, 'on': true})).$1, 403);
-      melody = true;
+      melody = 100;
       rules.singerMelody = false;
       expect((await callRuled('state?token=$ana')).$2['now']['melody'], isNull);
       expect((await callRuled('state?token=$ana')).$2['melodyChoice'], isFalse);
       expect((await callRuled('melody', body: {'token': ana, 'on': false})).$1, 403);
-      expect(set, [false]);
+      expect(set, [0, 25, 75, 100]);
     });
 
     test('a singer chooses with or without the melody when reserving, and changes it while the song waits', () async {
@@ -603,19 +608,22 @@ void main() {
       expect(ruled.reservations.melodyOf(ruled.reservations.items.last), isNull, reason: 'the host does not let singers choose');
     });
 
-    test("the host's page turns the melody of the song being sung on and off, and the singers' power to", () async {
+    test("the host's page sets how loud the melody of the song being sung is, and the singers' power to change it", () async {
       SharedPreferences.setMockInitialValues({});
       final k = ruled.hostKey;
       Future<(int, Map<String, dynamic>)> set(String name, Object? value) => callRuled('hset?k=$k', body: {'name': name, 'value': value});
-      bool? melody;
-      ruled.hostControl = PartyHostControl(togglePlay: () async {}, stop: () async {}, playing: () => true, melody: () => melody, setMelody: (on) async => melody = on);
+      int? melody;
+      ruled.hostControl = PartyHostControl(togglePlay: () async {}, stop: () async {}, playing: () => true, melody: () => melody, setMelody: (level) async => melody = level);
       var st = (await callRuled('hstate?k=$k')).$2['settings'] as Map;
       expect(st.containsKey('melody'), isFalse, reason: 'no song with a melody');
-      expect((await set('melody', false)).$1, 400);
-      melody = true;
-      expect((await callRuled('hstate?k=$k')).$2['settings']['melody'], isTrue);
+      expect((await set('melody', 50)).$1, 400);
+      melody = 100;
+      expect((await callRuled('hstate?k=$k')).$2['settings']['melody'], 100);
+      expect((await set('melody', 50)).$1, 200);
+      expect(melody, 50);
+      expect((await set('melody', 150)).$1, 400, reason: '0 to 100 only');
       expect((await set('melody', false)).$1, 200);
-      expect(melody, isFalse);
+      expect(melody, 0);
       st = (await callRuled('hstate?k=$k')).$2['settings'] as Map;
       expect(st['singerMelody'], isTrue);
       await set('singerMelody', false);

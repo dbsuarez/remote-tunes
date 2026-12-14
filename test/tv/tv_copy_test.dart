@@ -56,6 +56,17 @@ void main() {
     expect(todo.map((f) => f.rel), unorderedEquals(['SF/reyna se.sf2', 'MyKarMid/s.kar']));
   });
 
+  test('videos and pictures left out by hand are not copied', () {
+    final todo = toCopy(
+      {'BGV/a.mp4': 20, 'BGV/Party/b.mp4': 30, 'BGP/x.jpg': 5},
+      const {},
+      folders: {'BGV', 'BGP'},
+      fonts: const {},
+      skip: {'BGV/Party/b.mp4', 'BGP/x.jpg'},
+    );
+    expect(todo.map((f) => f.rel), ['BGV/a.mp4']);
+  });
+
   test('the two party fonts are the ones ticked at first', () {
     expect(tvCopyFontWanted('SF/platinum major. hd 10 soundbank sf2 (custom made by jc).sf2'), isTrue);
     expect(tvCopyFontWanted('SF/Reyna SE.sf2'), isTrue);
@@ -91,8 +102,12 @@ void main() {
     expect(File('$tv/BGV/sub/v.mp4.part').existsSync(), isFalse);
     expect(seen.last, (done: 203000, total: 203000, file: 'BGV/sub/v.mp4', n: 2, of: 2));
 
-    final wrong = await TvCopier(root: '$tv/x', base: 'http://127.0.0.1:$port', key: 'nope', files: const [(i: 0, rel: 'a', size: 3000)], onProgress: (_) {}).run();
+    final told = <String>[];
+    final refused = TvCopier(root: '$tv/x', base: 'http://127.0.0.1:$port', key: 'nope', files: const [(i: 0, rel: 'a', size: 3000)], onProgress: (_) {}, onProblem: (f, why) => told.add('$f $why'));
+    final wrong = await refused.run();
     expect(wrong, (ok: 0, failed: 1));
+    expect(refused.firstProblem, 'a: the phone answered 403', reason: 'why it did not come is kept for the log');
+    expect(told, ['a the phone answered 403', 'a the phone answered 403', 'a the phone answered 403']);
     expect(File('$tv/x/a').existsSync(), isFalse);
   });
 

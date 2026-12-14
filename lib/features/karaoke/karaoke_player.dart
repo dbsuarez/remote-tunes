@@ -224,7 +224,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
       _carryKey = 0;
       _toldKey = 0;
       _tv?.tellKey(session.key);
-      _tv?.tellMelody(session.hasMelody ? session.melodyOn : null);
+      _tv?.tellMelody(session.hasMelody ? session.melodyLevel : null);
     } on MidiFormatException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (e) {
@@ -239,15 +239,15 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   int _carryKey = 0;
   int? _carryFrom, _carryTo;
 
-  /// The melody as it was last turned on or off here: the songs after it start that way too (null: as the setting says).
-  bool? _melodyChoice;
+  /// How loud the melody was set last here: the songs after it start so too (null: as the setting says).
+  int? _melodyChoice;
 
-  /// Turns the guide melody of the song on or off.
-  Future<void> _toggleMelody(KaraokeSession s) async {
+  /// The guide melody of the song one step louder: 0, 25, 50, 75, 100 % and round again.
+  Future<void> _nextMelody(KaraokeSession s) async {
     if (!s.hasMelody || s.loading) return;
-    _melodyChoice = !s.melodyOn;
-    await s.setMelody(_melodyChoice!);
-    _tv?.tellMelody(s.melodyOn);
+    _melodyChoice = nextMelodyLevel(s.melodyLevel);
+    await s.setMelodyLevel(_melodyChoice!);
+    _tv?.tellMelody(s.melodyLevel);
   }
 
   /// Which instruments are the melody of this song (kept for it).
@@ -255,18 +255,18 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     unawaited(showMelodyChooser(context, file: s.file, current: s.melodyChannels, onChoose: (channels) async {
       await MelodyMemory.save(_path, channels);
       await s.setMelodyChannels(channels ?? s.file.melody.channels);
-      _tv?.tellMelody(s.hasMelody ? s.melodyOn : null);
+      _tv?.tellMelody(s.hasMelody ? s.melodyLevel : null);
     }));
   }
 
-  /// The melody button: tap to turn it on or off, hold to choose the instrument.
+  /// The melody button: each tap makes the melody one step louder (100 goes to 0), hold to choose the instrument.
   Widget _melodyButton(KaraokeSession s) => ListenableBuilder(
         listenable: s,
         builder: (context, _) {
           final off = s.hasMelody && !s.melodyOn;
           final says = !s.hasMelody
               ? 'No melody found: tap to choose its instrument'
-              : (s.melodyOn ? 'Melody on: tap to sing without it, hold to choose the instrument' : 'Melody off: tap to hear it again');
+              : 'Melody at ${melodyLevelLabel(s.melodyLevel)}: tap for ${melodyLevelLabel(nextMelodyLevel(s.melodyLevel))}, hold to choose the instrument';
           // No tooltip: a hold is for choosing the instrument (the words are read out instead).
           return Semantics(
             button: true,
@@ -274,14 +274,19 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
             child: InkResponse(
               key: const Key('karaoke-melody'),
               radius: 22,
-              onTap: s.loading ? null : (s.hasMelody ? () => _toggleMelody(s) : () => _chooseMelody(s)),
+              onTap: s.loading ? null : (s.hasMelody ? () => _nextMelody(s) : () => _chooseMelody(s)),
               onLongPress: s.loading ? null : () => _chooseMelody(s),
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: Icon(
-                  off ? Icons.music_off_rounded : (s.hasMelody ? Icons.music_note_rounded : Icons.music_note_outlined),
-                  color: off ? Theme.of(context).colorScheme.primary : (s.hasMelody ? null : Colors.white38),
-                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(
+                    off ? Icons.music_off_rounded : (s.hasMelody ? Icons.music_note_rounded : Icons.music_note_outlined),
+                    color: off ? Theme.of(context).colorScheme.primary : (s.hasMelody ? null : Colors.white38),
+                  ),
+                  if (s.hasMelody)
+                    Text(melodyLevelLabel(s.melodyLevel),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: off ? Theme.of(context).colorScheme.primary : null)),
+                ]),
               ),
             ),
           );
@@ -323,7 +328,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
     _resumeAt = old?.tick ?? 0;
     _carryTempo = old?.tempo ?? 1;
     _carryKey = old?.key ?? 0;
-    if (old != null && old.hasMelody) _melodyChoice = old.melodyOn;
+    if (old != null && old.hasMelody) _melodyChoice = old.melodyLevel;
     _carryFrom = old?.loopFrom;
     _carryTo = old?.loopTo;
     try {
@@ -356,7 +361,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
       case 'keyDown':
         unawaited(s.setKey(s.key - 1).then((_) => _tv?.tellKey(s.key)));
       case 'melody':
-        unawaited(_toggleMelody(s));
+        unawaited(_nextMelody(s));
     }
   }
 

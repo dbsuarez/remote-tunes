@@ -147,6 +147,8 @@ class TvParty {
       final known = {for (final s in songs) s.path};
       if (kept != null) reservations.putBack([for (final e in kept.entries) if (ytIdOf(e.path) != null || known.contains(e.path)) e]);
     }
+    // The song being sung (the stage tells it): what the guests' and the host's pages show under Now singing.
+    String? singing;
     final guests = PartyServer(
       reservations: reservations,
       rules: rules,
@@ -154,7 +156,7 @@ class TvParty {
       byNumber: KaraokeShelf.byNumber,
       songbook: PartySongbook(KaraokeShelf.songs),
       allSongs: KaraokeShelf.songs,
-      nowPlaying: () => null,
+      nowPlaying: () => singing,
       remember: true,
     );
     final TvKaraokeEngine link;
@@ -178,6 +180,7 @@ class TvParty {
       songs: songs,
       linkedTv: () => link.link.isLost ? null : link,
       youtube: party.youtube,
+      onNow: (path) => singing = path,
     );
     party._stage = (stageFor ?? _stage0)(parts);
     reservations.addListener(party._keep);
@@ -236,6 +239,7 @@ typedef TvPartyParts = ({
   List<PartySong> songs,
   TvKaraokeEngine? Function() linkedTv,
   PartyYoutube youtube,
+  ValueChanged<String?> onNow,
 });
 
 PartyStageScreen _stage0(TvPartyParts p) => PartyStageScreen(
@@ -251,6 +255,7 @@ PartyStageScreen _stage0(TvPartyParts p) => PartyStageScreen(
       songs: p.songs,
       linkedTv: p.linkedTv,
       youtube: p.youtube,
+      onNow: p.onNow,
     );
 
 /// Where a TV's own party runs: under the TV's screens, drawing nothing.
