@@ -14,6 +14,8 @@ import '../library/folder_browser.dart';
 import 'edited_songs.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_player.dart';
+import 'karaoke_names.dart';
+import 'karaoke_names_screen.dart';
 import 'karaoke_intake.dart';
 import 'karaoke_keypad.dart';
 import 'karaoke_zip_dialog.dart';
@@ -537,6 +539,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     _addFiles();
                   case 'rescan':
                     _scan();
+                  case 'names':
+                    _tidyNames();
                   case 'settings':
                     showPartySettings(context, _rules, onSounds: _sounds);
                 }
@@ -549,6 +553,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                 PopupMenuItem(key: const Key('karaoke-book'), value: 'book', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.menu_book_rounded, 'Make a songbook (PDF)')),
                 PopupMenuItem(key: const Key('karaoke-files'), value: 'files', enabled: !_scanning, child: const _MenuRow(Icons.folder_zip_rounded, 'Add karaoke files')),
                 PopupMenuItem(key: const Key('karaoke-rescan'), value: 'rescan', enabled: !_scanning, child: const _MenuRow(Icons.refresh_rounded, 'Look for songs again')),
+                PopupMenuItem(key: const Key('karaoke-names'), value: 'names', enabled: !_scanning, child: const _MenuRow(Icons.auto_fix_high_rounded, 'Tidy song names')),
                 const PopupMenuDivider(),
                 const PopupMenuItem(key: Key('karaoke-settings'), value: 'settings', child: _MenuRow(Icons.settings_rounded, 'Settings')),
               ],
@@ -723,7 +728,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   /// Title and artist: a song of the pack is copied out first (the pack itself cannot be changed).
   Future<void> _editTags(String path) async {
     if (!isPackPath(path)) {
-      await editKaraokeTags(context, path);
+      // A song of MyKarMid is shown by its file name: the name follows.
+      if (await editKaraokeTags(context, path) && customNumberOf(path) != null) {
+        if (await nameFileAfterTags(path) != path) await _afterRenames();
+      }
       return;
     }
     final file = await _copyOut(path, tell: false);
@@ -733,6 +741,24 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       if (pack != null) await useEditedFile(pack, packNumberOf(path)!, file);
       if (mounted) setState(() {});
     }
+  }
+
+  /// The names of the owner's own songs, tidied (see [proposeNameFixes]).
+  Future<void> _tidyNames() async {
+    final pack = SongPack.current;
+    final known = KnownSongs([if (pack != null) for (final s in pack.songs) (title: s.title, artist: s.artist)]);
+    final undo = await nameUndoDir();
+    if (!mounted) return;
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => KaraokeNamesScreen(paths: [for (final e in (_custom.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))) e.value], known: known, undoDir: undo),
+    ));
+    if (changed == true && mounted) await _afterRenames();
+  }
+
+  /// Songs were renamed: the playlists (they follow the new names) and the songs are read again.
+  Future<void> _afterRenames() async {
+    await _playlists.load();
+    if (mounted) await _scan();
   }
 
   /// The changed copy is deleted: the pack's song plays again.

@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.142 — Tidy the names of your own karaoke songs
+
+- **Tidy song names:** Karaoke > menu > *Tidy song names* looks at your own songs (RemoteTunes/MyKarMid) and proposes better names. It finds which side is the title and which is the artist (with the song pack's nearly 60,000 songs: a song the pack has gets the pack's own name), takes out who made the file and web sites ("Kar by …", "Eldeen", "warezx10.blogspot.com", "Words & music …"), and tidies capitals, underscores and "(1)" copies. Each change can be ticked off, swapped (⇄) or changed by hand; the ones the app is not sure of say *Check*. *A capital letter on each word* can be turned off.
+  - The title and artist are written inside each file, and its name changes (its number stays). Playlists, keys, history and everything else that remembers a song follow the new name.
+  - **Undo last** puts the songs of the last clean-up back as they were.
+- **Edit title and artist** on one of your own songs now changes the name in the list too (before, only the file's inside changed).
+
 ## 1.0.141 — The melody on or off, and the sleep timer fades out
 
 - **The melody, on or off:** a karaoke song has an instrument that plays the tune you sing (the guide melody). Turn it off and only the band plays: you carry the tune, like a real minus-one. Turn it back on to hear the tune again. It changes at once, in the middle of a song, without losing your place, and works on the TV too. The app finds which instrument is the melody by itself: for about 9 songs in 10 it is sure, and many songs have it on two instruments (both go quiet).
