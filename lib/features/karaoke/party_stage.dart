@@ -26,6 +26,7 @@ import 'karaoke_session.dart';
 import 'party_admin.dart';
 import 'party_flow.dart';
 import 'guest_sounds.dart';
+import 'collage_caption.dart';
 import 'party_photos.dart';
 import 'party_invite.dart';
 import 'direct_connect.dart';
@@ -326,7 +327,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final title = _flow.song?.title ?? '';
     final singer = _rules.shownNow;
     _collageComing = true;
-    unawaited(_photos.end(keep: _rules.keepPhotos, singer: singer, title: title).then((jpg) {
+    final r = _rules;
+    final CollageCaption words = (
+      song: r.collageSong ? title : null,
+      singer: r.collageSinger ? singer : null,
+      at: r.collageDate ? DateTime.now() : null,
+      app: r.collageApp ? 'RemoteTunes' : null,
+    );
+    unawaited(_photos.end(keep: _rules.keepPhotos, singer: singer, title: title, caption: r.collageText ? (jpg) => captionCollage(jpg, words) : null).then((jpg) {
       _collageComing = false;
       if (!mounted || jpg == null) return;
       setState(() => _collage = jpg);

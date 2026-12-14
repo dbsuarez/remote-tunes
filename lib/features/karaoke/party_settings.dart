@@ -332,6 +332,8 @@ class _SettingsState extends State<_Settings> {
             ],
             _toggle('ps-photos', 'Photo collage', 'This phone or tablet takes 4 pictures of the singer with its front camera during each song, and shows them together when the song ends. Off at first.', rules.photos, (v) => rules.photos = v),
             if (rules.photos) _toggle('ps-photos-keep', 'Keep the photos', 'Each collage is saved in RemoteTunes/Party photos, a folder for each party. Off: guests can still get them during the party, then they are gone.', rules.keepPhotos, (v) => rules.keepPhotos = v),
+            if (rules.photos) _toggle('ps-photos-text', 'Text on the collage', 'A strip under the pictures with the song, who sang it, the date and the app\'s name. On at first.', rules.collageText, (v) => rules.collageText = v),
+            if (rules.photos && rules.collageText) _collageLines(),
             if (rules.photos) _toggle('ps-photos-old', 'Guests see earlier parties\' photos', 'On their page, Photos also shows the kept photos of other parties. Off at first: only this party\'s.', rules.guestOldPhotos, (v) => rules.guestOldPhotos = v),
             _toggle('ps-sounds', 'Guest sounds', 'Guests can play a cheer or applause from their page while someone sings (on the TV when it has the sound). A few seconds apart for each guest.', rules.guestSounds, (v) => rules.guestSounds = v),
             if (rules.guestSounds) _toggle('ps-sounds-boo', 'Boo too', 'Adds a Boo button. Off at first: not every singer takes it well.', rules.guestBoo, (v) => rules.guestBoo = v),
@@ -635,6 +637,38 @@ class _SettingsState extends State<_Settings> {
           ],
         ),
       );
+
+  /// Which lines the collage's text has: each on or off (at least one stays on).
+  Widget _collageLines() {
+    final lines = [
+      ('song', 'Song', rules.collageSong, (bool v) => rules.collageSong = v),
+      ('singer', 'Who sang', rules.collageSinger, (bool v) => rules.collageSinger = v),
+      ('date', 'Date', rules.collageDate, (bool v) => rules.collageDate = v),
+      ('app', 'App name', rules.collageApp, (bool v) => rules.collageApp = v),
+    ];
+    final on = lines.where((l) => l.$3).length;
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, bottom: 8),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final (id, name, value, set) in lines)
+            FilterChip(
+              key: Key('ps-photos-text-$id'),
+              label: Text(name),
+              selected: value,
+              selectedColor: partyPink,
+              onSelected: value && on == 1
+                  ? null
+                  : (v) {
+                      setState(() => set(v));
+                      rules.changed();
+                    },
+            ),
+        ],
+      ),
+    );
+  }
 
   /// A line that opens something else.
   Widget _open(String key, IconData icon, String label, String help, VoidCallback on) => ListTile(

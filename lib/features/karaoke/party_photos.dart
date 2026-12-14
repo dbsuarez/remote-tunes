@@ -120,13 +120,21 @@ class PartyPhotographer {
     }
   }
 
-  /// The song is over: its collage (null: too few pictures), kept in [folder] when [keep] says so.
-  Future<Uint8List?> end({required bool keep, String? singer, required String title}) async {
+  /// The song is over: its collage (null: too few pictures), with [caption] done to it (the text under it), kept in [folder]
+  /// when [keep] says so.
+  Future<Uint8List?> end({required bool keep, String? singer, required String title, Future<Uint8List> Function(Uint8List jpg)? caption}) async {
     final shots = [..._shots];
     stop();
     unawaited(_release().catchError((_) {}));
     if (shots.length < 2) return null;
-    final jpg = await buildCollage(shots);
+    var jpg = await buildCollage(shots);
+    if (jpg != null && caption != null) {
+      try {
+        jpg = await caption(jpg);
+      } catch (_) {
+        // Without its text, then.
+      }
+    }
     if (jpg != null && keep) {
       try {
         final dir = Directory(folder);

@@ -615,7 +615,7 @@ void main() {
       expect(st['choices']['duetTurns'], [for (final t in DuetTurns.values) [t.name, t.label]]);
       expect(st['choices']['scoreLevel'].map((c) => c[0]), ['easy', 'normal', 'hard']);
 
-      for (final name in ['announce', 'announceSpeak', 'countdown', 'countToWords', 'countBreaks', 'instrumentalTimer', 'getReady', 'breakCard', 'autoScore', 'confettiAlways', 'topVotedOnly', 'preventDuplicates', 'allowFirst', 'shareLists', 'bgvRotate', 'quietNoSongs', 'tvSounds']) {
+      for (final name in ['announce', 'announceSpeak', 'countdown', 'countToWords', 'countBreaks', 'instrumentalTimer', 'getReady', 'breakCard', 'autoScore', 'confettiAlways', 'topVotedOnly', 'preventDuplicates', 'allowFirst', 'shareLists', 'bgvRotate', 'quietNoSongs', 'tvSounds', 'collageText', 'collageSong', 'collageSinger', 'collageDate', 'collageApp']) {
         final before = st[name] as bool;
         expect(await set(name, !before), 200, reason: name);
         expect((await settings())[name], !before, reason: name);

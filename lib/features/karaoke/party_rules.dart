@@ -233,6 +233,13 @@ class PartyRules extends ChangeNotifier {
 
   /// Guests can see the photos of earlier parties too (off at first: only this party's).
   bool guestOldPhotos = false;
+
+  /// Text under the collage (on at first), and which of its lines: the app's name, the song, who sang, the date.
+  bool collageText = true;
+  bool collageApp = true;
+  bool collageSong = true;
+  bool collageSinger = true;
+  bool collageDate = true;
   static const quietVolumes = [10, 20, 30, 40, 50, 60, 70, 80];
 
   /// [at] is in the quiet hours (whether they are on or not).
@@ -539,6 +546,11 @@ class PartyRules extends ChangeNotifier {
       guestSounds = p.getBool('${_prefix}guestSounds') ?? guestSounds;
       guestBoo = p.getBool('${_prefix}guestBoo') ?? guestBoo;
       guestOldPhotos = p.getBool('${_prefix}guestOldPhotos') ?? guestOldPhotos;
+      collageText = p.getBool('${_prefix}collageText') ?? collageText;
+      collageApp = p.getBool('${_prefix}collageApp') ?? collageApp;
+      collageSong = p.getBool('${_prefix}collageSong') ?? collageSong;
+      collageSinger = p.getBool('${_prefix}collageSinger') ?? collageSinger;
+      collageDate = p.getBool('${_prefix}collageDate') ?? collageDate;
       duetTurns = DuetTurns.values.where((m) => m.name == p.getString('${_prefix}duetTurns')).firstOrNull ?? duetTurns;
       suggestAfter = p.getInt('${_prefix}suggest') ?? suggestAfter;
       idlePage = p.getInt('${_prefix}idlePage') ?? idlePage;
@@ -612,6 +624,11 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}guestSounds', guestSounds);
       await p.setBool('${_prefix}guestBoo', guestBoo);
       await p.setBool('${_prefix}guestOldPhotos', guestOldPhotos);
+      await p.setBool('${_prefix}collageText', collageText);
+      await p.setBool('${_prefix}collageApp', collageApp);
+      await p.setBool('${_prefix}collageSong', collageSong);
+      await p.setBool('${_prefix}collageSinger', collageSinger);
+      await p.setBool('${_prefix}collageDate', collageDate);
       await p.setInt('${_prefix}suggest', suggestAfter);
       await p.setInt('${_prefix}idlePage', idlePage);
       await p.setString('${_prefix}idlePages', idlePages.map((k) => k.name).join(','));

@@ -663,6 +663,11 @@ class PartyServer {
     'bgvRotate': (get: (r) => r.bgvRotate, set: (r, v) => r.bgvRotate = v),
     'quietNoSongs': (get: (r) => r.quietNoSongs, set: (r, v) => r.quietNoSongs = v),
     'tvSounds': (get: (r) => r.tvSounds, set: (r, v) => r.tvSounds = v),
+    'collageText': (get: (r) => r.collageText, set: (r, v) => r.collageText = v),
+    'collageSong': (get: (r) => r.collageSong, set: (r, v) => r.collageSong = v),
+    'collageSinger': (get: (r) => r.collageSinger, set: (r, v) => r.collageSinger = v),
+    'collageDate': (get: (r) => r.collageDate, set: (r, v) => r.collageDate = v),
+    'collageApp': (get: (r) => r.collageApp, set: (r, v) => r.collageApp = v),
   };
 
   /// The numbers, each with the values the phone's settings offer.

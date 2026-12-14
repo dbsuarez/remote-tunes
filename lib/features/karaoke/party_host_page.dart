@@ -407,6 +407,21 @@ const partyHostPage = r'''<!DOCTYPE html>
     } else {
       toggle('photos', 'Photo collage', 'The main phone takes 4 pictures of the singer during each song and shows them together at the end.');
       if (st.photos) toggle('keepPhotos', 'Keep the photos', 'Saved in RemoteTunes/Party photos on the main phone, a folder for each party. Off: guests can still get them during the party.');
+      if (st.photos) toggle('collageText', 'Text on the collage', 'A strip under the pictures: the song, who sang it, the date and the app\'s name.');
+      if (st.photos && st.collageText) {
+        var lr = row('Lines of the text', ''), lc = el('div', 'chips');
+        lr.className = 'set wide';
+        var lines = [['collageSong', 'Song'], ['collageSinger', 'Who sang'], ['collageDate', 'Date'], ['collageApp', 'App name']];
+        var count = lines.filter(function (l) { return st[l[0]]; }).length;
+        lines.forEach(function (l) {
+          var b = el('button', st[l[0]] ? 'on' : '', l[1]);
+          b.id = 'set-' + l[0];
+          b.disabled = st[l[0]] && count === 1;
+          b.onclick = function () { setting(l[0], !st[l[0]]); };
+          lc.appendChild(b);
+        });
+        lr.appendChild(lc);
+      }
       if (st.photos) toggle('guestOldPhotos', 'Guests see earlier parties\' photos', 'Off: only this party\'s.');
       toggle('guestSounds', 'Guest sounds', 'Guests can cheer or applaud from their page while someone sings.');
       if (st.guestSounds) toggle('guestBoo', 'Boo too', 'Adds a Boo button for the guests.');
