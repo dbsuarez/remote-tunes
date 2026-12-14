@@ -52,8 +52,28 @@ const partyPage = r'''<!DOCTYPE html>
   .melbtn.off .mellab { color:var(--dim); }
   #padmelody { justify-content:center; padding:6px 12px; }
   #padmelody .mellab { white-space:nowrap; }
-  #melodypref { margin:4px 4px 8px; padding:6px 14px; font-size:14px; border-radius:999px; }
-  #melodypref.off { color:var(--gold); border-color:var(--gold); }
+  /* Me: the guest's name opens one sheet with everything about them (name, melody, vibrate); nothing of it elsewhere. */
+  #meopen { width:100%; justify-content:flex-start; gap:10px; padding:10px 14px; }
+  #meopen .who { flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #meopen .chev { color:var(--dim); font-size:20px; }
+  #meopen svg { width:22px; height:22px; flex:none; fill:none; stroke:var(--accent); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .sheetwrap { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; }
+  .sheet { width:100%; max-width:560px; margin:0 auto; background:#10161b; border:1px solid var(--line); border-bottom:0; border-radius:22px 22px 0 0; padding:16px 18px calc(22px + env(safe-area-inset-bottom)); box-shadow:0 -10px 40px rgba(0,0,0,.5); }
+  .sheethead { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  .sheethead b { font-size:18px; }
+  .setrow { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-top:1px solid var(--line); }
+  .setname { flex:1; min-width:0; font-size:16px; }
+  #namerow .setname { flex:none; color:var(--dim); }
+  #namerow b { flex:1; min-width:0; font-size:16px; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #nameedit input { flex:1; min-width:0; }
+  /* One kind of control for every yes-or-no: a switch. */
+  button.switch { flex:none; width:52px; min-height:30px; height:30px; padding:0; border-radius:99px; background:rgba(255,255,255,.16); box-shadow:none; position:relative; justify-content:flex-start; transition:background .15s; }
+  button.switch i { position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; transition:transform .15s; }
+  button.switch[aria-checked="true"] { background:var(--accent2); }
+  button.switch[aria-checked="true"] i { transform:translateX(22px); }
+  button.switch:active { transform:none; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { button.switch, button.switch i { transition:none; } }
   #stopask small { margin-bottom:8px; }
   #stopyes { background:linear-gradient(180deg,#ff7b7b,#e04848); color:#fff; }
   textarea { width:100%; margin:8px 0; padding:10px; border-radius:14px; border:1px solid var(--line); background:rgba(0,0,0,.35); color:var(--ink); font:14px system-ui, sans-serif; }
@@ -218,10 +238,17 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="msg" id="joinmsg"></div>
     </div>
   </section>
+  <div class="sheetwrap" id="mesheet" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="metitle">
+    <div class="sheethead"><b id="metitle">Me</b><button class="ghost" id="meclose" aria-label="Close">✕</button></div>
+    <div class="setrow" id="namerow"><span class="setname">Name</span><b id="mename2"></b><button class="ghost" id="rename">Edit</button></div>
+    <form class="setrow" id="nameedit" hidden><input id="namefield" maxlength="30" autocomplete="nickname" placeholder="Your name" aria-label="Your name"><button id="namesave">Save</button></form>
+    <div class="setrow" id="melodyrow"><span class="setname" id="mellabel">Sing my songs with the melody</span><button class="switch" id="melsw" role="switch" aria-labelledby="mellabel"><i></i></button></div>
+    <div class="setrow" id="vibrow"><span class="setname" id="viblabel">Vibrate when I'm next</span><button class="switch" id="vibsw" role="switch" aria-labelledby="viblabel"><i></i></button></div>
+  </div></div>
   <section id="app" hidden>
    <div class="ready" id="ready" hidden><b>Get ready!</b>Your song is next.</div>
    <div id="overview" hidden>
-    <div class="favbar" id="mebar"><span class="sub">Singing as <b id="mename"></b></span><button class="ghost" id="rename">Change name</button></div>
+    <div class="favbar" id="mebar"><button class="ghost" id="meopen" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.400 3.600-7 8-7s8 2.600 8 7"/></svg><span class="who">Singing as <b id="mename"></b></span><span class="chev" aria-hidden="true">›</span></button></div>
     <div class="now"><div id="now"></div>
       <div id="mine" hidden><button class="ghost" id="stop">Stop my turn</button>
         <div id="stopask" hidden><small>The next song will play. There is no score for this one.</small><button id="stopyes">Yes, stop</button> <button class="ghost" id="stopno">Keep singing</button></div>
@@ -261,7 +288,6 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="sub">On YouTube, open the video, tap <b>Share</b>, then <b>Copy link</b>. Come back and paste it in the box above.</div>
     </div>
     <div class="sub" id="quota"></div>
-    <button id="melodypref" class="ghost" hidden></button>
     <div class="msg" id="msg"></div>
     <div class="list" id="results"></div>
     <div class="list" id="bookrows" hidden></div>
@@ -366,15 +392,19 @@ const partyPage = r'''<!DOCTYPE html>
   }
   $('nav-overview').onclick = function () { half('overview'); extras(false); };
   // Another name (one that was theirs at another address is free again once that page is gone).
-  $('rename').onclick = function () {
-    var name = (window.prompt('Your name', who) || '').trim();
-    if (!name || name === who) return;
+  $('rename').onclick = function () { nameEditing(true); };
+  $('nameedit').onsubmit = function (e) {
+    e.preventDefault();
+    var name = $('namefield').value.trim();
+    if (!name || name === who) return nameEditing(false);
+    $('namesave').disabled = true;
     api('rename', { token: token, name: name }).then(function (j) {
+      $('namesave').disabled = false;
       if (!j.ok) return say(j.error || 'Could not change it.');
-      who = j.name; $('mename').textContent = who; say('You are ' + who + ' now.', true); refresh();
+      who = j.name; $('mename').textContent = who; nameEditing(false); showMe(); say('You are ' + who + ' now.', true); refresh();
       // Saved songs kept under that name come back (when this phone has none yet).
       if (!favList().length) { setSavedId(''); savedOn = false; startSaved(); }
-    }).catch(function () { say('The host cannot be reached. Try again.'); });
+    }).catch(function () { $('namesave').disabled = false; say('The host cannot be reached. Try again.'); });
   };
   // Below the queue: songs to try, the most sung, the top scores, what was played lately, and the QR code to bring a friend.
   var extrasAt = 0;
@@ -440,15 +470,25 @@ const partyPage = r'''<!DOCTYPE html>
   }
   // Sing without the guide melody: this guest's choice, sent with each song they reserve (kept on this phone).
   function melodyOff() { try { return localStorage.getItem('party-melody-off') === '1'; } catch (e) { return false; } }
-  // A small button, not a line of text: tap it to sing your songs with or without the melody.
-  function showMelodyPref() {
-    var off = melodyOff(), b = $('melodypref');
-    b.textContent = off ? '♪ My songs: no melody' : '♪ My songs: with melody';
-    b.className = 'ghost' + (off ? ' off' : '');
-    b.title = off ? 'Your songs play without the guide melody (you carry the tune). Tap to have it.' : 'Your songs play with the guide melody. Tap to sing without it.';
+  // Vibrate when this guest is next (kept on this phone; on unless turned off).
+  function vibrateNext() { try { return localStorage.getItem('party-vibrate-next') !== '0'; } catch (e) { return true; } }
+  function keep(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+  // Me: one sheet for what is about this guest. It opens from their name on the Party tab.
+  function showMe() {
+    $('mename2').textContent = who || '';
+    $('melsw').setAttribute('aria-checked', !melodyOff());
+    $('vibsw').setAttribute('aria-checked', vibrateNext());
+    // A phone that cannot vibrate (an iPhone) is not offered it.
+    $('vibrow').hidden = !navigator.vibrate;
   }
-  showMelodyPref();
-  $('melodypref').onclick = function () { try { localStorage.setItem('party-melody-off', melodyOff() ? '0' : '1'); } catch (e) {} showMelodyPref(); };
+  function nameEditing(on) { $('namerow').hidden = on; $('nameedit').hidden = !on; if (on) { $('namefield').value = who || ''; $('namefield').focus(); $('namefield').select(); } }
+  function meOpen(open) { $('mesheet').hidden = !open; nameEditing(false); if (open) { showMe(); $('meclose').focus(); } else $('meopen').focus(); }
+  $('meopen').onclick = function () { meOpen(true); };
+  $('meclose').onclick = function () { meOpen(false); };
+  $('mesheet').onclick = function (e) { if (e.target === $('mesheet')) meOpen(false); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('mesheet').hidden) meOpen(false); });
+  $('melsw').onclick = function () { keep('party-melody-off', melodyOff() ? '0' : '1'); showMe(); };
+  $('vibsw').onclick = function () { var on = !vibrateNext(); keep('party-vibrate-next', on ? '1' : '0'); showMe(); if (on) { try { navigator.vibrate(60); } catch (e) {} } };
   var melodyChoice = true, melodyNow = null;
   // The one who sings makes the melody one step louder (0, 25, 50, 75, 100 % and round again), there and then.
   function melodyTap() {
@@ -471,8 +511,6 @@ const partyPage = r'''<!DOCTYPE html>
     b.setAttribute('aria-label', on ? 'Melody ' + melodyNow + '%, tap for louder' : 'Melody, while you sing');
   }
   $('padmelody').onclick = melodyTap;
-  // A waiting song of this guest: with the melody, or without.
-  function melodyOf(s) { api('melody', ref(s, { on: s.melody === false })).then(function (j) { if (j.error) say(j.error); else refresh(); }); }
   function reserve(s, btn, again) {
     addLook(btn, 'busy');
     return api('reserve', ref(s, melodyChoice && !s.video && melodyOff() ? { melody: false } : null)).then(function (j) {
@@ -1078,13 +1116,13 @@ const partyPage = r'''<!DOCTYPE html>
       $('sub').textContent = j.now ? '♪ ' + j.now.title + (j.now.singer ? ' · ' + j.now.singer : '') : (who ? 'Singing as ' + who : '');
       // Called to get ready (this guest's song is next and this one is ending): in sight on every tab, with a buzz once.
       var ready = !!j.ready;
-      if (ready && $('ready').hidden) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]); } catch (e) {} }
+      if (ready && $('ready').hidden && vibrateNext()) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]); } catch (e) {} }
       $('ready').hidden = !ready;
       var now = $('now'); now.textContent = '';
       if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
       melodyChoice = j.melodyChoice !== false;
-      $('melodypref').hidden = !melodyChoice;
+      $('melodyrow').hidden = !melodyChoice;
       melodyNow = j.now && typeof j.now.melody === 'number' ? j.now.melody : null;
       showMelody();
       var canStop = !!(j.now && j.now.canStop);
@@ -1132,7 +1170,6 @@ const partyPage = r'''<!DOCTYPE html>
           up.onclick = function () { move(s, -1); }; down.onclick = function () { move(s, 1); };
           row.appendChild(up); row.appendChild(down);
         }
-        if (s.mine && 'melody' in s && melodyChoice) { var m = el('button', 'ghost', s.melody === false ? 'No melody' : 'Melody'); m.title = s.melody === false ? 'Sung without the melody: tap to have it' : 'Sung with the melody: tap to sing without it'; m.onclick = function () { melodyOf(s); }; row.appendChild(m); }
         if (s.mine) { var d = el('button', 'ghost', s.with ? 'Duet ✓' : 'Duet'); d.title = 'Sing it with someone'; d.onclick = function () { duet(s); }; row.appendChild(d); }
         if (s.mine && j.canRemove !== false) { var x = el('button', 'ghost x', '✕'); x.title = 'Remove'; x.setAttribute('aria-label', 'Remove ' + s.title); x.onclick = function () { remove(s); }; row.appendChild(x); }
         box.appendChild(row);
