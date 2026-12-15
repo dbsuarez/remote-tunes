@@ -833,7 +833,9 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
     final size = MediaQuery.sizeOf(context);
     // A karaoke machine's letters are large; a bigger screen asks for hardly more.
     final usual = look.machine ? (size.shortestSide * 0.118 * (size.width < 700 ? 0.85 : 1.0) * fontScale.clamp(0.5, 1.08)).clamp(22.0, 120.0) : (size.shortestSide * 0.075).clamp(22.0, 50.0) * (size.width < 700 ? 0.85 : 1.0) * fontScale;
-    final big = usual * look.size;
+    // Four rows: each a little smaller, so they still fit under the picture.
+    final n = look.rows;
+    final big = usual * look.size * (n == 4 ? 0.78 : 1.0);
     final accent = look.shownColour != 0 ? Color(look.shownColour) : (look.machine ? const Color(machinePink) : Theme.of(context).colorScheme.primary);
     if (lines.isEmpty) return const SizedBox.shrink();
     final rows = ValueListenableBuilder<int>(
@@ -852,24 +854,25 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         // line after comes in by the middle of the line being sung at the latest, so the singer always sees what comes next.
         // A long break in the singing starts afresh: once the last line before it has been read, both rows show the two lines
         // after it, the first on the top row (the sung line does not stay on its row through the break).
+        // With four rows it is the same, a row in four: lines 1, 5, 9... on the first row, 2, 6, 10... on the second, and so on;
+        // a row's line gives way to the one four further on when the line after it is being sung.
         final (from, to) = _page(lines, ms, hold.inMilliseconds);
         int rowLine(int parity) {
           var e = from + parity;
           if (e >= to) return -1;
-          while (e + 2 < to) {
+          while (e + n < to) {
             final next = lines[e + 1].startMs;
             final words = lines[e + 1].words;
             final end = words.length > 1 ? words.last.ms : lines[e + 2].startMs;
             final half = next + max(0, end - next) ~/ 2;
-            final due = min(next + hold.inMilliseconds, half).clamp(next, max(next, lines[e + 2].startMs - 300));
+            final due = min(next + hold.inMilliseconds, half).clamp(next, max(next, lines[e + n].startMs - 300));
             if (due > ms) break;
-            e += 2;
+            e += n;
           }
           return e;
         }
 
-        final top = rowLine(0);
-        final bottom = rowLine(1);
+        final shown = [for (var r = 0; r < n; r++) rowLine(r)];
         Widget line(int i) {
           if (i < 0 || i >= lines.length) return SizedBox(height: big * 1.3);
           final words = lines[i].words;
@@ -912,12 +915,19 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         if (look.machine) {
           // Straight on the picture: the edge of the letters keeps them readable.
           Widget fixed(int i) => ConstrainedBox(constraints: BoxConstraints(minHeight: big * 1.35), child: placed(i));
+          Widget stack(List<int> rows) => Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var r = 0; r < rows.length; r++) ...[if (r > 0) SizedBox(height: big * 0.15), fixed(rows[r])],
+              ]);
           return Padding(
             key: const Key('stage-two-lines'),
             padding: EdgeInsets.fromLTRB(16, split ? topRoom : 0, 16, size.shortestSide * 0.04),
-            child: Column(mainAxisSize: split ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [fixed(top), SizedBox(height: split ? 0 : big * 0.15), fixed(bottom)]),
+            // Top / Bottom: the first half of the rows at the top of the screen, the rest at the bottom.
+            child: split
+                ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [stack(shown.sublist(0, n ~/ 2)), stack(shown.sublist(n ~/ 2))])
+                : stack(shown),
           );
         }
+        List<Widget> withGaps(List<int> rows) => [for (var r = 0; r < rows.length; r++) ...[if (r > 0) const SizedBox(height: 6), placed(rows[r])]];
         Widget band(List<Widget> rows, {Key? key}) => Container(
               key: key,
               width: double.infinity,
@@ -929,8 +939,8 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
           key: split ? const Key('stage-two-lines') : null,
           padding: EdgeInsets.fromLTRB(16, split ? topRoom : 0, 16, 16),
           child: split
-              ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [band([placed(top)]), band([placed(bottom)])])
-              : band([placed(top), const SizedBox(height: 6), placed(bottom)], key: const Key('stage-two-lines')),
+              ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [band(withGaps(shown.sublist(0, n ~/ 2))), band(withGaps(shown.sublist(n ~/ 2)))])
+              : band(withGaps(shown), key: const Key('stage-two-lines')),
         );
       },
     );

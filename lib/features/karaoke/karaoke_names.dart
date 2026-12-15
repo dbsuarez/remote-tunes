@@ -117,6 +117,8 @@ String tidyName(String s) {
   return t.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+final _letter = RegExp(r'[A-Za-z]');
+
 const _small = {'a', 'an', 'the', 'and', 'or', 'nor', 'but', 'of', 'to', 'in', 'on', 'at', 'for', 'by', 'ng', 'sa', 'ang'};
 
 /// A capital letter on each word (not the small ones inside); words all in capitals are lowered first. Letters already capital
@@ -129,7 +131,7 @@ String capitalise(String s) {
     final w = words[i];
     if (w.isEmpty) continue;
     if (i > 0 && i < words.length - 1 && _small.contains(w.toLowerCase())) continue;
-    final at = w.indexOf(RegExp(r'[A-Za-z]'));
+    final at = w.indexOf(_letter);
     if (at < 0) continue;
     words[i] = '${w.substring(0, at)}${w[at].toUpperCase()}${w.substring(at + 1)}';
   }

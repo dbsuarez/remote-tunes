@@ -55,6 +55,8 @@ void main() {
     await tester.tap(find.byKey(const Key('st-sound')));
     await tester.pump();
     expect(find.textContaining('A.wav (first one)'), findsOneWidget);
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
     await tester.tap(tile);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const Key('score-b.mp3')));

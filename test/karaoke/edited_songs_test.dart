@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/edited_songs.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_intake.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_shelf.dart';
+import 'package:remote_tunes/features/karaoke/pack_capitals.dart';
 import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/song_pack.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'karaoke_intake_test.dart' show midi;
 
@@ -15,6 +17,8 @@ void main() {
   late String myKarMid;
 
   setUp(() async {
+    // The names as written (the capitals setting has its own test).
+    SharedPreferences.setMockInitialValues({packCapitalsKey: false});
     dir = await Directory.systemTemp.createTemp('edited_test');
     final src = Directory('${dir.path}/src')..createSync();
     File('${src.path}/025320 - Patience - Guns N Roses.mid').writeAsBytesSync(midi(title: 'Patience', artist: 'Guns N Roses'));

@@ -46,7 +46,11 @@ class YouTubeScreen extends StatefulWidget {
     this.openFile,
     this.browser,
     this.name = 'Tube-oke',
+    this.startWith,
   });
+
+  /// Plays these videos as it opens (from the karaoke list), instead of what was on last.
+  final YtRequest? startWith;
 
   /// What the screen is called (a setting).
   final String name;
@@ -127,6 +131,7 @@ class _YouTubeScreenState extends State<YouTubeScreen> with WidgetsBindingObserv
     if (!mounted) return;
     setState(() => _lists = lists);
     if (_useBrowser) _ensureBrowser();
+    if (widget.startWith case final start?) return _play(start);
     final last = prefs.getString(_kLast) ?? lists.firstOrNull?.name;
     if (last == null || _session != null) return;
     final list = lists.where((l) => l.name == last).firstOrNull;

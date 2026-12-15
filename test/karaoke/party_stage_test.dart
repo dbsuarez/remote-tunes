@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:remote_tunes/features/karaoke/party_photos.dart';
 import 'package:remote_tunes/features/karaoke/party_admin.dart';
+import 'package:remote_tunes/core/pip.dart';
 import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
@@ -196,6 +197,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   }
+
+  testWidgets('the small window: a button for it; in it only the stage (no panels or buttons), and the panel is back after', (tester) async {
+    Pip.fake(available: true);
+    addTearDown(() => Pip.fake(available: false));
+    await open(tester);
+    expect(find.byKey(const Key('party-pip')), findsOneWidget);
+    await openKeypad(tester);
+    expect(find.byKey(const Key('pk-1')), findsOneWidget);
+    await tester.pump();
+    expect(Pip.wanted(tester.state(find.byType(PartyStageScreen))), isTrue);
+    Pip.showing.value = true;
+    await ui(tester);
+    expect(find.byKey(const Key('pk-1')), findsNothing);
+    expect(find.byKey(const Key('party-host-button')), findsNothing);
+    expect(find.byKey(const Key('party-pip')), findsNothing);
+    Pip.showing.value = false;
+    await ui(tester);
+    expect(find.byKey(const Key('pk-1')), findsOneWidget);
+    await finish(tester);
+    expect(Pip.wanted(Object()), isFalse);
+  });
 
   testWidgets('with nothing playing it asks to select a song, with six zeros, the invite and the keypad tab', (tester) async {
     await open(tester);

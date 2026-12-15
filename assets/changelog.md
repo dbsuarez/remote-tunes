@@ -3,6 +3,16 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.147 — A small window, four rows of words, Videos and MP3 in the search, and the party photos
+
+- **A small window when you leave the app:** while a karaoke song or a party plays, press Home and it keeps going in a small window over your other apps (the party video does not start again). The party screen and the karaoke player have a button for it too. Party settings > *Small window when you leave the app*: **When I press Home**, **Only with the button**, or **Off**.
+- **Four rows of words:** Karaoke settings > *Rows of words*: **2** (as before) or **4**, so the next lines can be read sooner. The words get a little smaller with 4.
+- **Videos and MP3 in the karaoke search:** on a phone or tablet, the search has **All**, **MIDI**, **Videos** and **MP3**. Videos are the karaoke videos of your Tube-oke lists; MP3 are the songs of your music library. Tap one to play it there.
+- **The party name on the photos:** the collage's title line is the party's own name (Party settings > the party name), not "RemoteTunes".
+- **Party photos:** Karaoke > menu > *Party photos* (and Party settings) shows every party's photos, newest first. Look at them big, **hide** a photo from the guests (it stays on the phone), share, put in the phone's gallery, or delete (with **Undo**). Hold a photo to choose several; each party has its own menu (choose all, hide all, share all, delete the party). *Keep them for*: **Forever** (at first), **the last 10 parties**, or **3 months**.
+- **Song names with capitals:** the song pack's titles and artists show with a capital letter on each word ("How Do I Live Without You"). Only how they show: the pack is not changed. Settings > Sound > *Song names with capitals* (on at first) and *Make the names again*.
+- **A faster start:** the names with capitals and the songs' order are made once and kept beside the pack, so a start (on a TV most of all) reads them instead of sorting 60,000 songs again. They are made again when a pack or your own songs change.
+
 ## 1.0.143 — How loud the melody is, copying to older TVs, and choosing the videos
 
 - **The melody has a volume now:** the melody button no longer just turns it on or off. Each tap makes it one step louder: **0%, 25%, 50%, 75%, 100%**, then back to 0%. 0% is the old "off" (you carry the tune); 25% or 50% is a soft guide in the background. The button shows the level. It works the same everywhere: the karaoke player, the MELODY key on the party keypad, the host's page, the TV's remote bar, and the singer's own phone while they sing. Holding the button still chooses which instrument is the melody.

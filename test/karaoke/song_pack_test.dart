@@ -115,4 +115,29 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+  test('the pack\'s names can show with capitals, and back as the pack has them; a changed song keeps its own names', () async {
+    final pack = SongPack.forTest([
+      const PackSong(number: 1, title: 'how do i live without you', artist: 'leann rimes', offset: 0, packed: 0, size: 0),
+      const PackSong(number: 2, title: 'dancing queen', artist: 'ABBA', offset: 0, packed: 0, size: 0),
+    ]);
+    final before = pack.changes;
+    await pack.showCapitals(true);
+    expect(pack.capitals, isTrue);
+    expect(pack.byNumber(1)!.label, 'How Do I Live Without You - Leann Rimes');
+    expect(pack.byNumber(2)!.label, 'Dancing Queen - ABBA', reason: 'one word in capitals stays');
+    expect(pack.songs.first.title, 'How Do I Live Without You');
+    expect(pack.changes, greaterThan(before), reason: 'lists made from the songs are made again');
+    // A song the owner changed shows with capitals too, and goes back to the pack's own names.
+    pack.useEdited(1, 'x.kar', title: 'my own version', artist: 'me');
+    expect(pack.byNumber(1)!.label, 'My Own Version - Me');
+    await pack.showCapitals(false);
+    expect(pack.byNumber(1)!.label, 'my own version - me');
+    pack.useOriginal(1);
+    expect(pack.byNumber(1)!.label, 'how do i live without you - leann rimes');
+    await pack.showCapitals(true);
+    pack.useEdited(2, 'y.kar');
+    pack.useOriginal(2);
+    await pack.showCapitals(false);
+    expect(pack.byNumber(2)!.label, 'dancing queen - ABBA');
+  });
 }

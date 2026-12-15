@@ -238,8 +238,9 @@ class PartyRules extends ChangeNotifier {
   /// Guests can see the photos of earlier parties too (off at first: only this party's).
   bool guestOldPhotos = false;
 
-  /// Text under the collage (on at first), and which of its lines: the app's name, the song, who sang, the date.
+  /// Text under the collage (on at first), and which of its lines: a name, the song, who sang, the date.
   bool collageText = true;
+  /// (The name line is the party's name, [partyName].)
   bool collageApp = true;
   bool collageSong = true;
   bool collageSinger = true;

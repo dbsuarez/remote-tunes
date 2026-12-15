@@ -24,6 +24,7 @@ const _outlineKey = 'karaoke_lyric_outline';
 const _shadowKey = 'karaoke_lyric_shadow';
 const _restKey = 'karaoke_lyric_rest';
 const _placeKey = 'karaoke_lyric_place';
+const _rowsKey = 'karaoke_lyric_rows';
 
 /// The letters of the machine look, unless the owner chose a font (Nunito, see assets/fonts).
 const machineLyricFont = 'LyricsRound';
@@ -50,6 +51,7 @@ class LyricLook {
     this.shadow = false,
     this.place = LyricPlace.centre,
     this.rest = usualRest,
+    this.rows = 2,
   });
 
   final LyricStyle style;
@@ -81,12 +83,17 @@ class LyricLook {
   static const usualRest = 10;
   static const restChoices = [0, 10, 15, 20, 30];
 
+  /// How many rows of words the karaoke screen shows: 2, or 4 (a little smaller, more of the song to read ahead).
+  final int rows;
+  static const rowChoices = [2, 4];
+  static int _rowsOf(Object? v) => v == 4 ? 4 : 2;
+
   bool get machine => style == LyricStyle.machine;
 
   /// The colour to show now (0: the style's own).
   int get shownColour => randomColour && songColour != 0 ? songColour : colour;
 
-  LyricLook copyWith({LyricStyle? style, bool? flow, int? colour, bool? randomColour, int? songColour, double? size, int? outline, bool? shadow, LyricPlace? place, int? rest}) => LyricLook(
+  LyricLook copyWith({LyricStyle? style, bool? flow, int? colour, bool? randomColour, int? songColour, double? size, int? outline, bool? shadow, LyricPlace? place, int? rest, int? rows}) => LyricLook(
         style: style ?? this.style,
         flow: flow ?? this.flow,
         colour: colour ?? this.colour,
@@ -97,6 +104,7 @@ class LyricLook {
         shadow: shadow ?? this.shadow,
         place: place ?? this.place,
         rest: rest ?? this.rest,
+        rows: rows ?? this.rows,
       );
 
   /// The look this phone uses; the stage listens, so a change shows at once.
@@ -116,6 +124,7 @@ class LyricLook {
         shadow: p.getBool(_shadowKey) ?? false,
         place: LyricPlace.values.asNameMap()[p.getString(_placeKey)] ?? LyricPlace.centre,
         rest: (p.getInt(_restKey) ?? usualRest).clamp(0, 60),
+        rows: _rowsOf(p.getInt(_rowsKey)),
       );
     } catch (_) {}
     return current.value;
@@ -136,6 +145,7 @@ class LyricLook {
       await p.setBool(_shadowKey, look.shadow);
       await p.setString(_placeKey, look.place.name);
       await p.setInt(_restKey, look.rest);
+      await p.setInt(_rowsKey, look.rows);
     } catch (_) {}
   }
 
@@ -150,7 +160,7 @@ class LyricLook {
   }
 
   /// What the phone tells the TV, beside the rest of the look (see `tvLook`; the names must not be those of the backdrop).
-  Map<String, Object?> toJson() => {'s': style.name, 'w': flow, 'lc': shownColour, 'lz': size, 'lo': outline, 'lx': shadow, 'lp': place.name, 'lr': rest};
+  Map<String, Object?> toJson() => {'s': style.name, 'w': flow, 'lc': shownColour, 'lz': size, 'lo': outline, 'lx': shadow, 'lp': place.name, 'lr': rest, 'll': rows};
 
   static LyricLook fromJson(Object? j) {
     if (j is! Map) return const LyricLook();
@@ -164,10 +174,11 @@ class LyricLook {
       shadow: j['lx'] == true,
       place: LyricPlace.values.asNameMap()[j['lp']] ?? LyricPlace.centre,
       rest: r is int ? r.clamp(0, 60) : usualRest,
+      rows: _rowsOf(j['ll']),
     );
   }
 
-  List<Object> get _all => [style, flow, colour, randomColour, songColour, size, outline, shadow, place, rest];
+  List<Object> get _all => [style, flow, colour, randomColour, songColour, size, outline, shadow, place, rest, rows];
 
   @override
   bool operator ==(Object other) {
@@ -239,7 +250,7 @@ class _LyricLookTilesState extends State<LyricLookTiles> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Style of the two rows'),
+            const Text('Style of the words'),
             const SizedBox(height: 4),
             chips('style', look.style, const [(LyricStyle.machine, 'machine', 'Karaoke machine'), (LyricStyle.original, 'original', 'Original')], (v) => LyricLook.choose(style: v)),
             toggle('lyric-flow', 'Smooth color', 'The color flows through the words. Off: a word at a time. On the TV it shows from the next song.', look.flow, (v) => LyricLook.choose(flow: v)),
@@ -276,7 +287,12 @@ class _LyricLookTilesState extends State<LyricLookTiles> {
             chips('rest', look.rest, [for (final s in LyricLook.restChoices) (s, '$s', s == 0 ? 'Never' : '$s s or more')], (v) => LyricLook.use(look.copyWith(rest: v))),
             toggle('lyric-shadow', 'Shadow', 'A soft shadow behind the words.', look.shadow, (v) => LyricLook.use(look.copyWith(shadow: v))),
             const SizedBox(height: 4),
-            const Text('Where the two rows are'),
+            const Text('Rows of words'),
+            Text('Four shows more of the song ahead, in slightly smaller letters. On the TV too.', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            chips('rows', look.rows, [for (final n in LyricLook.rowChoices) (n, '$n', '$n rows')], (v) => LyricLook.use(look.copyWith(rows: v))),
+            const SizedBox(height: 4),
+            const Text('Where the rows are'),
             const SizedBox(height: 4),
             chips('place', look.place, const [(LyricPlace.centre, 'centre', 'Center'), (LyricPlace.sides, 'sides', 'Left / Right'), (LyricPlace.split, 'split', 'Top / Bottom')], (v) => LyricLook.use(look.copyWith(place: v))),
           ],

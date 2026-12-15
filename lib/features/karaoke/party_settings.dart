@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/pip.dart';
+
 import 'karaoke_prefs.dart';
 import 'melody_memory.dart';
 import 'karaoke_session.dart' show karaokeWhenLockedKey;
@@ -21,9 +23,12 @@ import 'party_suggest.dart' show IdleKind;
 import 'score_sound.dart';
 import 'backdrop_picker.dart';
 import 'last_queue.dart' show LastQueueMode;
+import 'pack_capitals.dart';
 import 'machine_numbers.dart';
 import 'party_youtube_sheet.dart';
 import 'stage_backdrop.dart';
+import 'party_photo_store.dart';
+import 'party_photos_screen.dart';
 
 enum SettingsTab {
   party('Party', Icons.celebration_rounded),
@@ -84,7 +89,22 @@ class _SettingsState extends State<_Settings> {
 
   bool _startParty = true;
   bool _melody = true;
+  bool _capitals = true;
+  bool _remaking = false;
+
+  Future<void> _remakeCapitals() async {
+    if (_remaking) return;
+    setState(() => _remaking = true);
+    await remakePackCapitals();
+    if (mounted) setState(() => _remaking = false);
+  }
   bool _locked = false;
+
+  /// How long the kept party photos stay.
+  PhotoKeep _photoKeep = PhotoKeep.forever;
+
+  /// This phone has the small window (picture in picture).
+  bool _pipHas = false;
   bool _tvBgv = true;
   bool _tvSend = false;
   bool _tvScroll = false;
@@ -120,6 +140,13 @@ class _SettingsState extends State<_Settings> {
     StageBackdrop.load().then((b) {
       if (mounted) setState(() => _look = b);
     });
+    photoKeep().then((k) {
+      if (mounted) setState(() => _photoKeep = k);
+    });
+    Pip.available().then((has) async {
+      if (has) await Pip.load();
+      if (mounted) setState(() => _pipHas = has);
+    });
     StageBackdrop.loadBgvChoice().then((_) {
       if (mounted) setState(() {});
     });
@@ -133,9 +160,11 @@ class _SettingsState extends State<_Settings> {
       final score = await chosenScoreSound();
       final cheer = await cheerSounds.chosen();
       final melody = await melodyAtStart();
+      final capitals = await packCapitalsOn();
       if (mounted) {
         setState(() {
           _melody = melody;
+          _capitals = capitals;
           _score = score;
           _cheer = cheer;
           _startParty = v;
@@ -291,6 +320,8 @@ class _SettingsState extends State<_Settings> {
         SettingsTab.party => [
             _own('ks-start-party', 'Start on Party Mode', 'Opening Karaoke goes straight to the party screen. Off: the list of songs.', _startParty, karaokeStartPartyKey, (v) => _startParty = v),
             _own('ks-locked', 'Keep playing when the phone is locked', 'Off: the song waits until you come back.', _locked, karaokeWhenLockedKey, (v) => _locked = v),
+            if (_pipHas)
+              _chips('ks-pip', 'Small window when you leave the app', 'With no TV, the stage keeps playing in a small window over your other apps. Tap it to come back.', Pip.mode.value, const [(PipMode.auto, 'auto', 'When I press Home'), (PipMode.button, 'button', 'Only with the button'), (PipMode.off, 'off', 'Off')], (v) => unawaited(Pip.setMode(v))),
             _open('ps-name', Icons.badge_rounded, 'Party name', '${rules.partyName}. At the top of the guests\' page and the invitation.', _nameParty),
             _toggle('ps-announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
             if (rules.announce) _toggle('ps-announce-speak', 'Say it aloud', 'A voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
@@ -336,7 +367,13 @@ class _SettingsState extends State<_Settings> {
             ],
             _toggle('ps-photos', 'Photo collage', 'This phone or tablet takes 4 pictures of the singer with its front camera during each song, and shows them together when the song ends. Off at first.', rules.photos, (v) => rules.photos = v),
             if (rules.photos) _toggle('ps-photos-keep', 'Keep the photos', 'Each collage is saved in RemoteTunes/Party photos, a folder for each party. Off: guests can still get them during the party, then they are gone.', rules.keepPhotos, (v) => rules.keepPhotos = v),
-            if (rules.photos) _toggle('ps-photos-text', 'Text on the collage', 'A strip under the pictures with the song, who sang it, the date and the app\'s name. On at first.', rules.collageText, (v) => rules.collageText = v),
+            if (rules.photos && rules.keepPhotos)
+              _chips('ps-photos-for', 'Keep them for', 'Older ones are deleted when a party starts.', _photoKeep, [for (final k in PhotoKeep.values) (k, k.name, k.label)], (v) {
+                setState(() => _photoKeep = v);
+                unawaited(setPhotoKeep(v));
+              }),
+            _open('ps-photos-manage', Icons.photo_library_rounded, 'Party photos', 'The kept collages: look, share, put in the Gallery, hide from guests or delete.', () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PartyPhotosScreen()))),
+            if (rules.photos) _toggle('ps-photos-text', 'Text on the collage', 'A strip under the pictures with the song, who sang it, the date and the party name. On at first.', rules.collageText, (v) => rules.collageText = v),
             if (rules.photos && rules.collageText) _collageLines(),
             if (rules.photos) _toggle('ps-photos-old', 'Guests see earlier parties\' photos', 'On their page, Photos also shows the kept photos of other parties. Off at first: only this party\'s.', rules.guestOldPhotos, (v) => rules.guestOldPhotos = v),
             _toggle('ps-sounds', 'Guest sounds', 'Guests can play a cheer or applause from their page while someone sings (on the TV when it has the sound). A few seconds apart for each guest.', rules.guestSounds, (v) => rules.guestSounds = v),
@@ -496,6 +533,14 @@ class _SettingsState extends State<_Settings> {
         SettingsTab.sound => [
             if (MachineNumbers.current case final m?)
               _toggle('ps-machine-numbers', 'Type ${m.name} numbers', 'The keypads take the ${m.name} numbers guests know from a Platinum songbook, not ours. Songs that have no ${m.name} number are found by searching.', rules.machineNumbers, (v) => rules.machineNumbers = v),
+            _switch('ks-pack-capitals', 'Song names with capitals', 'A capital letter on each word of the song pack\'s titles and artists ("How Do I Live Without You"). Only how they show: the pack is not changed.', _capitals, (v) {
+              setState(() => _capitals = v);
+              unawaited(setPackCapitals(v));
+            }),
+            // The names are made once and kept; this makes them again (they are also made again by themselves when a pack changes).
+            if (_capitals)
+              _open('ks-pack-capitals-again', Icons.refresh_rounded, _remaking ? 'Making the names again…' : 'Make the names again',
+                  'The names with capitals are made once and kept. Make them again if some do not look right.', _remakeCapitals),
             _own('ks-melody', 'Melody', 'Songs start with the instrument that plays the tune you sing. Off: only the band plays and the singer carries the tune. The MELODY key turns it on or off during a song (hold it to choose the instrument).', _melody, karaokeMelodyKey, (v) => _melody = v),
             if (widget.onSounds != null) _open('ks-sounds', Icons.piano_rounded, 'Sounds', 'The sound font the songs are played with.', widget.onSounds!),
             _chips('ps-speak', 'Keypad voice', 'Says each number as you type it. "When idle" stays quiet while a song plays or waits.', !rules.speakNumbers ? 'off' : (rules.speakAlways ? 'always' : 'idle'), const [('idle', 'idle', 'When idle'), ('always', 'always', 'Always'), ('off', 'off', 'Off')], (v) {
@@ -507,35 +552,41 @@ class _SettingsState extends State<_Settings> {
           ],
       };
 
-  Future<void> _nameParty() async {
-    var name = rules.partyName == rules.nameDefault ? '' : rules.partyName;
+  /// Asks for a name: empty means [hint] (what is used then).
+  Future<String?> _askName(String title, String now, String hint, String key) async {
+    var name = now;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Theme(
         data: partyTheme(ctx),
         child: AlertDialog(
-          title: const Text('Party name'),
+          title: Text(title),
           content: SizedBox(
             width: 320,
             child: TextFormField(
-              key: const Key('ps-name-field'),
+              key: Key('$key-field'),
               initialValue: name,
               autofocus: true,
               maxLength: 30,
-              decoration: InputDecoration(hintText: rules.nameDefault),
+              decoration: InputDecoration(hintText: hint),
               onChanged: (v) => name = v,
               onFieldSubmitted: (_) => Navigator.pop(ctx, true),
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('CANCEL')),
-            TextButton(key: const Key('ps-name-ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('OK')),
+            TextButton(key: Key('$key-ok'), onPressed: () => Navigator.pop(ctx, true), child: const Text('OK')),
           ],
         ),
       ),
     );
-    if (ok != true) return;
-    rules.partyName = name.trim().isEmpty ? rules.nameDefault : name.trim();
+    return ok == true ? name.trim() : null;
+  }
+
+  Future<void> _nameParty() async {
+    final name = await _askName('Party name', rules.partyName == rules.nameDefault ? '' : rules.partyName, rules.nameDefault, 'ps-name');
+    if (name == null) return;
+    rules.partyName = name.isEmpty ? rules.nameDefault : name;
     rules.changed();
     if (mounted) setState(() {});
   }
@@ -650,7 +701,7 @@ class _SettingsState extends State<_Settings> {
       ('song', 'Song', rules.collageSong, (bool v) => rules.collageSong = v),
       ('singer', 'Who sang', rules.collageSinger, (bool v) => rules.collageSinger = v),
       ('date', 'Date', rules.collageDate, (bool v) => rules.collageDate = v),
-      ('app', 'App name', rules.collageApp, (bool v) => rules.collageApp = v),
+      ('app', 'Party name', rules.collageApp, (bool v) => rules.collageApp = v),
     ];
     final on = lines.where((l) => l.$3).length;
     return Padding(

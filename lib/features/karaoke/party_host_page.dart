@@ -420,7 +420,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       if (st.photos && st.collageText) {
         var lr = row('Lines of the text', ''), lc = el('div', 'chips');
         lr.className = 'set wide';
-        var lines = [['collageSong', 'Song'], ['collageSinger', 'Who sang'], ['collageDate', 'Date'], ['collageApp', 'App name']];
+        var lines = [['collageSong', 'Song'], ['collageSinger', 'Who sang'], ['collageDate', 'Date'], ['collageApp', 'Party name']];
         var count = lines.filter(function (l) { return st[l[0]]; }).length;
         lines.forEach(function (l) {
           var b = el('button', st[l[0]] ? 'on' : '', l[1]);

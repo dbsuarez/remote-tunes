@@ -2,4 +2,6 @@
 <!-- Where a downloaded app update is kept before Android installs it. -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- Party photos being shared with another app (copies, made again at each share). -->
+    <cache-path name="shared" path="shared/" />
 </paths>

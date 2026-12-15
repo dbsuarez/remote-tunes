@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/pip.dart';
 import '../../core/screen_awake.dart';
 import '../tv/tv_karaoke_engine.dart';
 import 'backdrop_picker.dart';
@@ -29,6 +30,7 @@ import 'party_flow.dart';
 import 'guest_sounds.dart';
 import 'collage_caption.dart';
 import 'party_photos.dart';
+import 'party_photo_store.dart';
 import 'party_invite.dart';
 import 'direct_connect.dart';
 import 'party_lock.dart';
@@ -333,7 +335,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       song: r.collageSong ? title : null,
       singer: r.collageSinger ? singer : null,
       at: r.collageDate ? DateTime.now() : null,
-      app: r.collageApp ? 'RemoteTunes' : null,
+      app: r.collageApp ? r.partyName : null,
     );
     unawaited(_photos.end(keep: _rules.keepPhotos, singer: singer, title: title, caption: r.collageText ? (jpg) => captionCollage(jpg, words) : null).then((jpg) {
       _collageComing = false;
@@ -341,7 +343,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       setState(() => _collage = jpg);
       _tv.engine?.tellCollage(jpg);
       // Guests can see it and keep it from their page, while the party lasts.
-      widget.server.photos.add(jpg, singer: singer, title: title);
+      final kept = _photos.lastFile;
+      widget.server.photos.add(jpg, singer: singer, title: title, file: kept == null ? null : '$_photoFolder/$kept');
       // Gone after a while, even when no song follows.
       _collageTimer?.cancel();
       _collageTimer = Timer(const Duration(seconds: 15), _clearCollage);
@@ -473,6 +476,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.photos
       ..root = partyPhotosFolder
       ..current = _photoFolder;
+    if (!widget.headless) unawaited(_photoHousekeeping());
     final yt = widget.youtube;
     unawaited(yt?.load().then((_) {
       for (final s in yt.saved()) {
@@ -603,6 +607,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   @override
   void dispose() {
     if (!widget.headless) PartyStageScreen.showing--;
+    unawaited(Pip.release(this));
     _collageTimer?.cancel();
     _photos.close();
     _rules.removeListener(_changed);
@@ -1121,12 +1126,41 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     unawaited(_end());
   }
 
+  /// The photos hidden from guests are read, and the old kept ones go as the owner chose (Keep the photos for).
+  Future<void> _photoHousekeeping() async {
+    final store = PartyPhotoStore.at(partyPhotosFolder);
+    await store.hidden();
+    final gone = await store.cleanUp(await photoKeep(), current: _photoFolder);
+    if (gone.isNotEmpty) unawaited(PhotoActions.scan(gone));
+  }
+
+  /// The stage is in the small window: only the stage shows, with no buttons or panels.
+  bool get _small => Pip.showing.value && Pip.wanted(this);
+
+  /// Whether the small window was last asked for (the stage plays here) or let go (the songs are on a TV).
+  bool? _pipAsked;
+
+  void _pipSync(Size screen) {
+    final want = _tv.engine == null;
+    if (want == _pipAsked) return;
+    _pipAsked = want;
+    unawaited(want ? Pip.want(this, shape: screen) : Pip.release(this));
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.headless) return const SizedBox.shrink();
+    return ValueListenableBuilder<bool>(valueListenable: Pip.showing, builder: (context, _, __) => _screen(context));
+  }
+
+  Widget _screen(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final leftWidth = (size.width * 0.4).clamp(320.0, 460.0);
     final rightWidth = (size.width * 0.28).clamp(260.0, 360.0);
+    final small = _small;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _pipSync(size);
+    });
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1136,7 +1170,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         backgroundColor: Colors.black,
         body: Row(
           children: [
-            if (_left)
+            if (_left && !small)
               SizedBox(
                 width: leftWidth,
                 child: PartyHostPanel(
@@ -1160,8 +1194,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   tvName: _tv.engine?.tv,
                 ),
               ),
-            Expanded(child: _stage(context)),
-            if (_side == _Side.keypad)
+            // (The same widgets with the small window or without: the video goes on.)
+            Expanded(key: const ValueKey('party-stage-area'), child: PipScaled(on: small, child: Builder(builder: _stage))),
+            if (_side == _Side.keypad && !small)
               SizedBox(
                 width: rightWidth,
                 child: ListenableBuilder(
@@ -1173,7 +1208,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   builder: (_, __) => _keypad(),
                 ),
               ),
-            if (_side == _Side.join)
+            if (_side == _Side.join && !small)
               SizedBox(
                 width: rightWidth,
                 child: PartyJoinPanel(
@@ -1332,7 +1367,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           ),
         ),
         // The pink tab at the right edge opens the keypad.
-        if (_side != _Side.keypad && _chrome)
+        if (_side != _Side.keypad && _chrome && !_small)
           Positioned(
             right: 0,
             top: 0,
@@ -1398,7 +1433,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   );
 
   Widget _topBar(BuildContext context, bool singing) {
-    final showButtons = _chrome;
+    final showButtons = _chrome && !_small;
     final song = _flow.song;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1422,6 +1457,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             // With no TV the phone plays the videos itself: they go on being drawn.
             onTap: () => unawaited(PartyLock.show(context, blackout: _tv.engine != null)),
           ),
+          // The stage, smaller, in a window over the other apps (with no TV: on one it is there already).
+          if (_tv.engine == null)
+            PipButton(
+              round: (tap) => Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: _round(k: const Key('party-pip'), icon: Icons.picture_in_picture_alt_rounded, tooltip: 'Small window', onTap: tap),
+              ),
+            ),
         ],
         if (singing && song != null) ...[
           const SizedBox(width: 8),

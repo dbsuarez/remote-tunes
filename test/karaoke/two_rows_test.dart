@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:remote_tunes/features/karaoke/lyric_look.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 
@@ -8,6 +10,48 @@ void main() {
   hold();
   afterBreak();
   nextByHalfway();
+  testWidgets('four rows: lines 1-4 in order, and each row\'s line gives way to the one four further on once the next is sung', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    final lines = [for (var i = 1; i <= 8; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: Duration.zero, look: const LyricLook(rows: 4)))));
+
+    bool shown(String text) => find.textContaining(text, findRichText: true).evaluate().isNotEmpty;
+    double y(String t) => tester.getTopLeft(find.textContaining(t, findRichText: true).first).dy;
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    await at(10500);
+    expect([for (var i = 1; i <= 5; i++) shown('line 0$i')], [true, true, true, true, false]);
+    expect(y('line 01') < y('line 02') && y('line 02') < y('line 03') && y('line 03') < y('line 04'), isTrue);
+    await at(20500); // line 2 sung: line 1 gives way to 5, on the first row
+    expect([for (var i = 1; i <= 6; i++) shown('line 0$i')], [false, true, true, true, true, false]);
+    expect(y('line 05'), lessThan(y('line 02')));
+    await at(30500); // line 3 sung: 2 gives way to 6, on the second row
+    expect([for (var i = 2; i <= 7; i++) shown('line 0$i')], [false, true, true, true, true, false]);
+    expect(y('line 05'), lessThan(y('line 06')));
+    expect(y('line 06'), lessThan(y('line 03')));
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('the settings: 2 rows or 4, kept', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: LyricLookTiles()))));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('lyric-rows-4')));
+    await tester.tap(find.byKey(const Key('lyric-rows-4')));
+    await tester.pump();
+    expect(LyricLook.current.value.rows, 4);
+    expect((await SharedPreferences.getInstance()).getInt('karaoke_lyric_rows'), 4);
+    expect((await LyricLook.load()).rows, 4);
+    await LyricLook.use(LyricLook.current.value.copyWith(rows: 2));
+  });
+  test('the number of rows goes to the TV with the rest of the look (2 unless 4)', () {
+    expect(LyricLook.fromJson(const LyricLook(rows: 4).toJson()).rows, 4);
+    expect(LyricLook.fromJson({'ll': 3}).rows, 2);
+    expect(LyricLook.fromJson(const <String, Object?>{}).rows, 2);
+  });
   testWidgets('two fixed rows: odd lines on top, even lines below, each replaced once sung', (tester) async {
     final ms = ValueNotifier<int>(0);
     final lines = [for (var i = 1; i <= 5; i++) StageLine.whole(i * 10000, 'Lyric line 0$i')];

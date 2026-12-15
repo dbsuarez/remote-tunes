@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/pip.dart';
 import '../../core/screen_awake.dart';
 import 'karaoke_engine.dart';
 import 'karaoke_library.dart' show songNameOf;
@@ -211,6 +212,8 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         }
       });
       setState(() => _session = session);
+      // Playing here, leaving the app can shrink the words into the small window; on a TV they are there already.
+      unawaited(_tv == null ? Pip.want(this) : Pip.release(this));
       _tv?.song = (title: _packSong?.title ?? (file.title.isEmpty ? songNameOf(_path) : file.title), artist: _packSong?.artist ?? file.artist);
       await session.start(await widget.store.choice(), fromTick: _resumeAt);
       _resumeAt = 0;
@@ -391,6 +394,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   void dispose() {
     widget.reservations?.removeListener(_reservationsChanged);
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(Pip.release(this));
     if (_full) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _position.dispose();
     AppOrientation.release(this);
@@ -407,12 +411,38 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   @override
   Widget build(BuildContext context) {
     final session = _session;
-    return PopScope(
-      canPop: !_full,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _setFull(false);
-      },
-      child: _full ? _fullScreen(context, session) : _normal(context, session),
+    return ValueListenableBuilder<bool>(
+      valueListenable: Pip.showing,
+      builder: (context, small, _) => small && Pip.wanted(this)
+          ? _pipView()
+          : PopScope(
+              canPop: !_full,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) _setFull(false);
+              },
+              child: _full ? _fullScreen(context, session) : _normal(context, session),
+            ),
+    );
+  }
+
+  /// In the small window: like a karaoke screen, the background with the two lines at the bottom, and no buttons.
+  Widget _pipView() {
+    final s = _session;
+    final ready = s != null && !s.loading && s.error == null;
+    return PipScaled(
+      key: const Key('karaoke-pip'),
+      shape: const Size(640, 360),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          StageBackdropView(backdrop: backdrop),
+          if (ready && _stageLines.isNotEmpty)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: StageTwoLines(lines: _stageLines, position: _position, dim: backdrop.dim, effect: backdrop.effect, hold: Duration(milliseconds: backdrop.holdMs)),
+            ),
+        ],
+      ),
     );
   }
 
@@ -482,6 +512,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
             IconButton(key: const Key('karaoke-next-song'), tooltip: 'Next song', onPressed: _navNext == null ? null : () => _goNext(), icon: const Icon(Icons.skip_next_rounded)),
             _melodyButton(s),
             if (widget.connectTv != null) _tvButton(),
+            if (_tv == null) const PipButton(),
           ],
         ),
       );
@@ -549,6 +580,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (widget.connectTv != null) _tvButton(),
+          if (session != null && _tv == null) const PipButton(),
           if (session != null) _melodyButton(session),
           IconButton(key: const Key('karaoke-practice'), tooltip: 'Practice', isSelected: _practice, selectedIcon: Icon(Icons.school_rounded, color: Theme.of(context).colorScheme.primary), icon: const Icon(Icons.school_outlined), onPressed: session == null ? null : () => setState(() => _practice = !_practice)),
           IconButton(key: const Key('karaoke-full'), tooltip: 'Full screen', icon: const Icon(Icons.fullscreen_rounded), onPressed: session == null ? null : () => _setFull(true)),

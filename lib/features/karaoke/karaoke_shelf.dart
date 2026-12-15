@@ -8,6 +8,8 @@ import 'edited_songs.dart';
 import 'karaoke_intake.dart';
 import 'karaoke_library.dart' show songNameOf;
 import 'machine_numbers.dart';
+import 'pack_capitals.dart';
+import 'song_order.dart';
 import 'party_server.dart' show PartySong;
 import 'song_pack.dart';
 
@@ -37,6 +39,8 @@ Future<ShelfLoad> loadKaraokeShelf({required String dataFolder, required String 
   await _breathe();
   final small = await openPacksIn(Directory(packsFolder), problems: problems);
   if (small.isNotEmpty) pack = SongPack.merge([if (pack != null) ('the song pack', pack), ...small], clashes: clashes);
+  // The names with a capital letter on each word, as the setting says (only how they show).
+  if (pack != null && await packCapitalsOn()) await applyPackCapitals(pack, dataFolder: dataFolder, packsFolder: packsFolder);
   // The owner's changed copies of the pack's songs play instead of them (RemoteTunes/MyKarMid/Edited).
   if (pack != null) await loadEditedSongs(pack, editedDir(customFolder));
   SongPack.current = pack;
@@ -46,10 +50,8 @@ Future<ShelfLoad> loadKaraokeShelf({required String dataFolder, required String 
   final custom = {for (final f in intake.songs) customNumberOf(f)!: f};
   KaraokeShelf.custom = [for (final e in custom.entries) PartySong(number: e.key, title: songNameOf(e.value), artist: '', path: e.value)];
   await _breathe();
-  // Each name is made once: made at every comparison, 60,000 songs took a TV's whole screen for seconds (Android closed the app).
-  final named = [for (final p in [...intake.songs, if (pack != null) ...pack.songs.map((s) => s.path)]) (songNameOf(p).toLowerCase(), p)];
-  named.sort((a, b) => a.$1.compareTo(b.$1));
-  final found = [for (final n in named) n.$2];
+  // Sorted once and kept (see song_order.dart).
+  final found = await sortedSongPaths(dataFolder: dataFolder, packsFolder: packsFolder, custom: intake.songs, pack: pack);
   return (
     paths: found,
     custom: custom,

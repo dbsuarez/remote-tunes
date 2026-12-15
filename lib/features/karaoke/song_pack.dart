@@ -15,6 +15,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:cryptography/cryptography.dart';
 import '../../core/plain_error.dart';
+import 'karaoke_names.dart' show capitalise;
 
 const packIndexName = 'songs.rtidx';
 const packDataName = 'songs.rtpack';
@@ -214,7 +215,7 @@ class SongPack {
 
   /// Song [number] plays from [file], named [title] and [artist] when the file has them (else the pack's names stay).
   void useEdited(int number, String file, {String? title, String? artist}) {
-    final s = _original[number] ?? _byNumber[number];
+    final s = _original[number] ?? _asNamed[number] ?? _byNumber[number];
     if (s == null) return;
     _original[number] = s;
     edited[number] = file;
@@ -232,11 +233,56 @@ class SongPack {
   /// Goes up each time a song's names change (so a list made from [songs] is made again).
   int changes = 0;
 
+  /// [s] has the names as written (in the pack, or in the owner's file): shown as they are, or with capitals (see [showCapitals]).
   void _rename(PackSong s) {
     changes++;
-    _byNumber[s.number] = s;
+    if (_capitals) _asNamed[s.number] = s;
+    final shown = _shown(s);
+    _byNumber[s.number] = shown;
     final i = songs.indexWhere((x) => x.number == s.number);
-    if (i >= 0) songs[i] = s;
+    if (i >= 0) songs[i] = shown;
+  }
+
+  /// Names shown with a capital letter on each word ("How Do I Live Without You"): only how they are shown, the pack is not changed.
+  bool get capitals => _capitals;
+  bool _capitals = false;
+
+  /// The names as written, of the songs shown with capitals.
+  final Map<int, PackSong> _asNamed = {};
+
+  PackSong _shown(PackSong s) => _capitals ? _capitalised(s) : s;
+
+  static PackSong _capitalised(PackSong s, [(String, String)? made]) =>
+      PackSong(number: s.number, title: made?.$1 ?? capitalise(s.title), artist: made?.$2 ?? capitalise(s.artist), offset: s.offset, packed: s.packed, size: s.size);
+
+  /// Shows the names with capitals, or as written. [made]: names with capitals made before (kept in a file, see pack_capitals.dart),
+  /// by number; only the songs not in it are worked out. A few thousand at a time, with a pause between (60,000 names keep a TV's
+  /// screen and remote waiting otherwise); one change after the other when asked again meanwhile.
+  Future<void> showCapitals(bool on, {Map<int, (String, String)>? made}) => _capitalising = _capitalising.then((_) => _showCapitals(on, made));
+  Future<void> _capitalising = Future<void>.value();
+
+  Future<void> _showCapitals(bool on, Map<int, (String, String)>? made) async {
+    if (on == _capitals) return;
+    _capitals = on;
+    for (var i = 0; i < songs.length; i++) {
+      if (i > 0 && i % 2000 == 0) await Future<void>.delayed(Duration.zero);
+      final named = _asNamed[songs[i].number] ?? songs[i];
+      if (on) _asNamed[named.number] = named;
+      final shown = on ? _capitalised(named, _original.containsKey(named.number) ? null : made?[named.number]) : named;
+      songs[i] = shown;
+      _byNumber[shown.number] = shown;
+    }
+    if (!on) _asNamed.clear();
+    changes++;
+  }
+
+  /// The pack's own names with capitals, to be kept (a changed song gives the pack's names, not those of its file). Only while
+  /// [capitals] is on.
+  Iterable<PackSong> get capitalsToKeep sync* {
+    for (final s in songs) {
+      final own = _original[s.number];
+      yield own == null ? s : _capitalised(own);
+    }
   }
 
   PackSong? byPath(String path) {
@@ -343,4 +389,32 @@ Future<List<(String, SongPack)>> openPacksIn(Directory folder, {List<String>? pr
     }
   }
   return found;
+}
+
+/// What a result kept beside the packs was made from: each pack index of [dataFolder] and [packsFolder], its size and when it was
+/// written (a pack changed or added makes it otherwise).
+String packFilesSign(String dataFolder, String packsFolder) {
+  final files = <File>[File('$dataFolder/$packIndexName')];
+  try {
+    final dir = Directory(packsFolder);
+    if (dir.existsSync()) {
+      for (final e in dir.listSync(recursive: true, followLinks: false)) {
+        if (e is File && e.path.toLowerCase().endsWith('.rtidx')) files.add(e);
+      }
+    }
+  } on FileSystemException {
+    // A folder that cannot be listed counts as no small packs.
+  }
+  final parts = <String>[];
+  for (final f in files) {
+    try {
+      if (!f.existsSync()) continue;
+      final s = f.statSync();
+      parts.add('${f.uri.pathSegments.last}:${s.size}:${s.modified.millisecondsSinceEpoch}');
+    } on FileSystemException {
+      parts.add('${f.uri.pathSegments.last}:?');
+    }
+  }
+  parts.sort();
+  return parts.join('|');
 }

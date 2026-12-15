@@ -48,7 +48,7 @@ Future<Uint8List> captionCollage(Uint8List jpg, CollageCaption caption) async {
   const pink = Color(0xFFFF4FA3);
   const dim = Color(0xB3FFFFFF);
   final right = <TextPainter>[
-    if (caption.app?.trim().isNotEmpty ?? false) text(caption.app!.trim().toUpperCase(), 2.6 * u, pink, weight: FontWeight.w900, spacing: 0.5 * u),
+    if (caption.app?.trim().isNotEmpty ?? false) text(caption.app!.trim().toUpperCase(), 2.6 * u, pink, weight: FontWeight.w900, spacing: 0.5 * u, max: 40 * u),
     if (caption.at != null) text(collageDate(caption.at!), 2.3 * u, dim, weight: FontWeight.w500),
   ];
   final rightWidth = right.isEmpty ? 0.0 : right.map((t) => t.width).reduce((a, b) => a > b ? a : b);

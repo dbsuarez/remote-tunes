@@ -148,9 +148,11 @@ void main() {
           ),
         ),
       ));
-      for (var i = 0; i < 25; i++) {
+      // At least a second, and on while the songs are still being read (the kept names and order are files read and written too).
+      for (var i = 0; i < 100; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
         await tester.pump(const Duration(milliseconds: 40));
+        if (i >= 24 && find.byType(LinearProgressIndicator).evaluate().isEmpty && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
       }
     }
 

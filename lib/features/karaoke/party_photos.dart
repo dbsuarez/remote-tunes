@@ -13,6 +13,7 @@ import 'package:image/image.dart' as img;
 
 import '../tv/tv_copy.dart' show remoteTunesRoot;
 import 'camera_backdrop.dart';
+import 'party_photo_store.dart' show PartyPhotoStore;
 
 /// Where kept collages go.
 const partyPhotosFolder = '$remoteTunesRoot/Party photos';
@@ -90,6 +91,9 @@ class PartyPhotographer {
   /// Where kept collages go.
   final String folder;
 
+  /// The name of the last collage kept in [folder] (null: none was).
+  String? lastFile;
+
   List<int> _times = const [];
   final List<PartyShot> _shots = [];
   bool _shooting = false;
@@ -124,6 +128,7 @@ class PartyPhotographer {
   /// when [keep] says so.
   Future<Uint8List?> end({required bool keep, String? singer, required String title, Future<Uint8List> Function(Uint8List jpg)? caption}) async {
     final shots = [..._shots];
+    lastFile = null;
     stop();
     unawaited(_release().catchError((_) {}));
     if (shots.length < 2) return null;
@@ -139,7 +144,9 @@ class PartyPhotographer {
       try {
         final dir = Directory(folder);
         await dir.create(recursive: true);
-        await File('${dir.path}${Platform.pathSeparator}${collageName(_now(), singer, title)}').writeAsBytes(jpg);
+        final name = collageName(_now(), singer, title);
+        await File('${dir.path}${Platform.pathSeparator}$name').writeAsBytes(jpg);
+        lastFile = name;
       } catch (_) {
         // Not kept (no right to write there): it is still shown.
       }
@@ -207,8 +214,8 @@ String partyFolderName(DateTime at) {
   return '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}-${two(at.minute)}';
 }
 
-/// One collage of this party, for the guests' page.
-typedef PartyPhoto = ({int id, DateTime at, String? singer, String title, Uint8List jpg});
+/// One collage of this party, for the guests' page, and where it is kept in [PartyPhotoBook.root] (null: it is not kept).
+typedef PartyPhoto = ({int id, DateTime at, String? singer, String title, Uint8List jpg, String? file});
 
 /// The collages guests can see and download: this party's (kept here, whether or not they are saved) and, when the host lets them,
 /// the kept ones of earlier parties (a folder for each in [root]; older loose files show as one more party).
@@ -227,16 +234,41 @@ class PartyPhotoBook {
   final List<PartyPhoto> _now = [];
   int _next = 1;
 
-  List<PartyPhoto> get now => List.unmodifiable(_now);
-
-  void add(Uint8List jpg, {String? singer, required String title, DateTime? at}) {
-    _now.add((id: _next++, at: at ?? DateTime.now(), singer: singer, title: title, jpg: jpg));
-    if (_now.length > most) _now.removeAt(0);
+  /// This party's collages guests can see: not those the host hid, nor kept ones deleted since (see the Party photos screen).
+  /// (Worked out again only when a collage is added, or photos are hidden or deleted: the guests' page asks often.)
+  List<PartyPhoto> get now {
+    final v = root == null ? 0 : PartyPhotoStore.at(root!).changes.value;
+    if (_shown == null || v != _version) {
+      _shown = List.unmodifiable(_now.where(_seen));
+      _version = v;
+    }
+    return _shown!;
   }
 
-  Uint8List? jpgOf(int id) => _now.where((p) => p.id == id).firstOrNull?.jpg;
+  List<PartyPhoto>? _shown;
+  int _version = -1;
 
-  void clear() => _now.clear();
+  bool _seen(PartyPhoto p) {
+    final r = root, f = p.file;
+    if (r == null || f == null) return true;
+    return !_hidden(f) && File('$r/$f').existsSync();
+  }
+
+  bool _hidden(String file) => root != null && PartyPhotoStore.at(root!).isHidden(file);
+
+  /// [file]: where it is kept in [root] (null: it is not).
+  void add(Uint8List jpg, {String? singer, required String title, DateTime? at, String? file}) {
+    _now.add((id: _next++, at: at ?? DateTime.now(), singer: singer, title: title, jpg: jpg, file: file));
+    if (_now.length > most) _now.removeAt(0);
+    _shown = null;
+  }
+
+  Uint8List? jpgOf(int id) => now.where((p) => p.id == id).firstOrNull?.jpg;
+
+  void clear() {
+    _now.clear();
+    _shown = null;
+  }
 
   static final _stamp = RegExp(r'^(\d{4})-(\d\d)-(\d\d) (\d\d)-(\d\d)(?:-(\d\d))?');
 
@@ -265,7 +297,7 @@ class PartyPhotoBook {
       await for (final e in dir.list(followLinks: false)) {
         final name = e.uri.pathSegments.where((s) => s.isNotEmpty).last;
         if (e is Directory && name != current) folders.add((name: name, at: _when(name)));
-        if (e is File && _jpg(name)) loose.add(name);
+        if (e is File && _jpg(name) && !_hidden(name)) loose.add(name);
       }
     } on FileSystemException {
       return const [];
@@ -277,7 +309,7 @@ class PartyPhotoBook {
       try {
         await for (final e in Directory('$r/${f.name}').list(followLinks: false)) {
           final name = e.uri.pathSegments.last;
-          if (e is File && _jpg(name)) files.add(name);
+          if (e is File && _jpg(name) && !_hidden('${f.name}/$name')) files.add(name);
         }
       } on FileSystemException {
         continue;
@@ -299,6 +331,7 @@ class PartyPhotoBook {
     final parts = file.split('/');
     if (r == null || parts.length > 2 || parts.any((p) => p.isEmpty || p == '.' || p == '..' || p.contains('\\')) || !_jpg(file)) return null;
     if (parts.length == 2 && parts.first == current) return null;
+    if (_hidden(file)) return null;
     final f = File('$r/$file');
     try {
       return await f.exists() ? await f.readAsBytes() : null;

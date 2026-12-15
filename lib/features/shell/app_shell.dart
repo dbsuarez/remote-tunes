@@ -35,7 +35,9 @@ import '../../providers/library_providers.dart';
 import '../../providers/providers.dart';
 import '../../providers/shell_providers.dart';
 import '../ambience/ambience_screen.dart';
+import '../youtube/youtube_player.dart' show YtRequest;
 import '../youtube/youtube_screen.dart';
+import '../karaoke/song_kinds.dart' show LibrarySong;
 import '../karaoke/karaoke_library.dart';
 import '../setlists/setlists_screen.dart';
 import '../karaoke/party_admin.dart';
@@ -261,7 +263,33 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         linkedTv: _linkedTv,
         // The music stops when a song is opened: the two do not play over each other.
         beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
+        // The Library's songs and the Tube-oke videos are in the karaoke list too (its MP3 and Videos choices).
+        librarySongs: _librarySongs,
+        playMusic: (ids, start) async {
+          final core = await ref.read(playerCoreProvider.future);
+          await LocalMusicSource(core.library, core.engine).playSongs(ids, startSongId: start);
+        },
+        openVideos: (context, ids, start) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => YouTubeScreen(
+            name: ref.read(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,
+            // (From the one tapped on: YouTube's player takes 200 at most.)
+            startWith: YtRequest(videos: ids.skip(start.clamp(0, ids.length)).take(200).toList()),
+            beforePlaying: () async => (await ref.read(playerCoreProvider.future)).engine.pause(),
+          ),
+        )),
       );
+
+  /// Every song of the Library (read a page at a time).
+  Future<List<LibrarySong>> _librarySongs() async {
+    final core = await ref.read(playerCoreProvider.future);
+    final source = LocalMusicSource(core.library, core.engine);
+    final all = <LibrarySong>[];
+    for (var offset = 0;; offset += 2000) {
+      final page = await source.songs(offset: offset, limit: 2000);
+      all.addAll([for (final s in page.items) if (s.available && !s.audiobook) (id: s.id, title: s.title, artist: s.artist)]);
+      if (page.items.length < 2000 || offset + 2000 >= page.total) return all;
+    }
+  }
 
   /// Opens the Cloud or Online Library asked for, once the pages above are gone and the player is
   /// ready.

@@ -44,6 +44,8 @@ import 'karaoke_playlist_file.dart';
 import '../backup/backup_screen.dart' show writeNewFile;
 import 'last_queue.dart';
 import 'machine_numbers.dart';
+import 'party_photos_screen.dart';
+import 'song_kinds.dart';
 import 'song_pack.dart';
 import 'soundfont_store.dart';
 
@@ -95,7 +97,7 @@ class PartyOpeningCover extends StatelessWidget {
 }
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv, this.librarySongs, this.playMusic, this.openVideos, this.loadVideos = tubeokeVideos});
 
   /// The TV the music is linked to, to sing on (null: none).
   final TvKaraokeEngine? Function()? linkedTv;
@@ -130,6 +132,17 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   /// Called when a song is opened: the music player is paused here.
   final Future<void> Function()? beforePlaying;
 
+  /// The music Library's songs, for the MP3 choice of the list (null: not offered), and what plays them there ([start] is
+  /// the Library id of the one tapped; the others follow).
+  final Future<List<LibrarySong>> Function()? librarySongs;
+  final Future<void> Function(List<int> ids, int start)? playMusic;
+
+  /// Opens Tube-oke playing these videos from [start] (null: the videos are not offered).
+  final Future<void> Function(BuildContext context, List<String> ids, int start)? openVideos;
+
+  /// Reads the Tube-oke videos (a test gives its own).
+  final Future<List<OtherSong>> Function() loadVideos;
+
   @override
   ConsumerState<KaraokeLibraryScreen> createState() => _KaraokeLibraryScreenState();
 }
@@ -150,6 +163,79 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   int _tab = 0;
   String _words = '';
   List<String> _songs = const [];
+
+  /// Which kind of songs the list shows, and the songs that are not karaoke files (by their key, see [OtherSong]).
+  SongKind _kind = SongKind.all;
+  List<OtherSong> _videos = const [];
+  List<OtherSong> _music = const [];
+  Map<String, OtherSong> _others = const {};
+
+  /// Everything in one list by name, made when the songs change (not at each letter typed).
+  List<String>? _merged;
+  Object? _mergedFor;
+
+  List<String> _listOf(SongKind kind) {
+    switch (kind) {
+      case SongKind.midi:
+        return _songs;
+      case SongKind.video:
+        return [for (final v in _videos) v.key];
+      case SongKind.mp3:
+        return [for (final m in _music) m.key];
+      case SongKind.all:
+        final key = (_songs, _videos, _music);
+        if (_merged == null || _mergedFor != key) {
+          _merged = mergedByName(_songs, songNameOf, [..._videos, ..._music]);
+          _mergedFor = key;
+        }
+        return _merged!;
+    }
+  }
+
+  /// Reads the Tube-oke videos and the Library's songs (again after Tube-oke was open: its lists may have changed).
+  Future<void> _loadOthers({bool music = true}) async {
+    List<OtherSong> videos = const [];
+    var songs = _music;
+    if (widget.openVideos != null) {
+      try {
+        videos = await widget.loadVideos();
+      } catch (e) {
+        logProblem('karaoke: reading the Tube-oke videos', e);
+      }
+    }
+    if (music && widget.librarySongs != null && widget.playMusic != null) {
+      try {
+        songs = librarySongs(await widget.librarySongs!());
+      } catch (e) {
+        logProblem('karaoke: reading the Library', e);
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _videos = videos;
+      _music = songs;
+      _others = {for (final o in [...videos, ...songs]) o.key: o};
+      if ((_kind == SongKind.video && videos.isEmpty) || (_kind == SongKind.mp3 && songs.isEmpty)) _kind = SongKind.all;
+    });
+  }
+
+  /// A video or a Library song tapped: it plays in Tube-oke or in the music player, with the others of its kind shown after it.
+  Future<void> _openOther(OtherSong song, List<String> shown) async {
+    final same = [for (final k in shown) if (OtherSong.kindOf(k) == song.kind) k];
+    if (song.kind == SongKind.video) {
+      final ids = [for (final k in same) OtherSong.videoOf(k)!];
+      await widget.openVideos?.call(context, ids, ids.indexOf(OtherSong.videoOf(song.key)!));
+      if (mounted) await _loadOthers(music: false);
+      return;
+    }
+    final ids = [for (final k in same) OtherSong.musicOf(k)!];
+    try {
+      await widget.playMusic?.call(ids, OtherSong.musicOf(song.key)!);
+      _tell('Playing "${song.title}" in the music player.');
+    } catch (e) {
+      _tell('That song could not be played.');
+    }
+  }
   bool _scanning = true;
   String? _message;
 
@@ -162,6 +248,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     _reservations.addListener(_keepQueue);
     unawaited(_party.shared.load());
     unawaited(_scan());
+    unawaited(_loadOthers());
   }
 
   @override
@@ -510,7 +597,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final words = _words.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    final shown = [for (final s in _songs) if (words.every((w) => '${songNameOf(s)} ${songSubtitleOf(s)}'.toLowerCase().contains(w))) s];
+    final all = _listOf(_kind);
+    final shown = words.isEmpty
+        ? all
+        : <String>[
+            for (final s in all)
+              if (words.every((_others[s]?.search ?? '${songNameOf(s)} ${songSubtitleOf(s)}'.toLowerCase()).contains)) s,
+          ];
     if (_cover) return const PartyOpeningCover();
     return Scaffold(
       appBar: AppBar(
@@ -541,8 +634,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     _scan();
                   case 'names':
                     _tidyNames();
+                  case 'photos':
+                    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PartyPhotosScreen()));
                   case 'settings':
-                    showPartySettings(context, _rules, onSounds: _sounds);
+                    // The song names may show otherwise now (with capitals or not): the list is drawn again.
+                    showPartySettings(context, _rules, onSounds: _sounds).then((_) {
+                      if (mounted) setState(() {});
+                    });
                 }
               },
               itemBuilder: (_) => [
@@ -550,6 +648,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                 PopupMenuItem(key: const Key('karaoke-invite'), value: 'invite', child: _MenuRow(Icons.qr_code_2_rounded, _party.guestCount.value > 0 ? 'Invite guests (${_party.guestCount.value} joined)' : 'Invite guests')),
                 const PopupMenuItem(key: Key('karaoke-tv-screen'), value: 'tv', child: _MenuRow(Icons.tv_rounded, 'Use this device as a TV screen')),
                 const PopupMenuItem(key: Key('karaoke-sounds'), value: 'sounds', child: _MenuRow(Icons.piano_rounded, 'Sounds')),
+                const PopupMenuItem(key: Key('karaoke-photos'), value: 'photos', child: _MenuRow(Icons.photo_library_rounded, 'Party photos')),
                 PopupMenuItem(key: const Key('karaoke-book'), value: 'book', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.menu_book_rounded, 'Make a songbook (PDF)')),
                 PopupMenuItem(key: const Key('karaoke-files'), value: 'files', enabled: !_scanning, child: const _MenuRow(Icons.folder_zip_rounded, 'Add karaoke files')),
                 PopupMenuItem(key: const Key('karaoke-rescan'), value: 'rescan', enabled: !_scanning, child: const _MenuRow(Icons.refresh_rounded, 'Look for songs again')),
@@ -613,7 +712,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                       key: const Key('karaoke-search'),
                       controller: _search,
                       decoration: InputDecoration(
-                        hintText: 'Search ${_songs.length} songs',
+                        hintText: 'Search ${all.length} ${switch (_kind) { SongKind.video => 'videos', SongKind.mp3 => 'Library songs', _ => 'songs' }}',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _words.isEmpty
                             ? null
@@ -632,6 +731,27 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                       onChanged: (v) => setState(() => _words = v),
                     ),
                   ),
+                  if (_videos.isNotEmpty || _music.isNotEmpty)
+                    // Which kind of songs: the karaoke files, the Tube-oke videos, the Library's songs, or all of them.
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                      child: Row(children: [
+                        for (final k in SongKind.values)
+                          if ((k != SongKind.video || _videos.isNotEmpty) && (k != SongKind.mp3 || _music.isNotEmpty))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                key: Key('karaoke-kind-${k.name}'),
+                                label: Text(k.label),
+                                selected: _kind == k,
+                                showCheckmark: false,
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) => setState(() => _kind = k),
+                              ),
+                            ),
+                      ]),
+                    ),
                   if (_scanning) const LinearProgressIndicator(),
                   if (_message != null) Padding(padding: const EdgeInsets.all(16), child: Text(_message!)),
                   Expanded(
@@ -642,6 +762,15 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                       itemCount: shown.length,
                       itemBuilder: (context, i) {
                         final path = shown[i];
+                        if (_others[path] case final other?) {
+                          return ListTile(
+                            key: ValueKey('karaoke-song-$path'),
+                            leading: Icon(other.kind == SongKind.video ? Icons.smart_display_rounded : Icons.headphones_rounded),
+                            title: Text(other.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: Text(other.kind == SongKind.video ? 'Tube-oke · ${other.artist}' : 'Library${other.artist.isEmpty ? '' : ' · ${other.artist}'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                            onTap: () => unawaited(_openOther(other, shown)),
+                          );
+                        }
                         return ListTile(
                           key: ValueKey('karaoke-song-$path'),
                           selected: path == playing,

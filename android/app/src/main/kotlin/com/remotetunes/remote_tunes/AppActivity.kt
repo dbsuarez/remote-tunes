@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,6 +28,8 @@ class AppActivity : AudioServiceActivity() {
     private var directSupport: DirectSupport? = null
     private var widgetSupport: PlayerWidgetSupport? = null
     private var iconSupport: IconSupport? = null
+    private var pipSupport: PipSupport? = null
+    private var photoSupport: PhotoSupport? = null
 
     /** The home-screen icon the app was started from ("party_icon"...), for Dart to ask once (see IconSupport). */
     private var startedFor: String? = null
@@ -89,6 +92,8 @@ class AppActivity : AudioServiceActivity() {
         thumbSupport = ThumbSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         directSupport = DirectSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         widgetSupport = PlayerWidgetSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        pipSupport = PipSupport(this, flutterEngine.dartExecutor.binaryMessenger)
+        photoSupport = PhotoSupport(this, flutterEngine.dartExecutor.binaryMessenger)
         iconSupport = IconSupport(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { startedFor.also { startedFor = null } }
     }
 
@@ -97,7 +102,21 @@ class AppActivity : AudioServiceActivity() {
         openWithSupport?.onNewIntent(intent)
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        pipSupport?.onUserLeaveHint()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipSupport?.onModeChanged(isInPictureInPictureMode)
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        pipSupport?.dispose()
+        pipSupport = null
+        photoSupport?.dispose()
+        photoSupport = null
         externalMedia?.dispose()
         externalMedia = null
         groupSupport?.dispose()
