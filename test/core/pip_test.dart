@@ -44,6 +44,50 @@ void main() {
     expect(await Pip.enter(), isTrue);
   });
 
+  test('a new shape for a screen keeps its place (not made the newest), and is sent only when it is the one in front', () async {
+    final a = Object(), b = Object();
+    await Pip.want(a, shape: const Size(400, 900));
+    await Pip.want(b);
+    calls.clear();
+    await Pip.reshape(a, const Size(900, 400));
+    expect(Pip.wanted(b), isTrue);
+    expect(calls, isEmpty);
+    await Pip.reshape(b, const Size(800, 300));
+    expect(calls.last.arguments, {'auto': true, 'w': 80000, 'h': 30000});
+    calls.clear();
+    await Pip.reshape(b, const Size(800, 300));
+    expect(calls, isEmpty);
+    await Pip.reshape(Object(), const Size(1, 1));
+    expect(calls, isEmpty);
+    await Pip.release(b);
+    expect(calls.last.arguments, {'auto': true, 'w': 90000, 'h': 40000});
+  });
+
+  testWidgets('PipScaled tells its size on the full screen when it changes, not while in the window', (tester) async {
+    final told = <Size>[];
+    var on = false;
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late StateSetter set;
+    await tester.pumpWidget(MaterialApp(
+      home: StatefulBuilder(builder: (context, s) {
+        set = s;
+        return PipScaled(on: on, onSize: told.add, child: const SizedBox.expand());
+      }),
+    ));
+    expect(told, [const Size(400, 800)]);
+    tester.view.physicalSize = const Size(800, 400);
+    await tester.pump();
+    expect(told, [const Size(400, 800), const Size(800, 400)]);
+    await tester.pump();
+    expect(told.length, 2);
+    tester.view.physicalSize = const Size(240, 135);
+    set(() => on = true);
+    await tester.pump();
+    expect(told.length, 2);
+  });
+
   testWidgets('PipScaled: drawn as it is while off; in the window laid out at the screen size it had and shrunk', (tester) async {
     Size? seen;
     var on = false;

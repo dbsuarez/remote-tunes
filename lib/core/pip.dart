@@ -85,6 +85,15 @@ class Pip {
     await _apply();
   }
 
+  /// [holder]'s stage has a new shape (the screen turned, or it was upright for a moment when the screen opened): the small
+  /// window takes it. [holder] keeps its place among the screens asking; nothing is sent unless it is the one in front.
+  static Future<void> reshape(Object holder, Size shape) async {
+    final i = _holders.indexWhere((h) => identical(h.$1, holder));
+    if (i < 0 || _holders[i].$2 == shape) return;
+    _holders[i] = (holder, shape);
+    if (i == _holders.length - 1) await _apply();
+  }
+
   /// [holder] no longer shows its stage (closed, or the song went to a TV).
   static Future<void> release(Object holder) async {
     final had = _holders.length;
@@ -159,12 +168,14 @@ class _PipButtonState extends State<PipButton> {
 /// [child] drawn at [shape] (the size it is laid out at) and shrunk to fit: in the small window the stage looks as it does on the
 /// full screen, only smaller (its letters and buttons are sized for a screen, not for a stamp). While not [on] it is drawn as it
 /// is, the same widgets in the same places, so nothing below is made again when the window comes or goes (a video goes on).
-/// With no [shape], the size it had last on the full screen.
+/// With no [shape], the size it had last on the full screen; [onSize] is told that size each time it changes (the small window
+/// is made of the same shape, so the stage fills it).
 class PipScaled extends StatefulWidget {
-  const PipScaled({super.key, this.on = true, this.shape, required this.child});
+  const PipScaled({super.key, this.on = true, this.shape, this.onSize, required this.child});
 
   final bool on;
   final Size? shape;
+  final ValueChanged<Size>? onSize;
   final Widget child;
 
   @override
@@ -173,13 +184,22 @@ class PipScaled extends StatefulWidget {
 
 class _PipScaledState extends State<PipScaled> {
   Size _last = const Size(640, 360);
+  Size? _told;
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     return LayoutBuilder(builder: (context, box) {
       final here = box.biggest;
-      if (!widget.on && here.isFinite && !here.isEmpty) _last = here;
+      if (!widget.on && here.isFinite && !here.isEmpty) {
+        _last = here;
+        if (widget.onSize != null && here != _told) {
+          _told = here;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onSize?.call(here);
+          });
+        }
+      }
       final shape = widget.on ? (widget.shape ?? _last) : here;
       return ColoredBox(
         color: Colors.black,

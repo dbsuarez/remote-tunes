@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:remote_tunes/features/karaoke/party_photos.dart';
@@ -217,6 +218,36 @@ void main() {
     expect(find.byKey(const Key('pk-1')), findsOneWidget);
     await finish(tester);
     expect(Pip.wanted(Object()), isFalse);
+  });
+
+  testWidgets('the small window has the shape of the stage (not of the screen it opened on), and follows it when it changes', (tester) async {
+    Pip.fake(available: true);
+    addTearDown(() => Pip.fake(available: false));
+    final sets = <Map>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/pip'), (call) async {
+      if (call.method == 'set') sets.add(call.arguments as Map);
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/pip'), null));
+    double ratio(Map m) => (m['w'] as int) / (m['h'] as int);
+    double stage() {
+      final s = tester.getSize(find.byKey(const ValueKey('party-stage-area')));
+      return s.width / s.height;
+    }
+
+    await open(tester);
+    await tester.pump();
+    expect(sets, isNotEmpty);
+    expect(ratio(sets.last), closeTo(stage(), 0.01));
+    // The screen turns (or opened upright and turned a moment later): the window's shape follows the stage.
+    final before = stage();
+    tester.view.physicalSize = const Size(1600, 500);
+    await ui(tester);
+    await tester.pump();
+    expect(stage(), isNot(closeTo(before, 0.01)));
+    expect(ratio(sets.last), closeTo(stage(), 0.01));
+    expect(sets.last['auto'], isTrue);
+    await finish(tester);
   });
 
   testWidgets('with nothing playing it asks to select a song, with six zeros, the invite and the keypad tab', (tester) async {

@@ -1140,11 +1140,20 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// Whether the small window was last asked for (the stage plays here) or let go (the songs are on a TV).
   bool? _pipAsked;
 
+  /// The stage's size on the full screen (told by its [PipScaled]): the small window is made of that shape. Not the screen's:
+  /// the screen can still be upright for a moment when the party opens, and the window would then be tall and mostly black.
+  Size? _stageShape;
+
   void _pipSync(Size screen) {
     final want = _tv.engine == null;
     if (want == _pipAsked) return;
     _pipAsked = want;
-    unawaited(want ? Pip.want(this, shape: screen) : Pip.release(this));
+    unawaited(want ? Pip.want(this, shape: _stageShape ?? screen) : Pip.release(this));
+  }
+
+  void _pipShape(Size stage) {
+    _stageShape = stage;
+    if (_pipAsked == true) unawaited(Pip.reshape(this, stage));
   }
 
   @override
@@ -1195,7 +1204,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 ),
               ),
             // (The same widgets with the small window or without: the video goes on.)
-            Expanded(key: const ValueKey('party-stage-area'), child: PipScaled(on: small, child: Builder(builder: _stage))),
+            Expanded(key: const ValueKey('party-stage-area'), child: PipScaled(on: small, onSize: _pipShape, child: Builder(builder: _stage))),
             if (_side == _Side.keypad && !small)
               SizedBox(
                 width: rightWidth,

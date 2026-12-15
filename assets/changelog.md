@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.148 — The party's small window has the right shape
+
+- **The small window of a party:** it could come out tall, with the stage squeezed into its top and black below, when the party opened while the phone was still upright for a moment. The window now always has the stage's own shape, and follows it when the screen turns.
+
 ## 1.0.147 — A small window, four rows of words, Videos and MP3 in the search, and the party photos
 
 - **A small window when you leave the app:** while a karaoke song or a party plays, press Home and it keeps going in a small window over your other apps (the party video does not start again). The party screen and the karaoke player have a button for it too. Party settings > *Small window when you leave the app*: **When I press Home**, **Only with the button**, or **Off**.
