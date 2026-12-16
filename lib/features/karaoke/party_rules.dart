@@ -26,6 +26,10 @@ enum ScoreLevel { easy, normal, hard }
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
 enum KeyMemoryMode { off, song, singer }
 
+/// How the stage's top line shows how many songs are reserved: an outlined pink R and the count, like the rest of the line
+/// (none while nothing waits), or the karaoke machine's blue box with the white R (always there).
+enum ReservedLook { outline, box }
+
 /// What a singer has done in this party.
 class SingerStats {
   SingerStats(this.name);
@@ -153,6 +157,9 @@ class PartyRules extends ChangeNotifier {
 
   /// A queue left from a party that closed by itself: asked about, brought back at once, or let go.
   LastQueueMode lastQueue = LastQueueMode.ask;
+
+  /// How the stage shows the number of songs reserved.
+  ReservedLook reservedLook = ReservedLook.outline;
 
   /// The buttons on the stage hide after this many seconds without a touch (0: they stay). A tap on the screen brings them back.
   int hideButtons = 5;
@@ -529,6 +536,7 @@ class PartyRules extends ChangeNotifier {
       askCode = p.getBool('${_prefix}askCode') ?? askCode;
       machineNumbers = p.getBool('${_prefix}machineNumbers') ?? machineNumbers;
       lastQueue = LastQueueMode.values.asNameMap()[p.getString('${_prefix}lastQueue')] ?? lastQueue;
+      reservedLook = ReservedLook.values.asNameMap()[p.getString('${_prefix}reservedLook')] ?? reservedLook;
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
@@ -608,6 +616,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}askCode', askCode);
       await p.setBool('${_prefix}machineNumbers', machineNumbers);
       await p.setString('${_prefix}lastQueue', lastQueue.name);
+      await p.setString('${_prefix}reservedLook', reservedLook.name);
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);

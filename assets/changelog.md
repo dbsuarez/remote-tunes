@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.151 — Quieter marks on the party screen
+
+- **The melody note fits the screen now:** the note in the top right is drawn like the words, white with a dark outline and a little see-through, and it fades in and out. It still shows only while a song plays with its guide melody on, on the phone and on the TV.
+- **Songs reserved:** the top line of the party screen shows a pink **R** and the number of songs waiting, in the same outlined letters as the words, and nothing when no song waits. The TV shows it too, at the start of its *Next:* line. Like the blue box better? Party settings > *Songs reserved* > **Blue box** brings it back on the phone.
+- **Next and Then on the party screen** name a song reserved from a folder by its name (and number), not by the whole path of the file.
+
 ## 1.0.150 — Updates you can find, back to the top, and the words before a break
 
 - **Updates are kept in RemoteTunes/updates:** the downloaded update is saved there as *RemoteTunes-1.0.150-armeabi-v7a.apk* (the version and the kind of chip). When Android does not install it, open that same file with a file manager to install it by hand, with no new download. Once the new version runs, the old file is deleted.

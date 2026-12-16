@@ -1497,8 +1497,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         ],
         if (singing && song != null) ...[
           const SizedBox(width: 8),
-          _reservedBadge(),
-          const SizedBox(width: 12),
+          ..._reserved(),
           Expanded(
             // Typing a number while a song plays shows that number and the song it stands for here; otherwise what is playing.
             child: Align(
@@ -1517,7 +1516,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             ),
           ),
           // The guide melody is on (top right, while a song plays).
-          if ((_flow.melody ?? 0) > 0) const Padding(padding: EdgeInsets.only(left: 8), child: MelodyOnBadge()),
+          Padding(padding: const EdgeInsets.only(left: 10), child: MelodyNote(on: (_flow.melody ?? 0) > 0)),
         ] else
           const Spacer(),
         const SizedBox(width: 8),
@@ -1703,11 +1702,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           size: 15,
           weight: FontWeight.w600,
         ),
-        if (next != null) ...[
-          StrokedPart(_num(next.number), size: 22, color: partyPink),
+        if ((next?.number ?? customNumberOf(reserved[at - 1])) case final n? when n > 0) ...[
+          StrokedPart(_num(n), size: 22, color: partyPink),
           const StrokedPart('  –  ', size: 22),
         ],
-        StrokedPart(next?.title ?? reserved[at - 1], size: 22),
+        // (A file reserved from a folder: its name, never its path.)
+        StrokedPart(next?.title ?? songNameOf(reserved[at - 1]), size: 22),
         if (next != null && next.artist.isNotEmpty) ...[
           const StrokedPart('  –  ', size: 22),
           StrokedPart(next.artist, size: 20, color: _yellow),
@@ -1779,6 +1779,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   /// "R 2": the songs reserved.
+  /// How many songs are reserved, at the start of the top line: as the setting says ([PartyRules.reservedLook]).
+  List<Widget> _reserved() => switch (_rules.reservedLook) {
+        ReservedLook.box => [_reservedBadge(), const SizedBox(width: 12)],
+        ReservedLook.outline => [ReservedMark(count: _res.length, padding: const EdgeInsets.only(left: 4, right: 14))],
+      };
+
   Widget _reservedBadge() => Container(
     key: const Key('party-reserved-badge'),
     padding: const EdgeInsets.all(3),
@@ -1991,6 +1997,86 @@ class PartyStroked extends StatelessWidget {
 }
 
 /// A piece of the words in a line: its own colour and size.
+/// How many songs are reserved, at the start of the stage's top line: an outlined pink R and the number, in the line's own
+/// letters (the phone's stage and the TV). Nothing while no song waits; it comes and goes with a short fade.
+class ReservedMark extends StatelessWidget {
+  const ReservedMark({super.key, required this.count, this.size = 20, this.padding = EdgeInsets.zero});
+
+  final int count;
+  final double size;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: count == 0
+            ? const SizedBox.shrink()
+            : Padding(
+                key: const Key('party-reserved-mark'),
+                padding: padding,
+                child: Semantics(
+                  label: '$count reserved',
+                  child: ExcludeSemantics(
+                    child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                      PartyStroked('R', size: size, color: partyPink),
+                      SizedBox(width: size / 4),
+                      PartyStroked('$count', key: const Key('party-reserved-count'), size: size, weight: FontWeight.w800),
+                    ]),
+                  ),
+                ),
+              ),
+      );
+}
+
+/// The guide melody is on: a note at the end of the stage's top line, drawn as its words are (white, outlined in black), a
+/// little faded so it stays out of the way. It comes and goes with a short fade; nothing shows while the melody is off.
+class MelodyNote extends StatelessWidget {
+  const MelodyNote({super.key, required this.on, this.size = 20});
+
+  final bool on;
+
+  /// The note's height: the phone's top line, bigger on a TV.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+        duration: const Duration(milliseconds: 250),
+        child: on
+            ? Opacity(
+                key: const Key('melody-on-badge'),
+                opacity: 0.75,
+                child: Semantics(label: 'Melody on', child: StrokedIcon(Icons.music_note_rounded, size: size)),
+              )
+            : SizedBox(width: size, height: size),
+      );
+}
+
+/// An icon drawn like [PartyStroked]'s words: white (or [color]) with a black edge, so it reads on any video.
+class StrokedIcon extends StatelessWidget {
+  const StrokedIcon(this.icon, {super.key, required this.size, this.color = Colors.white});
+
+  final IconData icon;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final glyph = String.fromCharCode(icon.codePoint);
+    final base = TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size, height: 1);
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (size * 0.14).clamp(2.5, 7.0)
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.black;
+    return ExcludeSemantics(
+      child: Stack(alignment: Alignment.center, children: [
+        Text(glyph, style: base.copyWith(foreground: edge)),
+        Text(glyph, style: base.copyWith(color: color)),
+      ]),
+    );
+  }
+}
+
 class StrokedPart {
   const StrokedPart(
     this.text, {

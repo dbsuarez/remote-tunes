@@ -94,25 +94,3 @@ class _MelodyChooserState extends State<_MelodyChooser> {
   }
 }
 
-/// A small note in the corner of the stage while a song plays with its guide melody on (any level above 0); nothing when off.
-class MelodyOnBadge extends StatelessWidget {
-  const MelodyOnBadge({super.key, this.size = 22});
-
-  /// The note's size: the phone's stage, bigger on a TV.
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-        message: 'Melody on',
-        child: Container(
-          key: const Key('melody-on-badge'),
-          padding: EdgeInsets.all(size * 0.35),
-          decoration: BoxDecoration(
-            color: Colors.black54,
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFFFD43B), width: size / 12),
-          ),
-          child: Icon(Icons.music_note_rounded, size: size, color: const Color(0xFFFFD43B)),
-        ),
-      );
-}

@@ -14,7 +14,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network_addresses.dart';
 import '../../core/screen_awake.dart';
-import '../karaoke/melody_controls.dart' show MelodyOnBadge;
 import '../karaoke/announce_speech.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/duet.dart';
@@ -25,7 +24,7 @@ import '../karaoke/party_rules.dart' show SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_flow.dart' show PartyPause;
 import '../karaoke/party_recap.dart' show PartyRecap, PartyRecapView;
-import '../karaoke/party_stage.dart' show GetReadyBanner, PartyPauseCard, PartyStroked;
+import '../karaoke/party_stage.dart' show GetReadyBanner, MelodyNote, PartyPauseCard, PartyStroked, ReservedMark;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/score_sound.dart';
@@ -677,20 +676,26 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
           ),
         ),
         // The guide melody is on: a note in the top right corner while the song plays.
-        if (singing && (d.melody ?? 0) > 0) const Positioned(right: 40, top: 28, child: IgnorePointer(child: MelodyOnBadge(size: 34))),
+        if (singing) Positioned(right: 44, top: 36, child: IgnorePointer(child: MelodyNote(on: (d.melody ?? 0) > 0, size: 30))),
         if (singing && d.kNext.isNotEmpty)
           Positioned(
             left: 48,
-            right: singing && (d.melody ?? 0) > 0 ? 130 : 48,
+            right: (d.melody ?? 0) > 0 ? 96 : 48,
             top: 36,
             child: IgnorePointer(
-              child: Text(
-                'Next:  ${d.kNext.first}${d.kNext.length > 1 ? '   (+${d.kNext.length - 1} more)' : ''}',
-                key: const Key('tv-song-next'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 12)]),
-              ),
+              // How many wait (the outlined R, as on the phone's stage), then the next song.
+              child: Row(children: [
+                ReservedMark(count: d.kNext.length, size: 28, padding: const EdgeInsets.only(right: 20)),
+                Expanded(
+                  child: Text(
+                    'Next:  ${d.kNext.first}${d.kNext.length > 1 ? '   (+${d.kNext.length - 1} more)' : ''}',
+                    key: const Key('tv-song-next'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700, shadows: [Shadow(blurRadius: 6), Shadow(blurRadius: 12)]),
+                  ),
+                ),
+              ]),
             ),
           ),
         Positioned(

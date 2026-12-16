@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/party_stage.dart' show PartyStroked;
 import 'package:remote_tunes/core/file_access.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/tv/tv_display_screen.dart';
@@ -166,7 +167,23 @@ void main() {
     server.display.melody = 0;
     server.display.changed();
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300)); // it fades out
     expect(find.byKey(const Key('melody-on-badge')), findsNothing, reason: 'off');
+    await close(tester);
+  });
+
+  testWidgets('the TV shows how many songs wait as the phone does: the outlined R and the number, before the next song', (tester) async {
+    await open(tester);
+    withSong();
+    await tester.pump();
+    expect(find.byKey(const Key('party-reserved-mark')), findsNothing, reason: 'nothing waits');
+    server.display.kNext = ['012345  –  Waterloo  (Ana)', '000021  –  Dancing Queen  (Ben)'];
+    server.display.changed();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('party-reserved-mark')), findsOneWidget);
+    expect(tester.widget<PartyStroked>(find.byKey(const Key('party-reserved-count'))).text, '2');
+    expect(tester.getTopLeft(find.byKey(const Key('party-reserved-mark'))).dx, lessThan(tester.getTopLeft(find.byKey(const Key('tv-song-next'))).dx));
     await close(tester);
   });
 

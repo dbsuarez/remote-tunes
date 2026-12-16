@@ -359,6 +359,7 @@ class _SettingsState extends State<_Settings> {
                 ],
               ),
             ],
+            _chips('ps-reserved-look', 'Songs reserved', 'How the top line of the stage shows how many songs wait: R and the number in the line\'s own letters (only while songs wait), or the karaoke machine\'s blue box.', rules.reservedLook, const [(ReservedLook.outline, 'outline', 'Like the words'), (ReservedLook.box, 'box', 'Blue box')], (v) => rules.reservedLook = v),
             _step('ps-hide', 'Hide the buttons', 'After this long without a touch. A tap on the screen shows them again.', rules.hideButtons, PartyRules.hideTimes, (v) => v == 0 ? 'Never' : '$v s', (v) => rules.hideButtons = v),
             _chips('ps-keymem', 'Remember key and speed', 'So the next time a song (or a singer) starts where it was left.', rules.keyMemory, const [(KeyMemoryMode.off, 'off', 'Off'), (KeyMemoryMode.song, 'song', 'Per song'), (KeyMemoryMode.singer, 'singer', 'Per singer')], (v) => rules.keyMemory = v),
             _toggle('ps-quiet', 'Quiet hours', 'At night the songs play softer and, if you want, guests cannot add songs. Off at first.', rules.quietOn, (v) => rules.quietOn = v),

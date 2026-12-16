@@ -2299,10 +2299,30 @@ void main() {
     expect(find.textContaining('Hark the Herald reserved'), findsWidgets);
     expect(tester.getTopLeft(find.byKey(const Key('party-toast'))).dy, lessThan(100));
     expect(find.byType(SnackBar), findsNothing);
-    expect(tester.widget<Text>(find.byKey(const Key('party-reserved-count'))).data, '1');
+    expect(tester.widget<PartyStroked>(find.byKey(const Key('party-reserved-count'))).text, '1');
     // It goes by itself.
     await tester.pump(const Duration(seconds: 4));
     expect(find.byKey(const Key('party-toast')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('the number reserved: an outlined R in the top line, only while songs wait; or the blue box, as the setting says', (tester) async {
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    expect(find.byKey(const Key('party-reserved-mark')), findsNothing, reason: 'nothing waits');
+    expect(find.byKey(const Key('party-reserved-badge')), findsNothing);
+    await type(tester, '145');
+    await tester.tap(find.byKey(const Key('pk-res')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('party-reserved-mark')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('party-reserved-mark')), matching: find.text('R')), findsWidgets);
+    rules.reservedLook = ReservedLook.box;
+    rules.changed();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('party-reserved-badge')), findsOneWidget);
+    expect(find.byKey(const Key('party-reserved-mark')), findsNothing);
+    rules.reservedLook = ReservedLook.outline;
     await finish(tester);
   });
 
@@ -2394,6 +2414,24 @@ void main() {
     }
     expect(seen, {'now', 'next'});
     expect(empty, greaterThan(5), reason: 'it is hidden between the lines');
+    await finish(tester);
+  });
+
+  testWidgets('a song reserved from a folder is named in the top line by its name and number, never its path', (tester) async {
+    File(songs[0].path).writeAsBytesSync(song(480 * 32).bytes); // a long intro
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester);
+    res.reserve('/storage/emulated/0/MyKarFiles/Pop/700012 - My_Way - Frank Sinatra.kar', by: 'Ana');
+    var seen = false;
+    for (var i = 0; i < 40 && !seen; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      seen = find.byKey(const Key('party-reserved-line')).evaluate().isNotEmpty;
+    }
+    expect(seen, isTrue);
+    expect(find.textContaining('My Way - Frank Sinatra'), findsWidgets);
+    expect(find.textContaining('700012'), findsWidgets);
+    expect(find.textContaining('MyKarFiles'), findsNothing);
     await finish(tester);
   });
 
