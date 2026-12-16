@@ -101,10 +101,13 @@ class KaraokeReservations extends ChangeNotifier {
   String? get next => _items.isEmpty ? null : _ordered.first;
 
   /// Puts [path] at the end. Returns its place in the list (1 is next), or 0 when it was reserved already (nothing changes).
-  int reserve(String path, {String? by}) {
+  /// [melody]: the singer's choice of the guide melody, kept with the song before anyone hears of it (nothing playing: the stage
+  /// takes the song at once, while it is told).
+  int reserve(String path, {String? by, bool? melody}) {
     if (_items.contains(path)) return 0;
     _items.add(path);
     if (by != null) _by[path] = by;
+    if (melody != null) _melody[path] = melody;
     notifyListeners();
     return _ordered.indexOf(path) + 1;
   }

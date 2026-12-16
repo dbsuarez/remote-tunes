@@ -191,7 +191,7 @@ void main() {
     expect(party.join.value, isNotNull, reason: 'the address is looked up by the TV party itself');
     await tester.pump();
     expect(find.byKey(const Key('tv-party-qr')), findsOneWidget);
-    expect(party.host, contains('/host?'), reason: 'the host phone\'s page is known for the menu');
+    expect(party.host, endsWith('/host'), reason: 'the host phone\'s page is known for the menu');
     expect(find.byKey(const Key('tpm-host-qr')), findsNothing, reason: 'never on the screen by itself');
     await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
     await tester.pump(const Duration(milliseconds: 300));

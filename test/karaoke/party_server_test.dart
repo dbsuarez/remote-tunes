@@ -313,6 +313,24 @@ void main() {
     expect((await call('reserve', body: {'token': ben, 'number': 1})).$1, 200, reason: 'Ben has none waiting');
   });
 
+  test('a song reserved without the melody carries that choice already when the stage first hears of it (nothing playing: it starts at once)', () async {
+    final ana = await join('Ana');
+    bool? seen;
+    void started() {
+      if (res.items.isNotEmpty && seen == null) {
+        seen = res.melodyOf(res.items.first);
+        // The stage takes it at once, as when nothing plays.
+        res.forget(res.items.first);
+      }
+    }
+
+    res.addListener(started);
+    addTearDown(() => res.removeListener(started));
+    await call('reserve', body: {'token': ana, 'number': 21, 'melody': false});
+    expect(seen, isFalse);
+    expect(res.nowMelody, isFalse);
+  });
+
   test('the state shows what is singing now, the list, and which songs are the guest\'s own', () async {
     final ana = await join('Ana');
     final ben = await join('Ben');
@@ -340,8 +358,9 @@ void main() {
       return (res.statusCode, await res.transform(utf8.decoder).join());
     }
 
-    expect((await get('/host?r=${server.room}')).$1, 403, reason: 'no key');
-    expect((await get('/host?r=${server.room}&k=wrong')).$1, 403);
+    // Without the key the page still opens: it asks for the host passkey, and its APIs say no until then.
+    expect((await get('/host')).$1, 200);
+    expect((await get('/host?r=${server.room}&k=wrong')).$2, contains('Host passkey'));
     final page = await get('/host?r=${server.room}&k=${server.hostKey}');
     expect(page.$1, 200);
     expect(page.$2, contains('Karaoke host'));
@@ -604,6 +623,101 @@ void main() {
       expect(set, [0, 25, 75, 100]);
     });
 
+    test('the singer (and their duet partner) makes their song higher, lower, faster or slower, a little way only; others cannot; the host may say no', () async {
+      int? key = 0, tempo = 0;
+      final said = <String>[];
+      ruled.onTuned = said.add;
+      ruled.hostControl = PartyHostControl(
+        togglePlay: () async {},
+        stop: () async {},
+        playing: () => true,
+        key: () => key,
+        changeKey: (d) async => key = key! + d,
+        tempo: () => tempo,
+        changeTempo: (d) async => tempo = tempo! + 5 * d,
+      );
+      final ana = await joinRuled('Ana');
+      final ben = await joinRuled('Ben');
+      final cy = await joinRuled('Cy');
+      expect((await callRuled('tune', body: {'token': ana, 'what': 'key', 'd': 1})).$1, 403, reason: 'nothing plays');
+      rules.startSong(title: 'Waterloo', singer: 'Ana', partner: 'Ben');
+      now = 'pack:000021';
+      expect((await callRuled('state?token=$ana')).$2['now']['tune'], {'key': 0, 'tempo': 0, 'keyLimit': 4, 'tempoLimit': 15});
+      expect((await callRuled('state?token=$ben')).$2['now']['tune'], isNotNull, reason: 'the duet partner sings too');
+      expect((await callRuled('state?token=$cy')).$2['now']['tune'], isNull);
+      expect((await callRuled('tune', body: {'token': cy, 'what': 'key', 'd': 1})).$1, 403);
+      expect((await callRuled('tune', body: {'token': ana, 'what': 'key', 'd': 2})).$1, 400, reason: 'one step at a time');
+      var r = await callRuled('tune', body: {'token': ana, 'what': 'key', 'd': 1});
+      expect(r.$1, 200);
+      expect(r.$2['key'], 1);
+      expect(said.last, 'Ana: key +1');
+      r = await callRuled('tune', body: {'token': ben, 'what': 'tempo', 'd': -1});
+      expect(r.$2['tempo'], -5);
+      expect(said.last, 'Ben: speed 95%');
+      // No further than 4 half steps, or 15 % either way.
+      for (var i = 0; i < 3; i++) {
+        await callRuled('tune', body: {'token': ana, 'what': 'key', 'd': 1});
+      }
+      expect(key, 4);
+      r = await callRuled('tune', body: {'token': ana, 'what': 'key', 'd': 1});
+      expect(r.$1, 409);
+      expect(r.$2['error'], contains('high'));
+      expect(key, 4);
+      await callRuled('tune', body: {'token': ana, 'what': 'tempo', 'd': -1});
+      await callRuled('tune', body: {'token': ana, 'what': 'tempo', 'd': -1});
+      expect(tempo, -15);
+      expect((await callRuled('tune', body: {'token': ana, 'what': 'tempo', 'd': -1})).$1, 409);
+      expect(tempo, -15);
+      key = null; // a song whose key cannot change (a video)
+      expect((await callRuled('state?token=$ana')).$2['now']['tune'], isNull);
+      key = 0;
+      rules.singerTune = false;
+      expect((await callRuled('state?token=$ana')).$2['now']['tune'], isNull);
+      expect((await callRuled('tune', body: {'token': ana, 'what': 'key', 'd': 1})).$1, 403);
+      expect(key, 0);
+    });
+
+    test('the host passkey (000000 at first) opens the host page of whatever party runs; the host changes it; guessing is slowed', () async {
+      SharedPreferences.setMockInitialValues({});
+      final cold = await callRuled('hlogin', body: {'pass': '000000'}); // no room code: the plain address does not know it
+      expect(cold.$1, 200);
+      expect(cold.$2['k'], ruled.hostKey);
+      expect(cold.$2['r'], ruled.room);
+      expect(cold.$2['plainPasskey'], isTrue);
+      final k = ruled.hostKey;
+      expect((await callRuled('hstate?k=$k')).$2['plainPasskey'], isTrue);
+      expect((await callRuled('hset?k=$k', body: {'name': 'passkey', 'value': '12345'})).$1, 400, reason: 'six digits');
+      expect((await callRuled('hset?k=$k', body: {'name': 'passkey', 'value': 'abcdef'})).$1, 400);
+      final changed = await callRuled('hset?k=$k', body: {'name': 'passkey', 'value': '482915'});
+      expect(changed.$1, 200);
+      expect(changed.$2['plainPasskey'], isNull);
+      expect((await SharedPreferences.getInstance()).getString(PartyServer.passkeyKey), '482915');
+      expect((await callRuled('hlogin', body: {'pass': '000000'})).$1, 403);
+      final ok = await callRuled('hlogin', body: {'pass': '482915'});
+      expect(ok.$2['k'], k);
+      expect(ok.$2['plainPasskey'], isNull);
+      // Five wrong in a row: a minute with no tries, the right one included.
+      for (var i = 0; i < 4; i++) {
+        expect((await callRuled('hlogin', body: {'pass': '11111$i'})).$1, 403);
+      }
+      expect((await callRuled('hlogin', body: {'pass': '482915'})).$1, 200, reason: 'four wrong, then right: the count starts again');
+      for (var i = 0; i < 5; i++) {
+        await callRuled('hlogin', body: {'pass': '22222$i'});
+      }
+      final slowed = await callRuled('hlogin', body: {'pass': '482915'});
+      expect(slowed.$1, 429);
+      expect(slowed.$2['error'], contains('Try again'));
+    });
+
+    test('the passkey is kept on the device: a new party (a new code and key) takes the same one', () async {
+      SharedPreferences.setMockInitialValues({PartyServer.passkeyKey: '730146'});
+      final other = PartyServer(reservations: KaraokeReservations(), search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => null, addressesOf: () async => ['10.0.0.7']);
+      await other.start(wanted: 0);
+      addTearDown(other.dispose);
+      expect(await other.passkey(), '730146');
+      expect((await other.hostUrls()).every((u) => u.endsWith(':${other.port}/host')), isTrue);
+    });
+
     test('a singer chooses with or without the melody when reserving, and changes it while the song waits', () async {
       final ana = await joinRuled('Ana');
       final ben = await joinRuled('Ben');
@@ -643,6 +757,9 @@ void main() {
       expect(st['singerMelody'], isTrue);
       await set('singerMelody', false);
       expect(rules.singerMelody, isFalse);
+      expect(st['singerTune'], isTrue);
+      await set('singerTune', false);
+      expect(rules.singerTune, isFalse);
     });
 
     test("the host's page changes the room's settings mid-party, and the volume and key while a song plays", () async {
@@ -854,6 +971,18 @@ void main() {
       final last = (await callRuled('state?token=$ben')).$2['last'] as Map;
       expect((last['title'], last['singer'], last['score'], last['tier']), ('Waterloo', 'Ana', 88, 'GREAT JOB'));
     });
+  });
+
+  test('a guest\'s keypad digit goes to the stage to be said; only one digit, only from a guest', () async {
+    final heard = <String>[];
+    final ana = await join('Ana');
+    expect((await call('digit', body: {'token': ana, 'd': '4'})).$1, 200, reason: 'no stage listening: nothing to do');
+    server.onDigit = heard.add;
+    expect((await call('digit', body: {'token': ana, 'd': '4'})).$1, 200);
+    expect((await call('digit', body: {'token': ana, 'd': '42'})).$1, 400);
+    expect((await call('digit', body: {'token': ana, 'd': 'x'})).$1, 400);
+    expect((await call('digit', body: {'token': 'nope', 'd': '1'})).$1, 401);
+    expect(heard, ['4']);
   });
 
   test('guests cheer while someone sings: a few seconds apart each, boo only when the host allows it', () async {

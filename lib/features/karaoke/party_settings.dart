@@ -89,6 +89,7 @@ class _SettingsState extends State<_Settings> {
 
   bool _startParty = true;
   bool _melody = true;
+  bool _even = true;
   bool _capitals = true;
   bool _remaking = false;
 
@@ -160,10 +161,12 @@ class _SettingsState extends State<_Settings> {
       final score = await chosenScoreSound();
       final cheer = await cheerSounds.chosen();
       final melody = await melodyAtStart();
+      final even = await evenLoudness();
       final capitals = await packCapitalsOn();
       if (mounted) {
         setState(() {
           _melody = melody;
+          _even = even;
           _capitals = capitals;
           _score = score;
           _cheer = cheer;
@@ -465,6 +468,7 @@ class _SettingsState extends State<_Settings> {
             _toggle('ps-first', 'Allow FIRST', 'The host can put a song at the front of the queue.', rules.allowFirst, (v) => rules.allowFirst = v),
             _toggle('ps-remove', 'Guests can remove their songs', 'A guest can take their own waiting songs out.', rules.guestsRemove, (v) => rules.guestsRemove = v),
             _toggle('ps-singer-melody', 'Singers can change the melody', 'On their phone: when they reserve, and while they sing.', rules.singerMelody, (v) => rules.singerMelody = v),
+            _toggle('ps-singer-tune', 'Singers can change the key and speed', 'On their phone, of the song they sing: up to 4 half steps higher or lower, and up to 15% faster or slower.', rules.singerTune, (v) => rules.singerTune = v),
             _toggle('ps-guest-stop', 'Guests can stop their own turn', 'Whoever sings can stop the song on their phone; the next one plays.', rules.guestsStop, (v) => rules.guestsStop = v),
             _toggle('ps-keep-saved', 'Remember guests\' saved songs', 'This phone keeps a copy of the songs guests saved, under their name, for when they come back.', rules.keepSaved, (v) => rules.keepSaved = v),
             _toggle('ps-share-lists', 'Guests can share lists', 'With each other, or with you: you are asked before one becomes a playlist.', rules.shareLists, (v) => rules.shareLists = v),
@@ -542,6 +546,7 @@ class _SettingsState extends State<_Settings> {
               _open('ks-pack-capitals-again', Icons.refresh_rounded, _remaking ? 'Making the names again…' : 'Make the names again',
                   'The names with capitals are made once and kept. Make them again if some do not look right.', _remakeCapitals),
             _own('ks-melody', 'Melody', 'Songs start with the instrument that plays the tune you sing. Off: only the band plays and the singer carries the tune. The MELODY key turns it on or off during a song (hold it to choose the instrument).', _melody, karaokeMelodyKey, (v) => _melody = v),
+            _own('ks-even', 'Even out the loudness', 'Songs written louder than most are turned down to the same loudness as the others. Off: each song plays as loud as it was written.', _even, evenLoudnessKey, (v) => _even = v),
             if (widget.onSounds != null) _open('ks-sounds', Icons.piano_rounded, 'Sounds', 'The sound font the songs are played with.', widget.onSounds!),
             _chips('ps-speak', 'Keypad voice', 'Says each number as you type it. "When idle" stays quiet while a song plays or waits.', !rules.speakNumbers ? 'off' : (rules.speakAlways ? 'always' : 'idle'), const [('idle', 'idle', 'When idle'), ('always', 'always', 'Always'), ('off', 'off', 'Off')], (v) {
               rules.speakNumbers = v != 'off';

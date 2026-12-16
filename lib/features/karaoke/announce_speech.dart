@@ -5,6 +5,15 @@ import 'package:flutter/services.dart';
 
 const _speech = MethodChannel('remotetunes/speech');
 
+/// Waits until the phone's voice has said what it was saying (at most ten seconds). True: it was talking.
+Future<bool> voiceDoneHere() async {
+  try {
+    return await _speech.invokeMethod<bool>('idle') ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// False: there is no voice here.
 Future<bool> sayAloud(String text) async {
   try {

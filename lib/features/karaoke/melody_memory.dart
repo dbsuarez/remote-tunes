@@ -23,6 +23,23 @@ Future<void> setMelodyAtStart(bool on) async {
   } catch (_) {}
 }
 
+/// Songs written louder than usual are turned down to the usual loudness (MidiFile.evenGain). On unless turned off.
+const evenLoudnessKey = 'karaoke_even_loudness';
+
+Future<bool> evenLoudness() async {
+  try {
+    return (await SharedPreferences.getInstance()).getBool(evenLoudnessKey) ?? true;
+  } catch (_) {
+    return true;
+  }
+}
+
+Future<void> setEvenLoudness(bool on) async {
+  try {
+    await (await SharedPreferences.getInstance()).setBool(evenLoudnessKey, on);
+  } catch (_) {}
+}
+
 /// How loud the guide melody can be, in % of the song's own: each tap of a melody button goes to the next, and 100 to 0.
 const melodyLevels = [0, 25, 50, 75, 100];
 

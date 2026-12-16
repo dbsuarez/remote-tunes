@@ -113,7 +113,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
                       Opacity(opacity: done ? 1 : 0, child: Text(tier.line, style: const TextStyle(color: Colors.white70, fontSize: 18))),
                       const SizedBox(height: 6),
                       Text(
-                        '${r.singer} • ${r.auto ? 'auto score' : '${r.votes} guest vote${r.votes == 1 ? '' : 's'}'}',
+                        r.auto ? r.singer : '${r.singer} • ${r.votes} guest vote${r.votes == 1 ? '' : 's'}',
                         key: const Key('party-score-by'),
                         style: const TextStyle(color: Colors.white54, fontSize: 14),
                       ),

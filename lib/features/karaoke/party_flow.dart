@@ -110,6 +110,7 @@ class PartyFlow extends ChangeNotifier {
     required this.afterScore,
     this.onNow,
     this.speak,
+    this.voiceDone,
     this.playScore,
     this.playCheer,
     this.makeVideo,
@@ -144,6 +145,19 @@ class PartyFlow extends ChangeNotifier {
   Duration? Function()? holdUnscored;
   final ValueChanged<String?>? onNow;
   final Future<void> Function(String text)? speak;
+
+  /// Waits until the phone's voice is done talking (true: it was talking; see [voiceDoneHere]).
+  final Future<bool> Function()? voiceDone;
+
+  /// While the phone's voice talks, Android turns the music down, and brings it back up a moment after: a song started then began
+  /// quiet. The song waits for the voice to finish, and this long after.
+  static const voiceGap = Duration(milliseconds: 600);
+
+  /// After "Next up", said on this phone: waits for the voice to finish (and the music to be let back up).
+  Future<void> _voiceQuiet() async {
+    if (!rules.announceSpeak || _tvSounds != null) return;
+    if (await (voiceDone ?? voiceDoneHere)()) await Future<void>.delayed(voiceGap);
+  }
   final Future<void> Function()? playScore, playCheer;
 
   /// Who sings what (null: nobody), where the song is (ms), the number of the countdown (0: none) and the "Next up" showing.
@@ -540,6 +554,8 @@ class PartyFlow extends ChangeNotifier {
         if (rules.announceSpeak) _announce('Next up: $who, $title');
         await Future<void>.delayed(announceFor);
         if (_gone || !identical(_session, session)) return;
+        await _voiceQuiet();
+        if (_gone || !identical(_session, session)) return;
         announcing.value = null;
       }
       if (rules.countdown) {
@@ -622,6 +638,8 @@ class PartyFlow extends ChangeNotifier {
       announcing.value = (singer: who, title: title, artist: artist);
       if (rules.announceSpeak) _announce('Next up: $who, $title');
       await Future<void>.delayed(announceFor);
+      if (_gone || run != _run) return;
+      await _voiceQuiet();
       if (_gone || run != _run) return;
       announcing.value = null;
     }

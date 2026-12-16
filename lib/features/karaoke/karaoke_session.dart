@@ -88,10 +88,13 @@ class KaraokeSession extends ChangeNotifier {
   /// A share of [volume] the songs are held to (1: none), e.g. the party's quiet hours.
   double limit = 1;
 
+  /// A song written louder than usual is played this much quieter (1: as written; see MidiFile.evenGain and the setting).
+  double _even = 1;
+
   /// Holds the songs to [value] of their volume from now on.
   Future<void> applyLimit(double value) async {
     limit = value.clamp(0.0, 1.0);
-    if (!loading && error == null) await engine.setGain(gainOf(volume) * limit);
+    if (!loading && error == null) await engine.setGain(gainOf(volume) * limit * _even);
   }
 
   /// What the synthesizer is asked for at a volume.
@@ -111,6 +114,7 @@ class KaraokeSession extends ChangeNotifier {
         volume = ((await SharedPreferences.getInstance()).getDouble(volumeKey) ?? defaultVolume).clamp(0.0, 1.0);
       } catch (_) {}
       if (_melodyAsSet) melodyLevel = await melodyAtStart() ? 100 : 0;
+      _even = await evenLoudness() ? file.evenGain : 1.0;
       if (song case final path?) {
         if (await MelodyMemory.recall(path) case final chosen?) melodyChannels = chosen;
       }
@@ -118,7 +122,7 @@ class KaraokeSession extends ChangeNotifier {
       if (_gone) return;
       await engine.prepare(choice);
       if (_gone) return;
-      await engine.setGain(gainOf(volume) * limit);
+      await engine.setGain(gainOf(volume) * limit * _even);
       if (_gone) return;
       await engine.load(_playing);
       if (_gone) return;
@@ -274,7 +278,7 @@ class KaraokeSession extends ChangeNotifier {
     try {
       await (await SharedPreferences.getInstance()).setDouble(volumeKey, volume);
     } catch (_) {}
-    if (!loading && error == null) await engine.setGain(gainOf(volume) * limit);
+    if (!loading && error == null) await engine.setGain(gainOf(volume) * limit * _even);
   }
 
   Future<void> setTempo(double factor) async {

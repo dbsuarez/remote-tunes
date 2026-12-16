@@ -78,6 +78,7 @@ class PartyStageScreen extends StatefulWidget {
     this.linkedTv,
     this.playlists,
     this.speak,
+    this.voiceDone,
     this.youtube,
     this.makeVideo,
     this.playCheer,
@@ -133,6 +134,9 @@ class PartyStageScreen extends StatefulWidget {
   /// Says the announcement aloud (the phone's voice; a test passes its own) and plays the cheer after a good score.
   final Future<void> Function(String text)? speak;
   final Future<void> Function()? playCheer;
+
+  /// Waits until the phone's voice is done talking (true: it was talking). A test passes its own.
+  final Future<bool> Function()? voiceDone;
 
   /// How long "Next up" stays before the countdown, and how long after the score shows the cheer starts (the count-up takes about that).
   final Duration announceFor;
@@ -200,6 +204,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     afterScore: widget.afterScore,
     onNow: widget.onNow,
     speak: widget.speak,
+    voiceDone: widget.voiceDone,
     playScore: widget.playScore,
     playCheer: widget.playCheer,
     makeVideo: widget.makeVideo,
@@ -473,6 +478,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.playlists = widget.playlists;
     widget.server.overview = _overview;
     widget.server.onSound = _guestSound;
+    widget.server.onDigit = _sayDigit;
+    widget.server.onTuned = _say;
     widget.server.photos
       ..root = partyPhotosFolder
       ..current = _photoFolder;
@@ -617,6 +624,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.playlists = null;
     widget.server.overview = null;
     widget.server.onSound = null;
+    if (widget.server.onDigit == _sayDigit) widget.server.onDigit = null;
+    if (widget.server.onTuned == _say) widget.server.onTuned = null;
     unawaited(_guestSounds.dispose());
     widget.server.readyCall = null;
     widget.server.shared.removeListener(_given);
@@ -881,7 +890,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _digits.value = typed.length > 6
         ? typed.substring(typed.length - 6)
         : typed;
-    // Unless asked for always, the number is said only while there is no song playing or queued (it would talk over the song).
+    _sayDigit(d);
+  }
+
+  /// Says a digit typed here or on a guest's phone. Unless asked for always, only while there is no song playing or queued (it
+  /// would talk over the song).
+  void _sayDigit(String d) {
+    if (!mounted) return;
     if (_rules.speakNumbers && (_rules.speakAlways || _quiet)) {
       final voice = _voice ??= VoiceNumbers();
       final tv = _tv.engine;
@@ -1107,7 +1122,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       unawaited(recap.save());
       if (_tv.engine case final tv?) {
         _recapOnTv = true;
-        tv.tellParty({'kind': 'recap', ...recap.toJson()});
+        // The TV says whose party it was and, on its own party, when it closes (it counts down; Back closes it at once).
+        tv.tellParty({'kind': 'recap', ...recap.toJson(), 'name': _rules.partyName, if (widget.headless) 'closesIn': widget.recapFor.inSeconds});
       }
       if (!widget.headless) await showPartyRecap(context, recap);
     }

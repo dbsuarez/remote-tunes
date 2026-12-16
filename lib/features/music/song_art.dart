@@ -33,6 +33,10 @@ class SongArt extends StatefulWidget {
   final IconData? overlayIcon;
   final Color? overlayColor;
 
+  /// The song the player plays now (null: none), set by the app's shell: its picture is marked in every list (unless the list
+  /// gives a mark of its own, like "selected").
+  static final ValueNotifier<int?> playing = ValueNotifier(null);
+
   /// What was found per source and song, for a little while (a cover can change when the art finder or
   /// Look up runs). Bytes are shared between the songs of one album, so this stays small.
   static final _known = Expando<_Known>('SongArt');
@@ -109,7 +113,12 @@ class _SongArtState extends State<SongArt> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<int?>(
+        valueListenable: SongArt.playing,
+        builder: (context, now, _) => _picture(context, widget.overlayIcon ?? (now != null && now == widget.songId ? Icons.graphic_eq_rounded : null)),
+      );
+
+  Widget _picture(BuildContext context, IconData? overlay) {
     final theme = Theme.of(context);
     final r = widget.radius;
     final iconColor = widget.overlayColor ?? theme.colorScheme.primary;
@@ -120,7 +129,7 @@ class _SongArtState extends State<SongArt> {
         );
 
     // No cover (or not known yet): the default picture. A state like "playing" or "selected" keeps its icon.
-    final plain = widget.overlayIcon == null ? DefaultArt.albumAvatar(radius: r) : note(widget.overlayIcon!);
+    final plain = overlay == null ? DefaultArt.albumAvatar(radius: r) : note(overlay);
     final bytes = _bytes;
     final Widget shown;
     if (!_resolved || bytes == null) {
@@ -132,11 +141,11 @@ class _SongArtState extends State<SongArt> {
         backgroundColor: theme.colorScheme.surfaceContainerHighest,
         backgroundImage: MemoryImage(bytes),
         onBackgroundImageError: (_, __) {},
-        child: widget.overlayIcon == null
+        child: overlay == null
             ? null
             : DecoratedBox(
                 decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x99000000)),
-                child: Center(child: Icon(widget.overlayIcon, size: r * 1.2, color: iconColor)),
+                child: Center(child: Icon(overlay, size: r * 1.2, color: iconColor)),
               ),
       );
     }

@@ -93,6 +93,15 @@ const partyHostPage = r'''<!DOCTYPE html>
   .leacts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:18px 0; }
   .leacts button:first-child { grid-column:1 / -1; min-height:54px; }
   .back { background:transparent; border:0; box-shadow:none; color:var(--dim); font-weight:700; padding:6px 2px; min-height:40px; }
+  /* The passkey, asked at the plain address (or when the party changed): over everything until it is right. */
+  .login { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:24px; background:radial-gradient(120% 60% at 0% 0%, rgba(20,110,120,.5), transparent 60%), radial-gradient(120% 60% at 100% 100%, rgba(130,20,100,.6), transparent 60%), var(--bg); }
+  .login .card { width:100%; max-width:380px; background:var(--glass); border:1px solid var(--line); border-radius:22px; padding:22px; }
+  .login h2 { margin:0 0 6px; font-size:20px; letter-spacing:0; text-transform:none; color:var(--ink); }
+  .login input { margin:16px 0 12px; text-align:center; font-size:30px; letter-spacing:.4em; font-variant-numeric:tabular-nums; }
+  .login button { width:100%; min-height:52px; }
+  .login .err { color:var(--warn); min-height:20px; margin-top:10px; font-size:14px; }
+  .warnbox { border-color:rgba(255,209,102,.45); background:rgba(255,209,102,.08); margin-bottom:12px; }
+  .warnbox p { margin:0 0 10px; }
   @media (prefers-reduced-motion: reduce) { button { transition:none; } .set button.sw::after { transition:none; } }
 </style>
 </head>
@@ -104,7 +113,18 @@ const partyHostPage = r'''<!DOCTYPE html>
     <span class="conn" id="conn">Connected</span>
   </div>
 </header>
+<div class="login" id="login" hidden>
+  <div class="card">
+    <h2>Host passkey</h2>
+    <div class="sub">Type the six-digit passkey to run the party from this phone. This phone keeps it, so next time the page opens by itself, even for a new party.</div>
+    <input id="pass" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="Host passkey">
+    <button class="pink" id="passgo">Open</button>
+    <div class="err" id="passmsg" role="alert"></div>
+    <div class="sub">It is 000000 until the host changes it (on this page, under Settings).</div>
+  </div>
+</div>
 <main>
+  <div class="now warnbox" id="plainnote" hidden><p>The host passkey is still 000000, so any guest could open this page. Choose your own.</p><button class="ghost" id="plaingo">Change the passkey</button></div>
   <div class="now" id="now"></div>
   <div class="bar"><button id="play">Pause</button><button id="skip">Skip to next</button></div>
 
@@ -138,6 +158,7 @@ const partyHostPage = r'''<!DOCTYPE html>
 
   <section id="tSet" hidden>
     <h2>Settings</h2>
+    <div class="now" id="passbox"><small>Host passkey: opens this page at the plain address, for every party on the main phone or TV</small><div class="rename"><input id="newpass" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="Six new digits" aria-label="New host passkey"><button id="savepass">Change</button></div></div>
     <div class="groups" id="groups"></div>
     <div class="list" id="settings"></div>
   </section>
@@ -195,6 +216,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       $('play').textContent = '▶  Play';
     }
     $('play').disabled = !j.now; $('skip').disabled = !j.now;
+    $('plainnote').hidden = !j.plainPasskey;
     $('sub').textContent = j.guests + (j.guests === 1 ? ' guest' : ' guests') + ' joined' + (j.fair ? ' • fair queue' : '');
     var box = $('queue'); box.textContent = '';
     if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved.'));
@@ -405,6 +427,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       toggle('guestsRemove', 'Guests can remove their songs', '');
       toggle('guestsStop', 'Guests can stop their own turn', '');
       toggle('singerMelody', 'Singers can change the melody', 'On their phone: how loud while they sing, and with it or without when they reserve.');
+      toggle('singerTune', 'Singers can change the key and speed', 'On their phone, of the song they sing: up to 4 half steps higher or lower, and up to 15% faster or slower.');
       toggle('quiet', 'Quiet hours', 'Softer songs from ' + st.quietTimes + '.');
       if (st.quiet) {
         var times = []; for (var m = 0; m < 1440; m += 30) times.push([m, clock(m)]);
@@ -533,8 +556,59 @@ const partyHostPage = r'''<!DOCTYPE html>
   }
 
   function online(ok) { var c = $('conn'); c.className = 'conn' + (ok ? '' : ' wait'); c.textContent = ok ? 'Connected' : 'Reconnecting'; }
-  function poll() { api('hstate').then(function (j) { online(true); if (j.error) say(j.error); else render(j); }).catch(function () { online(false); say('The main phone cannot be reached.'); }); }
-  poll();
+  function poll() {
+    if (!key || !$('login').hidden) return;
+    api('hstate').then(function (j) {
+      online(true);
+      // A new party (a new code and key) or a link from before: the passkey opens it again.
+      if (j.status === 403) return needPass();
+      if (j.error) say(j.error); else render(j);
+    }).catch(function () { online(false); say('The main phone cannot be reached.'); });
+  }
+
+  // The host passkey: kept on this phone once it was right, so the plain address opens by itself for every party.
+  var passStore = 'host-pass', signing = false;
+  function keptPass() { try { return localStorage.getItem(passStore) || ''; } catch (e) { return ''; } }
+  function keepPass(p) { try { if (p) localStorage.setItem(passStore, p); else localStorage.removeItem(passStore); } catch (e) {} }
+  function askPass(msg) {
+    $('login').hidden = false; $('passmsg').textContent = msg || ''; $('pass').value = '';
+    setTimeout(function () { $('pass').focus(); }, 50);
+  }
+  function signIn(pass, quiet) {
+    if (signing) return;
+    signing = true;
+    fetch('/api/hlogin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass: pass }) })
+      .then(function (r) { return r.json().then(function (j) { j.status = r.status; return j; }); })
+      .then(function (j) {
+        signing = false;
+        if (j.k) {
+          key = j.k; room = j.r; keepPass(pass);
+          $('login').hidden = true;
+          if (location.search) history.replaceState(null, '', '/host');
+          poll();
+          return;
+        }
+        // The kept one no longer works (the host changed it): asked again, without blame.
+        if (quiet && j.status === 403) { keepPass(''); askPass('The passkey was changed. Type the new one.'); } else askPass(j.error);
+      })
+      .catch(function () { signing = false; online(false); askPass('The main phone cannot be reached.'); });
+  }
+  function needPass() { var p = keptPass(); if (p) signIn(p, true); else askPass(); }
+  function typedPass() {
+    var p = $('pass').value.trim();
+    if (!/^[0-9]{6}$/.test(p)) { $('passmsg').textContent = 'The passkey is six digits.'; return; }
+    signIn(p, false);
+  }
+  $('passgo').onclick = typedPass;
+  $('pass').onkeydown = function (e) { if (e.key === 'Enter') typedPass(); };
+  $('savepass').onclick = function () {
+    var p = $('newpass').value.trim();
+    if (!/^[0-9]{6}$/.test(p)) return say('The passkey is six digits.');
+    act('hset', { name: 'passkey', value: p }).then(function (j) { if (!j.error) { keepPass(p); $('newpass').value = ''; } });
+  };
+  $('plaingo').onclick = function () { document.querySelector('nav button[data-tab="tSet"]').click(); $('newpass').focus(); };
+
+  if (key) poll(); else needPass();
   setInterval(poll, 2000);
 })();
 </script>

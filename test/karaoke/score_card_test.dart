@@ -15,6 +15,16 @@ void main() {
       ));
   final rain = find.byKey(const Key('party-confetti'));
 
+  testWidgets('under the score: the singer, and the guests\' votes when they voted (no "auto score")', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: PartyScoreCard(result: const SongResult(singer: 'Ana', title: 'Boom', score: 88, votes: 0), onTap: () {})));
+    expect(find.text('Ana'), findsOneWidget);
+    expect(find.textContaining('auto score'), findsNothing);
+    await tester.pumpWidget(MaterialApp(home: PartyScoreCard(result: const SongResult(singer: 'Ana', title: 'Boom', score: 88, votes: 2), onTap: () {})));
+    expect(find.text('Ana • 2 guest votes'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a long rain keeps falling as long as it is set to', (tester) async {
     await card(tester, 90, ms: 10000);
     await tester.pump(const Duration(milliseconds: 2400 + 8000));

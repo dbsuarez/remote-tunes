@@ -172,6 +172,13 @@ const partyPage = r'''<!DOCTYPE html>
   .keys button.clr { color:#ff6b6b; font-size:17px; font-weight:800; }
   .keys button.back { font-size:22px; }
   .padact { display:flex; gap:10px; margin-top:12px; }
+  /* The singer's own song, while they sing it: key and speed, each with a step down, what it is now, and a step up. */
+  .padtune { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .tune { display:flex; align-items:center; gap:6px; padding:6px; border-radius:16px; background:var(--glass); border:1px solid var(--line); }
+  .tune button { flex:none; width:48px; min-width:48px; min-height:48px; padding:0; font-size:22px; }
+  .tune span { flex:1; min-width:0; text-align:center; line-height:1.15; }
+  .tune small { display:block; color:var(--dim); font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
+  .tune b { font-variant-numeric:tabular-nums; font-size:17px; }
   /* Melody, Save and RESERVE: three of the same size. */
   .padact button { flex:1 1 0; min-width:0; min-height:58px; font-size:16px; }
   #padres { background:linear-gradient(180deg,#ffb347,#ff8a00); color:#2a1500; letter-spacing:.04em; }
@@ -281,6 +288,7 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="lcd" id="lcd" aria-live="polite"><i>000000</i></div>
       <div class="padsong" id="padsong"><span>Type the number of a song</span></div>
       <div class="keys" id="keys"></div>
+      <div class="padtune" id="padtune" hidden><div class="tune"><button class="ghost" id="keydown" aria-label="Key lower">−</button><span><small>Key</small><b id="keyval">0</b></span><button class="ghost" id="keyup" aria-label="Key higher">+</button></div><div class="tune"><button class="ghost" id="tempodown" aria-label="Slower">−</button><span><small>Speed</small><b id="tempoval">100%</b></span><button class="ghost" id="tempoup" aria-label="Faster">+</button></div></div>
       <div class="padact"><button class="ghost melbtn" id="padmelody" disabled><span class="mellab">♪ Melody</span><span class="melbar"><i></i></span></button><button class="ghost" id="padstar" disabled>☆ Save</button><button id="padres" disabled>RESERVE</button></div>
     </div>
     <div id="bookbox" hidden>
@@ -516,6 +524,27 @@ const partyPage = r'''<!DOCTYPE html>
     b.setAttribute('aria-label', on ? 'Melody ' + melodyNow + '%, tap for louder' : 'Melody, while you sing');
   }
   $('padmelody').onclick = melodyTap;
+  // The singer's key and speed, while they sing (null: not their turn, or the host does not let singers change them).
+  var tuneNow = null;
+  function showTune() {
+    $('padtune').hidden = !tuneNow;
+    if (!tuneNow) return;
+    var k = tuneNow.key, t = tuneNow.tempo;
+    $('keyval').textContent = k > 0 ? '+' + k : String(k);
+    $('tempoval').textContent = (100 + t) + '%';
+    $('keydown').disabled = k <= -tuneNow.keyLimit; $('keyup').disabled = k >= tuneNow.keyLimit;
+    $('tempodown').disabled = t <= -tuneNow.tempoLimit; $('tempoup').disabled = t >= tuneNow.tempoLimit;
+  }
+  function tune(what, d) {
+    if (!tuneNow) return;
+    api('tune', { token: token, what: what, d: d }).then(function (j) {
+      if (j.error) say(j.error); else if (tuneNow) { tuneNow.key = j.key; tuneNow.tempo = j.tempo; showTune(); }
+    }).catch(function () {});
+  }
+  $('keydown').onclick = function () { tune('key', -1); };
+  $('keyup').onclick = function () { tune('key', 1); };
+  $('tempodown').onclick = function () { tune('tempo', -1); };
+  $('tempoup').onclick = function () { tune('tempo', 1); };
   function reserve(s, btn, again) {
     addLook(btn, 'busy');
     return api('reserve', ref(s, melodyChoice && !s.video && melodyOff() ? { melody: false } : null)).then(function (j) {
@@ -1001,7 +1030,11 @@ const partyPage = r'''<!DOCTYPE html>
   function padKey(k) {
     if (k === 'clr') typed = '';
     else if (k === 'back') typed = typed.slice(0, -1);
-    else typed = (typed + k).slice(-6);
+    else {
+      typed = (typed + k).slice(-6);
+      // The party says the number (as its own keypad does), while nobody sings.
+      if (!singing) api('digit', { token: token, d: k }).catch(function () {});
+    }
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
     padLook();
   }
@@ -1130,6 +1163,8 @@ const partyPage = r'''<!DOCTYPE html>
       $('melodyrow').hidden = !melodyChoice;
       melodyNow = j.now && typeof j.now.melody === 'number' ? j.now.melody : null;
       showMelody();
+      tuneNow = j.now && j.now.tune ? j.now.tune : null;
+      showTune();
       var canStop = !!(j.now && j.now.canStop);
       if (!canStop) stopAsk(false);
       $('mine').hidden = !canStop;

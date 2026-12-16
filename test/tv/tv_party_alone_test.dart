@@ -166,7 +166,7 @@ void main() {
     await tester.runAsync(() async => why = await TvParty.start(tv, root: root.path, stageFor: quietStage, guestPort: 0));
     expect(why, isNull);
     final party = TvParty.current.value!;
-    expect(party.host, contains('/host?'));
+    expect(party.host, endsWith('/host'));
     expect(party.join.value, isNotNull);
     await tester.pumpWidget(const MaterialApp(home: TvPartyHost(child: SizedBox())));
     await settle(tester, rounds: 4);
@@ -194,7 +194,12 @@ void main() {
     late Map<String, dynamic> state;
     await tester.runAsync(() async {
       final client = HttpClient();
-      final res = await (await client.getUrl(host.replace(host: '127.0.0.1', path: '/api/hstate'))).close();
+      // The plain address: the passkey (000000 at first) gives this party's code and key, as the host's page does.
+      final login = await client.postUrl(host.replace(host: '127.0.0.1', path: '/api/hlogin'));
+      login.headers.contentType = ContentType.json;
+      login.write(jsonEncode({'pass': '000000'}));
+      final got = jsonDecode(await (await login.close()).transform(utf8.decoder).join()) as Map<String, dynamic>;
+      final res = await (await client.getUrl(host.replace(host: '127.0.0.1', path: '/api/hstate', queryParameters: {'r': got['r'], 'k': got['k']}))).close();
       state = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
       client.close(force: true);
     });

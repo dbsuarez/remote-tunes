@@ -54,6 +54,28 @@ void main() {
     await server.stop();
   });
 
+  test('play waits while the TV\'s own voice says "Next up" (Android keeps the music down while it talks), then a moment more', () async {
+    await server.stop();
+    final talking = Completer<bool>();
+    server = TvDisplayServer(
+      engine: tvEngine,
+      store: SoundfontStore(folder: () async => throw UnimplementedError()),
+      name: 'Living room',
+      newPin: () => '1234',
+      voiceDone: () => talking.future,
+      pollEvery: const Duration(milliseconds: 20),
+    );
+    port = await server.start(port: 0);
+    final p = await phone(pin: '1234');
+    unawaited(p.play());
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(tvEngine.calls, isNot(contains('play')));
+    talking.complete(true);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(tvEngine.calls, isNot(contains('play')), reason: 'a moment for the music to come back up');
+    await until(() => tvEngine.calls.contains('play'));
+  });
+
   test('the right four digits let the phone in; it gets a token for the next time', () async {
     final p = await phone(pin: '1234');
     expect(p.tv, 'Living room');

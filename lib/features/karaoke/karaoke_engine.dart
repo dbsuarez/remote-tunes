@@ -57,6 +57,16 @@ class KaraokeException implements Exception {
 
 /// The phone: FluidSynth through `flutter_midi_pro`.
 class MidiProEngine implements KaraokeEngine {
+  /// [bufferSize]: how much sound is made at a time (samples). Small answers quickly; a slow TV box needs more room, or the
+  /// sound stutters when many instruments play at once. [polyphony]: the most notes sounding at once.
+  MidiProEngine({this.bufferSize = 256, this.polyphony = 96});
+
+  /// For a TV box (a Mi Box stuttered at the phone's size, whatever the sound font): four times the room, fewer notes at once.
+  MidiProEngine.forTv() : this(bufferSize: 1024, polyphony: 64);
+
+  final int bufferSize;
+  final int polyphony;
+
   final _midi = MidiPro();
   int? _soundfont;
   String? _prepared;
@@ -70,7 +80,7 @@ class MidiProEngine implements KaraokeEngine {
   Future<void> prepare(SoundfontChoice choice) async {
     if (_prepared == choice.key && _soundfont != null) return;
     try {
-      if (!_midi.isInitialized) await _midi.init(sampleRate: 44100, bufferSize: 256, polyphony: 96);
+      if (!_midi.isInitialized) await _midi.init(sampleRate: 44100, bufferSize: bufferSize, polyphony: polyphony);
       final old = _soundfont;
       if (old != null) {
         _soundfont = null;

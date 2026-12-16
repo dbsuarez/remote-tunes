@@ -179,8 +179,8 @@ Future<void> _invite(BuildContext context, TvParty party) {
     );
 }
 
-/// The host's page as a QR code: the phone that opens it runs the party (the queue, skip, the settings). Only from the menu: a
-/// guest who scanned it would be the host too.
+/// The host's page as a QR code: the phone that opens it runs the party (the queue, skip, the settings). The plain address, the
+/// same for every party: the host passkey opens it, so a guest who scanned it gets no further.
 Future<void> _hostPhone(BuildContext context, TvParty party) {
   // Asked once (a dialog is built again and again).
   final address = party.hostAddress();
@@ -202,8 +202,12 @@ Future<void> _hostPhone(BuildContext context, TvParty party) {
               : SizedBox(width: 760, child: Row(children: [
                   Container(color: Colors.white, padding: const EdgeInsets.all(12), child: QrImageView(key: const Key('tpm-host-qr'), data: url, size: 260, padding: EdgeInsets.zero)),
                   const SizedBox(width: 24),
-                  const Flexible(
-                    child: Text('Scan it with the host\'s phone (on this TV\'s Wi-Fi). Whoever opens it controls the party, so close this before the guests look.', style: TextStyle(fontSize: 22)),
+                  Flexible(
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Scan it with the host\'s phone (on this TV\'s Wi-Fi). It asks for the host passkey once, then opens by itself for every party.', style: TextStyle(fontSize: 22)),
+                      const SizedBox(height: 16),
+                      Text(url, key: const Key('tpm-host-url'), style: const TextStyle(fontSize: 20, color: Colors.white70)),
+                    ]),
                   ),
                 ])),
           actions: [FilledButton(autofocus: true, onPressed: () => Navigator.of(dialog).pop(), child: const Text('Done', style: TextStyle(fontSize: 22)))],

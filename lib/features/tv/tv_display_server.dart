@@ -157,6 +157,7 @@ class TvDisplayServer {
     this.onTokens,
     this.castPlayer,
     this.say,
+    this.voiceDone,
     this.playSound,
     this.hush,
     this.onSkin,
@@ -225,6 +226,9 @@ class TvDisplayServer {
 
   /// Says a text aloud (false: there is no voice here), plays the sound at an address, and stops it. Null: the phone does it.
   final Future<bool> Function(String text)? say;
+
+  /// Waits until this TV's voice is done talking (true: it was talking). Null: no voice here (nothing to wait for).
+  final Future<bool> Function()? voiceDone;
   final Future<void> Function(String url)? playSound;
   final Future<void> Function()? hush;
 
@@ -613,6 +617,9 @@ class TvDisplayServer {
           display.changed();
           _send(tvEncode(TvFrom.loaded));
         case TvTo.play:
+          // "Next up" said here: Android turns the music down while the voice talks, and brings it up a moment after (the first
+          // notes were quiet). The song waits for it.
+          if (await voiceDone?.call() ?? false) await Future<void>.delayed(const Duration(milliseconds: 600));
           await engine.play();
         case TvTo.pause:
           await engine.pause();

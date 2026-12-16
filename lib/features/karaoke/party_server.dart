@@ -159,6 +159,9 @@ class PartyServer {
   /// Plays a guest's sound ('cheer', 'applause' or 'boo') while a song is sung (null: guests have no sounds here).
   Future<void> Function(String sound)? onSound;
 
+  /// A digit a guest pressed on their keypad: the stage says it as it says its own (its rules decide when; null: no stage).
+  void Function(String digit)? onDigit;
+
   /// How far apart one guest's sounds are, and anyone's (so they do not pile up).
   static const soundGap = Duration(seconds: 5);
   static const anySoundGap = Duration(milliseconds: 800);
@@ -211,11 +214,44 @@ class PartyServer {
   /// Set by the party stage while it is open: lets the host's page pause and skip.
   PartyHostControl? hostControl;
 
-  /// The secret of the host's page (not the room code: guests know that). Only the host's link has it.
+  /// The secret of the host's page (not the room code: guests know that). The page gets it with the host passkey.
   late String hostKey = List.generate(12, (_) => 'abcdefghijkmnpqrstuvwxyz23456789'[_random.nextInt(32)]).join();
 
-  /// The addresses of the host's page (the link the host opens on a second phone).
-  Future<List<String>> hostUrls() async => [for (final a in await _addresses()) 'http://$a:$port/host?r=$room&k=$hostKey'];
+  /// The host's passkey: typed on the host's page opened at the plain address ([hostHomes]), it opens that page whatever party runs,
+  /// so a phone kept on it never needs the new link. Six digits; [defaultPasskey] until the host changes it. Kept on this device
+  /// only (not under karaoke_ or party_: it stays out of the backup, as the codes do).
+  static const passkeyKey = 'host_passkey', defaultPasskey = '000000';
+  String _passkey = defaultPasskey;
+  bool _passkeyRead = false;
+
+  Future<String> passkey() async {
+    if (!_passkeyRead) {
+      try {
+        final kept = (await SharedPreferences.getInstance()).getString(passkeyKey);
+        if (kept != null && isPasskey(kept)) _passkey = kept;
+        _passkeyRead = true;
+      } catch (_) {/* the default for now */}
+    }
+    return _passkey;
+  }
+
+  Future<void> setPasskey(String pass) async {
+    if (!isPasskey(pass)) throw ArgumentError.value(pass, 'pass', 'six digits');
+    _passkey = pass;
+    _passkeyRead = true;
+    await (await SharedPreferences.getInstance()).setString(passkeyKey, pass);
+  }
+
+  static bool isPasskey(Object? pass) => pass is String && RegExp(r'^\d{6}$').hasMatch(pass);
+
+  /// Wrong passkeys in a row, and until when no more are tried (a guest trying them all, one after another).
+  int _wrongPasses = 0;
+  DateTime? _passWait;
+  static const passTries = 5, passWait = Duration(seconds: 60);
+
+  /// The addresses of the host's page (the link the host opens on a second phone): plain, the same for every party on this device.
+  /// No key in them: the host passkey opens the page, so a QR code seen by a guest is no way in.
+  Future<List<String>> hostUrls() async => [for (final a in await _addresses()) 'http://$a:$port/host'];
   final Map<String, String> _guests = {};
 
   /// When each guest's page last asked how the party is (it asks every few seconds while it is open).
@@ -386,14 +422,14 @@ class PartyServer {
   Future<Response> _handle(Request request) async {
     final path = request.url.path;
     if (path == 'host') {
-      final q = request.url.queryParameters;
-      if (q['r'] != room || q['k'] != hostKey) return Response.forbidden('Open the host link again from the host panel.');
+      // Without this party's key the page asks for the host passkey (its APIs say no until then).
       return Response.ok(partyHostPage, headers: {'Content-Type': 'text/html; charset=utf-8'});
     }
     if (path.isEmpty) return Response.ok(_page(), headers: {'Content-Type': 'text/html; charset=utf-8'});
     if (!path.startsWith('api/')) return Response.notFound('Not found');
-    if (askCode && request.url.queryParameters['r'] != room) return _json({'error': 'The party has a new code. Scan the QR code again.', 'gone': true}, 403);
     final api = path.substring(4);
+    // (The host's page at the plain address does not know this party's code yet: the passkey gets it.)
+    if (askCode && api != 'hlogin' && request.url.queryParameters['r'] != room) return _json({'error': 'The party has a new code. Scan the QR code again.', 'gone': true}, 403);
     Map<String, dynamic> body = const {};
     if (request.method == 'POST') {
       try {
@@ -414,6 +450,8 @@ class PartyServer {
       return _hostApi(api, body);
     }
     switch (api) {
+      case 'hlogin':
+        return _hostLogin(body);
       case 'join':
         return _join(body);
       case 'songs':
@@ -458,10 +496,14 @@ class PartyServer {
         return _stopOwn(body);
       case 'melody':
         return _melodyOwn(body);
+      case 'tune':
+        return _tuneOwn(body);
       case 'report':
         return _report(body);
       case 'sound':
         return _sound(body);
+      case 'digit':
+        return _digit(body);
       case 'photos':
         return _photoList(request.url.queryParameters['token'] ?? '');
       case 'photo':
@@ -590,6 +632,10 @@ class PartyServer {
             };
           }
         }
+      case 'hset' when body['name'] == 'passkey':
+        if (!isPasskey(body['value'])) return _json({'error': 'The passkey is six digits.'}, 400);
+        await setPasskey(body['value'] as String);
+        said = 'The host passkey is changed.';
       case 'hset':
         final problem = await _hostSet(body['name'], body['value']);
         if (problem != null) return _json({'error': problem}, 400);
@@ -617,6 +663,7 @@ class PartyServer {
       ],
       'fair': reservations.fair,
       'guests': _guests.length,
+      if (await passkey() == defaultPasskey) 'plainPasskey': true,
       if (r != null)
         'settings': {
           'locked': r.locked,
@@ -673,6 +720,7 @@ class PartyServer {
     'allowFirst': (get: (r) => r.allowFirst, set: (r, v) => r.allowFirst = v),
     'shareLists': (get: (r) => r.shareLists, set: (r, v) => r.shareLists = v),
     'singerMelody': (get: (r) => r.singerMelody, set: (r, v) => r.singerMelody = v),
+    'singerTune': (get: (r) => r.singerTune, set: (r, v) => r.singerTune = v),
     'bgvRotate': (get: (r) => r.bgvRotate, set: (r, v) => r.bgvRotate = v),
     'quietNoSongs': (get: (r) => r.quietNoSongs, set: (r, v) => r.quietNoSongs = v),
     'tvSounds': (get: (r) => r.tvSounds, set: (r, v) => r.tvSounds = v),
@@ -888,6 +936,15 @@ class PartyServer {
     return _json({'ok': true, 'name': name});
   }
 
+  /// A digit pressed on a guest's keypad, for the stage to say.
+  Response _digit(Map<String, dynamic> body) {
+    if (_guests['${body['token'] ?? ''}'] == null) return _json({'error': 'Join first.'}, 401);
+    final d = '${body['d'] ?? ''}';
+    if (!RegExp(r'^[0-9]$').hasMatch(d)) return _json({'error': 'One digit.'}, 400);
+    onDigit?.call(d);
+    return _json({'ok': true});
+  }
+
   /// A guest's cheer, applause or boo, while someone sings.
   Future<Response> _sound(Map<String, dynamic> body) async {
     final token = '${body['token'] ?? ''}';
@@ -989,6 +1046,7 @@ class PartyServer {
               'singer': r?.shownNow ?? singerNow,
               if (_mayStop(me)) 'canStop': true,
               if (_mayMelody(me)) 'melody': hostControl!.melody!()!,
+              if (_mayTune(me)) 'tune': {'key': hostControl!.key!()!, 'tempo': hostControl!.tempo!()!, 'keyLimit': singerKeyLimit, 'tempoLimit': singerTempoLimit},
               'canVote': r != null && r.scoring && singerNow != null && singerNow != me && r.partnerNow != me,
               'myVote': r?.voteOf(me),
             },
@@ -1109,9 +1167,9 @@ class PartyServer {
         return _json({'error': 'You have $perGuest songs waiting. Sing one before reserving another.'}, 409);
       }
     }
-    final position = reservations.reserve(song.path, by: me);
-    // With or without the guide melody, as the singer chose (when the host lets singers choose).
-    if (body['melody'] is bool && (r?.singerMelody ?? true) && ytIdOf(song.path) == null) reservations.setMelody(song.path, body['melody'] as bool);
+    // With or without the guide melody, as the singer chose (when the host lets singers choose): kept with the song as it goes in.
+    final melody = body['melody'] is bool && (r?.singerMelody ?? true) && ytIdOf(song.path) == null ? body['melody'] as bool : null;
+    final position = reservations.reserve(song.path, by: me, melody: melody);
     return _json({'ok': true, 'title': song.title, 'position': position});
   }
 
@@ -1246,6 +1304,62 @@ class PartyServer {
     final level = _melodyLevel(body['level']) ?? _melodyLevel(on) ?? nextMelodyLevel(hostControl!.melody!()!);
     await hostControl!.setMelody!(level);
     return _json({'ok': true, 'melody': hostControl!.melody?.call()});
+  }
+
+  /// The host's page at the plain address gives the passkey: right, it gets this party's code and key; wrong a few times in a row,
+  /// no more tries for a while.
+  Future<Response> _hostLogin(Map<String, dynamic> body) async {
+    final wait = _passWait;
+    if (wait != null && DateTime.now().isBefore(wait)) {
+      return _json({'error': 'Too many wrong passkeys. Try again in ${wait.difference(DateTime.now()).inSeconds + 1} seconds.'}, 429);
+    }
+    if (body['pass'] != await passkey()) {
+      if (++_wrongPasses >= passTries) {
+        _wrongPasses = 0;
+        _passWait = DateTime.now().add(passWait);
+      }
+      return _json({'error': 'That is not the host passkey.'}, 403);
+    }
+    _wrongPasses = 0;
+    _passWait = null;
+    return _json({'k': hostKey, 'r': room, if (_passkey == defaultPasskey) 'plainPasskey': true});
+  }
+
+  /// How far the singer may take their own song from how it was written: half steps up or down, and percent faster or slower.
+  static const singerKeyLimit = 4, singerTempoLimit = 15;
+
+  /// Said on the stage when the singer changed the key or the speed of their song (the TV shows it by itself).
+  void Function(String text)? onTuned;
+
+  /// Whether [guest] sings now (or sings with the one who does) and may change the key and speed of the song.
+  bool _mayTune(String guest) {
+    final r = rules, c = hostControl;
+    if (r == null || !r.singerTune || c == null || nowPlaying() == null) return false;
+    if (r.singerNow != guest && r.partnerNow != guest) return false;
+    return c.changeKey != null && c.changeTempo != null && c.key?.call() != null && c.tempo?.call() != null;
+  }
+
+  /// The singer makes their song one step higher or lower ('what': 'key', a half step) or faster or slower ('tempo', 5 %): 'd' is 1
+  /// or -1. Only a little way from how it was written ([singerKeyLimit], [singerTempoLimit]); the host's page has no such limit.
+  Future<Response> _tuneOwn(Map<String, dynamic> body) async {
+    final me = _guests[body['token']];
+    if (me == null) return _json({'error': 'Join first.'}, 401);
+    if (!(rules?.singerTune ?? true)) return _json({'error': 'The host does not let singers change the key or the speed.'}, 403);
+    if (!_mayTune(me)) return _json({'error': 'You are not singing now.'}, 403);
+    final what = body['what'], d = body['d'];
+    if ((what != 'key' && what != 'tempo') || (d != 1 && d != -1)) return _json({'error': 'That did not make sense.'}, 400);
+    final c = hostControl!;
+    if (what == 'key') {
+      if ((c.key!()! + (d as int)).abs() > singerKeyLimit) return _json({'error': 'That is as ${d > 0 ? 'high' : 'low'} as it goes.'}, 409);
+      await c.changeKey!(d);
+      final k = c.key!() ?? 0;
+      onTuned?.call('$me: key ${k > 0 ? '+$k' : '$k'}');
+    } else {
+      if ((c.tempo!()! + 5 * (d as int)).abs() > singerTempoLimit) return _json({'error': 'That is as ${d > 0 ? 'fast' : 'slow'} as it goes.'}, 409);
+      await c.changeTempo!(d);
+      onTuned?.call('$me: speed ${100 + (c.tempo!() ?? 0)}%');
+    }
+    return _json({'ok': true, 'key': c.key!(), 'tempo': c.tempo!()});
   }
 
   /// The guest who sings gives up the turn: the next song plays.

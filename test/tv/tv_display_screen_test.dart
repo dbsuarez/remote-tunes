@@ -155,6 +155,27 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a change of the key or speed mid-song shows a moment on the TV; a song starting in its remembered key does not', (tester) async {
+    await open(tester);
+    withSong();
+    server.display.key = 2; // remembered, set as the song comes
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('tv-tune-osd')), findsNothing, reason: 'the song just came');
+    await tester.pump(const Duration(seconds: 4));
+    server.display.key = 3;
+    server.display.changed();
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const Key('tv-tune-osd')), matching: find.text('Key +3')), findsOneWidget);
+    server.display.tempo = 0.95;
+    server.display.changed();
+    await tester.pump();
+    expect(find.descendant(of: find.byKey(const Key('tv-tune-osd')), matching: find.text('Speed 95%')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(const Key('tv-tune-osd')), findsNothing, reason: 'it goes by itself');
+    await close(tester);
+  });
+
   testWidgets('while the sounds are got ready the TV says so at the bottom (the countdown would seem stuck)', (tester) async {
     await open(tester);
     withSong();

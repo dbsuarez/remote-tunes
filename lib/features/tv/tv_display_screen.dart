@@ -126,6 +126,16 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   int? _melodyShown;
   Timer? _melodyTimer;
 
+  /// The key and speed last seen, of the song last seen, and what shows a moment after one of them changed mid-song (a new song
+  /// starting in its own key shows nothing).
+  int _keySeen = 0;
+  double _tempoSeen = 1;
+  Object? _tuneSong;
+  bool _tuneSettled = false;
+  Timer? _settleTimer;
+  String? _tuneShown;
+  Timer? _tuneTimer;
+
   TvDisplay get _display => _server.display;
 
   /// The sound after a song.
@@ -145,11 +155,13 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _ownsServer = true;
       _advertiser = BonsoirPlayerAdvertiser(type: tvServiceType);
       _server = TvDisplayServer(
-        engine: MidiProEngine(),
+        // A TV box is slower than a phone: more room for the sound, or it stutters.
+        engine: MidiProEngine.forTv(),
         store: SoundfontStore(),
         // For music cast from a phone.
         castPlayer: JustAudioCastPlayer(),
         say: sayAloud,
+        voiceDone: voiceDoneHere,
         playSound: _sound.playUrl,
         hush: _sound.stop,
         name: widget.name,
@@ -200,6 +212,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     _hide?.cancel();
     _sureTimer?.cancel();
     _melodyTimer?.cancel();
+    _tuneTimer?.cancel();
+    _settleTimer?.cancel();
     _display.removeListener(_changed);
     _keys.dispose();
     _playFocus.dispose();
@@ -227,6 +241,24 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       }
       _melodySeen = melody;
     }
+    // The key or speed of the song being sung changed (the host, the singer on their phone, the remote): it shows a moment.
+    final key = _display.key, tempo = _display.tempo, song = _display.file;
+    if (!identical(song, _tuneSong)) {
+      // (Just after a song came, its remembered key and speed are being set: nothing to show.)
+      _tuneSettled = false;
+      _settleTimer?.cancel();
+      _settleTimer = Timer(const Duration(seconds: 3), () => _tuneSettled = true);
+    }
+    if (song != null && _tuneSettled && identical(song, _tuneSong) && (key != _keySeen || (tempo - _tempoSeen).abs() > 0.001)) {
+      _tuneShown = key != _keySeen ? 'Key ${key > 0 ? '+$key' : '$key'}' : 'Speed ${(tempo * 100).round()}%';
+      _tuneTimer?.cancel();
+      _tuneTimer = Timer(const Duration(milliseconds: 2500), () {
+        if (mounted) setState(() => _tuneShown = null);
+      });
+    }
+    _tuneSong = song;
+    _keySeen = key;
+    _tempoSeen = tempo;
     if (_display.cast == null) _browsing = false;
     if (_display.phone == null) _sure = false;
     if (mounted) setState(() {});
@@ -257,6 +289,10 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     if (_boot != null) return KeyEventResult.handled;
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final k = event.logicalKey;
+    // The recap: only Back does something (it closes it).
+    if (_recapShows) {
+      return k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.browserBack ? KeyEventResult.ignored : KeyEventResult.handled;
+    }
     final casting = _display.cast != null;
     final playing = _display.file != null && !_between(_display);
     if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay || k == LogicalKeyboardKey.mediaPause) {
@@ -310,7 +346,19 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     return KeyEventResult.ignored;
   }
 
+  /// The party ended and its recap shows.
+  bool get _recapShows => _display.party?['kind'] == 'recap';
+
   void _back() {
+    // The recap: Back closes it now (the TV's own party ends at once; a phone's leaves this TV's screen).
+    if (_recapShows) {
+      final own = TvParty.current.value;
+      _display
+        ..party = null
+        ..changed();
+      if (own != null) unawaited(own.end());
+      return;
+    }
     if (_closePanel?.call() == true) return;
     if (_display.yt != null) {
       _server.stopYt();
@@ -487,6 +535,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                         if (d.copy != null) _CopyBanner(copy: d.copy!),
                         if (d.loadingSounds) const _SoundsNote(),
                         if (_melodyShown case final level? when d.file != null) _MelodyOsd(level: level),
+                        if (_tuneShown case final text? when d.file != null && _melodyShown == null) _TuneOsd(text: text),
                         if (_boot case final step?) _BootScreen(step: step, name: _server.name),
                         if (_sure)
                           const Align(
@@ -752,6 +801,69 @@ class _SongName extends StatelessWidget {
 
 /// What the party stage on the phone shows around a song, drawn over the TV: the list of songs while nobody types (or the number being
 /// typed), who sings next, the countdown and the score.
+/// Under the recap: when the party closes (counted down, on the TV's own party) and how to close it now.
+class _RecapClosing extends StatefulWidget {
+  const _RecapClosing({required this.name, this.seconds});
+
+  final String name;
+
+  /// Seconds until the party closes by itself (null: not known here, a phone's party).
+  final int? seconds;
+
+  @override
+  State<_RecapClosing> createState() => _RecapClosingState();
+}
+
+class _RecapClosingState extends State<_RecapClosing> {
+  Timer? _tick;
+  int _left = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _restart();
+  }
+
+  @override
+  void didUpdateWidget(_RecapClosing old) {
+    super.didUpdateWidget(old);
+    if (old.seconds != widget.seconds) _restart();
+  }
+
+  void _restart() {
+    _tick?.cancel();
+    _left = widget.seconds ?? 0;
+    if (widget.seconds == null) return;
+    _tick = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      setState(() => _left = (_left - 1).clamp(0, 1 << 20));
+      if (_left == 0) t.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const small = TextStyle(color: Colors.white60, fontSize: 24, fontWeight: FontWeight.w600);
+    if (widget.seconds == null) return const Text('Press Back to close', style: small);
+    final name = widget.name.trim().isEmpty ? 'The party' : widget.name.trim();
+    return Column(
+      key: const Key('tv-recap-closing'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('$name is closing in $_left', style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        const Text('Press Back to close now', style: small),
+      ],
+    );
+  }
+}
+
 class _PartyOverlay extends StatelessWidget {
   const _PartyOverlay({super.key, required this.party, this.own});
 
@@ -769,7 +881,15 @@ class _PartyOverlay extends StatelessWidget {
         return ColoredBox(
           key: const Key('tv-party-recap'),
           color: Colors.black.withValues(alpha: 0.88),
-          child: Center(child: Transform.scale(scale: 2, child: PartyRecapView(recap: recap))),
+          child: Column(
+            children: [
+              Expanded(child: Center(child: Transform.scale(scale: 2, child: PartyRecapView(recap: recap)))),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 36),
+                child: _RecapClosing(name: '${party['name'] ?? ''}', seconds: (party['closesIn'] as num?)?.toInt()),
+              ),
+            ],
+          ),
         );
       }
     }
@@ -1264,6 +1384,33 @@ class _MelodyOsd extends StatelessWidget {
                   ),
                 ]),
               ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// The key or speed of the song just changed, shown a moment (as [_MelodyOsd], without a bar).
+class _TuneOsd extends StatelessWidget {
+  const _TuneOsd({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: Align(
+          alignment: const Alignment(0, -0.75),
+          child: Material(
+            key: const Key('tv-tune-osd'),
+            color: Colors.black87,
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 18, 28, 18),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(text.startsWith('Key') ? Icons.tune_rounded : Icons.speed_rounded, color: Colors.white, size: 36),
+                const SizedBox(width: 12),
+                Text(text, style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
+              ]),
             ),
           ),
         ),

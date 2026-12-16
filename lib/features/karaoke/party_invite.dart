@@ -108,7 +108,7 @@ class _PartyHostLinkSheetState extends State<PartyHostLinkSheet> {
               children: [
                 Text('Host remote', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 4),
-                const Text('Scan with your own second phone to run the party from it: pause, skip, the queue and adding songs. Keep this code to yourself: anyone who has it controls the party.', textAlign: TextAlign.center),
+                const Text('Scan with your own second phone to run the party from it: pause, skip, the queue and adding songs. It asks for the host passkey once (000000 until you change it on that page, under Settings); then the same address opens by itself for every party.', textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 if (urls.isEmpty)
                   const Text('This phone is not on a Wi-Fi network.', key: Key('host-link-no-network'))

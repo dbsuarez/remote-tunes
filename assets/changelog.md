@@ -3,6 +3,19 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.149 — A fixed host address with a passkey, the singer's key and speed, and fixes from the last party
+
+- **The host's page has one address now:** open `http://<the TV's or phone's address>:<port>/host` on your second phone and keep it. The first time, it asks for the **host passkey** (six digits, **000000** at first); that phone keeps it, so after that the page opens by itself, also when the party restarts with a new code. Change the passkey on the host's page under **Settings** (it reminds you while it is still 000000). The QR code in the host panel and the TV's menu is that same address, so a guest who sees it still needs the passkey. Five wrong passkeys in a row: no more tries for a minute.
+- **The singer's key and speed:** while a guest sings, their keypad shows **Key − / +** and **Speed − / +** for their own song: up to 4 half steps higher or lower, and up to 15% faster or slower. The TV shows the change for a moment ("Key +2", "Speed 95%"), also when the host or the remote changes it. Party settings (and the host's page) > *Singers can change the key and speed*. The change is remembered as the *Remember the key* setting says.
+- **Singing without the melody was ignored:** a guest who chose *Sing my songs with the melody: off* still got the melody when their song started at once. It is kept now.
+- **The end of the party:** the recap on the TV says "[party name] is closing in …" and counts down; **Back** closes it at once. Other keys do nothing meanwhile.
+- **Typing on a guest's keypad** says the numbers aloud when no song plays, as the remote does.
+- **Quiet first notes:** the song now waits until "Next up…" has been said, so it does not start under the voice (Android turns music down while it speaks).
+- **Even out the loudness (MIDI songs):** songs written much louder than most are turned down to the usual loudness. Karaoke settings > *Even out the loudness* (on at first).
+- **The song playing is marked** in the music player's lists: playlists, folders, albums and search.
+- **Smoother sound on slower TV boxes** (like a Mi Box) when many instruments play at once.
+- **The score screen** no longer says "auto score" under the score.
+
 ## 1.0.148 — The party's small window has the right shape
 
 - **The small window of a party:** it could come out tall, with the stage squeezed into its top and black below, when the party opened while the phone was still upright for a moment. The window now always has the stage's own shape, and follows it when the screen turns.

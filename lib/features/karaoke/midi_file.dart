@@ -46,6 +46,7 @@ class MidiFile {
     required Map<int, Int32List> loudBytes,
     required this.melody,
     required this.instruments,
+    this.loudness = usualLoudness,
   })  : _noteBytes = noteBytes,
         _loudBytes = loudBytes;
 
@@ -80,6 +81,23 @@ class MidiFile {
 
   /// The instruments that play notes, by channel (not the drums), in channel order.
   final List<SongInstrument> instruments;
+
+  /// How loud the file is written, 0 to 1: the average of its notes' strength, each with its channel's volume (CC7) and
+  /// expression (CC11) at the time, as the synthesizer hears them (about squared). A song written loud is turned down ([evenGain]).
+  final double loudness;
+
+  /// The loudness of a usual song (the middle of 400 karaoke files: half of them within about 4 dB of it).
+  static const usualLoudness = 0.32;
+
+  /// The most a loud song is turned down (8 dB; the loudest of the 400 were 8.6 dB over the usual).
+  static const leastGain = 0.4;
+
+  /// What this song's sound is multiplied by to play at the usual loudness: only songs clearly louder than usual (by more than 2 dB,
+  /// a quarter of the 400) are turned down; quiet ones are left alone (turned up, they could distort).
+  double get evenGain {
+    if (loudness <= usualLoudness * 1.26) return 1.0;
+    return (usualLoudness / loudness).clamp(leastGain, 1.0);
+  }
 
   bool get hasLyrics => lines.isNotEmpty;
 
@@ -307,6 +325,8 @@ class MidiFile {
     final loudBytes = <int, List<int>>{};
     final programs = <int, int>{};
     final trackNames = <int, String>{};
+    // For the loudness: (tick, channel, what, value), what being 7 (volume), 11 (expression) or 0 (a note's strength).
+    final loudEvents = <(int, int, int, int)>[];
     var totalTicks = 0;
     var lastNoteTick = 0;
     // The words, per track and kind, to choose from after all are read.
@@ -396,6 +416,8 @@ class MidiFile {
           if (trackName.isNotEmpty) trackNames.putIfAbsent(channel, () => trackName);
         }
         if (kind == 0xC0) programs.putIfAbsent(channel, () => bytes[i]);
+        if (kind == 0x90 && bytes[i + 1] > 0) loudEvents.add((tick, channel, 0, bytes[i + 1]));
+        if (kind == 0xB0 && (bytes[i] == 7 || bytes[i] == 11)) loudEvents.add((tick, channel, bytes[i], bytes[i + 1]));
         i += size;
       }
       if (tick > totalTicks) totalTicks = tick;
@@ -437,6 +459,7 @@ class MidiFile {
         for (final c in noteOns.keys.toList()..sort())
           SongInstrument(channel: c, name: trackNames[c] ?? '', kind: programs[c] == null ? null : instrumentKind(programs[c]!)),
       ],
+      loudness: _loudnessOf(loudEvents),
     );
   }
 
@@ -499,6 +522,31 @@ class MidiFile {
 
 /// An instrument of a song: its channel (0 to 15), the name of its track (or empty) and what kind it is (from its General MIDI
 /// sound; null when the file does not say).
+/// See [MidiFile.loudness]. The events of all tracks are taken in time order (a channel's volume is often set in another track).
+double _loudnessOf(List<(int, int, int, int)> events) {
+  if (events.isEmpty) return MidiFile.usualLoudness;
+  // Stable: at the same tick, a control set before a note (in its track) still comes first.
+  final ordered = [for (var i = 0; i < events.length; i++) (events[i], i)]..sort((a, b) {
+      final t = a.$1.$1.compareTo(b.$1.$1);
+      return t != 0 ? t : a.$2.compareTo(b.$2);
+    });
+  final volume = List<int>.filled(16, 100), expression = List<int>.filled(16, 127);
+  var sum = 0.0, notes = 0;
+  for (final ((_, channel, what, value), _) in ordered) {
+    switch (what) {
+      case 7:
+        volume[channel] = value;
+      case 11:
+        expression[channel] = value;
+      default:
+        final a = value / 127 * volume[channel] / 127 * expression[channel] / 127;
+        sum += a * a;
+        notes++;
+    }
+  }
+  return notes == 0 ? MidiFile.usualLoudness : sum / notes;
+}
+
 class SongInstrument {
   const SongInstrument({required this.channel, required this.name, this.kind});
   final int channel;

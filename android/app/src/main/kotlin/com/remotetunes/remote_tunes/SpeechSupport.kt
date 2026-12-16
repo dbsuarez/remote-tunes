@@ -1,6 +1,8 @@
 package com.remotetunes.remote_tunes
 
 import android.app.Activity
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -18,6 +20,8 @@ class SpeechSupport(private val activity: Activity, messenger: BinaryMessenger) 
         channel.setMethodCallHandler { call, result ->
             if (call.method == "say") {
                 say(call.arguments as? String ?: "") { result.success(it) }
+            } else if (call.method == "idle") {
+                idle(System.currentTimeMillis(), false) { result.success(it) }
             } else {
                 result.notImplemented()
             }
@@ -53,7 +57,17 @@ class SpeechSupport(private val activity: Activity, messenger: BinaryMessenger) 
         }
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** Answers once the voice is quiet (at most ten seconds): whether it was talking. A line still being got ready counts. */
+    private fun idle(since: Long, was: Boolean, done: (Boolean) -> Unit) {
+        val talking = waiting != null || (tts?.isSpeaking == true)
+        if (!talking || System.currentTimeMillis() - since > 10_000) return done(was || talking)
+        handler.postDelayed({ idle(since, true, done) }, 100)
+    }
+
     fun dispose() {
+        handler.removeCallbacksAndMessages(null)
         channel.setMethodCallHandler(null)
         tts?.stop()
         tts?.shutdown()

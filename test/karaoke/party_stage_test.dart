@@ -121,6 +121,9 @@ void main() {
 
   var scoreSounds = 0;
 
+  /// The phone's voice: done talking (true: it was talking). Null: as if no voice.
+  Future<bool> Function()? voiceDone;
+
   Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9), bool holdQueue = false}) async {
     tester.view.physicalSize = const Size(1000, 500);
     tester.view.devicePixelRatio = 1;
@@ -145,6 +148,7 @@ void main() {
                   speakDigit: said.add,
                   playScore: () async => scoreSounds++,
                   speak: (t) async => spoken.add(t),
+                  voiceDone: voiceDone ?? () async => false,
                   playCheer: () async => cheers++,
                   announceFor: const Duration(seconds: 2),
                   cheerAfter: const Duration(milliseconds: 500),
@@ -1114,6 +1118,28 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('the volume the host page sets is kept: the next song plays at it, and the next party starts with it', (tester) async {
+      rules.getReady = false;
+      final (tv, sound, link) = await withTv(tester);
+      await openHeadless(tester, link);
+      expect(server.hostControl!.volume!(), 0.5);
+      await tester.runAsync(() => server.hostControl!.setVolume!(0.6));
+      control() => server.hostControl!;
+      expect(control().volume!(), 0.6);
+      // A song starts: it plays at 60 % (gain 2.4 on the TV).
+      res.reserve(songs[0].path);
+      await settle(tester, rounds: 14);
+      expect(sound.calls, contains('play'));
+      expect(sound.calls.where((x) => x.startsWith('gain')).last, 'gain 2.4');
+      expect(control().volume!(), 0.6);
+      await finish(tester);
+      // Another party: the host page shows 60 % again.
+      await openHeadless(tester, link);
+      await settle(tester, rounds: 4);
+      expect(server.hostControl!.volume!(), 0.6);
+      await finish(tester);
+    });
+
     testWidgets('ending through the control asks nothing, puts the recap on the TV, then closes', (tester) async {
       rules.getReady = false;
       var closed = 0;
@@ -1134,6 +1160,9 @@ void main() {
       await settle(tester, rounds: 6);
       expect(find.text('END SESSION?'), findsNothing);
       expect(tv.display.party?['kind'], 'recap');
+      // The TV says whose party is closing and when (it counts down).
+      expect(tv.display.party?['name'], rules.partyName);
+      expect(tv.display.party?['closesIn'], 3);
       expect(closed, 0, reason: 'the recap stays a while');
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 3200)));
       await tester.pump();
@@ -1308,6 +1337,30 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the song waits for the voice to finish "Next up" (Android turns the music down while it talks: the first notes were quiet)', (tester) async {
+    rules.announce = true;
+    rules.announceSpeak = true;
+    rules.countdown = false;
+    final talking = Completer<bool>();
+    voiceDone = () => talking.future;
+    addTearDown(() => voiceDone = null);
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester, rounds: 8);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester, rounds: 4);
+    expect(engine.playing, isFalse, reason: 'the voice is still talking');
+    talking.complete(true);
+    await settle(tester, rounds: 2);
+    expect(engine.playing, isFalse, reason: 'a moment for the music to come back up');
+    await tester.pump(const Duration(milliseconds: 700));
+    await settle(tester, rounds: 4);
+    expect(engine.playing, isTrue);
+    await finish(tester);
+  });
+
   testWidgets('a good score is cheered after the count-up; a poor one is not', (tester) async {
     await open(tester);
     await openKeypad(tester);
@@ -1386,7 +1439,8 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     expect(find.byKey(const Key('host-link-qr')), findsOneWidget);
-    expect(find.textContaining('/host?r=${server.room}&k=${server.hostKey}'), findsOneWidget);
+    expect(find.textContaining(':${server.port}/host'), findsOneWidget, reason: 'the plain address: no code or key in it');
+    expect(find.textContaining(server.hostKey), findsNothing);
     // The page's Skip ends the song being sung and goes on to the next reserved one.
     await tester.tapAt(const Offset(5, 5));
     await tester.pump(const Duration(milliseconds: 400));
@@ -1777,6 +1831,20 @@ void main() {
     await type(tester, '3');
     expect(said, isEmpty, reason: 'the score is on the screen');
     await finish(tester);
+  });
+
+  testWidgets('a number a guest types on their phone is said too, by the same rules (nothing on the stage, the setting on)', (tester) async {
+    await open(tester);
+    server.onDigit!('7');
+    expect(said, ['7']);
+    await openKeypad(tester);
+    await singFirst(tester);
+    said.clear();
+    server.onDigit!('5');
+    expect(said, isEmpty, reason: 'a song is playing');
+    rules.speakNumbers = false;
+    await finish(tester);
+    expect(server.onDigit, isNull, reason: 'the stage is gone');
   });
 
   testWidgets('with Speak the numbers off the keypad is silent', (tester) async {

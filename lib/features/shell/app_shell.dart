@@ -441,6 +441,11 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
     }
 
     _shown = active;
+    // The song playing now is marked in every list of songs (on its picture).
+    final playingNow = active?.playback.songId;
+    if (SongArt.playing.value != playingNow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => SongArt.playing.value = playingNow);
+    }
     if (_wanted != null && active != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _openWanted());
     }

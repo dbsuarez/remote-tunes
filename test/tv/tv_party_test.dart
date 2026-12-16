@@ -1,6 +1,6 @@
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/tv/tv_display_screen.dart';
@@ -226,6 +226,24 @@ void main() {
     expect(find.byKey(const Key('tv-party-recap')), findsOneWidget);
     expect(find.byKey(const Key('recap-star')), findsOneWidget);
     expect(find.text('3 songs • 2 singers • 40 min'), findsOneWidget);
+    // A phone's party: the TV does not know when it closes; Back closes the recap here.
+    expect(find.byKey(const Key('tv-recap-closing')), findsNothing);
+    expect(find.text('Press Back to close'), findsOneWidget);
+    // The TV's own party says it closes, and counts down.
+    server.display.party = {...server.display.party!, 'name': 'Aaliyah-oke!', 'closesIn': 25};
+    server.display.changed();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Aaliyah-oke! is closing in 25'), findsOneWidget);
+    expect(find.text('Press Back to close now'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Aaliyah-oke! is closing in 23'), findsOneWidget);
+    // Other keys do nothing while it shows; Back closes it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('tv-party-recap')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('tv-party-recap')), findsNothing);
     // A song's photos show over everything until the phone takes them away.
     server.display.collage = Uint8List.fromList(const [0xFF, 0xD8, 0xFF, 0xD9]);
     server.display.changed();
