@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../providers/providers.dart';
 import '../tv/tv_copy.dart' show remoteTunesRoot;
 import '../tv/tv_log.dart' show logProblem;
+import 'changelog.dart' show cleanReleaseNotes;
 import 'update_service.dart';
 
 enum UpdateStatus {
@@ -239,10 +240,56 @@ class UpdateController extends StateNotifier<UpdateState> {
     }
   }
 
-  /// Downloads the found update and hands it to Android's installer.
-  Future<void> install() async {
-    final info = state.info;
-    if (info == null || _busy) return;
+  /// The version whose "What's new" was read and Download tapped: tapping Update again for it (after a cancelled install, or
+  /// the "allow installs" switch) goes straight to the install.
+  String? notesSeen;
+
+  /// The version found before, or a newer one GitHub has now (installing the older one would only mean updating twice).
+  /// GitHub out of reach: the one found before.
+  Future<UpdateInfo> _newest(UpdateInfo known) async {
+    try {
+      final me = await _ref.read(updateNativeProvider).info();
+      if (me == null) return known;
+      final now = await _ref.read(updateCheckerProvider).latest(currentVersion: me.version, abi: me.abi);
+      if (now != null && isNewerVersion(now.version, known.version)) return now;
+    } on UpdateException catch (_) {}
+    return known;
+  }
+
+  /// Before the update: looks on GitHub again for the newest version, and returns what changed in every version newer than the
+  /// installed one, up to that newest, newest first (for the "What's new" dialog with the Download button). GitHub's list out
+  /// of reach: the newest version's own notes. Null when busy or nothing was found.
+  Future<List<ReleaseNote>?> whatsNew() async {
+    final known = state.info;
+    if (known == null || _busy) return null;
+    _busy = true;
+    try {
+      final before = state.status;
+      state = state.copyWith(status: UpdateStatus.checking, clearMessage: true);
+      final info = await _newest(known);
+      final installed = state.installed ?? (await _ref.read(updateNativeProvider).info())?.version;
+      var notes = <ReleaseNote>[];
+      try {
+        notes = [
+          for (final r in await _ref.read(updateCheckerProvider).recentReleases(limit: 20))
+            if (installed == null || isNewerVersion(r.version, installed))
+              if (!isNewerVersion(r.version, info.version)) ReleaseNote(version: r.version, title: r.title, notes: cleanReleaseNotes(r.notes), published: r.published),
+        ];
+      } on UpdateException catch (_) {}
+      if (!notes.any((r) => r.version == info.version)) {
+        notes.insert(0, ReleaseNote(version: info.version, title: '', notes: cleanReleaseNotes(info.notes)));
+      }
+      state = state.copyWith(status: before == UpdateStatus.needsPermission ? before : UpdateStatus.available, info: info);
+      return notes;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Looks on GitHub again first (see [_newest]; [lookAgain] false: it was just done, for "What's new"), then downloads the
+  /// newest and hands it to Android's installer.
+  Future<void> install({bool lookAgain = true}) async {
+    if (state.info == null || _busy) return;
     final native = _ref.read(updateNativeProvider);
     final repo = _ref.read(settingsRepositoryProvider);
     if (!await native.canInstall()) {
@@ -263,7 +310,12 @@ class UpdateController extends StateNotifier<UpdateState> {
     } catch (_) {}
     _busy = true;
     try {
-      state = state.copyWith(status: UpdateStatus.downloading, progress: 0, clearMessage: true);
+      var info = state.info!;
+      if (lookAgain) {
+        state = state.copyWith(status: UpdateStatus.checking, clearMessage: true);
+        info = await _newest(info);
+      }
+      state = state.copyWith(status: UpdateStatus.downloading, info: info, progress: 0, clearMessage: true);
       final dir = await _ref.read(updateDirProvider)();
       final file = await _ref.read(updateCheckerProvider).download(
             info,

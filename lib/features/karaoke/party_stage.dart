@@ -1223,7 +1223,17 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 ),
               ),
             // (The same widgets with the small window or without: the video goes on.)
-            Expanded(key: const ValueKey('party-stage-area'), child: PipScaled(on: small, onSize: _pipShape, child: Builder(builder: _stage))),
+            // In the small window a tap anywhere brings the full screen back (nothing in the stage takes it: no keypad, no
+            // buttons). Some phones give the small window no menu of their own once a tap has reached the app.
+            Expanded(
+              key: const ValueKey('party-stage-area'),
+              child: GestureDetector(
+                key: const Key('party-pip-tap'),
+                behavior: HitTestBehavior.opaque,
+                onTap: small ? () => unawaited(Pip.expand()) : null,
+                child: IgnorePointer(ignoring: small, child: PipScaled(on: small, onSize: _pipShape, child: Builder(builder: _stage))),
+              ),
+            ),
             if (_side == _Side.keypad && !small)
               SizedBox(
                 width: rightWidth,
@@ -1292,6 +1302,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     final size = MediaQuery.sizeOf(context);
     final s = _flow.session;
     final singing = _flow.song != null;
+    // In the small window only the background, the words and the countdown: nothing else to fit in a stamp.
+    final small = _small;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1310,7 +1322,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             onTap: _poke,
           ),
         ),
-        if (!singing)
+        if (!singing && !small)
           ValueListenableBuilder<IdlePage?>(
             valueListenable: _suggest,
             builder: (context, page, _) => IgnorePointer(
@@ -1322,7 +1334,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             ),
           ),
         // A queue brought back from the last party: it starts when the host says (above the select screen, which takes no touch).
-        if (!singing && _flow.held && !_res.isEmpty)
+        if (!singing && !small && _flow.held && !_res.isEmpty)
           ValueListenableBuilder<String>(
             valueListenable: _digits,
             builder: (_, typed, __) => typed.isNotEmpty ? const SizedBox.shrink() : Align(alignment: const Alignment(0, 0.6), child: _startQueue((size.shortestSide * 0.2).clamp(48.0, 120.0))),
@@ -1346,21 +1358,25 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               ),
               ),
             ),
-          if (s != null && !_flow.loading && _flow.lines.isEmpty)
+          if (s != null && !small && !_flow.loading && _flow.lines.isEmpty)
             const Center(
               child: PartyStroked('This song has no words in it.', size: 26),
             ),
-          if (_flow.loading)
+          if (_flow.loading && !small)
             const Center(child: CircularProgressIndicator(color: partyPink)),
           // The name and the artist of the song, in the middle, as it starts.
-          if (s != null && !_flow.loading && _introMs > 0 && _flow.song != null) _intro(_flow.song!),
-          _announcement(),
+          if (s != null && !small && !_flow.loading && _introMs > 0 && _flow.song != null) _intro(_flow.song!),
+          if (!small) _announcement(),
           _countdown(),
-          _musicRing(),
-          _pauseCard(),
-          _getReady(),
+          if (!small) ...[
+            _musicRing(),
+            _pauseCard(),
+            _getReady(),
+          ],
         ],
-        if (_flow.result != null)
+        if (small)
+          const SizedBox.shrink()
+        else if (_flow.result != null)
           Positioned.fill(
             child: Builder(builder: (context) {
               final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
@@ -1370,6 +1386,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           )
         else if (_collage != null)
           Positioned.fill(child: GestureDetector(onTap: _clearCollage, child: _collageView())),
+        if (!small)
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
@@ -1464,8 +1481,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Widget _topBar(BuildContext context, bool singing) {
     final showButtons = _chrome && !_small;
     final song = _flow.song;
+    // Everything on the buttons' middle line (the R and its number, the song's line and the melody note were hanging from the
+    // top of the row, higher than the round buttons' icons).
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (showButtons)
           _round(

@@ -3,6 +3,14 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.152 — What's new before an update, and a calmer small window
+
+- **What's new before an update:** tapping **Update** (in Settings, on the Home card, or on the TV) first shows what changed in every version since yours, newest on top, with **Download and install** under the list. On the TV the remote starts on Download; Up and Down scroll the list. Tapped again after a cancelled install, it goes straight to the install.
+- **Always the newest:** the app looks on GitHub again just before it downloads. An update found earlier that has since been replaced by a newer one is no longer installed first.
+- **The party's top line lines up:** the R and its number, the song's line and the melody note sit on the same middle line as the round buttons, not higher.
+- **The small window shows only the song:** the background, the words and the countdown, nothing else (no top line, no keypad, no buttons). It keeps the full screen's look, only smaller, so the countdown is no longer huge.
+- **Back from the small window:** a tap on it brings the full screen back, also on phones where Android's own controls on it stop showing. The party screen no longer stays without its buttons, or opens the keypad inside the small window.
+
 ## 1.0.151 — Quieter marks on the party screen
 
 - **The melody note fits the screen now:** the note in the top right is drawn like the words, white with a dark outline and a little see-through, and it fades in and out. It still shows only while a song plays with its guide melody on, on the phone and on the TV.

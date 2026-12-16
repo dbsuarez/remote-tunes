@@ -358,6 +358,109 @@ void main() {
       expect(c.read(updateProvider).status, UpdateStatus.available);
     });
 
+    test('Update looks on GitHub again first: a version that came out since the check is the one installed', () async {
+      var body = release();
+      var lookups = 0;
+      final native = FakeNative();
+      final c = ProviderContainer(overrides: [
+        databaseProvider.overrideWith((ref) {
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          ref.onDispose(db.close);
+          return db;
+        }),
+        updateNativeProvider.overrideWithValue(native),
+        updateCheckerProvider.overrideWithValue(UpdateChecker(
+            client: MockClient((r) async {
+          if (r.url.host == 'api.github.com') {
+            lookups++;
+            return http.Response(body, 200);
+          }
+          return http.Response.bytes(utf8.encode('hello'), 200);
+        }))),
+        updateDirProvider.overrideWithValue(() async => dir),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(updateProvider.notifier).check();
+      expect(c.read(updateProvider).info!.version, '0.3.0');
+      body = release(tag: 'v0.5.0');
+      await c.read(updateProvider.notifier).install();
+      expect(lookups, 2, reason: 'looked again before downloading');
+      expect(c.read(updateProvider).info!.version, '0.5.0');
+      expect(native.calls, ['install RemoteTunes-0.5.0-arm64-v8a.apk']);
+    });
+
+    ProviderContainer withList(FakeNative native, String? list) => ProviderContainer(overrides: [
+          databaseProvider.overrideWith((ref) {
+            final db = AppDatabase.forTesting(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          updateNativeProvider.overrideWithValue(native),
+          updateCheckerProvider.overrideWithValue(UpdateChecker(
+              client: MockClient((r) async {
+            if (r.url.host != 'api.github.com') return http.Response.bytes(utf8.encode('hello'), 200);
+            if (r.url.path.endsWith('/latest')) return http.Response(release(), 200);
+            return list == null ? http.Response('busy', 500) : http.Response(list, 200);
+          }))),
+          updateDirProvider.overrideWithValue(() async => dir),
+        ]);
+
+    test("What's new before the update: every version since the installed one, newest first, and none newer than the update", () async {
+      final c = withList(
+          FakeNative(installed: '0.1.0'),
+          jsonEncode([
+            {'tag_name': 'v0.4.0-beta', 'body': 'not out', 'prerelease': true},
+            {'tag_name': 'v0.3.0', 'name': 'Lyrics', 'body': '- **Lyrics** on the TV\n\n**Full Changelog**: https://x'},
+            {'tag_name': 'v0.2.0', 'body': '- Gapless'},
+            {'tag_name': 'v0.1.0', 'body': 'installed already'},
+            {'tag_name': 'v0.0.9', 'body': 'old'},
+          ]));
+      addTearDown(c.dispose);
+      final n = c.read(updateProvider.notifier);
+      await n.check();
+      final notes = await n.whatsNew();
+      expect([for (final r in notes!) r.version], ['0.3.0', '0.2.0']);
+      expect(notes.first.notes, '- **Lyrics** on the TV', reason: "GitHub's link lines are left out");
+      expect(c.read(updateProvider).status, UpdateStatus.available, reason: 'the Update button works again behind the dialog');
+    });
+
+    test("GitHub's list out of reach: What's new has the update's own notes", () async {
+      final c = withList(FakeNative(), null);
+      addTearDown(c.dispose);
+      final n = c.read(updateProvider.notifier);
+      await n.check();
+      final notes = await n.whatsNew();
+      expect([for (final r in notes!) r.version], ['0.3.0']);
+      expect(notes.single.notes, 'Gapless playback.');
+    });
+
+    test('GitHub out of reach when Update is tapped: the version found before is installed', () async {
+      var up = true;
+      final native = FakeNative();
+      final c = ProviderContainer(overrides: [
+        databaseProvider.overrideWith((ref) {
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          ref.onDispose(db.close);
+          return db;
+        }),
+        updateNativeProvider.overrideWithValue(native),
+        updateCheckerProvider.overrideWithValue(UpdateChecker(
+            client: MockClient((r) async {
+          if (r.url.host == 'api.github.com') {
+            if (!up) throw const SocketException('down');
+            return http.Response(release(), 200);
+          }
+          return http.Response.bytes(utf8.encode('hello'), 200);
+        }))),
+        updateDirProvider.overrideWithValue(() async => dir),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(updateProvider.notifier).check();
+      up = false;
+      await c.read(updateProvider.notifier).install();
+      expect(native.calls, ['install RemoteTunes-0.3.0-arm64-v8a.apk']);
+    });
+
     test('Android says why it did not install: the reason and where the file is; cancelled, the button works again', () async {
       final native = FakeNative();
       final c = make(native, release());

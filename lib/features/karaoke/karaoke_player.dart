@@ -429,7 +429,11 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
   Widget _pipView() {
     final s = _session;
     final ready = s != null && !s.loading && s.error == null;
-    return PipScaled(
+    // A tap that reaches the app brings the full screen back (some phones then show no menu of their own).
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => unawaited(Pip.expand()),
+      child: PipScaled(
       key: const Key('karaoke-pip'),
       shape: const Size(640, 360),
       child: Stack(
@@ -443,6 +447,7 @@ class _KaraokePlayerScreenState extends State<KaraokePlayerScreen>
             ),
         ],
       ),
+    ),
     );
   }
 

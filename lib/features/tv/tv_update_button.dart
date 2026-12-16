@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../update/update_controller.dart';
+import '../update/update_notes_dialog.dart';
 
 class TvUpdateButton extends ConsumerStatefulWidget {
   const TvUpdateButton({super.key, this.takeFocus = true});
@@ -51,7 +52,7 @@ class _TvUpdateButtonState extends ConsumerState<TvUpdateButton> with WidgetsBin
 
   void _press(UpdateState u) {
     final updates = ref.read(updateProvider.notifier);
-    final job = u.status == UpdateStatus.available || u.status == UpdateStatus.needsPermission ? updates.install() : updates.check();
+    final job = u.status == UpdateStatus.available || u.status == UpdateStatus.needsPermission ? startUpdate(context, ref, tv: true) : updates.check();
     unawaited(job.catchError((Object _) {}));
   }
 

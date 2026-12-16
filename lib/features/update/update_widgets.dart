@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../providers/providers.dart';
 import 'update_controller.dart';
+import 'update_notes_dialog.dart';
 
 /// On the Home screen: checks quietly now and then, and shows a card when a
 /// newer version is out.
@@ -49,7 +50,7 @@ class _UpdateBannerState extends ConsumerState<UpdateBanner> {
           trailing: (u.status == UpdateStatus.downloading || u.status == UpdateStatus.installing)
               ? null
               : FilledButton(
-                  onPressed: () => ref.read(updateProvider.notifier).install(),
+                  onPressed: () => startUpdate(context, ref),
                   child: const Text('Update'),
                 ),
         ),
@@ -121,23 +122,12 @@ class UpdateSettingsTiles extends ConsumerWidget {
                   final n = ref.read(updateProvider.notifier);
                   if (u.status == UpdateStatus.available ||
                       u.status == UpdateStatus.needsPermission) {
-                    n.install();
+                    startUpdate(context, ref);
                   } else {
                     n.check();
                   }
                 },
         ),
-        if ((u.info?.notes ?? '').isNotEmpty && u.status == UpdateStatus.available)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8, left: 4),
-              child: Text(u.info!.notes,
-                  maxLines: 6,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall),
-            ),
-          ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Check automatically'),

@@ -25,6 +25,45 @@ void main() {
 
   tearDown(() => Pip.fake(available: false));
 
+  Future<void> fromAndroid(String method, [Object? args]) => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage('remotetunes/pip', const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)), (_) {});
+
+  test('"entering": the stage shrinks at once, before the window does; no new shape is sent while it is there; "changed" ends it', () async {
+    final a = Object();
+    await Pip.want(a);
+    calls.clear();
+    await fromAndroid('entering');
+    expect(Pip.showing.value, isTrue);
+    await Pip.reshape(a, const Size(300, 170));
+    expect(calls.where((c) => c.method == 'set'), isEmpty, reason: 'Android would lay the window out again (and lose its menu)');
+    await fromAndroid('changed', true);
+    expect(Pip.showing.value, isTrue);
+    await fromAndroid('changed', false);
+    expect(Pip.showing.value, isFalse);
+  });
+
+  test('the window could not open after "entering": the stage is back as it was', () async {
+    await Pip.want(Object());
+    await fromAndroid('entering');
+    await fromAndroid('changed', false);
+    expect(Pip.showing.value, isFalse);
+  });
+
+  test("Android is asked when the notice did not come: a stage left small on the full screen (or full in the window) is put right", () async {
+    var inPip = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/pip'), (call) async {
+      calls.add(call);
+      return call.method == 'state' ? inPip : null;
+    });
+    await Pip.want(Object());
+    await fromAndroid('changed', true);
+    await Pip.refresh();
+    expect(Pip.showing.value, isFalse, reason: 'back on the full screen with no "changed" heard');
+    inPip = true;
+    await Pip.refresh();
+    expect(Pip.showing.value, isTrue);
+  });
+
   test('the newest screen asking wins; Home shrinks it only in the automatic choice; the shape goes along', () async {
     final a = Object(), b = Object();
     await Pip.want(a);

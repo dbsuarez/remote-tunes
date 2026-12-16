@@ -49,15 +49,67 @@ class Pip {
     _available = available;
     Pip.mode.value = mode;
     showing.value = false;
+    _inPip = false;
+    _entering = null;
+    _enteringEnd?.cancel();
     _holders.clear();
   }
+
+  /// What Android said last: the app is in the small window.
+  static bool _inPip = false;
+
+  /// When Android said the small window is about to come (null: not coming). The stage shrinks as it is now, before the window
+  /// gets smaller, so it is not laid out again for a stamp-sized screen. Given up after a moment if the window never came.
+  static DateTime? _entering;
+  static Timer? _enteringEnd;
+  static const _enteringFor = Duration(seconds: 3);
+
+  static void _set() => showing.value = _inPip || _entering != null;
 
   static void _listen() {
     if (_listening) return;
     _listening = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'changed') showing.value = call.arguments == true;
+      switch (call.method) {
+        case 'entering':
+          _entering = DateTime.now();
+          _enteringEnd?.cancel();
+          _enteringEnd = Timer(_enteringFor, () {
+            _entering = null;
+            unawaited(refresh());
+          });
+        case 'changed':
+          // (False straight after "entering": the window could not be opened.)
+          _inPip = call.arguments == true;
+          _entering = null;
+          _enteringEnd?.cancel();
+      }
+      _set();
     });
+    WidgetsBinding.instance.addObserver(_Watch());
+  }
+
+  /// Asks Android whether the app is in the small window now (the "changed" notice does not always come on every phone: the
+  /// stage stayed without its buttons on the full screen, or showed them, and the keypad, in the small window).
+  @visibleForTesting
+  static Future<void> refresh() async {
+    try {
+      final now = await _channel.invokeMethod<bool>('state');
+      if (now == null) return;
+      _inPip = now;
+      if (now) {
+        _entering = null;
+        _enteringEnd?.cancel();
+      }
+      _set();
+    } catch (_) {}
+  }
+
+  /// Back to the full screen: a tap on the small window that reached the app (some phones then show no menu of their own).
+  static Future<void> expand() async {
+    try {
+      await _channel.invokeMethod<bool>('expand');
+    } catch (_) {}
   }
 
   static Future<PipMode> load() async {
@@ -88,6 +140,8 @@ class Pip {
   /// [holder]'s stage has a new shape (the screen turned, or it was upright for a moment when the screen opened): the small
   /// window takes it. [holder] keeps its place among the screens asking; nothing is sent unless it is the one in front.
   static Future<void> reshape(Object holder, Size shape) async {
+    // Never while the small window is there or coming: Android then lays it out again and, on some phones, loses its menu.
+    if (showing.value) return;
     final i = _holders.indexWhere((h) => identical(h.$1, holder));
     if (i < 0 || _holders[i].$2 == shape) return;
     _holders[i] = (holder, shape);
@@ -123,6 +177,27 @@ class Pip {
     } catch (_) {
       return false;
     }
+  }
+}
+
+/// Asks Android again when the window changes size (the small window came or went).
+class _Watch with WidgetsBindingObserver {
+  bool _asking = false;
+
+  @override
+  void didChangeMetrics() {
+    // Once per frame at most (the window changes size many times as it shrinks).
+    if (_asking) return;
+    _asking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _asking = false;
+      unawaited(Pip.refresh());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(Pip.refresh());
   }
 }
 

@@ -106,7 +106,7 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 8),
-                    r.notes.isEmpty ? const Text('No notes for this version.') : _Notes(r.notes),
+                    r.notes.isEmpty ? const Text('No notes for this version.') : ReleaseNotesText(r.notes),
                   ],
                 );
               },
@@ -118,9 +118,10 @@ class _ChangelogScreenState extends ConsumerState<ChangelogScreen> {
   }
 }
 
-/// The notes of one version: lines that start with `- ` are bullets, `**words**` are bold.
-class _Notes extends StatelessWidget {
-  const _Notes(this.text);
+/// The notes of one version: lines that start with `- ` are bullets, `**words**` are bold (here and in the dialog before an
+/// update).
+class ReleaseNotesText extends StatelessWidget {
+  const ReleaseNotesText(this.text, {super.key});
 
   final String text;
 

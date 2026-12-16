@@ -217,6 +217,18 @@ void main() {
     expect(find.byKey(const Key('pk-1')), findsNothing);
     expect(find.byKey(const Key('party-host-button')), findsNothing);
     expect(find.byKey(const Key('party-pip')), findsNothing);
+    expect(find.byKey(const Key('party-keypad-tab')), findsNothing);
+    // A tap on the small window brings the full screen back (it opens nothing in the stage).
+    final asked = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/pip'), (call) async {
+      asked.add(call.method);
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('remotetunes/pip'), null));
+    await tester.tap(find.byKey(const Key('party-pip-tap')));
+    await tester.pump();
+    expect(asked, contains('expand'));
+    expect(find.byKey(const Key('pk-1')), findsNothing);
     Pip.showing.value = false;
     await ui(tester);
     expect(find.byKey(const Key('pk-1')), findsOneWidget);
