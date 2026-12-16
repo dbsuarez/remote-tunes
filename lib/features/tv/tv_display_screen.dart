@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/network_addresses.dart';
 import '../../core/screen_awake.dart';
+import '../karaoke/melody_controls.dart' show MelodyOnBadge;
 import '../karaoke/announce_speech.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/duet.dart';
@@ -646,7 +647,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
               child: AnimatedPadding(
                 duration: const Duration(milliseconds: 200),
                 padding: EdgeInsets.only(bottom: _bar ? _barRoom : 0),
-                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, look: d.lyricLook, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale),
+                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, look: d.lyricLook, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale, breakMs: (d.party?['breakMs'] as num?)?.toInt() ?? lyricBreakMs),
               ),
             ),
         if (singing && rows && d.party == null && title.isNotEmpty)
@@ -675,10 +676,12 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
             look: d.lyricLook,
           ),
         ),
+        // The guide melody is on: a note in the top right corner while the song plays.
+        if (singing && (d.melody ?? 0) > 0) const Positioned(right: 40, top: 28, child: IgnorePointer(child: MelodyOnBadge(size: 34))),
         if (singing && d.kNext.isNotEmpty)
           Positioned(
             left: 48,
-            right: 48,
+            right: singing && (d.melody ?? 0) > 0 ? 130 : 48,
             top: 36,
             child: IgnorePointer(
               child: Text(

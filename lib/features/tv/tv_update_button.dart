@@ -26,6 +26,8 @@ class _TvUpdateButtonState extends ConsumerState<TvUpdateButton> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // An update installed since last time: its downloaded file goes (RemoteTunes/updates).
+    unawaited(ref.read(updateProvider.notifier).tidy());
     // The remote is on it from the start, unless the page has a button that comes first.
     if (widget.takeFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -89,7 +91,8 @@ class _TvUpdateButtonState extends ConsumerState<TvUpdateButton> with WidgetsBin
           label: Text(label),
         ),
         const SizedBox(height: 8),
-        Text(note, style: const TextStyle(color: Colors.white70)),
+        // (A failed install says why and where the file is: a few lines.)
+        ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: Text(note, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70))),
       ],
     );
   }

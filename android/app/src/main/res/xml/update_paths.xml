@@ -2,6 +2,8 @@
 <!-- Where a downloaded app update is kept before Android installs it. -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- Kept in RemoteTunes/updates when the app can write there (a file manager finds it, to install it by hand). -->
+    <external-path name="rt_updates" path="RemoteTunes/updates/" />
     <!-- Party photos being shared with another app (copies, made again at each share). -->
     <cache-path name="shared" path="shared/" />
 </paths>

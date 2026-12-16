@@ -155,6 +155,21 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a note shows in the top right while a song plays with its melody on; none when it is off or nothing plays', (tester) async {
+    await open(tester);
+    expect(find.byKey(const Key('melody-on-badge')), findsNothing, reason: 'nothing plays');
+    withSong();
+    server.display.melody = 50;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('melody-on-badge')), findsOneWidget);
+    server.display.melody = 0;
+    server.display.changed();
+    await tester.pump();
+    expect(find.byKey(const Key('melody-on-badge')), findsNothing, reason: 'off');
+    await close(tester);
+  });
+
   testWidgets('a change of the key or speed mid-song shows a moment on the TV; a song starting in its remembered key does not', (tester) async {
     await open(tester);
     withSong();

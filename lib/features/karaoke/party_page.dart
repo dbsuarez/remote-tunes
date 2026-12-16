@@ -228,7 +228,11 @@ const partyPage = r'''<!DOCTYPE html>
   .viewer .vbar { display:flex; gap:10px; }
   .empty { text-align:center; color:var(--dim); padding:26px 10px; }
   .empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:4px; }
-  @media (prefers-reduced-motion: reduce) { .ready, .snd.hit { animation:none; } button, a.btn { transition:none; } }
+  /* Back to the top: once a long list was scrolled down more than a screen, above the bar at the bottom. */
+  button.totop { position:fixed; right:max(16px, calc(50vw - 270px)); bottom:calc(96px + env(safe-area-inset-bottom)); z-index:4; width:50px; height:50px; min-width:0; min-height:50px; padding:0; border-radius:50%; display:flex; align-items:center; justify-content:center; background:rgba(20,26,32,.92); color:var(--ink); border:1px solid var(--line); box-shadow:0 8px 22px rgba(0,0,0,.55); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); opacity:0; pointer-events:none; transform:translateY(10px); transition:opacity .2s, transform .2s; }
+  button.totop.on { opacity:1; pointer-events:auto; transform:none; }
+  button.totop svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  @media (prefers-reduced-motion: reduce) { .ready, .snd.hit { animation:none; } button, a.btn { transition:none; } button.totop { transition:none; } }
 </style>
 </head>
 <body>
@@ -339,6 +343,7 @@ const partyPage = r'''<!DOCTYPE html>
   </section>
 </main>
 <div class="viewer" id="viewer" hidden><img id="viewimg" alt=""><div class="vname" id="viewname"></div><div class="vbar"><a class="btn" id="viewdl" download>Download</a><button class="ghost" id="viewclose">Close</button></div></div>
+<button class="totop" id="totop" aria-label="Back to the top" title="Back to the top" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 (function () {
@@ -1238,6 +1243,23 @@ const partyPage = r'''<!DOCTYPE html>
   if (oldTokens.length) tryOld(); else if (token) { show(true); refresh(); } else show(false);
   setInterval(function () { refresh(); if (part === 'overview') extras(false); }, 3000);
   if (part === 'overview') extras(true);
+  // Back to the top: shown once scrolled down more than a screen (every tab: the lists can be long).
+  (function () {
+    var b = document.getElementById('totop'), on = false;
+    function look() {
+      var want = window.scrollY > Math.max(600, window.innerHeight);
+      if (want === on) return;
+      on = want;
+      b.classList.toggle('on', on); b.tabIndex = on ? 0 : -1; b.setAttribute('aria-hidden', on ? 'false' : 'true');
+    }
+    window.addEventListener('scroll', look, { passive: true });
+    b.onclick = function () {
+      var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+      b.blur(); // (it hides at the top: the focus does not stay on it)
+    };
+    look();
+  })();
 })();
 </script>
 </body>

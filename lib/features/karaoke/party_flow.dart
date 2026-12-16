@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 
@@ -10,6 +11,8 @@ import '../tv/tv_karaoke_engine.dart';
 import '../tv/tv_log.dart';
 import 'announce_speech.dart';
 import 'karaoke_engine.dart';
+import 'karaoke_intake.dart' show customNumberOf;
+import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'duet.dart';
 import 'karaoke_session.dart';
@@ -500,8 +503,9 @@ class PartyFlow extends ChangeNotifier {
       ..insert(0, path);
     if (_recent.length > 20) _recent.removeLast();
     final song = byPath[path];
-    final title = song?.title ?? path.split(RegExp(r'[\\/]')).last;
-    _song = song ?? PartySong(number: 0, title: title, artist: '', path: path);
+    // (A file reserved from a folder, not one of the party's songs: its name, as the lists show it.)
+    final title = song?.title ?? songNameOf(path);
+    _song = song ?? PartySong(number: customNumberOf(path) ?? 0, title: title, artist: '', path: path);
     _result = null;
     _error = null;
     _loading = true;
@@ -712,6 +716,10 @@ class PartyFlow extends ChangeNotifier {
     _musicLeft(session, at, n);
   }
 
+  /// The break in the singing the words' rows start afresh after: the break card's when it comes sooner than the rows' own, so
+  /// a line sung after a break is not shown before the card hides it.
+  int get wordsBreakMs => rules.breakCard ? min(lyricBreakMs, rules.breakSeconds * 1000) : lyricBreakMs;
+
   /// The ring in the corner while only music plays (the 3-2-1 takes over from it).
   void _musicLeft(KaraokeSession session, int at, int counting) {
     ({int left, int of})? ring;
@@ -747,7 +755,7 @@ class PartyFlow extends ChangeNotifier {
         final p = waiting.first;
         final who = reservations.whoOf(p, rules.hostName);
         // The same singer again is not told to get ready: they are there.
-        if (who != now.value?.singer) call = (singer: who, title: byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last);
+        if (who != now.value?.singer) call = (singer: who, title: byPath[p]?.title ?? songNameOf(p));
       }
     }
     if (getReady.value != call) getReady.value = call;
@@ -765,7 +773,7 @@ class PartyFlow extends ChangeNotifier {
     String? next;
     if (waiting.isNotEmpty) {
       final p = waiting.first;
-      final title = byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last;
+      final title = byPath[p]?.title ?? songNameOf(p);
       final by = reservations.singerOf(p) == null && reservations.partnerOf(p) == null ? null : reservations.whoOf(p, rules.hostName);
       next = by == null ? title : '$by  –  $title';
     }

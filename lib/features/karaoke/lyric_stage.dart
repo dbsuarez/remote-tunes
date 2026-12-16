@@ -752,7 +752,12 @@ class _StageWordsState extends State<StageWords> with TickerProviderStateMixin {
 /// after it on the other row; odd lines stay on the top row, even ones on the bottom row, each replaced once it is sung. Only a band behind the lines is dark ([dim]), so the picture
 /// or video above can be watched.
 class StageTwoLines extends StatefulWidget {
-  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.hold = const Duration(milliseconds: StageBackdrop.defaultHoldMs), this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look});
+  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.hold = const Duration(milliseconds: StageBackdrop.defaultHoldMs), this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look, this.breakMs = lyricBreakMs});
+
+  /// This long without words (ms) is a break: the rows show nothing of after it until the last line before it has been read.
+  /// A party with a shorter break card passes its own, so a line sung after the break is not shown before it, then hidden by
+  /// the card, then shown again.
+  final int breakMs;
 
   /// How the words look (null: as this phone's owner chose).
   final LyricLook? look;
@@ -779,19 +784,21 @@ class StageTwoLines extends StatefulWidget {
   State<StageTwoLines> createState() => _StageTwoLinesState();
 }
 
-class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateMixin {
-  /// This long without words between two lines is a break that starts a new page of the two rows.
-  static const breakMs = 8000;
+/// The break in the singing the rows start afresh after, unless told otherwise ([StageTwoLines.breakMs]).
+const lyricBreakMs = 9000;
 
-  /// The lines shown now, from and to (not included): those between the breaks around [ms]. The page after a break comes in
-  /// once the last line before it has been read ([holdMs] after its last word).
-  static (int, int) _page(List<StageLine> lines, int ms, int holdMs) {
+class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateMixin {
+  /// The lines shown now, from and to (not included): those between the breaks around [ms] (no words for [breakMs] or more,
+  /// from the last word of a line to the first of the next). The page after a break comes in once the last line before it
+  /// has been read ([holdMs] after its last word).
+  static (int, int) _page(List<StageLine> lines, int ms, int holdMs, int breakMs) {
     var from = 0;
     for (var i = 1; i < lines.length; i++) {
       final words = lines[i - 1].words;
       // A line timed only as a whole (one piece) is taken as sung for a few seconds; one timed word by word, to its last word.
-      final last = words.length > 1 ? words.last.ms + 1000 : lines[i - 1].startMs + 5000;
-      if (lines[i].startMs - last < breakMs) continue;
+      final sung = words.length > 1 ? words.last.ms : lines[i - 1].startMs + 4000;
+      final last = sung + 1000;
+      if (lines[i].startMs - sung < breakMs) continue;
       if (ms < last + max(holdMs, 1500)) {
         return (from, i);
       }
@@ -856,7 +863,7 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         // after it, the first on the top row (the sung line does not stay on its row through the break).
         // With four rows it is the same, a row in four: lines 1, 5, 9... on the first row, 2, 6, 10... on the second, and so on;
         // a row's line gives way to the one four further on when the line after it is being sung.
-        final (from, to) = _page(lines, ms, hold.inMilliseconds);
+        final (from, to) = _page(lines, ms, hold.inMilliseconds, widget.breakMs);
         int rowLine(int parity) {
           var e = from + parity;
           if (e >= to) return -1;

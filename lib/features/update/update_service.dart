@@ -255,15 +255,16 @@ class UpdateChecker {
       throw UpdateException("That download link is not from this app's releases.");
     }
     await dir.create(recursive: true);
-    final file = File('${dir.path}${Platform.pathSeparator}${info.apkName}');
+    final file = File('${dir.path}${Platform.pathSeparator}${savedApkName(info)}');
     // Already downloaded (an earlier try that was not finished at Android's
     // install screen): use it, so tapping Update again does not download again.
     if (await _isGoodDownload(file, info)) {
       onProgress?.call(1);
       return file;
     }
+    // Only the app's own downloads go (the folder can be a shared one, RemoteTunes/updates).
     for (final old in dir.listSync()) {
-      if (old is File) {
+      if (old is File && isSavedApk(old.path)) {
         try {
           old.deleteSync();
         } catch (_) {}
@@ -317,6 +318,69 @@ class UpdateChecker {
   }
 }
 
+/// How an install ended, as Android said (a PackageInstaller status): [ok] never comes in practice, as the app is replaced.
+class InstallResult {
+  const InstallResult(this.status, [this.detail]);
+
+  final int status;
+
+  /// Android's own words, when it gave any.
+  final String? detail;
+
+  bool get ok => status == 0;
+  bool get cancelled => status == 3;
+
+  /// Why it was not installed, in plain words (with Android's own after it).
+  String get reason {
+    final why = switch (status) {
+      2 => 'Android blocked the install',
+      4 => 'Android says the downloaded file is not a valid app',
+      5 => 'It clashes with the RemoteTunes on this device (signed with another key, or a newer one is installed)',
+      6 => 'There is not enough space on this device',
+      7 => 'This device cannot run this version',
+      _ => 'Android did not install it',
+    };
+    final d = detail?.trim();
+    return d == null || d.isEmpty ? why : '$why ($d)';
+  }
+}
+
+/// The name a downloaded update is kept under: "RemoteTunes-1.0.149-armeabi-v7a.apk" (the version and the CPU type, so a
+/// person looking in the folder knows which it is).
+String savedApkName(UpdateInfo info) {
+  final abi = RegExp(r'^app-(.+)-release\.apk$').firstMatch(info.apkName)?.group(1);
+  return 'RemoteTunes-${info.version}${abi == null ? '' : '-$abi'}.apk';
+}
+
+final _savedApk = RegExp(r'^RemoteTunes-(\d[^-]*)(-.+)?\.apk$');
+final _oldSavedApk = RegExp(r'^app-.+-release\.apk$');
+
+/// Whether [path] is an update this app downloaded (also under the name of before 1.0.150).
+bool isSavedApk(String path) {
+  final name = path.split(RegExp(r'[\\/]')).last;
+  return _savedApk.hasMatch(name) || _oldSavedApk.hasMatch(name);
+}
+
+/// Deletes the downloaded updates in [dir] that are installed already (or older): once the new version runs, its APK is
+/// not needed. A newer one, not yet installed, stays.
+int clearInstalledApks(Directory dir, String installed) {
+  var gone = 0;
+  try {
+    if (!dir.existsSync()) return 0;
+    for (final f in dir.listSync().whereType<File>()) {
+      final name = f.path.split(RegExp(r'[\\/]')).last;
+      final version = _savedApk.firstMatch(name)?.group(1);
+      final old = _oldSavedApk.hasMatch(name) || (version != null && !isNewerVersion(version, installed));
+      if (!old) continue;
+      try {
+        f.deleteSync();
+        gone++;
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return gone;
+}
+
 /// This phone's side of an update (see `UpdateSupport.kt`).
 abstract class UpdateNative {
   /// Installed version name, build number and CPU type; null when unavailable
@@ -325,10 +389,27 @@ abstract class UpdateNative {
   Future<bool> canInstall();
   Future<void> openInstallSettings();
   Future<void> install(String path);
+
+  /// How each install ended, as Android tells it some time after [install] (the user confirms first).
+  Stream<InstallResult> get installResults;
 }
 
 class MethodChannelUpdateNative implements UpdateNative {
+  MethodChannelUpdateNative() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'installResult' && call.arguments is Map) {
+        final m = call.arguments as Map;
+        _results.add(InstallResult((m['status'] as num?)?.toInt() ?? 1, m['message'] as String?));
+      }
+      return null;
+    });
+  }
+
   static const _channel = MethodChannel('remotetunes/update');
+  static final _results = StreamController<InstallResult>.broadcast();
+
+  @override
+  Stream<InstallResult> get installResults => _results.stream;
 
   @override
   Future<({String version, int build, String abi})?> info() async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -59,6 +60,9 @@ class FakeNative implements UpdateNative {
   Future<void> openInstallSettings() async => calls.add('settings');
   @override
   Future<void> install(String path) async => calls.add('install ${path.split(RegExp(r'[\\/]')).last}');
+  final results = StreamController<InstallResult>.broadcast();
+  @override
+  Stream<InstallResult> get installResults => results.stream;
 }
 
 void main() {
@@ -251,15 +255,26 @@ void main() {
       expect(dir.listSync(), isEmpty);
     });
 
-    test('an older download is cleared first', () async {
-      File('${dir.path}/old.apk').writeAsBytesSync([1]);
-      await checker((_) => http.Response.bytes(bytes, 200)).download(info(), dir);
-      expect(dir.listSync().map((e) => e.path.split(RegExp(r'[\\/]')).last),
-          ['app-arm64-v8a-release.apk']);
+    test('an older download is cleared first, and only the app\'s own files (the folder is a shared one)', () async {
+      File('${dir.path}/RemoteTunes-0.2.0-arm64-v8a.apk').writeAsBytesSync([1]);
+      File('${dir.path}/app-arm64-v8a-release.apk').writeAsBytesSync([1]); // the name of before
+      File('${dir.path}/mine.apk').writeAsBytesSync([1]);
+      final f = await checker((_) => http.Response.bytes(bytes, 200)).download(info(), dir);
+      expect(f.path.split(RegExp(r'[\\/]')).last, 'RemoteTunes-0.3.0-arm64-v8a.apk', reason: 'the version and the CPU type in the name');
+      expect(dir.listSync().map((e) => e.path.split(RegExp(r'[\\/]')).last).toSet(),
+          {'RemoteTunes-0.3.0-arm64-v8a.apk', 'mine.apk'});
+    });
+
+    test('once the new version runs, its download (and older ones) go; a newer one not installed yet stays', () {
+      for (final n in ['RemoteTunes-0.2.0-arm64-v8a.apk', 'RemoteTunes-0.3.0-arm64-v8a.apk', 'RemoteTunes-0.4.0-arm64-v8a.apk', 'app-armeabi-v7a-release.apk', 'song.mp3']) {
+        File('${dir.path}/$n').writeAsBytesSync([1]);
+      }
+      expect(clearInstalledApks(dir, '0.3.0'), 3);
+      expect(dir.listSync().map((e) => e.path.split(RegExp(r'[\\/]')).last).toSet(), {'RemoteTunes-0.4.0-arm64-v8a.apk', 'song.mp3'});
     });
 
     test('a file that is already complete is used without downloading again', () async {
-      File('${dir.path}/app-arm64-v8a-release.apk').writeAsBytesSync(bytes);
+      File('${dir.path}/RemoteTunes-0.3.0-arm64-v8a.apk').writeAsBytesSync(bytes);
       var asked = 0;
       final f = await checker((_) {
         asked++;
@@ -270,7 +285,7 @@ void main() {
     });
 
     test('a half-finished or changed file is downloaded again', () async {
-      File('${dir.path}/app-arm64-v8a-release.apk').writeAsBytesSync([1, 2]);
+      File('${dir.path}/RemoteTunes-0.3.0-arm64-v8a.apk').writeAsBytesSync([1, 2]);
       var asked = 0;
       final f = await checker((_) {
         asked++;
@@ -279,7 +294,7 @@ void main() {
       expect(asked, 1);
       expect(f.readAsBytesSync(), bytes);
       // Same size but different content (checksum differs): also downloaded again.
-      File('${dir.path}/app-arm64-v8a-release.apk').writeAsBytesSync(utf8.encode('HELLO'));
+      File('${dir.path}/RemoteTunes-0.3.0-arm64-v8a.apk').writeAsBytesSync(utf8.encode('HELLO'));
       await checker((_) {
         asked++;
         return http.Response.bytes(bytes, 200);
@@ -335,12 +350,32 @@ void main() {
       expect(c.read(updateProvider).status, UpdateStatus.available);
       expect(c.read(updateProvider).info!.version, '0.3.0');
       await c.read(updateProvider.notifier).install();
-      expect(native.calls, ['install app-arm64-v8a-release.apk']);
+      expect(native.calls, ['install RemoteTunes-0.3.0-arm64-v8a.apk']);
       expect(c.read(updateProvider).status, UpdateStatus.installing,
           reason: 'the install screen is open: the button is off');
       // Back from the install screen without installing: it can be tried again.
       await c.read(updateProvider.notifier).onResumed();
       expect(c.read(updateProvider).status, UpdateStatus.available);
+    });
+
+    test('Android says why it did not install: the reason and where the file is; cancelled, the button works again', () async {
+      final native = FakeNative();
+      final c = make(native, release());
+      addTearDown(c.dispose);
+      await c.read(updateProvider.notifier).check();
+      await c.read(updateProvider.notifier).install();
+      native.results.add(const InstallResult(3));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(updateProvider).status, UpdateStatus.available);
+      expect(c.read(updateProvider).message, contains('cancelled'));
+      await c.read(updateProvider.notifier).install();
+      native.results.add(const InstallResult(5, 'INSTALL_FAILED_UPDATE_INCOMPATIBLE'));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(updateProvider).status, UpdateStatus.failed);
+      expect(c.read(updateProvider).message, contains('signed with another key'));
+      expect(c.read(updateProvider).message, contains('INSTALL_FAILED_UPDATE_INCOMPATIBLE'));
+      expect(const InstallResult(6).reason, contains('not enough space'));
+      expect(const InstallResult(7).reason, contains('cannot run'));
     });
 
     test('up to date says so', () async {
@@ -391,7 +426,7 @@ void main() {
       await c.read(updateProvider.notifier).onResumed(); // closed Android's screen
       await c.read(updateProvider.notifier).install();
       expect(downloads, 1, reason: 'the second tap used the file already downloaded');
-      expect(native.calls, ['install app-arm64-v8a-release.apk', 'install app-arm64-v8a-release.apk']);
+      expect(native.calls, ['install RemoteTunes-0.3.0-arm64-v8a.apk', 'install RemoteTunes-0.3.0-arm64-v8a.apk']);
     });
 
     test('after allowing installs, coming back carries on by itself', () async {
@@ -407,7 +442,7 @@ void main() {
       // Allowed now.
       native.allowed = true;
       await c.read(updateProvider.notifier).onResumed();
-      expect(native.calls.last, 'install app-arm64-v8a-release.apk');
+      expect(native.calls.last, 'install RemoteTunes-0.3.0-arm64-v8a.apk');
     });
 
     test('if Android restarted the app meanwhile, the next start carries on', () async {
@@ -432,7 +467,7 @@ void main() {
       final second = build();
       addTearDown(second.dispose);
       await second.read(updateProvider.notifier).autoCheck();
-      expect(native.calls.last, 'install app-arm64-v8a-release.apk');
+      expect(native.calls.last, 'install RemoteTunes-0.3.0-arm64-v8a.apk');
     });
 
     test('the quiet check stays silent on a network failure', () async {

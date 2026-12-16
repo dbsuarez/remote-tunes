@@ -22,6 +22,8 @@ class _Native implements UpdateNative {
   Future<void> openInstallSettings() async {}
   @override
   Future<void> install(String path) async {}
+  @override
+  Stream<InstallResult> get installResults => const Stream.empty();
 }
 
 void main() {

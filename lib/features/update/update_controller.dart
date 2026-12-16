@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../providers/providers.dart';
+import '../tv/tv_copy.dart' show remoteTunesRoot;
+import '../tv/tv_log.dart' show logProblem;
 import 'update_service.dart';
 
 enum UpdateStatus {
@@ -57,11 +60,24 @@ class UpdateState {
 final updateCheckerProvider = Provider<UpdateChecker>((ref) => UpdateChecker());
 final updateNativeProvider = Provider<UpdateNative>((ref) => MethodChannelUpdateNative());
 
-/// Where the downloaded update is kept (overridden in tests).
+/// Where the downloaded update is kept (overridden in tests): RemoteTunes/updates, where a file manager finds it (to install
+/// it by hand when Android's install fails); the app's own cache when that folder cannot be written (no storage permission).
 final updateDirProvider = Provider<Future<Directory> Function()>((ref) => () async {
-      final base = await getTemporaryDirectory();
-      return Directory('${base.path}${Platform.pathSeparator}updates');
+      final shared = Directory('$remoteTunesRoot/updates');
+      try {
+        await shared.create(recursive: true);
+        final probe = File('${shared.path}/.can-write');
+        await probe.writeAsString('x');
+        await probe.delete();
+        return shared;
+      } catch (_) {}
+      return _cacheUpdates();
     });
+
+Future<Directory> _cacheUpdates() async {
+  final base = await getTemporaryDirectory();
+  return Directory('${base.path}${Platform.pathSeparator}updates');
+}
 
 /// Which version of the app is installed on this phone (null where it cannot be
 /// read, e.g. in the web page or in tests).
@@ -91,10 +107,51 @@ final updateProvider =
     StateNotifierProvider<UpdateController, UpdateState>((ref) => UpdateController(ref));
 
 class UpdateController extends StateNotifier<UpdateState> {
-  UpdateController(this._ref) : super(const UpdateState());
+  UpdateController(this._ref) : super(const UpdateState()) {
+    _results = _ref.read(updateNativeProvider).installResults.listen(_installed);
+  }
 
   final Ref _ref;
   bool _busy = false;
+  StreamSubscription<InstallResult>? _results;
+
+  /// The update handed to Android last (to say where it is when Android did not install it).
+  File? _handed;
+
+  @override
+  void dispose() {
+    _results?.cancel();
+    super.dispose();
+  }
+
+  /// What Android said about the install: cancelled, the button works again; failed, why, and where the file is to install it
+  /// by hand (it is kept). Success is never heard: the app is replaced.
+  void _installed(InstallResult r) {
+    if (!mounted || r.ok) return;
+    if (r.cancelled) {
+      state = state.copyWith(status: UpdateStatus.available, message: 'The install was cancelled.');
+      return;
+    }
+    logProblem('installing the update', 'status ${r.status}: ${r.detail ?? '-'} (${_handed?.path ?? 'no file'})');
+    final f = _handed;
+    final where = f != null && f.path.startsWith(remoteTunesRoot)
+        ? ' The update is kept in RemoteTunes/updates (${f.path.split(RegExp(r'[\\/]')).last}): open it with a file manager to install it by hand.'
+        : '';
+    state = state.copyWith(status: UpdateStatus.failed, message: '${r.reason}.$where');
+  }
+
+  /// Deletes the downloaded updates that are installed now (they are not needed once the new version runs), and the ones the
+  /// app kept in its cache before they went in RemoteTunes/updates.
+  Future<void> tidy() async {
+    try {
+      final me = await _ref.read(updateNativeProvider).info();
+      if (me == null) return;
+      final dir = await _ref.read(updateDirProvider)();
+      clearInstalledApks(dir, me.version);
+      final cache = await _cacheUpdates();
+      if (cache.path != dir.path) clearInstalledApks(cache, me.version);
+    } catch (_) {/* next time */}
+  }
 
   /// How often the quiet check at start-up may run.
   static const autoCheckEvery = Duration(hours: 20);
@@ -144,6 +201,7 @@ class UpdateController extends StateNotifier<UpdateState> {
 
   /// Start-up check: at most about once a day, only if the user allows it.
   Future<void> autoCheck() async {
+    await tidy();
     final s = await _ref.read(settingsRepositoryProvider).load();
     if (s.pendingUpdate) {
       // The app was restarted while Android's "allow installs" switch was open:
@@ -212,6 +270,7 @@ class UpdateController extends StateNotifier<UpdateState> {
             dir,
             onProgress: (p) => state = state.copyWith(progress: p),
           );
+      _handed = file;
       await native.install(file.path);
       // Android now shows its own install screen. Say so (the button is off),
       // and go back to "available" when the app returns to the front, so a

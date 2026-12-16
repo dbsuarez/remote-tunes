@@ -20,6 +20,7 @@ import 'karaoke_engine.dart';
 import 'instrumental_ring.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_keypad.dart' show ReservationsSheet;
+import 'karaoke_intake.dart' show customNumberOf;
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'lyric_stage.dart';
@@ -385,7 +386,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     String line(String path) {
       final s = _byPath[path];
       final by = _res.singerOf(path) == null && _res.partnerOf(path) == null ? null : _res.whoOf(path, _rules.hostName);
-      return '${s == null ? path.split(RegExp(r'[\\/]')).last : '${_num(s.number)}  –  ${s.title}'}${by == null ? '' : '  ($by)'}';
+      final n = s?.number ?? customNumberOf(path);
+      final name = s?.title ?? songNameOf(path);
+      return '${n == null || n == 0 ? name : '${_num(n)}  –  $name'}${by == null ? '' : '  ($by)'}';
     }
 
     _tv.show(
@@ -1054,7 +1057,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         onTake: widget.server.takeList,
         // (YouTube songs have a list of their own.)
         waiting: [for (final p in _res.items) if (ytIdOf(p) == null) p],
-        labelOf: (p) => _byPath[p]?.title ?? p.split(RegExp(r'[\\/]')).last,
+        labelOf: (p) => _byPath[p]?.title ?? songNameOf(p),
         onAdd: (paths) {
           var added = 0;
           for (final p in paths) {
@@ -1339,6 +1342,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 effect: backdrop.effect,
                 hold: Duration(milliseconds: backdrop.holdMs),
                 fontScale: 1.0,
+                breakMs: _flow.wordsBreakMs,
               ),
               ),
             ),
@@ -1512,6 +1516,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               ),
             ),
           ),
+          // The guide melody is on (top right, while a song plays).
+          if ((_flow.melody ?? 0) > 0) const Padding(padding: EdgeInsets.only(left: 8), child: MelodyOnBadge()),
         ] else
           const Spacer(),
         const SizedBox(width: 8),

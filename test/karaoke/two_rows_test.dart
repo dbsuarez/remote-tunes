@@ -115,6 +115,28 @@ void afterBreak() {
     expect(y('Six'), lessThan(y('Five')));
   });
 
+  testWidgets('with a party\'s shorter break (its break card), a line sung after a 6 s break is not shown before it', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    StageLine line(int at, String text) => StageLine([for (final (i, w) in text.split(' ').indexed) StageWord(at + i * 400, '$w ')]);
+    // Two lines, 6 s without words (the last word of Two is at 3800), then two more.
+    final lines = [line(1000, 'One a b'), line(3000, 'Two c d'), line(9800, 'Three e f'), line(11800, 'Four g h')];
+    Future<void> show(int breakMs) => tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(key: ValueKey(breakMs), lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, breakMs: breakMs))));
+    bool shown(String t) => find.textContaining(t, findRichText: true).evaluate().isNotEmpty;
+    ms.value = 3600; // Two is being sung (past its middle), just before the break
+    await show(lyricBreakMs);
+    await tester.pump();
+    expect(shown('Three'), isTrue, reason: 'the rows\' own 9 s: 6 s is no break, Three shows after Two as usual');
+    await show(5000);
+    await tester.pump();
+    expect(shown('Two'), isTrue);
+    expect(shown('Three'), isFalse, reason: 'after the break: not yet');
+    ms.value = 7000; // the break (the card is on the screen): Two has been read
+    await tester.pump();
+    await tester.pump();
+    expect(shown('Three'), isTrue, reason: 'the next page waits through the break');
+    expect(shown('Two'), isFalse);
+  });
+
   testWidgets('lines timed only as a whole, far apart, are not taken as breaks', (tester) async {
     final ms = ValueNotifier<int>(0);
     final lines = [for (var i = 1; i <= 4; i++) StageLine.whole(i * 12000, 'Lyric line 0$i')];

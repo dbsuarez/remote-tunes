@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 
 import '../tv/tv_karaoke_engine.dart';
+import 'lyric_stage.dart' show lyricBreakMs;
 import 'party_flow.dart';
 import 'party_server.dart';
 import 'party_suggest.dart';
@@ -121,7 +122,9 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
       // And near the end, the next singer called to get ready.
       final call = flow.getReady.value;
       final ready = call == null ? const <String, Object?>{} : {'ready': {'singer': call.singer, 'title': call.title}};
-      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused, ...ready};
-      return ring == null && card == null && call == null ? {'kind': 'none'} : {'kind': 'music', ...timer, ...paused, ...ready};
+      // And a break card sooner than the words' own break: the TV's rows start afresh after the same breaks.
+      final words = flow.wordsBreakMs < lyricBreakMs ? {'breakMs': flow.wordsBreakMs} : const <String, Object?>{};
+      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused, ...ready, ...words};
+      return ring == null && card == null && call == null ? {'kind': 'none', ...words} : {'kind': 'music', ...timer, ...paused, ...ready, ...words};
   }
 }

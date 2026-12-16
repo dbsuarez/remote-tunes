@@ -331,6 +331,21 @@ void main() {
     expect(res.nowMelody, isFalse);
   });
 
+  test('a song reserved straight from a folder (not one of the party\'s songs) shows by its name, never its path', () async {
+    final ana = await join('Ana');
+    const file = '/storage/emulated/0/MyKarFiles/Pop/My_Way - Frank Sinatra.kar';
+    const numbered = '/storage/emulated/0/RemoteTunes/MyKarMid/700012 - Bohemian Rhapsody - Queen.mid';
+    res.reserve(file);
+    res.reserve(numbered);
+    final queue = (await call('state?token=$ana')).$2['queue'] as List;
+    expect([for (final q in queue) (q as Map)['title']], ['My Way - Frank Sinatra', 'Bohemian Rhapsody - Queen']);
+    final host = (await call('hstate?k=${server.hostKey}')).$2;
+    expect([for (final q in host['queue'] as List) (q as Map)['title']], ['My Way - Frank Sinatra', 'Bohemian Rhapsody - Queen']);
+    expect([for (final q in host['queue'] as List) (q as Map)['number']], [0, 700012]);
+    now = file;
+    expect((await call('state?token=$ana')).$2['now']['title'], 'My Way - Frank Sinatra');
+  });
+
   test('the state shows what is singing now, the list, and which songs are the guest\'s own', () async {
     final ana = await join('Ana');
     final ben = await join('Ben');

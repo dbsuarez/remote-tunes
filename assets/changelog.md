@@ -3,6 +3,15 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.150 — Updates you can find, back to the top, and the words before a break
+
+- **Updates are kept in RemoteTunes/updates:** the downloaded update is saved there as *RemoteTunes-1.0.150-armeabi-v7a.apk* (the version and the kind of chip). When Android does not install it, open that same file with a file manager to install it by hand, with no new download. Once the new version runs, the old file is deleted.
+- **Why an update did not install:** the app now hears back from Android and says why, for example *not enough space*, or *it clashes with the RemoteTunes on this device*, with Android's own words. On a TV the reason is also kept in the TV's log. Cancelled, the Install button works again.
+- **Back to the top:** on the guests' and the host's pages, a round ↑ button shows once a long list was scrolled down more than a screen (the queue, the songs, the songbook, the photos, the settings…). One tap and the page is back at the top.
+- **The words before a break in the singing:** with a short *Break seconds* (under 9), a line sung after the break showed before it, went away under the break card, then came back. Now it waits for the break, on the phone and on the TV.
+- **A note when the melody is on:** a small yellow note in the top right corner of the party screen and the TV while a song plays with its guide melody on. Nothing shows when the melody is off.
+- **Songs reserved from a folder** show by their name (and their number, when the file has one) on the guests' and the host's pages and on the TV's *Coming up*, not by the whole path of the file.
+
 ## 1.0.149 — A fixed host address with a passkey, the singer's key and speed, and fixes from the last party
 
 - **The host's page has one address now:** open `http://<the TV's or phone's address>:<port>/host` on your second phone and keep it. The first time, it asks for the **host passkey** (six digits, **000000** at first); that phone keeps it, so after that the page opens by itself, also when the party restarts with a new code. Change the passkey on the host's page under **Settings** (it reminds you while it is still 000000). The QR code in the host panel and the TV's menu is that same address, so a guest who sees it still needs the passkey. Five wrong passkeys in a row: no more tries for a minute.

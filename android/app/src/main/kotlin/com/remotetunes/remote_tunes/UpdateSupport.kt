@@ -1,10 +1,18 @@
 package com.remotetunes.remote_tunes
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -15,6 +23,9 @@ import java.io.File
  * Self-update helpers: which version is installed, which CPU type this phone
  * has (to pick the right APK), and handing a downloaded APK to Android's own
  * installer. Android always asks the user to confirm the install.
+ *
+ * The APK goes in through a PackageInstaller session (not the "open this file" screen), so Android says how it went: the
+ * outcome goes back to the app as "installResult" (a failure with its reason; a success ends the app, as it is replaced).
  */
 class UpdateSupport(
     private val activity: Activity,
@@ -23,11 +34,86 @@ class UpdateSupport(
 
     private val channel = MethodChannel(messenger, "remotetunes/update")
 
-    init {
-        channel.setMethodCallHandler(this)
+    private val main = Handler(Looper.getMainLooper())
+    private val statusAction = "${activity.packageName}.UPDATE_INSTALL_STATUS"
+
+    /** What Android says about an install: asks the user first (its confirm screen is opened), then how it ended. */
+    private val statusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                @Suppress("DEPRECATION")
+                val confirm = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                }
+                if (confirm != null) {
+                    try {
+                        activity.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        return
+                    } catch (e: Exception) {
+                        tell(PackageInstaller.STATUS_FAILURE, "The install screen did not open (${e.message})")
+                        return
+                    }
+                }
+            }
+            tell(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        }
     }
 
-    fun dispose() = channel.setMethodCallHandler(null)
+    private fun tell(status: Int, message: String?) {
+        main.post {
+            try {
+                channel.invokeMethod("installResult", mapOf("status" to status, "message" to message))
+            } catch (_: Exception) {}
+        }
+    }
+
+    init {
+        channel.setMethodCallHandler(this)
+        ContextCompat.registerReceiver(activity, statusReceiver, IntentFilter(statusAction), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        try {
+            activity.unregisterReceiver(statusReceiver)
+        } catch (_: Exception) {}
+    }
+
+    /** Writes [file] into an install session and commits it (off the main thread: an APK is tens of megabytes). */
+    private fun installBySession(file: File, done: (Exception?) -> Unit) {
+        Thread {
+            val installer = activity.packageManager.packageInstaller
+            var id = -1
+            try {
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                params.setSize(file.length())
+                id = installer.createSession(params)
+                installer.openSession(id).use { session ->
+                    file.inputStream().use { input ->
+                        session.openWrite("base.apk", 0, file.length()).use { out ->
+                            input.copyTo(out)
+                            session.fsync(out)
+                        }
+                    }
+                    // Mutable: Android fills in the outcome. Explicit (this app only), as Android 14 asks of a mutable one.
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                    val sender = PendingIntent.getBroadcast(activity, id, Intent(statusAction).setPackage(activity.packageName), flags)
+                    session.commit(sender.intentSender)
+                }
+                main.post { done(null) }
+            } catch (e: Exception) {
+                if (id >= 0) {
+                    try {
+                        installer.abandonSession(id)
+                    } catch (_: Exception) {}
+                }
+                main.post { done(e) }
+            }
+        }.start()
+    }
 
     @Suppress("DEPRECATION")
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -107,17 +193,24 @@ class UpdateSupport(
                         return
                     }
                     val file = File(path)
-                    val uri = FileProvider.getUriForFile(
-                        activity,
-                        "${activity.packageName}.updates",
-                        file,
-                    )
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "application/vnd.android.package-archive")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    installBySession(file) { problem ->
+                        if (problem == null) {
+                            result.success(null)
+                            return@installBySession
+                        }
+                        // The session could not be made: Android's "open this file" screen instead (it says nothing back).
+                        try {
+                            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", file)
+                            val intent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            activity.startActivity(intent)
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("failed", "${problem.message}; ${e.message}", null)
+                        }
                     }
-                    activity.startActivity(intent)
-                    result.success(null)
                 }
                 else -> result.notImplemented()
             }

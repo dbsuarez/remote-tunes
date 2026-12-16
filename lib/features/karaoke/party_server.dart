@@ -20,6 +20,8 @@ import 'direct_connect.dart' show DirectConnect;
 import 'duet.dart' show DuetTurns;
 import 'karaoke_playlist_file.dart';
 import 'karaoke_playlists.dart';
+import 'karaoke_intake.dart' show customNumberOf;
+import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'party_host_page.dart';
 import 'party_page.dart';
@@ -627,7 +629,7 @@ class PartyServer {
               'name': open.name,
               'songs': [
                 for (final p in open.songs)
-                  if (_songOf(p) case final song?) {'number': song.number, if (_shown(song.number) case final shown?) 'shown': shown, 'title': song.title, 'artist': song.artist} else {'number': 0, 'title': p.split(RegExp(r'[\\/]')).last, 'artist': ''},
+                  if (_songOf(p) case final song?) {'number': song.number, if (_shown(song.number) case final shown?) 'shown': shown, 'title': song.title, 'artist': song.artist} else {'number': _named(p).number, 'title': _named(p).title, 'artist': ''},
               ],
             };
           }
@@ -656,10 +658,10 @@ class PartyServer {
     final now = nowPlaying();
     final r = rules;
     return _json({
-      'now': now == null ? null : {'title': _songOf(now)?.title ?? now, 'singer': r?.shownNow ?? reservations.nowBy, 'playing': hostControl?.playing() ?? true},
+      'now': now == null ? null : {'title': _named(now).title, 'singer': r?.shownNow ?? reservations.nowBy, 'playing': hostControl?.playing() ?? true},
       'queue': [
         for (final path in reservations.items)
-          {'number': _songOf(path)?.number ?? 0, 'title': _songOf(path)?.title ?? path, 'singer': reservations.whoOf(path, r?.hostName ?? 'Host'), 'with': ?reservations.partnerOf(path)},
+          {'number': _named(path).number, 'title': _named(path).title, 'artist': _named(path).artist, 'singer': reservations.whoOf(path, r?.hostName ?? 'Host'), 'with': ?reservations.partnerOf(path)},
       ],
       'fair': reservations.fair,
       'guests': _guests.length,
@@ -1022,7 +1024,7 @@ class PartyServer {
           return {
             'number': song?.number ?? 0,
             if (video != null) 'video': video,
-            'title': song?.title ?? path,
+            'title': song?.title ?? _named(path).title,
             'singer': partner == null ? by : reservations.whoOf(path, rules?.hostName ?? 'Host'),
             'with': ?partner,
             'mine': by == me,
@@ -1042,7 +1044,7 @@ class PartyServer {
       'now': now == null
           ? null
           : {
-              'title': _songOf(now)?.title ?? now,
+              'title': _named(now).title,
               'singer': r?.shownNow ?? singerNow,
               if (_mayStop(me)) 'canStop': true,
               if (_mayMelody(me)) 'melody': hostControl!.melody!()!,
@@ -1143,6 +1145,10 @@ class PartyServer {
     final number = body['number'];
     return number is int ? byNumber(number) : null;
   }
+
+  /// The song at [path] as the lists show it, also when it is not one of the songs here (a file reserved from a folder): its
+  /// number when its name has one, and its name without the folder, the extension or the number.
+  PartySong _named(String path) => _songOf(path) ?? PartySong(number: customNumberOf(path) ?? 0, title: songNameOf(path), artist: '', path: path);
 
   PartySong? _songOf(String path) {
     final video = ytIdOf(path);
