@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.154 — Sound settings for a TV that crackles
+
+- **Sound settings on the TV:** the TV's party menu has *Sound settings (crackle?)*, and the host's page a **TV sound** tab (on the TV's own party). Five settings, each with what it does and what to try: *Sound buffer*, *Buffers ahead*, *Notes at once*, *Sound quality* and *Sound path* (Fast, Steady, Saving or Old). On the remote, OK or Right picks the next choice and Left the one before.
+- **Try it:** a busy part (piano, strings, bass and drums) plays on the TV at once, to hear whether it still crackles. **Suggested values** sets the safer ones (2048, 8, 48, 48000, Steady); **As before** goes back to how 1.0.153 played.
+- A change is used at once, or from the next song when one is on. Bigger buffers bring the music a little later; the words on the TV wait for it, so they stay together. Phones are unchanged.
+
 ## 1.0.153 — The guests' numbers on the screen, every digit said, and the melody at 50%
 
 - **A guest's number on the screen:** what a guest types on their phone's keypad shows on the party screen and the TV, with their name (*Dante is choosing*), as it is said aloud. Deleting or clearing a digit there clears it here; it goes once they reserve, or after a few seconds without a key. The host's own typing comes first.

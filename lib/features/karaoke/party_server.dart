@@ -155,6 +155,10 @@ class PartyServer {
   /// Makes a playlist of a list a guest gave, and gives what to say about it (null: guests can not give any).
   Future<String> Function(SharedList list)? takeList;
 
+  /// The TV's own sound settings on the host's page (the TV's own party only): [state] what is shown ({values, items, ...}),
+  /// [set] a change ('snd.' + its name), or "try", "stop", "suggested", "before". Null when it is done, else why not.
+  ({Map<String, Object?> Function() state, Future<String?> Function(String name, Object? value) set})? tvSound;
+
   /// The TV's own party (its host's page says so: some settings are only for it).
   bool tvAlone = false;
 
@@ -727,6 +731,7 @@ class PartyServer {
           for (final e in _kinds.entries) e.key: e.value.get(r),
           'quietFrom': r.quietFrom,
           'quietTo': r.quietTo,
+          if (tvSound case final s?) 'tvSound': s.state(),
           'choices': {
             for (final e in _numbers.entries) e.key: e.value.choices,
             for (final e in _kinds.entries) e.key: [for (final c in e.value.choices) [c.$1, c.$2]],
@@ -803,6 +808,11 @@ class PartyServer {
     final r = rules;
     if (r == null) return 'The settings are on the main phone only.';
     bool? on() => value is bool ? value : null;
+    if (name case final String n when n.startsWith('snd.')) {
+      final s = tvSound;
+      if (s == null) return 'The sound settings are on the TV only.';
+      return s.set(n.substring(4), value);
+    }
     switch (name) {
       case 'volume':
         final set = hostControl?.setVolume;

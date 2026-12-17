@@ -43,6 +43,7 @@ import 'tv_now_playing.dart';
 import 'tv_protocol.dart';
 import 'tv_youtube.dart';
 import 'tv_log.dart';
+import 'tv_sound.dart';
 import 'tv_widgets.dart' show tvDigitOf;
 import '../karaoke/instrumental_ring.dart';
 import '../../core/app_orientation.dart';
@@ -156,7 +157,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _advertiser = BonsoirPlayerAdvertiser(type: tvServiceType);
       _server = TvDisplayServer(
         // A TV box is slower than a phone: more room for the sound, or it stutters.
-        engine: MidiProEngine.forTv(),
+        engine: MidiProEngine.forTv(tune: () => tvSound.value.synth),
+        // The owner's sound settings (Party menu, Sound settings): a change starts the synthesizer again.
+        sound: tvSound,
         store: SoundfontStore(),
         // For music cast from a phone.
         castPlayer: JustAudioCastPlayer(),
@@ -194,6 +197,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     try {
       final prefs = await SharedPreferences.getInstance();
       _tokens.addAll(prefs.getStringList(_tokensKey) ?? const []);
+      // Before the first sound is made, so the synthesizer starts once with them.
+      if (_ownsServer) await loadTvSound();
       // The colours the phone told last time, until it tells again.
       try {
         final saved = prefs.getString(_skinKey);

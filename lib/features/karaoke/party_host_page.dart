@@ -302,7 +302,7 @@ const partyHostPage = r'''<!DOCTYPE html>
   // The settings worth changing mid-party. Each change goes to the main phone at once (and is kept there).
   function setting(name, value) { act('hset', { name: name, value: value }); }
   // The settings come in groups, one shown at a time (a long list was too much on a phone).
-  var groups = [['now', 'Now playing'], ['bg', 'Background'], ['flow', 'Party flow'], ['score', 'Scoring'], ['queue', 'Queue & guests'], ['photo', 'Photos & sounds']];
+  var groups = [['now', 'Now playing'], ['bg', 'Background'], ['flow', 'Party flow'], ['score', 'Scoring'], ['queue', 'Queue & guests'], ['photo', 'Photos & sounds'], ['sound', 'TV sound']];
   var group = localStorage.getItem('host-group') || 'now';
   // Drawn again only when something changed: the page asks every 2 seconds, and a list being picked from would close.
   var shownSettings = null, lastSettings = null;
@@ -313,7 +313,10 @@ const partyHostPage = r'''<!DOCTYPE html>
     shownSettings = now; lastSettings = st;
     var tabs = $('groups'); tabs.textContent = '';
     tabs.hidden = !st;
+    // The TV's sound settings: only on a TV's own party.
+    if (group === 'sound' && !(st && st.tvSound)) group = 'now';
     groups.forEach(function (g) {
+      if (g[0] === 'sound' && !(st && st.tvSound)) return;
       var b = el('button', g[0] === group ? 'on' : '', g[1]);
       b.id = 'group-' + g[0];
       b.onclick = function () { group = g[0]; localStorage.setItem('host-group', group); drawSettings(lastSettings); };
@@ -440,6 +443,29 @@ const partyHostPage = r'''<!DOCTYPE html>
       if (st.confetti) numbers('confettiMs', 'Confetti for', 'How long it keeps falling.', function (n) { return (n / 1000) + ' s'; });
       if (st.confetti) toggle('confettiAlways', 'Confetti for every score', 'Not only for 70 and up: everyone gets some.');
       toggle('topVotedOnly', 'Top scores: from guests only', 'Off: scores the app makes up count too.');
+    } else if (group === 'sound') {
+      var snd = st.tvSound;
+      box.appendChild(el('p', 'sub', 'For music that crackles on the TV. A change is used at once, or from the next song when one is on. Then press Try it and listen.'));
+      snd.items.forEach(function (it) {
+        var r = row(it.label, it.help), pick = el('select');
+        pick.id = 'set-snd-' + it.name; pick.setAttribute('aria-label', it.label);
+        it.choices.forEach(function (c) {
+          var tag = c[0] === snd.suggested[it.name] ? ' (suggested)' : c[0] === snd.before[it.name] ? ' (before)' : '';
+          var opt = el('option', '', c[1] + tag); opt.value = String(c[0]); if (c[0] === snd.values[it.name]) opt.selected = true; pick.appendChild(opt);
+        });
+        pick.onchange = function () { setting('snd.' + it.name, typeof it.choices[0][0] === 'number' ? parseInt(pick.value, 10) : pick.value); };
+        r.appendChild(pick);
+      });
+      box.appendChild(el('p', 'sub', 'The music comes about ' + snd.lagMs + ' ms after it is made; the words on the TV wait for it.'));
+      var sb = el('div', 'chips'), sr = row('Try it', 'A busy part (piano, strings, bass and drums) plays on the TV at once.');
+      sr.className = 'set wide';
+      [['try', snd.trying ? 'Play again' : 'Try it'], ['stop', 'Stop'], ['suggested', 'Suggested values'], ['before', 'As before']].forEach(function (a) {
+        var b = el('button', a[0] === 'try' ? 'on' : '', a[1]);
+        b.id = 'snd-' + a[0];
+        b.onclick = function () { setting('snd.' + a[0], true); };
+        sb.appendChild(b);
+      });
+      sr.appendChild(sb);
     } else if (group === 'queue') {
       select('limit', 'Songs per person', 'How many songs one singer can have waiting.', [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return [n, n < 0 ? 'No limit' : String(n)]; }));
       toggle('fair', 'Fair queue', 'Everyone gets a turn before anyone sings twice. Off: first come, first served.');

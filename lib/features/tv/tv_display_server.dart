@@ -27,6 +27,7 @@ import 'tv_log.dart';
 import '../youtube/youtube_player.dart';
 import 'tv_models.dart';
 import 'tv_protocol.dart';
+import 'tv_sound.dart';
 
 /// A song of the phone's music playing on the TV.
 class TvCast {
@@ -172,11 +173,84 @@ class TvDisplayServer {
     this.copyRoot = remoteTunesRoot,
     this.logFolder = '$remoteTunesRoot/Logs',
     this.files = const FileAccess(),
+    this.sound,
   })  : log = log ?? TvLog.instance,
         _newPin = newPin ?? _randomPin,
-        pin = (newPin ?? _randomPin)();
+        pin = (newPin ?? _randomPin)() {
+    sound?.addListener(_retune);
+  }
 
   final KaraokeEngine engine;
+
+  /// The TV's own sound settings (see tv_sound.dart; null in tests and on a phone). A change starts the synthesizer again with
+  /// them: at once when no song is playing, else when the next song comes. The words wait as long as the bigger room delays the
+  /// music.
+  final ValueListenable<TvSound>? sound;
+  bool _retunePending = false;
+
+  /// The busy passage of "Try it" is playing.
+  bool trying = false;
+
+  /// How much later than before (1.0.153) the music comes out, so the words wait for it.
+  int get _lagMs => sound == null ? 0 : math.max(0, sound!.value.lagMs - TvSound.before.lagMs);
+
+  void _retune() {
+    if (_stopped) return;
+    // A song on the TV (playing or paused) is kept: starting again would lose it.
+    if (display.file != null && !display.done) {
+      _retunePending = true;
+      return;
+    }
+    unawaited(_restartSynth());
+  }
+
+  Future<void> _restartSynth() async {
+    _retunePending = false;
+    final was = trying;
+    try {
+      await engine.release();
+      await readySounds();
+      // Still being tried: on with the new sound at once.
+      if (was) await _playTry();
+    } catch (e) {
+      logProblem('starting the sound again', e);
+    }
+  }
+
+  /// "Try it": a busy passage at once, with the sound as it is set now. Null when it plays, else why not.
+  Future<String?> trySound() async {
+    if (display.file != null && !display.done && !trying) return 'A song is on. Try it after this song.';
+    try {
+      if (_retunePending) {
+        _retunePending = false;
+        await engine.release();
+      }
+      await readySounds();
+      await _playTry();
+      return null;
+    } on KaraokeException catch (e) {
+      return e.message;
+    } catch (e) {
+      logProblem('trying the sound', e);
+      return 'The sound could not be tried ($e).';
+    }
+  }
+
+  Future<void> _playTry() async {
+    await engine.stop();
+    await engine.load(busyTestSong());
+    trying = true;
+    await engine.play();
+  }
+
+  /// Stops "Try it".
+  Future<void> stopTry() async {
+    if (!trying) return;
+    trying = false;
+    try {
+      await engine.stop();
+    } catch (_) {}
+  }
   final SoundfontStore store;
 
   /// Where songs copied from the phone go (see tv_copy.dart), and what tells the room there and whether the app may write.
@@ -591,7 +665,13 @@ class TvDisplayServer {
           final file = MidiFile.parse(bytes, fallbackTitle: (m['title'] as String?) ?? '');
           // The phone is told the TV is still at it, or it would give up on a big soundfont.
           final busy = Timer.periodic(stillLoadingEvery, (_) => _send(tvEncode(TvFrom.loading)));
+          trying = false;
           try {
+            // The sound settings changed while the last song played.
+            if (_retunePending) {
+              _retunePending = false;
+              await engine.release();
+            }
             await readySounds();
           } finally {
             busy.cancel();
@@ -1022,7 +1102,7 @@ class TvDisplayServer {
         ..tick = tick
         ..playing = s.playing
         ..done = s.done;
-      display.position.value = (file.secondsAt(tick) * 1000).round();
+      display.position.value = math.max(0, (file.secondsAt(tick) * 1000).round() - _lagMs);
       if (moved) display.changed();
       _send(tvEncode(TvFrom.state, {'playing': s.playing, 'done': s.done, 'tick': tick, 'total': file.totalTicks}));
     } catch (e) {
@@ -1198,6 +1278,7 @@ class TvDisplayServer {
 
   Future<void> stop() async {
     _stopped = true;
+    sound?.removeListener(_retune);
     TvLog.onProblem = null;
     LyricFont.sent = null;
     _timer?.cancel();

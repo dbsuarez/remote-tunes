@@ -22,6 +22,7 @@ import '../karaoke/soundfont_store.dart';
 import '../shell/launcher_shortcuts.dart' show leaveTheApp;
 import 'tv_display_server.dart';
 import 'tv_karaoke_engine.dart';
+import 'tv_sound.dart';
 
 /// The folder everything is read from on the TV (as on a phone).
 const tvPartyRoot = '/storage/emulated/0/RemoteTunes';
@@ -82,6 +83,9 @@ class TvParty {
   final KaraokeReservations _reservations;
   final PartyRules _rules;
   final PartyServer _guests;
+
+  /// The TV's sound settings (the menu's Sound settings).
+  late final TvSoundControl sound;
 
   /// What the TV's party menu can do.
   final control = PartyStageControl();
@@ -186,6 +190,9 @@ class TvParty {
       ..tvAlone = true;
     // A list a guest gives the host waits on the host's page; taken, its songs go in the queue (the TV keeps no playlists).
     guests.takeList = guests.queueList;
+    // The TV's sound settings, also on the host's page (Sound group).
+    final sound = TvSoundControl(tryIt: server.trySound, stopTry: server.stopTry, trying: () => server.trying);
+    guests.tvSound = (state: sound.state, set: sound.set);
     final TvKaraokeEngine link;
     try {
       link = await TvKaraokeEngine.connect('127.0.0.1', server.port, phoneName: TvDisplayServer.selfName, pin: server.pin, local: true);
@@ -196,7 +203,7 @@ class TvParty {
       reservations.dispose();
       return 'The party could not start. Try again.';
     }
-    final party = TvParty._(server.store, link, reservations, rules, guests);
+    final party = TvParty._(server.store, link, reservations, rules, guests)..sound = sound;
     final TvPartyParts parts = (
       control: party.control,
       onClose: () => unawaited(party.finish()),

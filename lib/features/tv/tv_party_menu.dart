@@ -16,6 +16,7 @@ import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import 'tv_log_file.dart';
 import 'tv_party.dart';
+import 'tv_sound_dialog.dart';
 
 Future<void> showTvPartyMenu(BuildContext context, TvParty party) => showDialog<void>(
       context: context,
@@ -59,6 +60,7 @@ class _Menu extends StatelessWidget {
                 onPressed: () => unawaited(setTvQrSmall(!small)),
               ),
             ),
+            _Item(key: const Key('tpm-tv-sound'), icon: Icons.graphic_eq_rounded, label: 'Sound settings (crackle?)', onPressed: () => then(() => showTvSoundSettings(outer, party.sound))),
             _Item(key: const Key('tpm-settings'), icon: Icons.settings_rounded, label: 'Settings', onPressed: () => then(() => showPartySettings(outer, party.rules, onLook: () => unawaited(party.control.reloadBackdrop?.call())))),
             _Item(key: const Key('tpm-log'), icon: Icons.bug_report_rounded, label: 'Something went wrong? Save a log', onPressed: () => then(() => _saveLog(outer, party))),
             _Item(key: const Key('tpm-home'), icon: Icons.home_rounded, label: 'Show start screen', onPressed: () => then(() => _home(outer, party))),

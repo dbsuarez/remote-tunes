@@ -777,6 +777,31 @@ void main() {
       expect(rules.singerTune, isFalse);
     });
 
+    test("on a TV's own party the host's page shows the TV's sound settings and changes them, Try it too", () async {
+      SharedPreferences.setMockInitialValues({});
+      final k = ruled.hostKey;
+      Future<(int, Map<String, dynamic>)> set(String name, Object? value) => callRuled('hset?k=$k', body: {'name': name, 'value': value});
+      expect(((await callRuled('hstate?k=$k')).$2['settings'] as Map).containsKey('tvSound'), isFalse, reason: 'a phone\'s party');
+      expect((await set('snd.buffer', 2048)).$1, 400);
+      final calls = <String>[];
+      var buffer = 1024;
+      ruled.tvSound = (
+        state: () => {'values': {'buffer': buffer}},
+        set: (String name, Object? value) async {
+          calls.add('$name $value');
+          if (name == 'buffer') buffer = value! as int;
+          return name == 'try' ? 'A song is on. Try it after this song.' : null;
+        },
+      );
+      expect(((await callRuled('hstate?k=$k')).$2['settings'] as Map)['tvSound'], {'values': {'buffer': 1024}});
+      expect((await set('snd.buffer', 2048)).$1, 200);
+      expect(((await callRuled('hstate?k=$k')).$2['settings'] as Map)['tvSound'], {'values': {'buffer': 2048}});
+      final tried = await set('snd.try', true);
+      expect(tried.$1, 400);
+      expect(tried.$2['error'], 'A song is on. Try it after this song.');
+      expect(calls, ['buffer 2048', 'try true']);
+    });
+
     test("the host's page changes the room's settings mid-party, and the volume and key while a song plays", () async {
       SharedPreferences.setMockInitialValues({});
       final k = ruled.hostKey;

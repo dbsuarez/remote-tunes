@@ -56,16 +56,22 @@ class KaraokeException implements Exception {
 }
 
 /// The phone: FluidSynth through `flutter_midi_pro`.
+/// How the synthesizer is started: samples a second, samples made at a time, notes at once, buffers kept ahead, and the way
+/// to Android's sound (0 quick AAudio, 1 plain AAudio, 2 power saving AAudio, 3 OpenSL ES).
+typedef SynthTune = ({int sampleRate, int bufferSize, int polyphony, int periods, int path});
+
 class MidiProEngine implements KaraokeEngine {
   /// [bufferSize]: how much sound is made at a time (samples). Small answers quickly; a slow TV box needs more room, or the
   /// sound stutters when many instruments play at once. [polyphony]: the most notes sounding at once.
-  MidiProEngine({this.bufferSize = 256, this.polyphony = 96});
+  MidiProEngine({this.bufferSize = 256, this.polyphony = 96, this.tune});
 
   /// For a TV box (a Mi Box stuttered at the phone's size, whatever the sound font): four times the room, fewer notes at once.
-  MidiProEngine.forTv() : this(bufferSize: 1024, polyphony: 64);
+  /// [tune], when given, is asked each time the synthesizer starts (the TV's own sound settings).
+  MidiProEngine.forTv({SynthTune Function()? tune}) : this(bufferSize: 1024, polyphony: 64, tune: tune);
 
   final int bufferSize;
   final int polyphony;
+  final SynthTune Function()? tune;
 
   final _midi = MidiPro();
   int? _soundfont;
@@ -80,7 +86,16 @@ class MidiProEngine implements KaraokeEngine {
   Future<void> prepare(SoundfontChoice choice) async {
     if (_prepared == choice.key && _soundfont != null) return;
     try {
-      if (!_midi.isInitialized) await _midi.init(sampleRate: 44100, bufferSize: bufferSize, polyphony: polyphony);
+      if (!_midi.isInitialized) {
+        final t = tune?.call();
+        await _midi.init(
+          sampleRate: t?.sampleRate ?? 44100,
+          bufferSize: t?.bufferSize ?? bufferSize,
+          polyphony: t?.polyphony ?? polyphony,
+          periods: t?.periods ?? 4,
+          path: t?.path ?? 0,
+        );
+      }
       final old = _soundfont;
       if (old != null) {
         _soundfont = null;
