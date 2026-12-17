@@ -191,8 +191,8 @@ class TvDisplayServer {
   /// The busy passage of "Try it" is playing.
   bool trying = false;
 
-  /// How much later than before (1.0.153) the music comes out, so the words wait for it.
-  int get _lagMs => sound == null ? 0 : math.max(0, sound!.value.lagMs - TvSound.before.lagMs);
+  /// How late the music comes out (its buffer), so the words wait for it.
+  int get _lagMs => sound == null ? 0 : sound!.value.lagMs;
 
   void _retune() {
     if (_stopped) return;

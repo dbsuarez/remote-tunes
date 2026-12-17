@@ -6,7 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../providers/providers.dart';
 import '../tv/tv_copy.dart' show remoteTunesRoot;
-import '../tv/tv_log.dart' show logProblem;
+import '../tv/tv_log.dart' show TvLog, logProblem;
 import 'changelog.dart' show cleanReleaseNotes;
 import 'update_service.dart';
 
@@ -109,12 +109,19 @@ final updateProvider =
 
 class UpdateController extends StateNotifier<UpdateState> {
   UpdateController(this._ref) : super(const UpdateState()) {
-    _results = _ref.read(updateNativeProvider).installResults.listen(_installed);
+    final native = _ref.read(updateNativeProvider);
+    _results = native.installResults.listen(_installed);
+    _steps = native.installSteps.listen(_step);
   }
 
   final Ref _ref;
   bool _busy = false;
   StreamSubscription<InstallResult>? _results;
+  StreamSubscription<String>? _steps;
+
+  /// How long Android has to open its install screen once it has the update (a TV that never shows it says nothing).
+  static Duration screenWait = const Duration(seconds: 20);
+  Timer? _screenTimer;
 
   /// The update handed to Android last (to say where it is when Android did not install it).
   File? _handed;
@@ -122,23 +129,37 @@ class UpdateController extends StateNotifier<UpdateState> {
   @override
   void dispose() {
     _results?.cancel();
+    _steps?.cancel();
+    _screenTimer?.cancel();
     super.dispose();
   }
 
   /// What Android said about the install: cancelled, the button works again; failed, why, and where the file is to install it
   /// by hand (it is kept). Success is never heard: the app is replaced.
   void _installed(InstallResult r) {
+    _screenTimer?.cancel();
     if (!mounted || r.ok) return;
     if (r.cancelled) {
+      TvLog.instance.add('update: Android says the install was cancelled');
       state = state.copyWith(status: UpdateStatus.available, message: 'The install was cancelled.');
       return;
     }
     logProblem('installing the update', 'status ${r.status}: ${r.detail ?? '-'} (${_handed?.path ?? 'no file'})');
+    state = state.copyWith(status: UpdateStatus.failed, message: '${r.reason}.${_byHand()}');
+  }
+
+  /// Where the update is kept, to install it by hand (only when it is in RemoteTunes/updates, where a file manager finds it).
+  String _byHand() {
     final f = _handed;
-    final where = f != null && f.path.startsWith(remoteTunesRoot)
+    return f != null && f.path.startsWith(remoteTunesRoot)
         ? ' The update is kept in RemoteTunes/updates (${f.path.split(RegExp(r'[\\/]')).last}): open it with a file manager to install it by hand.'
         : '';
-    state = state.copyWith(status: UpdateStatus.failed, message: '${r.reason}.$where');
+  }
+
+  /// A step of the install, as Android goes through it: kept in the log (Send log on the TV, Diagnostics on a phone).
+  void _step(String text) {
+    TvLog.instance.add('update: $text');
+    if (text == installScreenOpened) _screenTimer?.cancel();
   }
 
   /// Deletes the downloaded updates that are installed now (they are not needed once the new version runs), and the ones the
@@ -228,8 +249,13 @@ class UpdateController extends StateNotifier<UpdateState> {
     switch (state.status) {
       case UpdateStatus.installing:
         // The install screen was closed without installing: the button works
-        // again, and the download is kept.
-        state = state.copyWith(status: UpdateStatus.available, clearMessage: true);
+        // again, and the download is kept. Said, and kept in the log (Android said nothing).
+        _screenTimer?.cancel();
+        TvLog.instance.add('update: back in the app without an answer from Android');
+        state = state.copyWith(
+          status: UpdateStatus.available,
+          message: 'The install screen closed without installing. Try again.${_byHand()}',
+        );
       case UpdateStatus.needsPermission:
         // Allowed just now: carry on without another tap.
         if (state.info != null && await _ref.read(updateNativeProvider).canInstall()) {
@@ -323,6 +349,7 @@ class UpdateController extends StateNotifier<UpdateState> {
             onProgress: (p) => state = state.copyWith(progress: p),
           );
       _handed = file;
+      TvLog.instance.add('update: ${info.version} downloaded to ${file.path} (${file.lengthSync()} bytes)');
       await native.install(file.path);
       // Android now shows its own install screen. Say so (the button is off),
       // and go back to "available" when the app returns to the front, so a
@@ -331,6 +358,15 @@ class UpdateController extends StateNotifier<UpdateState> {
         status: UpdateStatus.installing,
         message: 'Confirm the install on the screen Android just opened.',
       );
+      _screenTimer?.cancel();
+      _screenTimer = Timer(screenWait, () {
+        if (!mounted || state.status != UpdateStatus.installing) return;
+        logProblem('installing the update', 'Android did not open its install screen in ${screenWait.inSeconds} s');
+        state = state.copyWith(
+          status: UpdateStatus.available,
+          message: 'Android did not open its install screen. Try again.${_byHand()}',
+        );
+      });
     } on UpdateException catch (e) {
       state = state.copyWith(status: UpdateStatus.failed, message: e.message);
     } finally {

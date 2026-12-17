@@ -30,9 +30,10 @@ typedef TvSoundItem = ({String name, String label, String help, List<(Object, St
 
 @immutable
 class TvSound {
-  const TvSound({this.buffer = 1024, this.ahead = 4, this.notes = 64, this.rate = 44100, this.path = TvSoundPath.fast});
+  const TvSound({this.buffer = 0, this.ahead = 4, this.notes = 64, this.rate = 44100, this.path = TvSoundPath.fast});
 
-  /// How much sound is made at a time (samples).
+  /// How much sound is made at a time (samples); 0: Auto, Android picks (as it was up to 1.0.156: FluidSynth's own way to
+  /// AAudio takes no size).
   final int buffer;
 
   /// How many of those are kept ready ahead.
@@ -45,35 +46,51 @@ class TvSound {
   final int rate;
   final TvSoundPath path;
 
-  /// As it was up to 1.0.153.
+  /// As it was up to 1.0.156 (the sizes chosen in 1.0.154 to 1.0.156 never reached AAudio).
   static const before = TvSound();
 
   /// What to try first on a TV box that crackles.
-  static const suggested = TvSound(buffer: 2048, ahead: 8, notes: 48, rate: 48000, path: TvSoundPath.steady);
+  static const suggested = TvSound(buffer: 1024, ahead: 4, notes: 48, rate: 48000, path: TvSoundPath.steady);
 
-  static const buffers = [256, 512, 1024, 2048, 4096];
+  static const buffers = [0, 256, 512, 1024, 2048, 4096];
   static const aheads = [2, 4, 8];
   static const noteCounts = [32, 48, 64, 96];
   static const rates = [22050, 32000, 44100, 48000];
 
-  SynthTune get synth => (sampleRate: rate, bufferSize: buffer, polyphony: notes, periods: ahead, path: path.index);
+  /// Auto: FluidSynth's own drivers (paths 0 to 3; OpenSL ES makes 1024 at a time, as before). A size: the three AAudio paths
+  /// on our own stream (4 to 6), whose buffer really is [buffer] x [ahead]; Old keeps 2 of [buffer].
+  SynthTune get synth => (
+        sampleRate: rate,
+        bufferSize: buffer == 0 ? 1024 : buffer,
+        polyphony: notes,
+        periods: ahead,
+        path: buffer == 0 || path == TvSoundPath.old ? path.index : 4 + path.index,
+      );
 
-  /// How late the music is behind the synthesizer's clock, about (ms): the words wait as long.
-  int get lagMs => (buffer * ahead * 1000 / rate).round();
+  /// How late the music is behind the synthesizer's clock, about (ms): the words wait as long. Auto: Android's own small
+  /// room, not counted (as before).
+  int get lagMs {
+    if (path == TvSoundPath.old) return ((buffer == 0 ? 1024 : buffer) * 2 * 1000 / rate).round();
+    if (buffer == 0) return 0;
+    return (buffer * ahead * 1000 / rate).round();
+  }
+
+  /// Whether [name] does anything with these values (Buffers ahead: not with Auto, nor with Old, which always keeps 2).
+  bool uses(String name) => name != 'ahead' || (buffer != 0 && path != TvSoundPath.old);
 
   static const items = <TvSoundItem>[
     (
       name: 'buffer',
       label: 'Sound buffer',
-      help: 'How much music is made at a time. Bigger: steadier, fewer crackles, but the music starts a little later. '
-          'Suggested: 2048 (it was 1024). Still crackling: 4096.',
-      choices: [(256, '256'), (512, '512'), (1024, '1024'), (2048, '2048'), (4096, '4096')],
+      help: 'How much music is made at a time. Auto: Android picks, as it was (Old makes 1024). Bigger: steadier, fewer '
+          'crackles, the music a little later (the words wait for it). Suggested: 1024; still crackling: 2048 or 4096.',
+      choices: [(0, 'Auto'), (256, '256'), (512, '512'), (1024, '1024'), (2048, '2048'), (4096, '4096')],
     ),
     (
       name: 'ahead',
       label: 'Buffers ahead',
       help: 'How many of those are kept ready, so a busy moment on the TV does not run the music dry. More: steadier, a '
-          'little later. Suggested: 8 (it was 4).',
+          'little later. Not used with Auto, nor with Old (it always keeps 2). Suggested: 4; still crackling: 8.',
       choices: [(2, '2'), (4, '4'), (8, '8')],
     ),
     (
@@ -93,8 +110,8 @@ class TvSound {
     (
       name: 'path',
       label: 'Sound path',
-      help: 'How the music goes to Android. Fast: quick but tight (how it was). Steady: Android picks a safer size. Saving: '
-          'the most room. Old: Android\'s older sound, for boxes where the others crackle. Suggested: Steady.',
+      help: 'How the music goes to Android. Fast: quick but tight (how it was). Steady: without the hurry. Saving: power '
+          'saving, the most room. Old: Android\'s older sound, for boxes where the others crackle. Suggested: Steady.',
       choices: [('fast', 'Fast'), ('steady', 'Steady'), ('saving', 'Saving'), ('old', 'Old')],
     ),
   ];
@@ -145,6 +162,11 @@ class TvSound {
   String toString() => 'TvSound(${jsonEncode(toJson())})';
 }
 
+/// What the TV and the host's page say about the delay (the same words on both).
+String tvSoundLagText(TvSound s) => s.lagMs == 0
+    ? 'Auto: Android picks how much is kept ready; the words do not wait.'
+    : 'The music now comes about ${s.lagMs} ms after it is made; the words wait for it.';
+
 /// The TV's sound now. The TV's player listens: a change starts the synthesizer again with it.
 final tvSound = ValueNotifier<TvSound>(TvSound.before);
 
@@ -178,6 +200,7 @@ class TvSoundControl {
         'suggested': TvSound.suggested.toJson(),
         'before': TvSound.before.toJson(),
         'lagMs': tvSound.value.lagMs,
+        'unused': [for (final i in TvSound.items) if (!tvSound.value.uses(i.name)) i.name],
         'trying': trying(),
         'items': [
           for (final i in TvSound.items)

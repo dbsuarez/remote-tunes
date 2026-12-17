@@ -27,6 +27,9 @@ import java.io.File
  * The APK goes in through a PackageInstaller session (not the "open this file" screen), so Android says how it went: the
  * outcome goes back to the app as "installResult" (a failure with its reason; a success ends the app, as it is replaced).
  */
+/** What [UpdateSupport] says when Android's install screen was opened (update_controller.dart waits for it). */
+const val CONFIRM_OPENED = "install screen opened"
+
 class UpdateSupport(
     private val activity: Activity,
     messenger: BinaryMessenger,
@@ -48,9 +51,11 @@ class UpdateSupport(
                 } else {
                     intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 }
+                if (confirm == null) step("Android asked to confirm but gave no install screen")
                 if (confirm != null) {
                     try {
                         activity.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        step(CONFIRM_OPENED)
                         return
                     } catch (e: Exception) {
                         tell(PackageInstaller.STATUS_FAILURE, "The install screen did not open (${e.message})")
@@ -59,6 +64,15 @@ class UpdateSupport(
                 }
             }
             tell(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE))
+        }
+    }
+
+    /** One step of an install, for the log (a TV that does not install says nothing otherwise). */
+    private fun step(text: String) {
+        main.post {
+            try {
+                channel.invokeMethod("installStep", text)
+            } catch (_: Exception) {}
         }
     }
 
@@ -103,6 +117,7 @@ class UpdateSupport(
                     val sender = PendingIntent.getBroadcast(activity, id, Intent(statusAction).setPackage(activity.packageName), flags)
                     session.commit(sender.intentSender)
                 }
+                step("handed to Android (install session $id, ${file.length()} bytes)")
                 main.post { done(null) }
             } catch (e: Exception) {
                 if (id >= 0) {
@@ -199,6 +214,7 @@ class UpdateSupport(
                             return@installBySession
                         }
                         // The session could not be made: Android's "open this file" screen instead (it says nothing back).
+                        step("no install session (${problem.message}): Android's open-this-file screen instead")
                         try {
                             val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", file)
                             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -206,6 +222,7 @@ class UpdateSupport(
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
                             activity.startActivity(intent)
+                            step(CONFIRM_OPENED)
                             result.success(null)
                         } catch (e: Exception) {
                             result.error("failed", "${problem.message}; ${e.message}", null)

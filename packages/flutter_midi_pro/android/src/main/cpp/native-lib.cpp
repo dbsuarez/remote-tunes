@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <fluidsynth.h>
 #include <android/log.h>
+#include <dlfcn.h>
+#include <cstring>
 #include <sys/resource.h>
 #include <unistd.h>
 #include <atomic>
@@ -49,19 +51,106 @@ double gSampleRate = 44100.0;
 int gPeriodSize = 64;
 int gPolyphony = 64;
 // RemoteTunes: how many buffers are kept ahead, and the way to Android's sound (0 oboe low latency, 1 oboe plain, 2 oboe power
-// saving, 3 OpenSL ES). A TV box crackles at low latency.
+// saving, 3 OpenSL ES; 4 to 6 our own AAudio stream, low latency / plain / power saving, whose buffer is really period size x
+// periods: FluidSynth's oboe driver reads neither, and its OpenSL ES driver keeps 2 periods whatever is asked). A TV box
+// crackles at low latency.
 int gPeriods = 4;
 int gPath = 0;
+int gDeviceId = 0;
 
-// Must be called with gLock held.
+// --- Our own AAudio output (paths 4 to 6) ---------------------------------------------------------------------------------
+// AAudio is Android 8+; this library loads on Android 7, so AAudio is looked up at run time instead of linked.
+namespace aa {
+struct Builder;
+struct Stream;
+typedef int32_t (*DataCb)(Stream*, void*, void*, int32_t);
+typedef void (*ErrCb)(Stream*, void*, int32_t);
+constexpr int32_t kFormatFloat = 2;          // AAUDIO_FORMAT_PCM_FLOAT
+constexpr int32_t kSharingShared = 1;        // AAUDIO_SHARING_MODE_SHARED
+constexpr int32_t kPerfNone = 10;            // AAUDIO_PERFORMANCE_MODE_NONE
+constexpr int32_t kPerfPowerSaving = 11;     // AAUDIO_PERFORMANCE_MODE_POWER_SAVING
+constexpr int32_t kPerfLowLatency = 12;      // AAUDIO_PERFORMANCE_MODE_LOW_LATENCY
+constexpr int32_t kUsageMedia = 1;           // AAUDIO_USAGE_MEDIA
+constexpr int32_t kContentMusic = 2;         // AAUDIO_CONTENT_TYPE_MUSIC
+struct Api {
+    bool tried = false;
+    bool ok = false;
+    int32_t (*createStreamBuilder)(Builder**) = nullptr;
+    void (*setFormat)(Builder*, int32_t) = nullptr;
+    void (*setChannelCount)(Builder*, int32_t) = nullptr;
+    void (*setSampleRate)(Builder*, int32_t) = nullptr;
+    void (*setPerformanceMode)(Builder*, int32_t) = nullptr;
+    void (*setSharingMode)(Builder*, int32_t) = nullptr;
+    void (*setDeviceId)(Builder*, int32_t) = nullptr;
+    void (*setUsage)(Builder*, int32_t) = nullptr;        // Android 9+: may be missing
+    void (*setContentType)(Builder*, int32_t) = nullptr;  // Android 9+: may be missing
+    void (*setDataCallback)(Builder*, DataCb, void*) = nullptr;
+    void (*setErrorCallback)(Builder*, ErrCb, void*) = nullptr;
+    void (*setFramesPerDataCallback)(Builder*, int32_t) = nullptr;
+    void (*setBufferCapacityInFrames)(Builder*, int32_t) = nullptr;
+    int32_t (*openStream)(Builder*, Stream**) = nullptr;
+    int32_t (*deleteBuilder)(Builder*) = nullptr;
+    int32_t (*requestStart)(Stream*) = nullptr;
+    int32_t (*requestStop)(Stream*) = nullptr;
+    int32_t (*close)(Stream*) = nullptr;
+    int32_t (*setBufferSizeInFrames)(Stream*, int32_t) = nullptr;
+    int32_t (*getBufferSizeInFrames)(Stream*) = nullptr;
+    int32_t (*getSampleRate)(Stream*) = nullptr;
+    int32_t (*getFramesPerBurst)(Stream*) = nullptr;
+};
+Api api;
+
+template <typename T>
+bool find(void* lib, const char* name, T& out, bool needed = true) {
+    out = reinterpret_cast<T>(dlsym(lib, name));
+    return out != nullptr || !needed;
+}
+
+bool load() {
+    if (api.tried) return api.ok;
+    api.tried = true;
+    void* lib = dlopen("libaaudio.so", RTLD_NOW);
+    if (lib == nullptr) return false;
+    api.ok = find(lib, "AAudio_createStreamBuilder", api.createStreamBuilder) &&
+             find(lib, "AAudioStreamBuilder_setFormat", api.setFormat) &&
+             find(lib, "AAudioStreamBuilder_setChannelCount", api.setChannelCount) &&
+             find(lib, "AAudioStreamBuilder_setSampleRate", api.setSampleRate) &&
+             find(lib, "AAudioStreamBuilder_setPerformanceMode", api.setPerformanceMode) &&
+             find(lib, "AAudioStreamBuilder_setSharingMode", api.setSharingMode) &&
+             find(lib, "AAudioStreamBuilder_setDeviceId", api.setDeviceId) &&
+             find(lib, "AAudioStreamBuilder_setUsage", api.setUsage, false) &&
+             find(lib, "AAudioStreamBuilder_setContentType", api.setContentType, false) &&
+             find(lib, "AAudioStreamBuilder_setDataCallback", api.setDataCallback) &&
+             find(lib, "AAudioStreamBuilder_setErrorCallback", api.setErrorCallback) &&
+             find(lib, "AAudioStreamBuilder_setFramesPerDataCallback", api.setFramesPerDataCallback) &&
+             find(lib, "AAudioStreamBuilder_setBufferCapacityInFrames", api.setBufferCapacityInFrames) &&
+             find(lib, "AAudioStreamBuilder_openStream", api.openStream) &&
+             find(lib, "AAudioStreamBuilder_delete", api.deleteBuilder) &&
+             find(lib, "AAudioStream_requestStart", api.requestStart) &&
+             find(lib, "AAudioStream_requestStop", api.requestStop) &&
+             find(lib, "AAudioStream_close", api.close) &&
+             find(lib, "AAudioStream_setBufferSizeInFrames", api.setBufferSizeInFrames) &&
+             find(lib, "AAudioStream_getBufferSizeInFrames", api.getBufferSizeInFrames) &&
+             find(lib, "AAudioStream_getSampleRate", api.getSampleRate) &&
+             find(lib, "AAudioStream_getFramesPerBurst", api.getFramesPerBurst);
+    return api.ok;
+}
+}  // namespace aa
+
+aa::Stream* gOwn = nullptr;
+// Which stream is the current one (a stream that reports an error after it was replaced is left alone).
+int gOwnGeneration = 0;
+
 // Must be called with gLock held. Fades the output to silence and lets the
 // driver play a few buffers of zeros before the stream closes. Closing the
 // stream while the synth is still sounding (notes, release tails, sustained
 // voices) truncates the waveform at a non-zero sample and pops on the
 // speaker — the same mechanism as the old per-load pop, but on dispose and
 // on re-init after a hot restart.
+bool outputReady() { return gDriver != nullptr || gOwn != nullptr; }
+
 void quiesceEngine() {
-    if (gSynth == nullptr || gDriver == nullptr) return;
+    if (gSynth == nullptr || !outputReady()) return;
     const float gain = fluid_synth_get_gain(gSynth);
     const int steps = 10;
     for (int i = steps - 1; i >= 0; i--) {
@@ -100,13 +189,120 @@ void resetEngineState() {
     fluid_synth_set_gain(gSynth, 1.0f);
 }
 
-void destroyEngine() {
-    destroyPlayer();
-    quiesceEngine();
+// Our own stream's sound, on AAudio's thread (no lock: FluidSynth guards its synth itself): the synth renders straight into it (the MIDI player's clock is
+// driven by these calls, as with FluidSynth's own drivers). The stream is always closed before the synth goes.
+int32_t ownRender(aa::Stream*, void*, void* audio, int32_t frames) {
+    float* out = static_cast<float*>(audio);
+    fluid_synth_t* synth = gSynth;
+    if (synth == nullptr) {
+        memset(out, 0, sizeof(float) * 2 * frames);
+    } else {
+        fluid_synth_write_float(synth, frames, out, 0, 2, out, 1, 2);
+    }
+    return 0;  // AAUDIO_CALLBACK_RESULT_CONTINUE
+}
+
+// Must be called with gLock held.
+void closeOwn() {
+    if (gOwn == nullptr) return;
+    gOwnGeneration++;
+    aa::api.requestStop(gOwn);
+    aa::api.close(gOwn);
+    gOwn = nullptr;
+}
+
+bool openOutput();
+
+// AAudio says the stream is gone (an HDMI or Bluetooth change): it may not be reopened from its own thread.
+void ownError(aa::Stream*, void* user, int32_t error) {
+    const int generation = static_cast<int>(reinterpret_cast<intptr_t>(user));
+    std::thread([generation, error]() {
+        std::lock_guard<std::mutex> lock(gLock);
+        if (gOwn == nullptr || generation != gOwnGeneration || gSynth == nullptr) return;
+        __android_log_print(ANDROID_LOG_WARN, "flutter_midi_pro", "AAudio stream lost (%d): opening it again", error);
+        closeOwn();
+        openOutput();
+    }).detach();
+}
+
+// Must be called with gLock held. Our own AAudio stream for paths 4 to 6; false when this device has none to give.
+bool openOwn() {
+    if (!aa::load()) return false;
+    aa::Builder* builder = nullptr;
+    if (aa::api.createStreamBuilder(&builder) != 0 || builder == nullptr) return false;
+    const int32_t perf = gPath == 4 ? aa::kPerfLowLatency : gPath == 5 ? aa::kPerfNone : aa::kPerfPowerSaving;
+    const int32_t want = gPeriodSize * gPeriods;
+    aa::api.setFormat(builder, aa::kFormatFloat);
+    aa::api.setChannelCount(builder, 2);
+    aa::api.setSampleRate(builder, static_cast<int32_t>(gSampleRate));
+    aa::api.setPerformanceMode(builder, perf);
+    aa::api.setSharingMode(builder, aa::kSharingShared);
+    if (gDeviceId > 0) aa::api.setDeviceId(builder, gDeviceId);
+    if (aa::api.setUsage != nullptr) aa::api.setUsage(builder, aa::kUsageMedia);
+    if (aa::api.setContentType != nullptr) aa::api.setContentType(builder, aa::kContentMusic);
+    aa::api.setFramesPerDataCallback(builder, gPeriodSize);
+    aa::api.setBufferCapacityInFrames(builder, want);
+    const int generation = gOwnGeneration + 1;
+    aa::api.setDataCallback(builder, ownRender, nullptr);
+    aa::api.setErrorCallback(builder, ownError, reinterpret_cast<void*>(static_cast<intptr_t>(generation)));
+    aa::Stream* stream = nullptr;
+    const int32_t opened = aa::api.openStream(builder, &stream);
+    aa::api.deleteBuilder(builder);
+    if (opened != 0 || stream == nullptr) {
+        __android_log_print(ANDROID_LOG_WARN, "flutter_midi_pro", "AAudio stream not opened (%d)", opened);
+        return false;
+    }
+    const int32_t got = aa::api.setBufferSizeInFrames(stream, want);
+    if (aa::api.requestStart(stream) != 0) {
+        aa::api.close(stream);
+        return false;
+    }
+    gOwnGeneration = generation;
+    gOwn = stream;
+    __android_log_print(ANDROID_LOG_INFO, "flutter_midi_pro",
+                        "Own AAudio stream: mode %d, %d Hz, %d frames a callback, buffer %d of %d asked (burst %d)", perf,
+                        aa::api.getSampleRate(stream), gPeriodSize, got < 0 ? aa::api.getBufferSizeInFrames(stream) : got, want,
+                        aa::api.getFramesPerBurst(stream));
+    return true;
+}
+
+// Must be called with gLock held, the synth made. Our own stream for paths 4 to 6, else FluidSynth's oboe driver with the
+// same hurry, else its OpenSL ES driver.
+bool openOutput() {
+    if (gPath >= 4 && openOwn()) return true;
+    const int oboePath = gPath >= 4 ? gPath - 4 : gPath;
+    // Prefer oboe (AAudio): OpenSLES tends to click when the stream starts.
+    // The synth is silent at this point, so the one-time stream open is clean.
+    fluid_settings_setstr(gSettings, "audio.driver", oboePath == 3 ? "opensles" : "oboe");
+    fluid_settings_setstr(gSettings, "audio.oboe.performance-mode", oboePath == 1 ? "None" : oboePath == 2 ? "PowerSaving" : "LowLatency");
+    fluid_settings_setint(gSettings, "audio.oboe.id", gDeviceId);
+    // Stream disconnect recovery: when the OS reclaims the audio stream
+    // (backgrounding, headphone/route change, emulator reclaiming the device)
+    // the oboe driver reopens and restarts the stream instead of going silent.
+    // "Reconnect" is FluidSynth's default, but set it explicitly so playback
+    // keeps self-healing regardless of the bundled FluidSynth version.
+    fluid_settings_setstr(gSettings, "audio.oboe.error-recovery-mode", "Reconnect");
+    gDriver = new_fluid_audio_driver(gSettings, gSynth);
+    if (gDriver == nullptr) {
+        fluid_settings_setstr(gSettings, "audio.driver", "opensles");
+        gDriver = new_fluid_audio_driver(gSettings, gSynth);
+    }
+    return gDriver != nullptr;
+}
+
+// Must be called with gLock held.
+void closeOutput() {
+    closeOwn();
     if (gDriver != nullptr) {
         delete_fluid_audio_driver(gDriver);
         gDriver = nullptr;
     }
+}
+
+void destroyEngine() {
+    destroyPlayer();
+    quiesceEngine();
+    closeOutput();
     if (gSynth != nullptr) {
         delete_fluid_synth(gSynth);
         gSynth = nullptr;
@@ -140,22 +336,7 @@ bool createEngine() {
         destroyEngine();
         return false;
     }
-    // Prefer oboe (AAudio): OpenSLES tends to click when the stream starts.
-    // The synth is silent at this point, so the one-time stream open is clean.
-    fluid_settings_setstr(gSettings, "audio.driver", gPath == 3 ? "opensles" : "oboe");
-    fluid_settings_setstr(gSettings, "audio.oboe.performance-mode", gPath == 1 ? "None" : gPath == 2 ? "PowerSaving" : "LowLatency");
-    // Stream disconnect recovery: when the OS reclaims the audio stream
-    // (backgrounding, headphone/route change, emulator reclaiming the device)
-    // the oboe driver reopens and restarts the stream instead of going silent.
-    // "Reconnect" is FluidSynth's default, but set it explicitly so playback
-    // keeps self-healing regardless of the bundled FluidSynth version.
-    fluid_settings_setstr(gSettings, "audio.oboe.error-recovery-mode", "Reconnect");
-    gDriver = new_fluid_audio_driver(gSettings, gSynth);
-    if (gDriver == nullptr) {
-        fluid_settings_setstr(gSettings, "audio.driver", "opensles");
-        gDriver = new_fluid_audio_driver(gSettings, gSynth);
-    }
-    if (gDriver == nullptr) {
+    if (!openOutput()) {
         destroyEngine();
         return false;
     }
@@ -387,10 +568,10 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_init(JNIEnv* e
     int newPeriodSize = bufferSize < 64 ? 64 : (bufferSize > 8192 ? 8192 : bufferSize);
     int newPolyphony = polyphony < 1 ? 1 : (polyphony > 65535 ? 65535 : polyphony);
     int newPeriods = periods < 2 ? 2 : (periods > 16 ? 16 : periods);
-    int newPath = path < 0 || path > 3 ? 0 : path;
+    int newPath = path < 0 || path > 6 ? 0 : path;
     bool sameConfig = newSampleRate == gSampleRate && newPeriodSize == gPeriodSize &&
                       newPolyphony == gPolyphony && newPeriods == gPeriods && newPath == gPath;
-    if (gDriver != nullptr && sameConfig) {
+    if (outputReady() && sameConfig) {
         // A warm engine left by a previous dispose() or a hot restart: reuse
         // it instead of closing and reopening the audio stream.
         resetEngineState();
@@ -408,7 +589,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_init(JNIEnv* e
 extern "C" JNIEXPORT int JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadSoundfont(JNIEnv* env, jclass clazz, jstring path, jint bank, jint program) {
     std::lock_guard<std::mutex> lock(gLock);
-    if (gDriver == nullptr) {
+    if (!outputReady()) {
         return -2;  // not initialized
     }
     int channelOffset = allocateChannelOffset();
@@ -578,25 +759,16 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_setOutputDevic
     // devices means recreating the driver (brief output gap; the synth and
     // loaded soundfonts are untouched). deviceId 0 = automatic routing
     // (oboe::kUnspecified) — used to restore the default route.
-    if (gDriver != nullptr) {
-        delete_fluid_audio_driver(gDriver);
-        gDriver = nullptr;
+    closeOutput();
+    // The same way to Android's sound as before (RemoteTunes: it was always oboe here, losing the Old path).
+    gDeviceId = deviceId;
+    if (!openOutput()) {
+        // Do not stay silent: fall back to automatic routing (openOutput
+        // already ends with the OpenSLES driver, which has no device selection).
+        gDeviceId = 0;
+        openOutput();
     }
-    fluid_settings_setint(gSettings, "audio.oboe.id", deviceId);
-    fluid_settings_setstr(gSettings, "audio.driver", "oboe");
-    gDriver = new_fluid_audio_driver(gSettings, gSynth);
-    if (gDriver == nullptr) {
-        // Do not stay silent: fall back to automatic routing, then to the
-        // OpenSLES driver (which has no device selection), mirroring
-        // createEngine's fallback chain.
-        fluid_settings_setint(gSettings, "audio.oboe.id", 0);
-        gDriver = new_fluid_audio_driver(gSettings, gSynth);
-    }
-    if (gDriver == nullptr) {
-        fluid_settings_setstr(gSettings, "audio.driver", "opensles");
-        gDriver = new_fluid_audio_driver(gSettings, gSynth);
-    }
-    return gDriver != nullptr ? 0 : -1;
+    return outputReady() ? 0 : -1;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -690,7 +862,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_setChorus(JNIE
 // Must be called with gLock held. Creates a fresh player bound to the given
 // soundfont's channel block. Returns false when the engine is missing.
 static bool preparePlayer(int sfId) {
-    if (gDriver == nullptr) return false;
+    if (!outputReady()) return false;
     auto it = gSoundfonts.find(sfId);
     if (it == gSoundfonts.end()) return false;
     destroyPlayer();
@@ -704,7 +876,7 @@ static bool preparePlayer(int sfId) {
 extern "C" JNIEXPORT int JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadMidiFile(JNIEnv* env, jclass clazz, jstring path, jint sfId) {
     std::lock_guard<std::mutex> lock(gLock);
-    if (gDriver == nullptr) return -2;
+    if (!outputReady()) return -2;
     if (!preparePlayer(sfId)) return -1;
     const char *nativePath = env->GetStringUTFChars(path, nullptr);
     int status = fluid_player_add(gPlayer, nativePath);
@@ -719,7 +891,7 @@ Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadMidiFile(J
 extern "C" JNIEXPORT int JNICALL
 Java_com_melihhakanpektas_flutter_1midi_1pro_FlutterMidiProPlugin_loadMidiData(JNIEnv* env, jclass clazz, jbyteArray data, jint sfId) {
     std::lock_guard<std::mutex> lock(gLock);
-    if (gDriver == nullptr) return -2;
+    if (!outputReady()) return -2;
     if (!preparePlayer(sfId)) return -1;
     jsize length = env->GetArrayLength(data);
     jbyte* bytes = env->GetByteArrayElements(data, nullptr);

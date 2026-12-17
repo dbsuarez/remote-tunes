@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
+import 'package:remote_tunes/features/tv/tv_log.dart';
 import 'package:remote_tunes/features/update/update_controller.dart';
 import 'package:remote_tunes/providers/providers.dart';
 import 'package:remote_tunes/features/update/update_service.dart';
@@ -63,6 +64,9 @@ class FakeNative implements UpdateNative {
   final results = StreamController<InstallResult>.broadcast();
   @override
   Stream<InstallResult> get installResults => results.stream;
+  final steps = StreamController<String>.broadcast();
+  @override
+  Stream<String> get installSteps => steps.stream;
 }
 
 void main() {
@@ -353,9 +357,36 @@ void main() {
       expect(native.calls, ['install RemoteTunes-0.3.0-arm64-v8a.apk']);
       expect(c.read(updateProvider).status, UpdateStatus.installing,
           reason: 'the install screen is open: the button is off');
-      // Back from the install screen without installing: it can be tried again.
+      // Back from the install screen without installing: it can be tried again, and it says so.
       await c.read(updateProvider.notifier).onResumed();
       expect(c.read(updateProvider).status, UpdateStatus.available);
+      expect(c.read(updateProvider).message, startsWith('The install screen closed without installing. Try again.'));
+    });
+
+    test('each step of the install goes in the log; a TV that never opens its install screen is told so', () async {
+      final wait = UpdateController.screenWait;
+      UpdateController.screenWait = const Duration(milliseconds: 50);
+      addTearDown(() => UpdateController.screenWait = wait);
+      final native = FakeNative();
+      final c = make(native, release());
+      addTearDown(c.dispose);
+      await c.read(updateProvider.notifier).check();
+      await c.read(updateProvider.notifier).install();
+      native.steps.add('handed to Android (install session 7, 5 bytes)');
+      await Future<void>.delayed(Duration.zero);
+      final log = TvLog.instance.lines.join('\n');
+      expect(log, contains('update: 0.3.0 downloaded to'));
+      expect(log, contains('update: handed to Android (install session 7, 5 bytes)'));
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(c.read(updateProvider).status, UpdateStatus.available);
+      expect(c.read(updateProvider).message, startsWith('Android did not open its install screen. Try again.'));
+      expect(TvLog.instance.lines.join('\n'), contains('did not open its install screen in 0 s'));
+
+      // Opened in time: no such message.
+      await c.read(updateProvider.notifier).install();
+      native.steps.add(installScreenOpened);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(c.read(updateProvider).status, UpdateStatus.installing);
     });
 
     test('Update looks on GitHub again first: a version that came out since the check is the one installed', () async {

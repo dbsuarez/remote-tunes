@@ -57,6 +57,8 @@ class _Native implements UpdateNative {
   Future<void> install(String path) async => calls.add('install ${path.split(RegExp(r'[\\/]')).last}');
   @override
   Stream<InstallResult> get installResults => const Stream.empty();
+  @override
+  Stream<String> get installSteps => const Stream.empty();
 }
 
 String _rel(String v, String body) => jsonEncode({

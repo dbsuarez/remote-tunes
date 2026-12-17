@@ -176,7 +176,8 @@ class MidiPro {
   /// first to re-initialize.
   ///
   /// RemoteTunes: [periods] is how many buffers are kept ahead (2-16) and [path] the way to Android's sound: 0 low latency, 1
-  /// plain, 2 power saving (all three AAudio through oboe), 3 OpenSL ES. Android only.
+  /// plain, 2 power saving (all three AAudio through oboe, which picks its own buffer), 3 OpenSL ES (2 buffers); 4, 5, 6 the
+  /// same three on our own AAudio stream, whose buffer really is [bufferSize] x [periods]. Android only.
   Future<void> init({
     int sampleRate = 44100,
     int bufferSize = 64,

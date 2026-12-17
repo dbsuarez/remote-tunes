@@ -22,13 +22,30 @@ void main() {
   });
 
   group('the settings', () {
-    test('as before is how 1.0.153 played; the suggested values are the safer ones', () {
-      expect(TvSound.before.toJson(), {'buffer': 1024, 'ahead': 4, 'notes': 64, 'rate': 44100, 'path': 'fast'});
-      expect(TvSound.suggested.toJson(), {'buffer': 2048, 'ahead': 8, 'notes': 48, 'rate': 48000, 'path': 'steady'});
+    test('as before is how 1.0.156 played (Auto); the suggested values are the safer ones', () {
+      expect(TvSound.before.toJson(), {'buffer': 0, 'ahead': 4, 'notes': 64, 'rate': 44100, 'path': 'fast'});
+      expect(TvSound.suggested.toJson(), {'buffer': 1024, 'ahead': 4, 'notes': 48, 'rate': 48000, 'path': 'steady'});
+      // Auto: FluidSynth's own oboe driver, as before (OpenSL ES would make 1024 at a time).
       expect(TvSound.before.synth, (sampleRate: 44100, bufferSize: 1024, polyphony: 64, periods: 4, path: 0));
-      expect(TvSound.suggested.synth.path, 1);
-      expect(TvSound.before.lagMs, 93);
-      expect(TvSound.suggested.lagMs, 341);
+      expect(TvSound.before.lagMs, 0);
+      // A size: our own AAudio stream, its buffer 1024 x 4 = 85 ms at 48000.
+      expect(TvSound.suggested.synth, (sampleRate: 48000, bufferSize: 1024, polyphony: 48, periods: 4, path: 5));
+      expect(TvSound.suggested.lagMs, 85);
+    });
+
+    test('each path and size go the right way, and the delay is the one that is really there', () {
+      TvSound with_(String path, int buffer, [int ahead = 4]) =>
+          TvSound.before.withValue('path', path)!.withValue('buffer', buffer)!.withValue('ahead', ahead)!;
+      expect([for (final p in ['fast', 'steady', 'saving', 'old']) with_(p, 0).synth.path], [0, 1, 2, 3]);
+      expect([for (final p in ['fast', 'steady', 'saving', 'old']) with_(p, 2048).synth.path], [4, 5, 6, 3]);
+      expect(with_('saving', 2048, 8).lagMs, 372); // 2048 x 8 at 44100
+      // Old always keeps 2 of them, whatever Buffers ahead says; Auto with Old makes 1024.
+      expect(with_('old', 2048, 8).lagMs, 93);
+      expect(with_('old', 0).lagMs, 46);
+      expect(with_('old', 2048).uses('ahead'), isFalse);
+      expect(with_('fast', 0).uses('ahead'), isFalse);
+      expect(with_('fast', 512).uses('ahead'), isTrue);
+      expect(with_('fast', 0).uses('buffer'), isTrue);
     });
 
     test('only a choice can be set; a broken save stays as before', () {
@@ -151,7 +168,7 @@ void main() {
       engine.tick = 4 * 480;
       final at = (file.secondsAt(engine.tick) * 1000).round();
       await until(() => server.display.tick == engine.tick);
-      expect(server.display.position.value, at - (TvSound.suggested.lagMs - TvSound.before.lagMs));
+      expect(server.display.position.value, at - TvSound.suggested.lagMs);
     });
   });
 
@@ -168,23 +185,27 @@ void main() {
     })));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('‹  1024  ›'), findsOneWidget);
-    expect(find.textContaining('Suggested: 2048'), findsOneWidget);
+    expect(find.text('‹  Auto  ›'), findsOneWidget);
+    expect(find.textContaining('Suggested: 1024'), findsOneWidget);
+    // With Auto, Buffers ahead does nothing, and says so; the words do not wait.
+    expect(find.text('  not used'), findsOneWidget);
+    expect(find.text('Auto: Android picks how much is kept ready; the words do not wait.'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(tvSound.value.buffer, 2048);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    expect(tvSound.value.buffer, 512);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(tvSound.value.buffer, 512);
+    expect(tvSound.value.buffer, 256);
+    expect(find.text('  not used'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Suggested: 8'), findsOneWidget);
+    expect(find.textContaining('Suggested: 4; still crackling: 8'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tvs-suggested')));
     await tester.pumpAndSettle();
     expect(tvSound.value, TvSound.suggested);
     expect(find.text('‹  Steady  ›'), findsOneWidget);
-    expect(find.text('The music now comes about 341 ms after it is made; the words wait for it.'), findsOneWidget);
+    expect(find.text('The music now comes about 85 ms after it is made; the words wait for it.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('tvs-try')));
     await tester.pumpAndSettle();
     expect(tried, 1);

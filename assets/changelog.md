@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.157 — The TV's sound sizes really work
+
+- **TV sound settings:** *Sound buffer* and *Buffers ahead* now really change how much music the TV keeps ready. Before, Android's sound way that the app used never read them, so only the sound path, the quality and the notes at once did anything. A size now plays through the app's own way to Android's sound, with exactly that room.
+- *Sound buffer* has **Auto** (Android picks, how it always was); a setting that does nothing with the others says *not used*. The suggested values are now 1024 × 4 on Steady at 48000.
+- **The words** wait exactly as long as the music is really late: with the suggested values of 1.0.154 they came about a quarter of a second late.
+- **Updating the TV:** if Android's install screen does not open, or closes without installing, the TV says so (and where the file is to install it by hand), and each step of the install is kept in the log you save from the party menu.
+
 ## 1.0.156 — The sample shows how the lines come in
 
 - **Karaoke settings > Lyrics:** the moving sample of the words now shows the choice made under *How the lines come in* (Slide in, Drop, Grow…) as soon as it is picked, and *How long a line stays* and *How dark behind the words* too. It always showed Rise and fade before; the songs themselves were right.

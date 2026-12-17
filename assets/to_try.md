@@ -7,13 +7,13 @@ next version.
 
 ## tv — On the TV
 
-### tv-sound · 1.0.154
+### tv-sound · 1.0.157
 Do: On the Mi Box, start the TV's own party. Party menu > Sound settings (crackle?) > Suggested values, then Try it. Then a real song.
-See: No crackle. If it still crackles: Sound buffer 4096, then Sound quality 32000, then Sound path Old or Saving, with Try it after each. Write which values worked in the note.
+See: No crackle, and the words still in time with the music. If it still crackles: Sound buffer 2048, then Buffers ahead 8, then Sound quality 32000, then Sound path Saving or Old, with Try it after each. Write which values worked in the note.
 
-### tv-self-update · 1.0.150
+### tv-self-update · 1.0.157
 Do: On the TV, update the app with its own update button (when a new version is out).
-See: What's new shows first, Download and install starts on the remote, and the app installs. If not, the reason is on screen: write it in the note and Save a log.
+See: What's new shows first, Download and install starts on the remote, Android's install screen opens, and the app installs. If not, the TV now says what happened (the install screen did not open, or closed without installing): write it in the note and Save a log (each install step is in it).
 
 ### tv-close-after · 1.0.153
 Do: End the TV's own party and let the recap finish (or press Back on it).

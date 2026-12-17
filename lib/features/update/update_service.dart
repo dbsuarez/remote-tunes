@@ -392,11 +392,18 @@ abstract class UpdateNative {
 
   /// How each install ended, as Android tells it some time after [install] (the user confirms first).
   Stream<InstallResult> get installResults;
+
+  /// Each step of an install as Android goes through it, in words, for the log ([installScreenOpened] when its screen opened).
+  Stream<String> get installSteps;
 }
+
+/// The step said when Android's install screen was opened (UpdateSupport.kt says the same).
+const installScreenOpened = 'install screen opened';
 
 class MethodChannelUpdateNative implements UpdateNative {
   MethodChannelUpdateNative() {
     _channel.setMethodCallHandler((call) async {
+      if (call.method == 'installStep' && call.arguments is String) _steps.add(call.arguments as String);
       if (call.method == 'installResult' && call.arguments is Map) {
         final m = call.arguments as Map;
         _results.add(InstallResult((m['status'] as num?)?.toInt() ?? 1, m['message'] as String?));
@@ -407,6 +414,10 @@ class MethodChannelUpdateNative implements UpdateNative {
 
   static const _channel = MethodChannel('remotetunes/update');
   static final _results = StreamController<InstallResult>.broadcast();
+  static final _steps = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get installSteps => _steps.stream;
 
   @override
   Stream<InstallResult> get installResults => _results.stream;

@@ -70,7 +70,7 @@ class _TvUpdateButtonState extends ConsumerState<TvUpdateButton> with WidgetsBin
     };
     final note = switch (u.status) {
       UpdateStatus.upToDate => 'You have the newest version.',
-      UpdateStatus.available => 'Version ${u.info?.version} is ready.',
+      UpdateStatus.available => u.message ?? 'Version ${u.info?.version} is ready.',
       UpdateStatus.installing || UpdateStatus.needsPermission || UpdateStatus.failed => u.message ?? 'Something went wrong.',
       _ => app?.long ?? '',
     };

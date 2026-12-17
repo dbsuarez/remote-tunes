@@ -89,7 +89,7 @@ class _TvSoundDialogState extends State<TvSoundDialog> {
                     child: Text(focused?.help ?? '', style: const TextStyle(fontSize: 20)),
                   ),
                   const SizedBox(height: 6),
-                  Text('The music now comes about ${s.lagMs} ms after it is made; the words wait for it.',
+                  Text(tvSoundLagText(s),
                       key: const Key('tvs-lag'), style: const TextStyle(fontSize: 18, color: Colors.white70)),
                   if (_said case final said?) Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -115,6 +115,7 @@ class _TvSoundDialogState extends State<TvSoundDialog> {
     final now = s.valueOf(item.name);
     final shown = item.choices.where((c) => c.$1 == now).firstOrNull?.$2 ?? '$now';
     final suggested = TvSound.suggested.valueOf(item.name) == now;
+    final unused = !s.uses(item.name);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Focus(
@@ -146,7 +147,7 @@ class _TvSoundDialogState extends State<TvSoundDialog> {
           child: Row(children: [
             Expanded(child: Text(item.label, style: const TextStyle(fontSize: 22))),
             Text('‹  $shown  ›', key: Key('tvs-${item.name}-value'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            SizedBox(width: 130, child: Text(suggested ? '  suggested' : '', style: const TextStyle(fontSize: 16, color: Colors.white70))),
+            SizedBox(width: 130, child: Text(unused ? '  not used' : suggested ? '  suggested' : '', style: const TextStyle(fontSize: 16, color: Colors.white70))),
           ]),
         ),
       ),

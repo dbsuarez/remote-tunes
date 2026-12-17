@@ -447,7 +447,8 @@ const partyHostPage = r'''<!DOCTYPE html>
       var snd = st.tvSound;
       box.appendChild(el('p', 'sub', 'For music that crackles on the TV. A change is used at once, or from the next song when one is on. Then press Try it and listen.'));
       snd.items.forEach(function (it) {
-        var r = row(it.label, it.help), pick = el('select');
+        var off = (snd.unused || []).indexOf(it.name) >= 0;
+        var r = row(it.label + (off ? ' (not used with these)' : ''), it.help), pick = el('select');
         pick.id = 'set-snd-' + it.name; pick.setAttribute('aria-label', it.label);
         it.choices.forEach(function (c) {
           var tag = c[0] === snd.suggested[it.name] ? ' (suggested)' : c[0] === snd.before[it.name] ? ' (before)' : '';
@@ -456,7 +457,7 @@ const partyHostPage = r'''<!DOCTYPE html>
         pick.onchange = function () { setting('snd.' + it.name, typeof it.choices[0][0] === 'number' ? parseInt(pick.value, 10) : pick.value); };
         r.appendChild(pick);
       });
-      box.appendChild(el('p', 'sub', 'The music comes about ' + snd.lagMs + ' ms after it is made; the words on the TV wait for it.'));
+      box.appendChild(el('p', 'sub', snd.lagMs === 0 ? 'Auto: Android picks how much is kept ready; the words on the TV do not wait.' : 'The music comes about ' + snd.lagMs + ' ms after it is made; the words on the TV wait for it.'));
       var sb = el('div', 'chips'), sr = row('Try it', 'A busy part (piano, strings, bass and drums) plays on the TV at once.');
       sr.className = 'set wide';
       [['try', snd.trying ? 'Play again' : 'Try it'], ['stop', 'Stop'], ['suggested', 'Suggested values'], ['before', 'As before']].forEach(function (a) {
