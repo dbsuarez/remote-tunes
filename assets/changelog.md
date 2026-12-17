@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.158 — Hold Melody to choose
+
+- **Guests' keypad:** hold *Melody* for a row with Off, 25, 50, 75 and 100%; tap one to set it at once (a tap on Melody still makes it one step louder). The level now is filled in; a tap anywhere else closes the row.
+
 ## 1.0.157 — The TV's sound sizes really work
 
 - **TV sound settings:** *Sound buffer* and *Buffers ahead* now really change how much music the TV keeps ready. Before, Android's sound way that the app used never read them, so only the sound path, the quality and the notes at once did anything. A size now plays through the app's own way to Android's sound, with exactly that room.

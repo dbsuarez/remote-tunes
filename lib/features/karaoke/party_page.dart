@@ -52,6 +52,11 @@ const partyPage = r'''<!DOCTYPE html>
   .melbtn.off .mellab { color:var(--dim); }
   #padmelody { justify-content:center; padding:6px 12px; }
   #padmelody .mellab { white-space:nowrap; }
+  /* Held, the button opens the levels (no text selection or the phone's own menu on a long press). */
+  #padmelody { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+  .melpick { display:flex; gap:6px; margin-top:12px; }
+  .melpick[hidden] { display:none; }
+  .melpick button { flex:1 1 0; min-width:0; min-height:48px; padding:6px 4px; font-size:15px; }
   /* Me: the guest's name opens one sheet with everything about them (name, melody, vibrate); nothing of it elsewhere. */
   #meopen { width:100%; justify-content:flex-start; gap:10px; padding:10px 14px; }
   #meopen .who { flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -293,6 +298,7 @@ const partyPage = r'''<!DOCTYPE html>
       <div class="padsong" id="padsong"><span>Type the number of a song</span></div>
       <div class="keys" id="keys"></div>
       <div class="padtune" id="padtune" hidden><div class="tune"><button class="ghost" id="keydown" aria-label="Key lower">−</button><span><small>Key</small><b id="keyval">0</b></span><button class="ghost" id="keyup" aria-label="Key higher">+</button></div><div class="tune"><button class="ghost" id="tempodown" aria-label="Slower">−</button><span><small>Speed</small><b id="tempoval">100%</b></span><button class="ghost" id="tempoup" aria-label="Faster">+</button></div></div>
+      <div class="melpick" id="melpick" role="group" aria-label="Melody level" hidden><button data-l="0">Off</button><button data-l="25">25%</button><button data-l="50">50%</button><button data-l="75">75%</button><button data-l="100">100%</button></div>
       <div class="padact"><button class="ghost melbtn" id="padmelody" disabled><span class="mellab">♪ Melody</span><span class="melbar"><i></i></span></button><button class="ghost" id="padstar" disabled>☆ Save</button><button id="padres" disabled>RESERVE</button></div>
     </div>
     <div id="bookbox" hidden>
@@ -509,15 +515,55 @@ const partyPage = r'''<!DOCTYPE html>
   $('vibsw').onclick = function () { var on = !vibrateNext(); keep('party-vibrate-next', on ? '1' : '0'); showMe(); if (on) { try { navigator.vibrate(60); } catch (e) {} } };
   var melodyChoice = true, melodyNow = null;
   // The one who sings makes the melody one step louder (0, 25, 50, 75, 100 % and round again), there and then.
-  function melodyTap() {
+  // A tap: one step louder (after the loudest, off). [level]: that level, from the row a hold opens.
+  function melodyTap(level) {
     if (melodyNow === null) return;
     melodyBtns(function (b) { b.disabled = true; });
-    api('melody', { token: token }).then(function (j) {
+    var ask = { token: token };
+    if (typeof level === 'number') ask.level = level;
+    api('melody', ask).then(function (j) {
       if (j.error) say(j.error); else { melodyNow = j.melody; showMelody(); }
       refresh();
     }).catch(function () { say('The host cannot be reached. Try again.'); }).then(showMelody);
   }
-  function melodyBtns(f) { f($('padmelody')); }
+  function melodyBtns(f) { f($('padmelody')); [].forEach.call($('melpick').querySelectorAll('button'), f); }
+  // Held: a row with Off, 25, 50, 75 and 100%, the one now filled in; a tap on one sets it and closes the row.
+  function showMelPick(open) {
+    var row = $('melpick');
+    if (open !== undefined) row.hidden = !open || melodyNow === null;
+    if (melodyNow === null) row.hidden = true;
+    [].forEach.call(row.querySelectorAll('button'), function (b) {
+      var l = parseInt(b.getAttribute('data-l'), 10), now = l === melodyNow;
+      b.className = now ? '' : 'ghost';
+      b.disabled = melodyNow === null;
+      b.setAttribute('aria-pressed', now ? 'true' : 'false');
+    });
+  }
+  [].forEach.call($('melpick').querySelectorAll('button'), function (b) {
+    b.onclick = function () { showMelPick(false); melodyTap(parseInt(b.getAttribute('data-l'), 10)); };
+  });
+  (function () {
+    var mb = $('padmelody'), timer = null, held = false;
+    mb.addEventListener('pointerdown', function () {
+      if (mb.disabled) return;
+      held = false;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        held = true;
+        showMelPick(true);
+        try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
+      }, 450);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (e) { mb.addEventListener(e, function () { clearTimeout(timer); }); });
+    mb.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    // The click that ends a hold does not also step the melody.
+    mb.onclick = function () { if (held) { held = false; return; } showMelPick(false); melodyTap(); };
+    // A tap anywhere else closes the row.
+    document.addEventListener('pointerdown', function (e) {
+      var row = $('melpick');
+      if (!row.hidden && !row.contains(e.target) && !mb.contains(e.target)) row.hidden = true;
+    });
+  })();
   // The melody button is always there (Melody, Save, RESERVE): its bar shows how loud, no number.
   // Grey while it cannot be changed: not this guest's turn, or a song with no melody found.
   function showMelody() {
@@ -525,10 +571,10 @@ const partyPage = r'''<!DOCTYPE html>
     b.disabled = !on;
     b.querySelector('.melbar i').style.width = (on ? melodyNow : 0) + '%';
     b.className = 'ghost melbtn' + (on && melodyNow > 0 ? '' : ' off');
-    b.title = !on ? 'The melody can be changed while you sing a song that has one.' : melodyNow > 0 ? 'Melody ' + melodyNow + '%: tap for louder (after the loudest it goes off).' : 'Melody off: tap to have it.';
-    b.setAttribute('aria-label', on ? 'Melody ' + melodyNow + '%, tap for louder' : 'Melody, while you sing');
+    b.title = !on ? 'The melody can be changed while you sing a song that has one.' : (melodyNow > 0 ? 'Melody ' + melodyNow + '%: tap for louder (after the loudest it goes off)' : 'Melody off: tap to have it') + ', or hold to choose.';
+    b.setAttribute('aria-label', on ? 'Melody ' + melodyNow + '%, tap for louder, hold to choose' : 'Melody, while you sing');
+    showMelPick();
   }
-  $('padmelody').onclick = melodyTap;
   // The singer's key and speed, while they sing (null: not their turn, or the host does not let singers change them).
   var tuneNow = null;
   function showTune() {

@@ -135,6 +135,10 @@ See: The busy part plays on the TV; the change is the same on the TV's Sound set
 Do: Open the host page from its QR code; enter 000000, then change the passkey.
 See: The new passkey is asked for next time; 5 wrong tries wait 60 seconds.
 
+### guest-melody-hold · 1.0.158
+Do: As a guest, while your song plays, hold Melody on the keypad, then tap Off or a level in the row that opens.
+See: The melody on the TV goes to that level at once, and the bar on Melody shows it. A plain tap still makes it one step louder.
+
 ### guest-melody · 1.0.144
 Do: As a guest, reserve a song with the melody off (keypad Melody button).
 See: Your song starts without the melody.
