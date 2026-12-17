@@ -9,6 +9,7 @@ import '../player/playback_log.dart';
 import '../update/update_service.dart' show MethodChannelUpdateNative;
 import 'tv_link.dart';
 import 'tv_log.dart';
+import '../to_try/to_try.dart';
 
 const defaultLogFolder = '/storage/emulated/0/RemoteTunes/Logs';
 
@@ -25,6 +26,7 @@ Future<Map<String, Object?>> tvLogPayload(String name) async => {
       'system': '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
       'lines': TvLog.instance.lines,
       'playback': PlaybackLog.lines,
+      if (toTryMarks.value.isNotEmpty) 'toTry': toTryResults(await toTryList(), toTryMarks.value).split('\n'),
     };
 
 class TvLogFile {
@@ -66,6 +68,9 @@ class TvLogFile {
       ...block('$here, playback', PlaybackLog.lines),
       if (tv != null) ...block('The TV', _linesOf(tv['lines'])),
       if (tv != null) ...block('The TV, playback', _linesOf(tv['playback'])),
+      // The owner's To try marks made here, and the TV's.
+      if (toTryMarks.value.isNotEmpty) ...block('$here, to try', toTryResults(await toTryList(), toTryMarks.value).split('\n').skip(1).toList()),
+      if (tv != null && tv['toTry'] is List) ...block('The TV, to try', _linesOf(tv['toTry']).skip(1).toList()),
       '',
     ].join('\n');
   }

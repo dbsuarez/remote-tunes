@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../to_try/to_try.dart';
+import '../to_try/to_try_screen.dart';
+
 /// The menu: shortcuts to the parts of the app, and the pages that are not tabs.
 class AppDrawer extends StatelessWidget {
   const AppDrawer({
@@ -143,6 +146,24 @@ class AppDrawer extends StatelessWidget {
             const Divider(),
             item(Icons.new_releases_outlined, "What's new", onChangelog),
             item(Icons.help_outline_rounded, 'Help', onHelp),
+            // The owner's list (Settings > Show "To try"), with how many are left.
+            ValueListenableBuilder<bool>(
+              valueListenable: toTryShown,
+              builder: (context, shown, _) => !shown
+                  ? const SizedBox.shrink()
+                  : FutureBuilder<List<TryGroup>>(
+                      future: toTryList(),
+                      builder: (context, snap) => ValueListenableBuilder<Map<String, TryNote>>(
+                        valueListenable: toTryMarks,
+                        builder: (context, marks, _) {
+                          final left = snap.data == null ? null : toTryLeft(snap.data!, marks);
+                          final nav = Navigator.of(context);
+                          return item(Icons.checklist_rounded, left == null || left == 0 ? 'To try' : 'To try ($left)',
+                              () => nav.push(MaterialPageRoute<void>(builder: (_) => const ToTryScreen())));
+                        },
+                      ),
+                    ),
+            ),
           ],
         ),
       ),

@@ -25,6 +25,7 @@ import 'providers/recent_links.dart';
 import 'core/app_orientation.dart';
 import 'features/karaoke/party_admin.dart';
 import 'features/shell/launcher_shortcuts.dart';
+import 'features/to_try/to_try.dart';
 
 /// Nothing network-related (Supabase, discovery, audio) starts here: Local mode
 /// must work with no internet (docs/00_PROJECT_OVERVIEW.md). Those start only
@@ -45,6 +46,8 @@ Future<void> main() async {
   TvLink.onLog = keepTvLog;
   // A television shows the karaoke words that a phone sends it, and nothing else.
   final device = await tvDeviceInfo();
+  // The owner's "To try" list: whether it is shown, and the marks made here.
+  await loadToTry();
   if (device.tv) {
     runApp(ProviderScope(child: TvApp(name: device.name)));
     return;

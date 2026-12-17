@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.155 — A list of things to try
+
+- **To try:** a list of what is new and not tried yet on the phones and the TV, each with what to do and what should happen. Turn it on in Settings > *Show "To try"*: it is in the menu with how many are left. On the TV: the party menu's *To try*, then *Show the list* (after that it is also on the TV's start page).
+- Each one can be marked **Works**, **Doesn't work** (with what happened) or **Skip**, kept on that phone or TV; marked ones go to *Done*. **Copy results** on a phone gives the marks as text; a TV puts them in the log saved from its party menu.
+
 ## 1.0.154 — Sound settings for a TV that crackles
 
 - **Sound settings on the TV:** the TV's party menu has *Sound settings (crackle?)*, and the host's page a **TV sound** tab (on the TV's own party). Five settings, each with what it does and what to try: *Sound buffer*, *Buffers ahead*, *Notes at once*, *Sound quality* and *Sound path* (Fast, Steady, Saving or Old). On the remote, OK or Right picks the next choice and Left the one before.

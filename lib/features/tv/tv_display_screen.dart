@@ -44,6 +44,8 @@ import 'tv_protocol.dart';
 import 'tv_youtube.dart';
 import 'tv_log.dart';
 import 'tv_sound.dart';
+import '../to_try/to_try.dart';
+import '../to_try/to_try_screen.dart';
 import 'tv_widgets.dart' show tvDigitOf;
 import '../karaoke/instrumental_ring.dart';
 import '../../core/app_orientation.dart';
@@ -1207,6 +1209,21 @@ class _Waiting extends StatelessWidget {
                   if (room != null) _Room(room: room!),
                   if (phones != null && call != null) ...[const SizedBox(height: 32), _Phones(discovery: phones!, call: call!)],
                   if (update != null) ...[const SizedBox(height: 32), update!],
+                  // The owner's list, once shown from the party menu's To try.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: toTryShown,
+                    builder: (context, shown, _) => !shown
+                        ? const SizedBox.shrink()
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 32),
+                            child: _TvButton(
+                              key: const Key('tv-to-try'),
+                              icon: Icons.checklist_rounded,
+                              label: 'To try',
+                              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ToTryScreen(tv: true))),
+                            ),
+                          ),
+                  ),
                   if (onLeave != null) ...[
                     const SizedBox(height: 32),
                     _TvButton(key: const Key('tv-leave'), icon: Icons.arrow_back_rounded, label: 'Back', onPressed: onLeave!),

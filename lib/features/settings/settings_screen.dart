@@ -30,6 +30,7 @@ import '../home/widgets/connection_mode_selector.dart';
 import '../online/online_setup.dart';
 import '../karaoke/lyric_stage.dart' show StageParts;
 import '../tv/stay_connected.dart';
+import '../to_try/to_try.dart';
 import 'stage_parts_panel.dart';
 import '../../core/widgets/readable_width.dart';
 
@@ -1307,6 +1308,23 @@ final List<_Group> _groups = [
             children: [UpdateSettingsTiles(settings: s)],
           );
         },
+      ),
+      _Entry(
+        id: 'to-try',
+        title: 'Show "To try"',
+        keywords: 'to try checklist test new things owner list',
+        build: (c) => ValueListenableBuilder<bool>(
+          valueListenable: toTryShown,
+          builder: (context, shown, _) => SwitchListTile(
+            key: const Key('to-try-shown'),
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.checklist_rounded),
+            title: const Text('Show "To try"'),
+            subtitle: const Text("The app owner's list of new things to try on the phones and the TV, in the menu. Each one can be marked Works, Doesn't work or Skip."),
+            value: shown,
+            onChanged: (on) => setToTryShown(on),
+          ),
+        ),
       ),
       _Entry(
         id: 'diag',
