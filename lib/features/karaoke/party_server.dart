@@ -155,6 +155,23 @@ class PartyServer {
   /// Makes a playlist of a list a guest gave, and gives what to say about it (null: guests can not give any).
   Future<String> Function(SharedList list)? takeList;
 
+  /// The TV's own party (its host's page says so: some settings are only for it).
+  bool tvAlone = false;
+
+  /// Takes a list a guest gave by putting its songs in the queue, sung by that guest (the TV's own party: no playlists there).
+  Future<String> queueList(SharedList list) async {
+    var added = 0;
+    for (final s in list.songs) {
+      if (s['number'] case final int n) {
+        if (byNumber(n) case final song? when reservations.reserve(song.path, by: list.by) > 0) added++;
+      }
+    }
+    await shared.removeGift(list.id);
+    if (added == 0) return 'Those songs are waiting already, or are not here any more.';
+    rules?.addSinger(list.by);
+    return '$added song${added == 1 ? '' : 's'} of "${list.name}" (${list.by}) in the queue.';
+  }
+
   /// The song being sung now (null: none).
   final String? Function() nowPlaying;
 
@@ -163,6 +180,9 @@ class PartyServer {
 
   /// A digit a guest pressed on their keypad: the stage says it as it says its own (its rules decide when; null: no stage).
   void Function(String digit)? onDigit;
+
+  /// What a guest has typed on their keypad now (empty: nothing, or it was reserved), for the screen to show with their name.
+  void Function(String who, String typed)? onTyped;
 
   /// How far apart one guest's sounds are, and anyone's (so they do not pile up).
   static const soundGap = Duration(seconds: 5);
@@ -517,7 +537,7 @@ class PartyServer {
     return Response.notFound('Not found');
   }
 
-  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile', 'hset', 'hlist', 'hlistrename', 'hlistdelete', 'hlistcopy', 'hlistremove', 'hlistmove', 'hlistadd'};
+  static const _hostApis = {'hstate', 'hplay', 'hstop', 'hnext', 'hup', 'hremove', 'hduet', 'hclear', 'hgift', 'hadd', 'haddlist', 'hsavequeue', 'hlistfile', 'hset', 'hlist', 'hlistrename', 'hlistdelete', 'hlistcopy', 'hlistremove', 'hlistmove', 'hlistadd'};
 
   /// The songs a singer may have waiting, as the settings offer them (-1: no limit).
   static const limits = [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -559,6 +579,15 @@ class PartyServer {
         reservations.setPartner(items[i], partner);
       case 'hclear':
         reservations.clear();
+      // A list a guest gave the host: taken (a playlist on the phone, the queue on the TV) or not.
+      case 'hgift':
+        final gift = shared.gifts.where((l) => l.id == body['id']).firstOrNull;
+        if (gift == null) return _json({'error': 'That list is gone.'}, 404);
+        if (body['take'] == true && takeList != null) {
+          said = await takeList!(gift);
+        } else {
+          await shared.removeGift(gift.id);
+        }
       case 'hadd':
         final number = body['number'];
         final song = number is int ? byNumber(number) : null;
@@ -665,9 +694,15 @@ class PartyServer {
       ],
       'fair': reservations.fair,
       'guests': _guests.length,
+      if (tvAlone) 'tvAlone': true,
+      if (takeList != null && shared.gifts.isNotEmpty)
+        'gifts': [
+          for (final l in shared.gifts) {'id': l.id, 'name': l.name, 'by': l.by, 'songs': l.songs.length},
+        ],
       if (await passkey() == defaultPasskey) 'plainPasskey': true,
       if (r != null)
         'settings': {
+          if (tvAlone) 'tvAlone': true,
           'locked': r.locked,
           'limit': r.limit,
           'fair': r.mode == QueueMode.fair,
@@ -708,6 +743,7 @@ class PartyServer {
   /// The switches of the rules the host's page can change mid-party (beyond the ones with a case of their own in [_hostSet]).
   static final Map<String, ({bool Function(PartyRules r) get, void Function(PartyRules r, bool v) set})> _flags = {
     'announce': (get: (r) => r.announce, set: (r, v) => r.announce = v),
+    'closeAppAfter': (get: (r) => r.closeAppAfter, set: (r, v) => r.closeAppAfter = v),
     'announceSpeak': (get: (r) => r.announceSpeak, set: (r, v) => r.announceSpeak = v),
     'countdown': (get: (r) => r.countdown, set: (r, v) => r.countdown = v),
     'countToWords': (get: (r) => r.countToWords, set: (r, v) => r.countToWords = v),
@@ -739,6 +775,8 @@ class PartyServer {
     'breakSeconds': (get: (r) => r.breakSeconds, set: (r, v) => r.breakSeconds = v, choices: PartyRules.breakTimes),
     'endAfterWords': (get: (r) => r.endAfterWords, set: (r, v) => r.endAfterWords = v, choices: PartyRules.endTimes),
     'scoreDelay': (get: (r) => r.scoreDelay, set: (r, v) => r.scoreDelay = v, choices: PartyRules.scoreDelays),
+    'scoreCountMs': (get: (r) => r.scoreCountMs, set: (r, v) => r.scoreCountMs = v, choices: PartyRules.scoreCounts),
+    'melodyOn': (get: (r) => r.melodyOn, set: (r, v) => r.melodyOn = v, choices: PartyRules.melodyOns),
     'confetti': (get: (r) => r.confetti, set: (r, v) => r.confetti = v, choices: PartyRules.confettiAmounts),
     'confettiMs': (get: (r) => r.confettiMs, set: (r, v) => r.confettiMs = v, choices: PartyRules.confettiLengths),
     'cooldown': (get: (r) => r.cooldown, set: (r, v) => r.cooldown = v, choices: [for (var s = 0; s <= 300; s += 15) s]),
@@ -939,11 +977,17 @@ class PartyServer {
   }
 
   /// A digit pressed on a guest's keypad, for the stage to say.
+  /// [body] 'd': the digit pressed (empty for delete or clear), 'typed': the whole number typed now (an older page sends only
+  /// 'd').
   Response _digit(Map<String, dynamic> body) {
-    if (_guests['${body['token'] ?? ''}'] == null) return _json({'error': 'Join first.'}, 401);
+    final who = _guests['${body['token'] ?? ''}'];
+    if (who == null) return _json({'error': 'Join first.'}, 401);
     final d = '${body['d'] ?? ''}';
-    if (!RegExp(r'^[0-9]$').hasMatch(d)) return _json({'error': 'One digit.'}, 400);
-    onDigit?.call(d);
+    final typed = body['typed'];
+    final number = typed is String && RegExp(r'^[0-9]{0,6}$').hasMatch(typed) ? typed : null;
+    if (!RegExp(r'^[0-9]$').hasMatch(d) && !(d.isEmpty && number != null)) return _json({'error': 'One digit.'}, 400);
+    if (d.isNotEmpty) onDigit?.call(d);
+    if (number != null) onTyped?.call(who, number);
     return _json({'ok': true});
   }
 

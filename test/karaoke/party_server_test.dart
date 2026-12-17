@@ -962,6 +962,20 @@ void main() {
       expect(ruled.shared.lists, isEmpty);
       expect(ruled.shared.gifts, hasLength(1), reason: 'it waits for an answer');
 
+      // The host's page shows it; the TV takes it into the queue, sung by the guest who gave it.
+      final k = ruled.hostKey;
+      ruled.takeList = ruled.queueList;
+      final gifts = (await callRuled('hstate?k=$k')).$2['gifts'] as List;
+      expect((gifts.single['name'], gifts.single['by'], gifts.single['songs']), ('For you', 'Ana', 1));
+      expect((await callRuled('hgift?k=$k', body: {'id': 'nope', 'take': true})).$1, 404);
+      final took = await callRuled('hgift?k=$k', body: {'id': gift.id, 'take': true});
+      expect(took.$1, 200);
+      expect(took.$2['said'], contains('in the queue'));
+      expect(res.items, contains(_songs.firstWhere((s) => s.number == 21).path));
+      expect(res.whoOf(_songs.firstWhere((s) => s.number == 21).path, 'Host'), 'Ana');
+      expect(ruled.shared.gifts, isEmpty);
+      expect((await callRuled('hstate?k=$k')).$2.containsKey('gifts'), isFalse);
+
       rules.shareLists = false;
       expect((await callRuled('sharelist', body: share('e'))).$1, 403);
       expect((await callRuled('state?token=$ana')).$2['sharing'], isNull);
@@ -998,6 +1012,22 @@ void main() {
     expect((await call('digit', body: {'token': ana, 'd': 'x'})).$1, 400);
     expect((await call('digit', body: {'token': 'nope', 'd': '1'})).$1, 401);
     expect(heard, ['4']);
+  });
+
+  test("a guest's keypad: the whole number typed goes to the screen with their name (delete and clear too); digits are said", () async {
+    final heard = <String>[];
+    final typed = <(String, String)>[];
+    final ana = await join('Ana');
+    server.onDigit = heard.add;
+    server.onTyped = (who, t) => typed.add((who, t));
+    await call('digit', body: {'token': ana, 'd': '4', 'typed': '4'});
+    await call('digit', body: {'token': ana, 'd': '2', 'typed': '42'});
+    expect((await call('digit', body: {'token': ana, 'd': '', 'typed': '4'})).$1, 200, reason: 'delete: nothing to say');
+    await call('digit', body: {'token': ana, 'd': '', 'typed': ''});
+    expect((await call('digit', body: {'token': ana, 'd': '', 'typed': '1234567'})).$1, 400);
+    expect((await call('digit', body: {'token': ana, 'd': ''})).$1, 400, reason: 'nothing at all');
+    expect(heard, ['4', '2']);
+    expect(typed, [('Ana', '4'), ('Ana', '42'), ('Ana', '4'), ('Ana', '')]);
   });
 
   test('guests cheer while someone sings: a few seconds apart each, boo only when the host allows it', () async {

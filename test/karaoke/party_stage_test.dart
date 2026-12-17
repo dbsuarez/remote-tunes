@@ -125,6 +125,7 @@ void main() {
   Future<bool> Function()? voiceDone;
 
   Future<void> open(WidgetTester tester, {Duration afterScore = const Duration(seconds: 9), bool holdQueue = false}) async {
+    scoreSounds = 0;
     tester.view.physicalSize = const Size(1000, 500);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -266,6 +267,29 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets("a guest typing on their phone: the screen shows their number and their name, and lets it go after a while", (tester) async {
+    await open(tester);
+    expect(server.onTyped, isNotNull);
+    server.onTyped!('Dante', '12');
+    await ui(tester);
+    expect(digits(tester), '000012');
+    expect(find.text('Dante is choosing'), findsWidgets);
+    server.onTyped!('Dante', '1');
+    await ui(tester);
+    expect(digits(tester), '000001', reason: 'a digit deleted there is gone here too');
+    await tester.pump(const Duration(seconds: 9));
+    await ui(tester);
+    expect(digits(tester), '000000');
+    expect(find.text('Select a Song'), findsWidgets);
+    // The host's own typing comes first.
+    server.onTyped!('Dante', '77');
+    await openKeypad(tester);
+    await tester.tap(find.byKey(const Key('pk-5')));
+    await ui(tester);
+    expect(digits(tester), '000005');
+    await finish(tester);
+  });
+
   testWidgets('with nothing playing it asks to select a song, with six zeros, the invite and the keypad tab', (tester) async {
     await open(tester);
     expect(find.text('Select a Song'), findsWidgets);
@@ -293,7 +317,63 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a song reserved without the melody starts without it; each MELODY tap on the keypad makes it louder, the host page too', (tester) async {
+  testWidgets('a song starts with the melody at the "Melody when on" level (50% at first), and a singer who wants it gets that too', (tester) async {
+    File(songs[2].path).writeAsBytesSync(mel.song(melody: {3}));
+    res.reserve(songs[2].path, by: 'Ana');
+    res.setMelody(songs[2].path, true);
+    await open(tester);
+    await settle(tester, rounds: 20);
+    expect(engine.levels[3], 50);
+    expect(server.hostControl!.melody!(), 50);
+    await finish(tester);
+  });
+
+  testWidgets('"Score counts up": the card counts as slowly as the party says, and stays until the number is there', (tester) async {
+    rules.scoreCountMs = 6000;
+    await open(tester, afterScore: const Duration(seconds: 1));
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 90);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.byKey(const Key('party-score')), findsOneWidget, reason: 'longer than asked: the count is not done');
+    expect(int.parse(tester.widget<Text>(find.byKey(const Key('party-score'))).data!), lessThan(90));
+    await tester.pump(const Duration(milliseconds: 3500));
+    expect(tester.widget<Text>(find.byKey(const Key('party-score'))).data, '90');
+    // The card goes once the count has been seen; the stage is empty again.
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester, rounds: 6);
+    expect(find.byKey(const Key('party-result')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('MELODY turns the melody off and on at the "Melody when on" level; with "Steps", each tap one step louder', (tester) async {
+    File(songs[2].path).writeAsBytesSync(mel.song(melody: {3}));
+    res.reserve(songs[2].path, by: 'Ana');
+    rules.melodyOn = 75;
+    await open(tester);
+    await settle(tester, rounds: 20);
+    expect(engine.levels[3], 75);
+    await openKeypad(tester);
+    await tester.tap(find.byKey(const Key('pk-melody')));
+    await settle(tester, rounds: 4);
+    expect(engine.levels[3], 0, reason: 'off');
+    await tester.tap(find.byKey(const Key('pk-melody')));
+    await settle(tester, rounds: 4);
+    expect(engine.levels[3], 75, reason: 'on again, as the setting says');
+    rules.melodyOn = 0;
+    await tester.tap(find.byKey(const Key('pk-melody')));
+    await settle(tester, rounds: 4);
+    expect(engine.levels[3], 100, reason: 'steps: 75, then 100');
+    await finish(tester);
+  });
+
+  testWidgets('a song reserved without the melody starts without it; each MELODY tap on the keypad makes it louder (steps), the host page too', (tester) async {
+    rules.melodyOn = 0;
     File(songs[2].path).writeAsBytesSync(mel.song(melody: {3}));
     res.reserve(songs[2].path, by: 'Ana');
     res.setMelody(songs[2].path, false);
@@ -541,6 +621,7 @@ void main() {
   });
 
   testWidgets('a song that ends is scored, and the next reserved song follows (by the guest who reserved it)', (tester) async {
+    rules.scoreCountMs = 2400;
     await open(tester, afterScore: const Duration(seconds: 1));
     await openKeypad(tester);
     await singFirst(tester);
@@ -559,11 +640,12 @@ void main() {
     expect(int.parse(tester.widget<Text>(find.byKey(const Key('party-score'))).data!), lessThan(85), reason: 'it counts up from 00');
     expect(find.textContaining('2 guest votes'), findsOneWidget);
     expect(nowPlaying.last, isNull, reason: 'between songs nothing is being sung');
-    // After a moment Ana's song starts.
+    // After a moment (the count is done) Ana's song starts.
     engine
       ..done = false
       ..playing = true
       ..tick = 0;
+    await tester.pump(const Duration(milliseconds: 2400));
     await settle(tester, rounds: 14);
     expect(rules.singerNow, 'Ana');
     expect(find.byKey(const Key('party-result')), findsNothing);
@@ -817,6 +899,9 @@ void main() {
   });
 
   testWidgets('the score counts up from 00 to the score, then the verdict shows and confetti falls for a good one', (tester) async {
+    rules
+      ..scoreCountMs = 2400
+      ..confettiMs = 3600;
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);

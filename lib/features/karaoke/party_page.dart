@@ -1032,14 +1032,13 @@ const partyPage = r'''<!DOCTYPE html>
       }).catch(function () { if (turn === padTurn) say('The karaoke cannot be reached. Try again.'); });
     }, 220);
   }
+  // The screen shows what is typed here (with this guest's name) and says each digit, as its own keypad does, while nobody sings.
+  function padTell(d) { if (!singing) api('digit', { token: token, d: d, typed: typed }).catch(function () {}); }
   function padKey(k) {
     if (k === 'clr') typed = '';
     else if (k === 'back') typed = typed.slice(0, -1);
-    else {
-      typed = (typed + k).slice(-6);
-      // The party says the number (as its own keypad does), while nobody sings.
-      if (!singing) api('digit', { token: token, d: k }).catch(function () {});
-    }
+    else typed = (typed + k).slice(-6);
+    padTell(/^[0-9]$/.test(k) ? k : '');
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
     padLook();
   }
@@ -1053,7 +1052,7 @@ const partyPage = r'''<!DOCTYPE html>
   $('padres').onclick = function () {
     if (!padSong) return;
     $('padres').disabled = true;
-    reserve(padSong, null).then(function (ok) { if (ok) { typed = ''; padLook(); } else padShow(); }, function () { padShow(); });
+    reserve(padSong, null).then(function (ok) { if (ok) { typed = ''; padTell(''); padLook(); } else padShow(); }, function () { padShow(); });
   };
   $('padstar').onclick = function () {
     if (!padSong) return;

@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/features/karaoke/lyric_look.dart';
 import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
+import 'package:remote_tunes/features/karaoke/midi_file.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 
 void main() {
@@ -136,6 +139,42 @@ void afterBreak() {
     expect(shown('Three'), isTrue, reason: 'the next page waits through the break');
     expect(shown('Two'), isFalse);
   });
+
+  // Real songs from the app's karaoke folder, each with a long break between words in the middle.
+  for (final name in ['Pagdating ng Panahon.kar', 'Bruno_Mars_-_Talking_to_the_moon.mid']) {
+    testWidgets('a real song ($name): the line after its longest break waits for the break, with the usual break and a party\'s shorter one', (tester) async {
+      final file = File('docs/ambiance/for-app/karaoke/$name');
+      if (!file.existsSync()) return markTestSkipped('$name is not here');
+      final m = MidiFile.parse(file.readAsBytesSync());
+      final lines = [
+        for (final l in m.lines) StageLine([for (final w in l.words) StageWord((m.secondsAt(w.tick) * 1000).round(), w.text)]),
+      ].where((l) => l.words.isNotEmpty).toList();
+      // The longest wait between two lines, away from the start and the end.
+      var at = 2;
+      for (var i = 2; i < lines.length - 2; i++) {
+        if (lines[i].words.first.ms - lines[i - 1].words.last.ms > lines[at].words.first.ms - lines[at - 1].words.last.ms) at = i;
+      }
+      final before = lines[at - 1], after = lines[at];
+      final gap = after.words.first.ms - before.words.last.ms;
+      expect(gap, greaterThan(9500), reason: 'the song has its break');
+      String text(StageLine l) => l.words.map((w) => w.text).join().trim();
+      // A few words of the line after the break that are not in the line before it.
+      final mark = text(after).split(RegExp(r'\s+')).where((w) => w.length > 2 && !text(before).contains(w)).first;
+      final ms = ValueNotifier<int>(0);
+      bool shown() => find.textContaining(mark, findRichText: true).evaluate().isNotEmpty;
+      for (final breakMs in [lyricBreakMs, 6000]) {
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(key: ValueKey(breakMs), lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, breakMs: breakMs))));
+        ms.value = before.words.last.ms - 100; // the last word before the break
+        await tester.pump();
+        await tester.pump();
+        expect(shown(), isFalse, reason: '"$mark" is sung after the break: not shown before it (break $breakMs ms)');
+        ms.value = after.words.first.ms - 1500; // near the end of the break
+        await tester.pump();
+        await tester.pump();
+        expect(shown(), isTrue, reason: '"$mark" is there before it is sung (break $breakMs ms)');
+      }
+    });
+  }
 
   testWidgets('lines timed only as a whole, far apart, are not taken as breaks', (tester) async {
     final ms = ValueNotifier<int>(0);

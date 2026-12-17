@@ -356,7 +356,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       _display
         ..party = null
         ..changed();
-      if (own != null) unawaited(own.end());
+      if (own != null) unawaited(own.finish());
       return;
     }
     if (_closePanel?.call() == true) return;
@@ -931,6 +931,8 @@ class _PartyOverlay extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(28)),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  // A guest typing on their phone: whose number it is.
+                  if (text('by').isNotEmpty) PartyStroked('${text('by')} is choosing', key: const Key('tv-typing-by'), size: 40),
                   PartyStroked(text('typed').padLeft(6, '0'), size: 110, color: partyPink),
                   if (text('title').isNotEmpty) _SongName(title: text('title'), artist: text('artist')),
                 ]),
@@ -976,8 +978,9 @@ class _PartyOverlay extends StatelessWidget {
                     hint: '',
                     onTap: () {},
                     // As the phone's party settings say (an older phone says nothing: the usual).
+                    countFor: Duration(milliseconds: (party['countMs'] as num?)?.toInt() ?? 4000),
                     confetti: (party['confetti'] as num?)?.toInt() ?? 70,
-                    confettiFor: Duration(milliseconds: (party['confettiMs'] as num?)?.toInt() ?? 3600),
+                    confettiFor: Duration(milliseconds: (party['confettiMs'] as num?)?.toInt() ?? 6000),
                     confettiAlways: party['confettiAlways'] == true,
                   ),
                 ),
@@ -998,7 +1001,7 @@ class _PartyOverlay extends StatelessWidget {
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Select a Song', key: Key('tv-party-select'), style: TextStyle(color: Color(0xFFFF2D95), fontSize: 96, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 8)])),
+                  Text(typed.isNotEmpty && text('by').isNotEmpty ? '${text('by')} is choosing' : 'Select a Song', key: const Key('tv-party-select'), style: const TextStyle(color: Color(0xFFFF2D95), fontSize: 96, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 8)])),
                   const SizedBox(height: 12),
                   if (typed.isNotEmpty) ...[
                     PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),

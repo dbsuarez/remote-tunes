@@ -488,6 +488,7 @@ class _SettingsState extends State<_Settings> {
               _chips('ps-level', 'How generous the auto score is', 'For a song sung to its end: Easy 85 to 99, Normal 80 to 99, Hard 60 to 89.', rules.scoreLevel, const [(ScoreLevel.easy, 'easy', 'Easy'), (ScoreLevel.normal, 'normal', 'Normal'), (ScoreLevel.hard, 'hard', 'Hard')], (v) => rules.scoreLevel = v),
             _step('ps-end-after', 'Music after the last words', 'How long the music plays on before it fades out. Silence at the end of a song is always skipped.', rules.endAfterWords, PartyRules.endTimes, (v) => v == 0 ? 'To the end' : '$v s', (v) => rules.endAfterWords = v),
             _step('ps-score-delay', 'Score shows after', 'How long after the song ends the score card comes.', rules.scoreDelay, PartyRules.scoreDelays, (v) => v == 0 ? 'At once' : '$v s', (v) => rules.scoreDelay = v),
+            _chips('ps-score-count', 'Score counts up', 'How long the number takes to count up to the score.', rules.scoreCountMs, const [(2400, 'quick', 'Quick'), (4000, 'slow', 'Slow'), (6000, 'slower', 'Slower')], (v) => rules.scoreCountMs = v),
             _step('ps-confetti', 'Confetti', 'How much falls after a score of 70 and up.', rules.confetti, PartyRules.confettiAmounts, (v) => switch (v) { 0 => 'Off', 30 => 'A little', 70 => 'Usual', 150 => 'Lots', _ => 'A storm' }, (v) => rules.confetti = v),
             if (rules.confetti > 0) ...[
               _step('ps-confetti-time', 'Confetti for', 'How long it keeps falling.', rules.confettiMs, PartyRules.confettiLengths, (v) => '${(v / 1000).toStringAsFixed(v % 1000 == 0 ? 0 : 1)} s', (v) => rules.confettiMs = v),
@@ -546,6 +547,7 @@ class _SettingsState extends State<_Settings> {
             if (_capitals)
               _open('ks-pack-capitals-again', Icons.refresh_rounded, _remaking ? 'Making the names again…' : 'Make the names again',
                   'The names with capitals are made once and kept. Make them again if some do not look right.', _remakeCapitals),
+            _chips('ps-melody-on', 'Melody when on', 'How loud the guide melody is when it is turned on: by the MELODY key, for a singer who wants it, or as songs start. Steps: each press of MELODY one step louder.', rules.melodyOn, const [(25, '25', '25%'), (50, '50', '50%'), (75, '75', '75%'), (100, '100', '100%'), (0, 'steps', 'Steps')], (v) => rules.melodyOn = v),
             _own('ks-melody', 'Melody', 'Songs start with the instrument that plays the tune you sing. Off: only the band plays and the singer carries the tune. The MELODY key turns it on or off during a song (hold it to choose the instrument).', _melody, karaokeMelodyKey, (v) => _melody = v),
             _own('ks-even', 'Even out the loudness', 'Songs written louder than most are turned down to the same loudness as the others. Off: each song plays as loud as it was written.', _even, evenLoudnessKey, (v) => _even = v),
             if (widget.onSounds != null) _open('ks-sounds', Icons.piano_rounded, 'Sounds', 'The sound font the songs are played with.', widget.onSounds!),

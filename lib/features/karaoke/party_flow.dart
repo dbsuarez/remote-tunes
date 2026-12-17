@@ -489,7 +489,7 @@ class PartyFlow extends ChangeNotifier {
         : rules.hostName;
     final partner = reserved ? reservations.partnerOf(path) : null;
     // With or without the guide melody, as the singer chose when reserving (else as the setting says).
-    final wantMelody = switch (reserved ? reservations.melodyOf(path) : null) { true => 100, false => 0, null => null };
+    final chosenMelody = reserved ? reservations.melodyOf(path) : null;
     // Who is shown and announced: both, in a duet.
     final who = partner == null ? by : duetName(by, partner);
     reservations.forget(path);
@@ -523,6 +523,14 @@ class PartyFlow extends ChangeNotifier {
         Uint8List.fromList(bytes),
         fallbackTitle: title,
       );
+      if (_gone || run != _run) return;
+      // (On: at the level the party says, as songs that start with it. Asked here, not before the song leaves the queue: a
+      // wait there let the same song be turned away as reserved already.)
+      final wantMelody = switch (chosenMelody) {
+        true => rules.melodyOnLevel,
+        false => 0,
+        null => await melodyAtStart() ? rules.melodyOnLevel : 0,
+      };
       if (_gone || run != _run) return;
       final session = KaraokeSession(engine: tv() ?? phone, file: file, melody: wantMelody, song: path)..limit = rules.volumeLimit;
       // Where this song (or this singer) was left, in key and speed.
@@ -918,13 +926,21 @@ class PartyFlow extends ChangeNotifier {
     _cheerTimer?.cancel();
     // A good score is cheered once the number has counted up.
     if (result != null && result.score >= goodScoreFrom) {
-      _cheerTimer = Timer(cheerAfter, () => _sound(_cheerSound ??= ScoreSound(source: cheerSounds), playCheer));
+      // (Once the number has counted up: [cheerAfter] is for the quick count, the party may count slower.)
+      _cheerTimer = Timer(cheerAfter * (rules.scoreCountMs / 2400), () => _sound(_cheerSound ??= ScoreSound(source: cheerSounds), playCheer));
     }
     _advance?.cancel();
     _advance = Timer(
-      result == null ? (holdUnscored?.call() ?? const Duration(milliseconds: 1500)) : afterScore,
+      result == null ? (holdUnscored?.call() ?? const Duration(milliseconds: 1500)) : _scoreHold(result),
       next,
     );
+  }
+
+  /// How long the score card stays: as long as asked, and at least until the number has counted up and been seen a moment (a
+  /// slow count is not cut off by the next song).
+  Duration _scoreHold(SongResult r) {
+    final least = Duration(milliseconds: rules.scoreCountMs + 1000);
+    return least > afterScore ? least : afterScore;
   }
 
   /// The score has been seen: the next song starts, or the stage is empty.
@@ -967,9 +983,9 @@ class PartyFlow extends ChangeNotifier {
     _tell();
   }
 
-  /// The guide melody one step louder: 0, 25, 50, 75, 100 % and round again.
+  /// The MELODY key: off and on (at the level the party says), or one step louder each time (0, 25, 50, 75, 100 % and round).
   Future<void> nextMelody() async {
-    if (melody case final level?) await setMelody(nextMelodyLevel(level));
+    if (melody case final level?) await setMelody(rules.melodyOn == 0 ? nextMelodyLevel(level) : (level > 0 ? 0 : rules.melodyOn));
   }
 
   /// The instruments that are the melody of the song being sung, chosen by hand; kept for that song (null: back to the guess).

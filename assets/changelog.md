@@ -3,6 +3,15 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.153 — The guests' numbers on the screen, every digit said, and the melody at 50%
+
+- **A guest's number on the screen:** what a guest types on their phone's keypad shows on the party screen and the TV, with their name (*Dante is choosing*), as it is said aloud. Deleting or clearing a digit there clears it here; it goes once they reserve, or after a few seconds without a key. The host's own typing comes first.
+- **Every digit said:** typed fast, the numbers were cut off or lost. Now each is said to its end, in order; a typist far ahead skips the oldest, so the voice is never seconds behind.
+- **The melody at 50%:** the MELODY key turns the melody off and on, and on is **50%**. Party settings > *Melody when on*: 25%, 50%, 75%, 100%, or *Steps* (each press one step louder, as before). Songs that start with the melody, and singers who want it, get that level too.
+- **A slower score:** the number counts up in 4 seconds (*Score counts up*: Quick, Slow or Slower), and the confetti falls for 6 seconds at first. The card stays until the number is there.
+- **Lists for the TV's own party:** *Give to the host* is back on the guests' page when the TV hosts alone. The list waits on the host's page (*Lists given to you*): **Add to the queue** puts its songs in the queue, sung by the guest who gave it, or **No, thanks**. On a phone's party the host's page can keep it as a playlist.
+- **The end of the TV's party:** once its recap is closed (Back) or counted down, the app closes, for the TV's home screen at once. The host's page > *Close the app when the party is over*: off goes back to the start screen. Leaving from the party menu still goes to the start screen.
+
 ## 1.0.152 — What's new before an update, and a calmer small window
 
 - **What's new before an update:** tapping **Update** (in Settings, on the Home card, or on the TV) first shows what changed in every version since yours, newest on top, with **Download and install** under the list. On the TV the remote starts on Download; Up and Down scroll the list. Tapped again after a cancelled install, it goes straight to the install.

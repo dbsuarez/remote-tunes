@@ -10,6 +10,7 @@ import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/song_pack.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/shell/launcher_shortcuts.dart';
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:remote_tunes/features/tv/tv_log.dart';
@@ -170,6 +171,28 @@ void main() {
     expect(party.join.value, isNotNull);
     await tester.pumpWidget(const MaterialApp(home: TvPartyHost(child: SizedBox())));
     await settle(tester, rounds: 4);
+    await finish(tester);
+  });
+
+  testWidgets('the party over (its recap closed or counted down): the app closes, unless set to go back to the start screen; the host page takes given lists', (tester) async {
+    someSongs();
+    await withTv(tester);
+    var left = 0;
+    final was = leaveTheApp;
+    leaveTheApp = () async => left++;
+    addTearDown(() => leaveTheApp = was);
+    await start(tester);
+    final party = TvParty.current.value!;
+    expect(party.rules.closeAppAfter, isTrue);
+    await tester.runAsync(() async => await party.finish());
+    expect(left, 1);
+    expect(TvParty.current.value, isNull);
+
+    await start(tester);
+    final again = TvParty.current.value!;
+    again.rules.closeAppAfter = false;
+    await tester.runAsync(() async => await again.finish());
+    expect(left, 1, reason: 'back to the start screen');
     await finish(tester);
   });
 

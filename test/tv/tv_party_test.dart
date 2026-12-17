@@ -176,6 +176,10 @@ void main() {
     await show({'kind': 'idle', 'typed': '145', 'title': 'Hark', 'artist': 'Choir'});
     expect(find.byKey(const Key('tv-party-typed')), findsOneWidget);
     expect(find.textContaining('Hark'), findsWidgets, reason: 'the song the number stands for');
+    expect(find.text('Select a Song'), findsOneWidget);
+    // A guest typing on their phone: whose number it is.
+    await show({'kind': 'idle', 'typed': '145', 'by': 'Dante', 'title': 'Hark', 'artist': 'Choir'});
+    expect(find.text('Dante is choosing'), findsOneWidget);
     await show({'kind': 'music', 'left': 12, 'of': 20});
     expect(find.byKey(const Key('tv-music-ring')), findsOneWidget, reason: 'the instrumental timer');
     expect(find.text('12'), findsOneWidget);

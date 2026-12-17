@@ -19,6 +19,7 @@ import '../karaoke/party_songbook.dart';
 import '../karaoke/party_stage.dart';
 import '../karaoke/party_youtube.dart';
 import '../karaoke/soundfont_store.dart';
+import '../shell/launcher_shortcuts.dart' show leaveTheApp;
 import 'tv_display_server.dart';
 import 'tv_karaoke_engine.dart';
 
@@ -181,7 +182,10 @@ class TvParty {
       allSongs: KaraokeShelf.songs,
       nowPlaying: () => singing,
       remember: true,
-    );
+    )
+      ..tvAlone = true;
+    // A list a guest gives the host waits on the host's page; taken, its songs go in the queue (the TV keeps no playlists).
+    guests.takeList = guests.queueList;
     final TvKaraokeEngine link;
     try {
       link = await TvKaraokeEngine.connect('127.0.0.1', server.port, phoneName: TvDisplayServer.selfName, pin: server.pin, local: true);
@@ -195,7 +199,7 @@ class TvParty {
     final party = TvParty._(server.store, link, reservations, rules, guests);
     final TvPartyParts parts = (
       control: party.control,
-      onClose: () => unawaited(party.end()),
+      onClose: () => unawaited(party.finish()),
       store: server.store,
       reservations: reservations,
       rules: rules,
@@ -228,6 +232,13 @@ class TvParty {
   bool _ended = false;
 
   /// Ends the party at once (the menu's End asks first, and shows the recap through [control]).
+  /// The party is over (its recap closed, or counted down): it ends, and the app closes as its settings say.
+  Future<void> finish() async {
+    final close = _rules.closeAppAfter && !_ended;
+    await end();
+    if (close) await leaveTheApp();
+  }
+
   Future<void> end() async {
     if (_ended) return;
     _ended = true;

@@ -201,7 +201,7 @@ class PartyRules extends ChangeNotifier {
 
   /// The confetti after a good score: how many pieces (0: none), for how long (ms), and for every score, not only good ones.
   int confetti = 70;
-  int confettiMs = 3600;
+  int confettiMs = 6000;
   bool confettiAlways = false;
   static const confettiAmounts = [0, 30, 70, 150, 300];
   static const confettiLengths = [2000, 3600, 6000, 10000, 15000];
@@ -222,8 +222,24 @@ class PartyRules extends ChangeNotifier {
   int scoreDelay = 2;
   static const scoreDelays = [0, 1, 2, 3, 5, 8];
 
+  /// How long the score counts up from 00, in ms (on a TV the quick one was over before the room looked).
+  int scoreCountMs = 4000;
+  static const scoreCounts = [2400, 4000, 6000];
+
+  /// How loud the guide melody is when it is on (a song that starts with it, a singer who wants it, the MELODY key), in %;
+  /// 0: the MELODY key goes one step louder each time (25, 50, 75, 100 and off), and songs start with it at 100.
+  int melodyOn = 50;
+  static const melodyOns = [25, 50, 75, 100, 0];
+
+  /// The guide melody's level when it is turned on.
+  int get melodyOnLevel => melodyOn == 0 ? 100 : melodyOn;
+
   /// Before each song the stage shows who sings what ("Next up: Ana, Boom Boom"); [announceSpeak] also says it aloud.
   bool announce = true;
+
+  /// The TV's own party: when it is over (Back on its recap, or the recap counted down) the app closes, for Android's home
+  /// screen at once; off: back to the app's start screen. (Leaving it from the party menu goes to the start screen anyway.)
+  bool closeAppAfter = true;
   bool announceSpeak = false;
 
   /// Quiet hours (off at first): from [quietFrom] to [quietTo] (minutes after midnight; it may go past midnight) the songs play at
@@ -551,7 +567,10 @@ class PartyRules extends ChangeNotifier {
       confettiAlways = p.getBool('${_prefix}confettiAlways') ?? confettiAlways;
       getReadySeconds = p.getInt('${_prefix}getReadySeconds') ?? getReadySeconds;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
+      scoreCountMs = p.getInt('${_prefix}scoreCountMs') ?? scoreCountMs;
+      melodyOn = p.getInt('${_prefix}melodyOn') ?? melodyOn;
       announce = p.getBool('${_prefix}announce') ?? announce;
+      closeAppAfter = p.getBool('${_prefix}closeAppAfter') ?? closeAppAfter;
       announceSpeak = p.getBool('${_prefix}announceSpeak') ?? announceSpeak;
       tvSounds = p.getBool('${_prefix}tvSounds') ?? tvSounds;
       keyMemory = KeyMemoryMode.values.where((m) => m.name == p.getString('${_prefix}keyMemory')).firstOrNull ?? keyMemory;
@@ -631,7 +650,10 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}confettiAlways', confettiAlways);
       await p.setInt('${_prefix}getReadySeconds', getReadySeconds);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
+      await p.setInt('${_prefix}scoreCountMs', scoreCountMs);
+      await p.setInt('${_prefix}melodyOn', melodyOn);
       await p.setBool('${_prefix}announce', announce);
+      await p.setBool('${_prefix}closeAppAfter', closeAppAfter);
       await p.setBool('${_prefix}announceSpeak', announceSpeak);
       await p.setBool('${_prefix}tvSounds', tvSounds);
       await p.setString('${_prefix}keyMemory', keyMemory.name);

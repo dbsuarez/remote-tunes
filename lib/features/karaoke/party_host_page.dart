@@ -133,6 +133,7 @@ const partyHostPage = r'''<!DOCTYPE html>
   <div class="bar"><button id="play">Pause</button><button id="skip">Skip to next</button></div>
 
   <section id="tQueue">
+    <div id="gifts" hidden></div>
     <h2>Coming up</h2>
     <div class="list" id="queue"></div>
     <p><button id="savequeue" hidden>Save the queue as a playlist</button> <button class="danger" id="clear">Clear the queue</button></p>
@@ -223,6 +224,22 @@ const partyHostPage = r'''<!DOCTYPE html>
     $('play').disabled = !j.now; $('skip').disabled = !j.now;
     $('plainnote').hidden = !j.plainPasskey;
     $('sub').textContent = j.guests + (j.guests === 1 ? ' guest' : ' guests') + ' joined' + (j.fair ? ' • fair queue' : '');
+    // Lists guests gave the host.
+    var gifts = $('gifts'); gifts.textContent = ''; gifts.hidden = !(j.gifts && j.gifts.length);
+    if (j.gifts && j.gifts.length) {
+      gifts.appendChild(el('h2', '', 'Lists given to you'));
+      var glist = el('div', 'list');
+      j.gifts.forEach(function (g) {
+        var row = el('div', 'row'), t = el('div', 't');
+        t.appendChild(el('b', '', g.name)); t.appendChild(el('span', '', g.by + ' • ' + g.songs + (g.songs === 1 ? ' song' : ' songs')));
+        row.appendChild(t);
+        var yes = el('button', '', j.tvAlone ? 'Add to the queue' : 'Keep it'); yes.onclick = function () { act('hgift', { id: g.id, take: true }); };
+        var no = el('button', 'ghost', 'No, thanks'); no.onclick = function () { act('hgift', { id: g.id, take: false }); };
+        row.appendChild(yes); row.appendChild(no);
+        glist.appendChild(row);
+      });
+      gifts.appendChild(glist);
+    }
     var box = $('queue'); box.textContent = '';
     if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved.'));
     j.queue.forEach(function (s, i) {
@@ -398,6 +415,7 @@ const partyHostPage = r'''<!DOCTYPE html>
         box.appendChild(list);
       }
     } else if (group === 'flow') {
+      if (st.tvAlone) toggle('closeAppAfter', 'Close the app when the party is over', 'On the TV: once the recap is closed (or counted down), the TV goes to its home screen. Off: back to the start screen.');
       toggle('announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".');
       if (st.announce) toggle('announceSpeak', 'Say it aloud', 'A voice reads the announcement.');
       toggle('tvSounds', 'Voice and sounds on the TV', 'With a TV, the announcement, the spoken numbers and the score sounds come from it. Off: from the main phone.');
@@ -416,6 +434,8 @@ const partyHostPage = r'''<!DOCTYPE html>
       if (st.autoScore) chips('scoreLevel', 'How generous the auto score is', 'Easy 85 to 99, Normal 80 to 99, Hard 60 to 89.');
       numbers('endAfterWords', 'Music after the last words', 'How long the music plays on before it fades out.', function (n) { return n === 0 ? 'To the end' : n + ' s'; });
       numbers('scoreDelay', 'Score shows after', 'How long after the song ends the score card comes.', function (n) { return n === 0 ? 'At once' : n + ' s'; });
+      numbers('scoreCountMs', 'Score counts up', 'How long the number takes to count up to the score.', function (n) { return ({ 2400: 'Quick', 4000: 'Slow', 6000: 'Slower' })[n] || (n / 1000) + ' s'; });
+      numbers('melodyOn', 'Melody when on', 'How loud the guide melody is when it is turned on (the MELODY key, a singer who wants it). Steps: each press one step louder.', function (n) { return n === 0 ? 'Steps' : n + '%'; });
       numbers('confetti', 'Confetti', 'How much falls after a score of 70 and up.', function (n) { return ({ 0: 'Off', 30: 'A little', 70: 'Usual', 150: 'Lots' })[n] || 'A storm'; });
       if (st.confetti) numbers('confettiMs', 'Confetti for', 'How long it keeps falling.', function (n) { return (n / 1000) + ' s'; });
       if (st.confetti) toggle('confettiAlways', 'Confetti for every score', 'Not only for 70 and up: everyone gets some.');

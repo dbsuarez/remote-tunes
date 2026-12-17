@@ -92,16 +92,18 @@ class PartyTv {
 
 /// What the TV shows while the party is at this step: the [typed] number (and the song it [found]) and the idle [page] are those
 /// of the screen that asks to select a song.
-Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? found, IdlePage? page, ({int left, int of})? ring}) {
+/// [by]: the guest whose number [typed] is (typed on their phone), shown with it.
+Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', String? by, PartySong? found, IdlePage? page, ({int left, int of})? ring}) {
   switch (flow.step) {
     case PartyStep.score:
       final r = flow.result!;
       final rules = flow.rules;
-      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge, 'confetti': rules.confetti, 'confettiMs': rules.confettiMs, 'confettiAlways': rules.confettiAlways};
+      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge, 'countMs': rules.scoreCountMs, 'confetti': rules.confetti, 'confettiMs': rules.confettiMs, 'confettiAlways': rules.confettiAlways};
     case PartyStep.select:
       return {
         'kind': 'idle',
         if (typed.isNotEmpty) 'typed': typed,
+        if (typed.isNotEmpty && by != null) 'by': by,
         if (found != null) ...{'title': found.title, 'artist': found.artist},
         if (page != null) ...page.toJson(),
       };
@@ -124,7 +126,7 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', PartySong? fo
       final ready = call == null ? const <String, Object?>{} : {'ready': {'singer': call.singer, 'title': call.title}};
       // And a break card sooner than the words' own break: the TV's rows start afresh after the same breaks.
       final words = flow.wordsBreakMs < lyricBreakMs ? {'breakMs': flow.wordsBreakMs} : const <String, Object?>{};
-      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused, ...ready, ...words};
+      if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (by != null) 'by': by, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused, ...ready, ...words};
       return ring == null && card == null && call == null ? {'kind': 'none', ...words} : {'kind': 'music', ...timer, ...paused, ...ready, ...words};
   }
 }

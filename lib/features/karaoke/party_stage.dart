@@ -187,6 +187,30 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   };
 
   final _digits = ValueNotifier<String>('');
+
+  /// The number the screen shows typed: the host's (this keypad, the remote) or, while they type nothing, a guest's from their
+  /// phone ([_shownBy] is that guest's name), so the room sees what is being said aloud.
+  final _shown = ValueNotifier<String>('');
+  String? _shownBy;
+  String _guestTyped = '';
+  String? _guestBy;
+  Timer? _guestEnd;
+
+  /// A guest's keypad now has [typed] (empty: cleared or reserved). Gone from the screen after a while with no key.
+  void _guestTyping(String who, String typed) {
+    _guestEnd?.cancel();
+    _guestTyped = typed;
+    _guestBy = typed.isEmpty ? null : who;
+    if (typed.isNotEmpty) _guestEnd = Timer(const Duration(seconds: 8), () => _guestTyping(who, ''));
+    _showTyped();
+  }
+
+  void _showTyped() {
+    if (!mounted) return;
+    final host = _digits.value;
+    _shownBy = host.isNotEmpty ? null : _guestBy;
+    _shown.value = host.isNotEmpty ? host : _guestTyped;
+  }
   final _awake = Completer<void>();
 
   /// The songs, one after the other; the TV they are sung on.
@@ -392,7 +416,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     }
 
     _tv.show(
-      partyOnTv(_flow, typed: _digits.value, found: _typed, page: _suggest.value, ring: _flow.instrumental.value),
+      partyOnTv(_flow, typed: _shown.value, by: _shownBy, found: _songTyped(_shown.value), page: _suggest.value, ring: _flow.instrumental.value),
       // (The song's name is 'title' and 'artist': 't' is the kind of every message.)
     // The video or picture behind the words here shows behind them there too (the camera and the moving colours do not go: the
     // TV has its own).
@@ -465,9 +489,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _syncRotation();
     _armHide();
     _digits.addListener(_touched);
+    _digits.addListener(_showTyped);
     _flow.addListener(_redraw);
     _flow.getReady.addListener(_callGuest);
-    for (final shown in [_digits, _flow.announcing, _flow.count, _flow.instrumental, _flow.pause, _flow.getReady, _suggest]) {
+    for (final shown in [_shown, _flow.announcing, _flow.count, _flow.instrumental, _flow.pause, _flow.getReady, _suggest]) {
       shown.addListener(_mirror);
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -482,6 +507,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.overview = _overview;
     widget.server.onSound = _guestSound;
     widget.server.onDigit = _sayDigit;
+    widget.server.onTyped = _guestTyping;
     widget.server.onTuned = _say;
     widget.server.photos
       ..root = partyPhotosFolder
@@ -541,7 +567,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   }
 
   void _idleTick() {
-    final waiting = _flow.idle && _digits.value.isEmpty;
+    final waiting = _flow.idle && _shown.value.isEmpty;
     if (!waiting || _rules.suggestAfter == 0) {
       _touched();
       return;
@@ -628,6 +654,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     widget.server.overview = null;
     widget.server.onSound = null;
     if (widget.server.onDigit == _sayDigit) widget.server.onDigit = null;
+    if (widget.server.onTyped == _guestTyping) widget.server.onTyped = null;
+    _guestEnd?.cancel();
     if (widget.server.onTuned == _say) widget.server.onTuned = null;
     unawaited(_guestSounds.dispose());
     widget.server.readyCall = null;
@@ -635,6 +663,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     _idleTimer?.cancel();
     _suggest.dispose();
     _digits.removeListener(_touched);
+    _digits.removeListener(_showTyped);
     _chromeTimer?.cancel();
     _toastTimer?.cancel();
     _infoTimer?.cancel();
@@ -655,6 +684,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       AppOrientation.release(this);
     }
     _digits.dispose();
+    _shown.dispose();
     if (!_awake.isCompleted) _awake.complete();
     super.dispose();
   }
@@ -903,11 +933,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (_rules.speakNumbers && (_rules.speakAlways || _quiet)) {
       final voice = _voice ??= VoiceNumbers();
       final tv = _tv.engine;
-      final file = _rules.tvSounds && tv != null && tv.makesSounds ? voice.fileFor(d) : null;
-      if (file != null) {
-        unawaited(tv!.playSound(file));
+      final onTv = _rules.tvSounds && tv != null && tv.makesSounds && voice.fileFor(d) != null;
+      if (widget.speakDigit case final say?) {
+        say(d);
       } else {
-        (widget.speakDigit ?? voice.speak)(d);
+        unawaited(voice.speak(d, via: onTv ? tv.playSound : null));
       }
     }
   }
@@ -1336,7 +1366,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         // A queue brought back from the last party: it starts when the host says (above the select screen, which takes no touch).
         if (!singing && !small && _flow.held && !_res.isEmpty)
           ValueListenableBuilder<String>(
-            valueListenable: _digits,
+            valueListenable: _shown,
             builder: (_, typed, __) => typed.isNotEmpty ? const SizedBox.shrink() : Align(alignment: const Alignment(0, 0.6), child: _startQueue((size.shortestSide * 0.2).clamp(48.0, 120.0))),
           ),
         if (singing && _flow.result == null) ...[
@@ -1379,7 +1409,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         else if (_flow.result != null)
           Positioned.fill(
             child: Builder(builder: (context) {
-              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
+              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, countFor: Duration(milliseconds: _rules.scoreCountMs), confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
               // The collage beside the score.
               return _collage == null ? card : Row(children: [Expanded(child: card), Expanded(child: _collageView())]);
             }),
@@ -1522,7 +1552,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             child: Align(
               alignment: Alignment.centerLeft,
               child: ValueListenableBuilder<String>(
-                valueListenable: _digits,
+                valueListenable: _shown,
                 builder: (_, typed, __) => typed.isNotEmpty
                     ? _selecting(typed)
                     : ListenableBuilder(
@@ -1902,14 +1932,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Widget _selectScreen(BuildContext context, Size size) {
     final big = (size.shortestSide * 0.2).clamp(48.0, 120.0);
     return ValueListenableBuilder<String>(
-      valueListenable: _digits,
+      valueListenable: _shown,
       builder: (_, digits, __) {
         final song = _songTyped(digits);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             PartyStroked(
-              'Select a Song',
+              // (A guest typing on their phone: their name, so the room knows whose number it is.)
+              digits.isNotEmpty && _shownBy != null ? '$_shownBy is choosing' : 'Select a Song',
               size: big * 0.5,
               key: const Key('party-select'),
             ),
