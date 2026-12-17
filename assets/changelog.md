@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.156 — The sample shows how the lines come in
+
+- **Karaoke settings > Lyrics:** the moving sample of the words now shows the choice made under *How the lines come in* (Slide in, Drop, Grow…) as soon as it is picked, and *How long a line stays* and *How dark behind the words* too. It always showed Rise and fade before; the songs themselves were right.
+- The same in *Fit and move the picture*: its sample uses the effect chosen.
+
 ## 1.0.155 — A list of things to try
 
 - **To try:** a list of what is new and not tried yet on the phones and the TV, each with what to do and what should happen. Turn it on in Settings > *Show "To try"*: it is in the menu with how many are left. On the TV: the party menu's *To try*, then *Show the list* (after that it is also on the TV's start page).

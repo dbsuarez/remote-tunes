@@ -121,6 +121,10 @@ See: Each works; Keep (Forever / last 10 / 3 months) is kept.
 Do: Install the app on a tablet and turn it sideways.
 See: Every screen fits sideways.
 
+### phone-lines-effect · 1.0.156
+Do: Karaoke settings > Lyrics: pick each choice under How the lines come in, then sing a song.
+See: The sample at the top shows each effect as it is picked, and the song comes in the same way.
+
 ## guests — Guests' and host's pages
 
 ### host-tv-sound · 1.0.154

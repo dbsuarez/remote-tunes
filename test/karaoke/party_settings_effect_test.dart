@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_settings.dart';
 import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
@@ -33,6 +34,22 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     expect(tester.widget<ChoiceChip>(none).selected, isTrue);
+    // The sample of the words shows the choice (it showed Rise and fade whatever was chosen).
+    StageTwoLines sample() => tester.widget<StageTwoLines>(find.descendant(of: find.byKey(const Key('lyric-preview')), matching: find.byType(StageTwoLines)));
+    expect(sample().effect, LyricEffect.none);
+    final slide = find.byKey(const Key('ps-effect-slide'));
+    await tester.ensureVisible(slide);
+    await tester.pump();
+    await tester.tap(slide);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    expect(sample().effect, LyricEffect.slide);
+    await tester.ensureVisible(none);
+    await tester.pump();
+    await tester.tap(none);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    told = 1;
     late StageBackdrop kept;
     await tester.runAsync(() async => kept = await StageBackdrop.load());
     expect(kept.effect, LyricEffect.none);
@@ -45,6 +62,7 @@ void main() {
     await tester.pump();
     await tester.runAsync(() async => kept = await StageBackdrop.load());
     expect(kept.holdMs, 0);
+    expect(sample().hold, Duration.zero);
     expect(kept.effect, LyricEffect.none, reason: 'the rest of the look stays');
     expect(find.byKey(const Key('ps-dim')), findsOneWidget);
   });

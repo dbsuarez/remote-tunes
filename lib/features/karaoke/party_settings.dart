@@ -299,18 +299,19 @@ class _SettingsState extends State<_Settings> {
 
   /// The sample of the words stays in view: beside the choices, or above them on a narrow screen.
   Widget _lyrics(BuildContext context, BoxConstraints box) {
-    const preview = LyricPreview(key: Key('lyric-preview'));
+    // With the look chosen here, so a change of how the lines come in is seen at once.
+    final preview = LyricPreview(key: const Key('lyric-preview'), backdrop: _look);
     if (box.maxWidth >= 560) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Expanded(child: Padding(padding: EdgeInsets.fromLTRB(16, 16, 0, 16), child: Center(child: preview))),
+          Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 0, 16), child: Center(child: preview))),
           Expanded(child: _page(_rows(SettingsTab.lyrics))),
         ],
       );
     }
     return Column(children: [
-      const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: preview),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: preview),
       Expanded(child: _page(_rows(SettingsTab.lyrics))),
     ]);
   }

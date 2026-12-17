@@ -307,7 +307,7 @@ class _BackdropFitScreenState extends State<BackdropFitScreen> {
           StageBackdropView(backdrop: b),
           IgnorePointer(
             child: SafeArea(
-              child: two ? Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: _sample, position: _at, dim: b.dim)) : StageWords(lines: _sample, position: _at),
+              child: two ? Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: _sample, position: _at, dim: b.dim, effect: b.effect, hold: Duration(milliseconds: b.holdMs))) : StageWords(lines: _sample, position: _at),
             ),
           ),
           SafeArea(

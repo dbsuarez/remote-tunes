@@ -9,7 +9,10 @@ import 'lyric_stage.dart';
 import 'stage_backdrop.dart';
 
 class LyricPreview extends StatefulWidget {
-  const LyricPreview({super.key});
+  const LyricPreview({super.key, this.backdrop});
+
+  /// The look chosen: how the lines come in, how long one stays, how dark behind them (null: as the app starts).
+  final StageBackdrop? backdrop;
 
   @override
   State<LyricPreview> createState() => _LyricPreviewState();
@@ -62,7 +65,16 @@ class _LyricPreviewState extends State<LyricPreview> {
                     fit: StackFit.expand,
                     children: [
                       const StageBackdropView(backdrop: StageBackdrop(kind: BackdropKind.asset, path: 'assets/backgrounds/glow.jpg', layout: StageLayout.twoLines)),
-                      Align(alignment: Alignment.bottomCenter, child: StageTwoLines(lines: _lines, position: _at, dim: StageBackdrop.defaultDim)),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: StageTwoLines(
+                          lines: _lines,
+                          position: _at,
+                          dim: widget.backdrop?.dim ?? StageBackdrop.defaultDim,
+                          effect: widget.backdrop?.effect ?? LyricEffect.fadeRise,
+                          hold: Duration(milliseconds: widget.backdrop?.holdMs ?? StageBackdrop.defaultHoldMs),
+                        ),
+                      ),
                     ],
                   ),
                 ),
