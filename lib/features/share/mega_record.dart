@@ -41,13 +41,18 @@ Future<void> megaRecord(Map<String, int> add) async {
 List<ShareFile> megaTheirs(List<MegaFile> files) => [for (final f in files) (rel: f.rel, size: f.size, modified: f.ts * 1000)];
 
 /// The files here as `toFetch` and `missingByKind` are to see them beside MEGA's: a file's time is the MEGA time recorded for
-/// it, or (not recorded) MEGA's own time, so it is the same when its size is.
+/// it, or (not recorded) MEGA's own time, so it is the same when its size is. A sound the app has built in was dropped when it
+/// came (recorded as minus MEGA's time): it counts as here until MEGA has another one.
 Map<String, ShareFile> megaMine(List<MegaFile> theirs, Map<String, ShareFile> mine, Map<String, int> taken) {
   final out = Map.of(mine);
   for (final f in theirs) {
     final have = mine[f.rel];
-    if (have == null) continue;
-    out[f.rel] = (rel: f.rel, size: have.size, modified: (taken[f.rel] ?? f.ts) * 1000);
+    final was = taken[f.rel];
+    if (have == null) {
+      if (was != null && was < 0) out[f.rel] = (rel: f.rel, size: f.size, modified: -was * 1000);
+      continue;
+    }
+    out[f.rel] = (rel: f.rel, size: have.size, modified: (was?.abs() ?? f.ts) * 1000);
   }
   return out;
 }

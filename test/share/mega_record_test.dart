@@ -20,6 +20,13 @@ void main() {
     expect(megaAdopt(theirs, mine, taken), {'DATA/c': 200});
   });
 
+  test('a built-in sound dropped when it came (recorded as minus its time) is not fetched again, till MEGA has a new one', () {
+    final theirs = [f('Sounds/clap.mp3', 10, 100)];
+    expect(toFetch(megaTheirs(theirs), megaMine(theirs, {}, {'Sounds/clap.mp3': -100}), {'Sounds'}), isEmpty);
+    final replaced = [f('Sounds/clap.mp3', 10, 200)];
+    expect(toFetch(megaTheirs(replaced), megaMine(replaced, {}, {'Sounds/clap.mp3': -100}), {'Sounds'}).map((e) => e.rel), ['Sounds/clap.mp3']);
+  });
+
   test('the link and the record are kept; forgetting the link keeps the record', () async {
     SharedPreferences.setMockInitialValues({});
     final link = MegaLink('AbC123xy', Uint8List.fromList(List.generate(16, (i) => i)));

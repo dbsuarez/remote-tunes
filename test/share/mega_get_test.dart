@@ -63,18 +63,23 @@ void main() {
 
   test('a sound the app has built in is deleted when it comes, and still recorded', () async {
     final taken = <String>[];
+    final dropped = <String, int>{};
     final r = await MegaCopier(
       root: root.path,
       link: fake.link,
       files: await list(),
       api: fake.api,
       onProgress: (_) {},
-      onTaken: (rel, _) => taken.add(rel),
+      onTaken: (rel, ts) {
+        taken.add(rel);
+        if (ts < 0) dropped[rel] = ts;
+      },
       builtIn: {md5.convert(clap).toString()},
     ).run();
     expect(r.ok, 3);
     expect(File('${root.path}/Sounds/clap.mp3').existsSync(), isFalse);
     expect(taken, contains('Sounds/clap.mp3'));
+    expect(dropped, {'Sounds/clap.mp3': -1700000000});
   });
 
   test("MEGA's limit stops the whole copy at once", () async {

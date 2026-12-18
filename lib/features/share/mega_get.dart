@@ -41,7 +41,7 @@ class MegaCopier {
   final List<MegaFile> files;
   final void Function(CopyProgress p) onProgress;
 
-  /// A file is in place (or was a built-in sound, deleted): its place and MEGA's time for it, for the record.
+  /// A file is in place: its place and MEGA's time for it, for the record (minus the time: a built-in sound, deleted).
   final void Function(String rel, int ts) onTaken;
   final String api;
 
@@ -158,6 +158,8 @@ class MegaCopier {
     part.renameSync(dest.path);
     if (f.rel.startsWith('Sounds/') && builtIn.isNotEmpty && builtIn.contains(md5.convert(await dest.readAsBytes()).toString())) {
       dest.deleteSync();
+      onTaken(f.rel, -f.ts);
+      return true;
     }
     onTaken(f.rel, f.ts);
     return true;
