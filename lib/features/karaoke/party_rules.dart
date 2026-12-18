@@ -32,6 +32,15 @@ enum CountStyle {
   final String label;
 }
 
+/// How the score comes: the digits spin and stop one by one, as on a karaoke machine, or the number counts up from 00.
+enum ScoreStyle {
+  rolling('Rolling digits'),
+  countUp('Count up');
+
+  const ScoreStyle(this.label);
+  final String label;
+}
+
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
 enum KeyMemoryMode { off, song, singer }
 
@@ -237,6 +246,9 @@ class PartyRules extends ChangeNotifier {
 
   /// How long the score counts up from 00, in ms (on a TV the quick one was over before the room looked).
   int scoreCountMs = 4000;
+
+  /// The digits spin and stop (as on a karaoke machine) or the number counts up.
+  ScoreStyle scoreStyle = ScoreStyle.rolling;
   static const scoreCounts = [2400, 4000, 6000];
 
   /// How loud the guide melody is when it is on (a song that starts with it, a singer who wants it, the MELODY key), in %;
@@ -582,6 +594,7 @@ class PartyRules extends ChangeNotifier {
       getReadySeconds = p.getInt('${_prefix}getReadySeconds') ?? getReadySeconds;
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       scoreCountMs = p.getInt('${_prefix}scoreCountMs') ?? scoreCountMs;
+      scoreStyle = ScoreStyle.values.asNameMap()[p.getString('${_prefix}scoreStyle')] ?? scoreStyle;
       melodyOn = p.getInt('${_prefix}melodyOn') ?? melodyOn;
       announce = p.getBool('${_prefix}announce') ?? announce;
       closeAppAfter = p.getBool('${_prefix}closeAppAfter') ?? closeAppAfter;
@@ -666,6 +679,7 @@ class PartyRules extends ChangeNotifier {
       await p.setInt('${_prefix}getReadySeconds', getReadySeconds);
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setInt('${_prefix}scoreCountMs', scoreCountMs);
+      await p.setString('${_prefix}scoreStyle', scoreStyle.name);
       await p.setInt('${_prefix}melodyOn', melodyOn);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}closeAppAfter', closeAppAfter);

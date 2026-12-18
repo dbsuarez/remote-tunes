@@ -330,6 +330,7 @@ void main() {
 
   testWidgets('"Score counts up": the card counts as slowly as the party says, and stays until the number is there', (tester) async {
     rules.scoreCountMs = 6000;
+    rules.scoreStyle = ScoreStyle.countUp; // (the rolling digits spin past it)
     await open(tester, afterScore: const Duration(seconds: 1));
     await openKeypad(tester);
     await singFirst(tester);

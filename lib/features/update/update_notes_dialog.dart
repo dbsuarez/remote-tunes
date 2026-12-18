@@ -97,6 +97,13 @@ class _UpdateNotesDialogState extends State<UpdateNotesDialog> {
                 widget.installed == null ? "What's new:" : "You have ${widget.installed}. What's new:",
                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
+              const SizedBox(height: 4),
+              // Android closes the app to put the new one in, and on a TV its install screen goes with it.
+              Text(
+                'While it installs the app closes; it opens again by itself, or open it again in a moment.',
+                key: const Key('update-closes-note'),
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
               const SizedBox(height: 12),
               Expanded(
                 child: Scrollbar(

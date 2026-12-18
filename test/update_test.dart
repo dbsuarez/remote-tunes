@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
@@ -361,6 +362,26 @@ void main() {
       await c.read(updateProvider.notifier).onResumed();
       expect(c.read(updateProvider).status, UpdateStatus.available);
       expect(c.read(updateProvider).message, startsWith('The install screen closed without installing. Try again.'));
+    });
+
+    test('the app closes as it installs: it is marked to open again, and at its first start on the new version says so (once)', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final native = FakeNative();
+      final c = make(native, release());
+      addTearDown(c.dispose);
+      await c.read(updateProvider.notifier).check();
+      await c.read(updateProvider.notifier).install();
+      final p = await SharedPreferences.getInstance();
+      expect(p.getBool(updateReopenKey), isTrue, reason: 'UpdatedReceiver opens the app again');
+      expect(p.getString(updatingToKey), '0.3.0');
+      // Still the old one (the install was cancelled): nothing said, and the marks are gone.
+      expect(await justUpdatedTo(native), isNull);
+      expect(p.getBool(updateReopenKey), isNull);
+      await c.read(updateProvider.notifier).install();
+      native.installed = '0.3.0';
+      expect(await justUpdatedTo(native), '0.3.0');
+      expect(await justUpdatedTo(native), isNull, reason: 'only the first start');
     });
 
     test('each step of the install goes in the log; a TV that never opens its install screen is told so', () async {

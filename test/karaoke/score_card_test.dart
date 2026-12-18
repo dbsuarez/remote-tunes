@@ -77,4 +77,37 @@ void main() {
     expect(shown(), '90');
     expect(pause, const Duration(seconds: 3), reason: 'the longest pause is told (the TV logs it)');
   });
+
+  testWidgets('rolling digits (as on a karaoke machine): both spin, the first stops, then the last at the end', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: PartyScoreCard(
+        result: const SongResult(singer: 'Ana', title: 'Boom', score: 97, votes: 0),
+        onTap: () {},
+        countFor: const Duration(milliseconds: 4000),
+        style: ScoreStyle.rolling,
+      ),
+    ));
+    String shown() => tester.widget<Text>(find.byKey(const Key('party-score'))).data!;
+    final seen = <String>{};
+    // The first 3 s: neither has stopped; they change all the time.
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shown(), hasLength(2));
+      seen.add(shown());
+    }
+    expect(seen.length, greaterThan(10), reason: 'spinning');
+    // Past 78%: the 9 stands, the last still spins.
+    await tester.pump(const Duration(milliseconds: 300));
+    final late = <String>{};
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shown()[0], '9');
+      late.add(shown()[1]);
+    }
+    expect(late.length, greaterThan(1));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shown(), '97');
+    expect(find.text('PERFECT'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
 }

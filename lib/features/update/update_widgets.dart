@@ -21,6 +21,12 @@ class _UpdateBannerState extends ConsumerState<UpdateBanner> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(updateProvider.notifier).autoCheck().catchError((Object _) {});
+      // Just updated: it says so.
+      justUpdatedTo(ref.read(updateNativeProvider)).then((to) {
+        if (to != null && mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(key: const Key('updated-to'), content: Text('Updated to $to.')));
+        }
+      });
     });
   }
 

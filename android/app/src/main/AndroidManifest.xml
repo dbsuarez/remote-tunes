@@ -230,6 +230,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- After the app updated itself: it opens again (UpdatedReceiver.kt). -->
+        <receiver android:name=".UpdatedReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
     <queries>
         <intent>

@@ -796,6 +796,11 @@ class PartyServer {
       set: (r, v) => r.duetTurns = DuetTurns.values.byName(v),
       choices: [for (final t in DuetTurns.values) (t.name, t.label)],
     ),
+    'scoreStyle': (
+      get: (r) => r.scoreStyle.name,
+      set: (r, v) => r.scoreStyle = ScoreStyle.values.byName(v),
+      choices: [for (final c in ScoreStyle.values) (c.name, c.label)],
+    ),
     'countStyle': (
       get: (r) => r.countStyle.name,
       set: (r, v) => r.countStyle = CountStyle.values.byName(v),

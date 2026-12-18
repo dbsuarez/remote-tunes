@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../providers/providers.dart';
 import '../tv/tv_copy.dart' show remoteTunesRoot;
@@ -350,6 +351,8 @@ class UpdateController extends StateNotifier<UpdateState> {
           );
       _handed = file;
       TvLog.instance.add('update: ${info.version} downloaded to ${file.path} (${file.lengthSync()} bytes)');
+      // Android closes the app to put the new one in: it opens again by itself (UpdatedReceiver) and says it was updated.
+      await _markUpdating(info.version);
       await native.install(file.path);
       // Android now shows its own install screen. Say so (the button is off),
       // and go back to "available" when the app returns to the front, so a
@@ -374,3 +377,34 @@ class UpdateController extends StateNotifier<UpdateState> {
     }
   }
 }
+
+/// Set while an update is being installed: the version it goes to, and whether the app opens again after it (read by
+/// UpdatedReceiver.kt, as "flutter.update_reopen" in Android's FlutterSharedPreferences).
+const updatingToKey = 'update_updating_to';
+const updateReopenKey = 'update_reopen';
+
+Future<void> _markUpdating(String version) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    await p.setString(updatingToKey, version);
+    await p.setBool(updateReopenKey, true);
+  } catch (_) {}
+}
+
+/// The version an update put in, the first time the app starts on it (null otherwise, and at every start after).
+Future<String?> justUpdatedTo(UpdateNative native) async {
+  try {
+    final p = await SharedPreferences.getInstance();
+    final to = p.getString(updatingToKey);
+    if (to == null) return null;
+    await p.remove(updatingToKey);
+    await p.remove(updateReopenKey);
+    final me = await native.info();
+    if (me == null || me.version != to) return null;
+    TvLog.instance.add('update: now running $to', sticky: true);
+    return to;
+  } catch (_) {
+    return null;
+  }
+}
+

@@ -1410,7 +1410,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         else if (_flow.result != null)
           Positioned.fill(
             child: Builder(builder: (context) {
-              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, countFor: Duration(milliseconds: _rules.scoreCountMs), confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
+              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, countFor: Duration(milliseconds: _rules.scoreCountMs), style: _rules.scoreStyle, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
               // The collage beside the score.
               return _collage == null ? card : Row(children: [Expanded(child: card), Expanded(child: _collageView())]);
             }),

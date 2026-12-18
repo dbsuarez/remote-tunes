@@ -24,7 +24,11 @@ class PartyScoreCard extends StatefulWidget {
     this.confettiAlways = false,
     this.longestStep,
     this.onDone,
+    this.style = ScoreStyle.countUp,
   });
+
+  /// The digits spin and stop one by one (as on a karaoke machine), or the number counts up.
+  final ScoreStyle style;
 
   /// The most the card moves on from one drawn picture to the next (null: as the clock goes). A TV box that stops drawing for a
   /// few seconds as the song ends would otherwise show the number already counted and the confetti almost over: with this, the
@@ -82,6 +86,26 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
     super.dispose();
   }
 
+  /// The score's digits [count] of the way through: each spins until its turn to stop, from the left, the last at the end.
+  String _rolled(int score, double count) {
+    final digits = score.toString().padLeft(2, '0');
+    final n = digits.length;
+    // About 18 changes a second; each digit at its own place in the turn, so they do not all show the same.
+    final step = _shown.inMilliseconds ~/ 55;
+    return String.fromCharCodes([
+      for (var i = 0; i < n; i++)
+        // Digit i stops at its turn: of two, the first at 78% of the time and the last at the end.
+        count >= 0.55 + 0.45 * (i + 1) / n ? digits.codeUnitAt(i) : 48 + _scramble(step, i),
+    ]);
+  }
+
+  /// A digit that looks random for each [step] and place, and the same every time it is drawn at that step.
+  static int _scramble(int step, int place) {
+    var x = (step * 0x9E3779B1 + place * 0x85EBCA77) & 0xFFFFFFFF;
+    x = ((x ^ (x >> 15)) * 0x2C1B3C6D) & 0xFFFFFFFF;
+    return (x ^ (x >> 12)) % 10;
+  }
+
   void _tick(Duration elapsed) {
     final pause = elapsed - _last;
     _last = elapsed;
@@ -106,7 +130,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
       builder: (context, _) {
         final t = still ? 1.0 : _t.value;
         final count = (t / _countShare).clamp(0.0, 1.0);
-        final shown = (r.score * Curves.easeOutCubic.transform(count)).round();
+        final shown = widget.style == ScoreStyle.rolling ? _rolled(r.score, count) : (r.score * Curves.easeOutCubic.transform(count)).round().toString().padLeft(2, '0');
         final done = count >= 1;
         // After the count, the confetti falls over the whole stage.
         final rain = done && _pieces.isNotEmpty && (widget.confettiAlways || r.score >= goodScoreFrom) && !still ? ((t - _countShare) / (1 - _countShare)).clamp(0.0, 1.0) : -1.0;
@@ -130,7 +154,7 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
                         child: Text(tier.title, key: const Key('party-tier'), style: const TextStyle(color: _pink, fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: 3)),
                       ),
                       Text(
-                        shown.toString().padLeft(2, '0'),
+                        shown,
                         key: const Key('party-score'),
                         style: TextStyle(
                           color: Colors.white,

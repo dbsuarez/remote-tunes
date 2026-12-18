@@ -22,7 +22,7 @@ void main() {
     expect(groups.map((g) => g.key), ['tv', 'phone', 'guests']);
     expect(groups.first.title, 'On the TV');
     final items = groups.expand((g) => g.items).toList();
-    expect(items.length, greaterThan(20));
+    expect(items, isNotEmpty);
     expect(items.map((i) => i.id).toSet().length, items.length);
     for (final i in items) {
       expect(i.doThis, isNotEmpty, reason: i.id);

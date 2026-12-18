@@ -20,7 +20,7 @@ import '../karaoke/duet.dart';
 import '../karaoke/lyric_stage.dart';
 import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
-import '../karaoke/party_rules.dart' show SongResult;
+import '../karaoke/party_rules.dart' show ScoreStyle, SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_flow.dart' show PartyPause;
 import '../karaoke/party_recap.dart' show PartyRecap, PartyRecapView;
@@ -45,6 +45,8 @@ import 'tv_youtube.dart';
 import 'tv_log.dart';
 import 'tv_sound.dart';
 import '../to_try/to_try.dart';
+import '../update/update_controller.dart' show justUpdatedTo;
+import '../update/update_service.dart' show MethodChannelUpdateNative;
 import '../to_try/to_try_screen.dart';
 import 'tv_widgets.dart' show tvDigitOf;
 import '../karaoke/instrumental_ring.dart';
@@ -208,6 +210,11 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         if (skin != null && mounted) setState(() => _display.skin = skin);
       } catch (_) {}
       await _server.start();
+      // Just updated (the app was closed to put the new one in): it says so.
+      final updated = await justUpdatedTo(MethodChannelUpdateNative());
+      if (updated != null && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(key: const Key('tv-updated'), content: Text('Updated to $updated.', style: const TextStyle(fontSize: 26)), duration: const Duration(seconds: 8)));
+      }
     } catch (e) {
       logProblem('opening the door on the network', e);
       if (mounted) setState(() => _display.error = 'The TV could not open its door on the network.');
@@ -998,6 +1005,8 @@ class _PartyOverlay extends StatelessWidget {
                     onTap: () {},
                     // As the phone's party settings say (an older phone says nothing: the usual).
                     countFor: Duration(milliseconds: (party['countMs'] as num?)?.toInt() ?? 4000),
+                    // (An older phone says nothing: its count-up.)
+                    style: ScoreStyle.values.asNameMap()[party['style']] ?? ScoreStyle.countUp,
                     confetti: (party['confetti'] as num?)?.toInt() ?? 70,
                     confettiFor: Duration(milliseconds: (party['confettiMs'] as num?)?.toInt() ?? 6000),
                     confettiAlways: party['confettiAlways'] == true,
