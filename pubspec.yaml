@@ -90,6 +90,9 @@ flutter:
     # Cheer, applause and boo that guests play while someone sings (cheer and applause made for this app, boo the owner's recording;
     # a file in RemoteTunes/Guest sounds replaces one).
     - assets/party_sounds/
+    # The party's own drum roll and the sounds after the score (Pixabay sounds, trimmed; played in the app only, never handed out
+    # as files: Karaoke settings > Party sounds).
+    - assets/score_sounds/
     # Personal data for builds made on the owner's computer (never committed, see the README there).
     - assets/local/
     # The licences of the lyrics fonts below.

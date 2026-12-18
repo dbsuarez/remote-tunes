@@ -49,9 +49,9 @@ See: Neither connects by itself; tap the tablet and it connects. While one conne
 Do: Sing a song to the end (Karaoke settings > party settings > How the score shows: Rolling digits, the usual).
 See: Both digits spin, the first stops, then the last at the end, and the verdict comes. With Count up: the number counts up from 00 as before. The same on the TV.
 
-### phone-score-levels · 1.0.159
-Do: Put perfect100.mp3, fanfare.mp3, applause.mp3, clap.mp3 and tryagain.mp3 in RemoteTunes/Applause and drumroll.mp3 in RemoteTunes/Score. Sing a few songs (sing badly once).
-See: The drum roll under the spinning digits, and the last digit stops on its cymbal crash (How long the score takes: With the drum roll, the usual; if it shows another, pick With the drum roll); then the sound of the score's level (a fanfare at 90 or more, applause at 70 to 89, a clap at 60 to 69, a try again under 60). Karaoke settings > Sounds after the score lists the five, and each can be changed or set to None. With a TV, the TV plays them.
+### phone-party-sounds · 1.0.159
+Do: Start the new version (the X695 has the old Score and Applause folders). Then sing a few songs (sing badly once).
+See: A note "Sound files tidied: 6 removed (now built in), 5 moved to RemoteTunes/Sounds"; Score and Applause are gone, RemoteTunes/Sounds has the KS5 fanfares and the two .wav files. The drum roll under the spinning digits, the last digit stopping on its crash (How long the score takes: With the drum roll; if it shows another, pick it); then the sound of the score's level. Karaoke settings > Party sounds lists the six; Listen plays each; Your own file copies a picked file in as e.g. "90 to 99.mp3". With a TV, the TV plays them.
 
 ### phone-count-style · 1.0.159
 Do: Karaoke settings > party settings > Countdown > How it counts: try Dots, then 3-2-1, singing a song each time.

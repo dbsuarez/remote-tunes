@@ -28,6 +28,7 @@ import '../karaoke/party_stage.dart' show GetReadyBanner, MelodyNote, PartyPause
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/score_sound.dart';
+import '../karaoke/sound_tidy.dart' show takeSoundsTidiedNote;
 import '../karaoke/soundfont_store.dart';
 import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
@@ -214,6 +215,11 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
       final updated = await justUpdatedTo(MethodChannelUpdateNative());
       if (updated != null && mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(key: const Key('tv-updated'), content: Text('Updated to $updated.', style: const TextStyle(fontSize: 26)), duration: const Duration(seconds: 8)));
+      }
+      // The TV's own sound files (a party on the TV alone) are tidied once too.
+      final tidied = await takeSoundsTidiedNote();
+      if (tidied != null && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(key: const Key('tv-sounds-tidied'), content: Text(tidied, style: const TextStyle(fontSize: 26)), duration: const Duration(seconds: 8)));
       }
     } catch (e) {
       logProblem('opening the door on the network', e);

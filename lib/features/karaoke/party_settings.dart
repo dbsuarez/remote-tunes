@@ -20,7 +20,7 @@ import 'party_panels.dart';
 import 'duet.dart';
 import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
-import 'score_sound.dart';
+import 'party_sounds_page.dart';
 import 'backdrop_picker.dart';
 import 'last_queue.dart' show LastQueueMode;
 import 'pack_capitals.dart';
@@ -109,9 +109,6 @@ class _SettingsState extends State<_Settings> {
   bool _tvBgv = true;
   bool _tvSend = false;
   bool _tvScroll = false;
-  String _score = '';
-  /// The pick for each level of the sound after the score.
-  final Map<CheerLevel, String> _cheers = {};
 
   /// The stage's look, for how the lines come in (kept with the background: see `StageBackdrop`).
   StageBackdrop? _look;
@@ -159,8 +156,6 @@ class _SettingsState extends State<_Settings> {
       } catch (_) {}
       final tv = await tvBgvSettings();
       final scroll = (await tvLook())['l'] == StageLayout.scroll.name;
-      final score = await chosenScoreSound();
-      final cheers = {for (final l in CheerLevel.values) l: await l.sounds.chosen()};
       final melody = await melodyAtStart();
       final even = await evenLoudness();
       final capitals = await packCapitalsOn();
@@ -169,8 +164,6 @@ class _SettingsState extends State<_Settings> {
           _melody = melody;
           _even = even;
           _capitals = capitals;
-          _score = score;
-          _cheers.addAll(cheers);
           _startParty = v;
           _locked = locked;
           _tvBgv = tv.use;
@@ -180,103 +173,6 @@ class _SettingsState extends State<_Settings> {
       }
     });
   }
-
-  String _labelOf(SoundFolder source, String choice, String folderName) {
-    if (choice == scoreSoundNone) return 'None';
-    final path = source.pathFor(choice);
-    if (path == null) return 'No sounds in RemoteTunes/$folderName';
-    final name = path.split('/').last;
-    if (name == choice) return name;
-    return source.hints.any(name.toLowerCase().contains) ? '$name (by its name)' : '$name (first one)';
-  }
-
-  String get _scoreLabel => _labelOf(scoreSounds, _score, 'Score');
-
-  /// What a level plays: its file, none, or the level below's.
-  String _levelLabel(CheerLevel level) {
-    final choice = _cheers[level] ?? '';
-    if (choice == scoreSoundNone) return 'None';
-    final path = level.pathFor(choice);
-    if (path == null) return level.index < CheerLevel.good.index ? 'The one of the level below' : 'No sound for it in RemoteTunes/Applause';
-    return path.split('/').last;
-  }
-
-  /// A choice of one of the sounds of a folder (with a button to listen to each), or none. Returns what was picked.
-  Future<String?> _pickSound(String title, SoundFolder source, String current, {String? inUse}) async {
-    final files = source.files();
-    final using = inUse ?? (current != scoreSoundNone ? source.pathFor(current)?.split('/').last : null);
-    final preview = ScoreSound(source: source);
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(title),
-        children: [
-          for (final name in files)
-            ListTile(
-              key: Key('score-$name'),
-              leading: Icon(name == using ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
-              title: Text(name),
-              trailing: IconButton(
-                key: Key('score-play-$name'),
-                tooltip: 'Listen',
-                icon: const Icon(Icons.play_arrow_rounded),
-                onPressed: () => preview.playFile('${source.folder}/$name'),
-              ),
-              onTap: () => Navigator.pop(context, name),
-            ),
-          if (files.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('Put sounds (.mp3, .wav, .ogg, .m4a) in that folder of RemoteTunes.')),
-          ListTile(
-            key: const Key('score-none'),
-            leading: Icon(current == scoreSoundNone ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
-            title: const Text('None'),
-            onTap: () => Navigator.pop(context, scoreSoundNone),
-          ),
-        ],
-      ),
-    );
-    await preview.dispose();
-    return picked;
-  }
-
-  Future<void> _pickScoreSound() async {
-    final picked = await _pickSound('Score sound', scoreSounds, _score);
-    if (picked == null) return;
-    await scoreSounds.choose(picked);
-    if (mounted) setState(() => _score = picked);
-  }
-
-  /// The sounds after the score, one per level: each opens its own pick.
-  Future<void> _pickCheerSounds() => showDialog<void>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, redraw) => SimpleDialog(
-            title: const Text('Sounds after the score'),
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text('As on a karaoke machine: once the number stands, a sound for how well it was sung. Found by their names in RemoteTunes/Applause (perfect, fanfare, applause, clap, try again), or picked here.'),
-              ),
-              for (final level in CheerLevel.values)
-                ListTile(
-                  key: Key('cheer-level-${level.name}'),
-                  title: Text(level.label),
-                  subtitle: Text(_levelLabel(level)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    final current = _cheers[level] ?? '';
-                    final path = current == scoreSoundNone ? null : level.pathFor(current);
-                    final picked = await _pickSound('After ${level.label}', level.sounds, current, inUse: path?.split('/').last);
-                    if (picked == null) return;
-                    await level.sounds.choose(picked);
-                    _cheers[level] = picked;
-                    redraw(() {});
-                    if (mounted) setState(() {});
-                  },
-                ),
-            ],
-          ),
-        ),
-      );
 
   Future<void> _set(String key, bool v) async {
     try {
@@ -596,8 +492,7 @@ class _SettingsState extends State<_Settings> {
               rules.speakNumbers = v != 'off';
               rules.speakAlways = v == 'always';
             }),
-            _open('ks-score-sound', Icons.celebration_rounded, 'Score sound', _scoreLabel, _pickScoreSound),
-            _open('ks-cheer-sound', Icons.celebration_outlined, 'Sounds after the score', 'One for each level: ${[for (final l in CheerLevel.values) '${l.label}: ${_levelLabel(l)}'].join('; ')}.', _pickCheerSounds),
+            _open('ks-party-sounds', Icons.celebration_rounded, 'Party sounds', 'The drum roll under the score and a sound after it for each level (100, 90 to 99, 70 to 89, 60 to 69, under 60): built in, your own file, or none.', () => showPartySounds(context)),
           ],
       };
 

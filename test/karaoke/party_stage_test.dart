@@ -23,7 +23,7 @@ import 'package:remote_tunes/features/karaoke/party_flow.dart';
 import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
-import 'package:remote_tunes/features/karaoke/score_sound.dart' show scoreFolder, defaultScoreFolder, loudestAt;
+import 'package:remote_tunes/features/karaoke/score_sound.dart' show soundsFolder, defaultSoundsFolder, loudestAt, PartySound;
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -355,12 +355,13 @@ void main() {
 
   testWidgets('"With the drum roll" (the usual): the digits stand on the Score sound\'s crash', (tester) async {
     final drums = Directory.systemTemp.createTempSync('drum_');
-    File('${drums.path}/drumroll.mp3').writeAsBytesSync([1]);
-    scoreFolder = drums.path;
+    File('${drums.path}/my roll.mp3').writeAsBytesSync([1]);
+    soundsFolder = drums.path;
+    await tester.runAsync(() => PartySound.drumRoll.choose('my roll.mp3'));
     final real = loudestAt;
-    loudestAt = (path) async => path.endsWith('drumroll.mp3') ? 7000 : null;
+    loudestAt = (path) async => path.endsWith('my roll.mp3') ? 7000 : null;
     addTearDown(() {
-      scoreFolder = defaultScoreFolder;
+      soundsFolder = defaultSoundsFolder;
       loudestAt = real;
       drums.deleteSync(recursive: true);
     });

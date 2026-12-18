@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/settings_repository.dart';
 import '../../providers/providers.dart';
+import '../karaoke/sound_tidy.dart' show takeSoundsTidiedNote;
 import 'update_controller.dart';
 import 'update_notes_dialog.dart';
 
@@ -22,9 +23,14 @@ class _UpdateBannerState extends ConsumerState<UpdateBanner> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(updateProvider.notifier).autoCheck().catchError((Object _) {});
       // Just updated: it says so.
-      justUpdatedTo(ref.read(updateNativeProvider)).then((to) {
+      justUpdatedTo(ref.read(updateNativeProvider)).then((to) async {
         if (to != null && mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(key: const Key('updated-to'), content: Text('Updated to $to.')));
+        }
+        // The sound files are tidied once, by themselves; it says what was done.
+        final tidied = await takeSoundsTidiedNote();
+        if (tidied != null && mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(key: const Key('sounds-tidied'), content: Text(tidied), duration: const Duration(seconds: 8)));
         }
       });
     });
