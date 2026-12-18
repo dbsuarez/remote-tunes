@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart' hide KeepAlive;
@@ -79,6 +80,42 @@ void main() {
     await tester.tap(find.byKey(const Key('get-done')));
     await settle(tester);
     expect(result, isTrue);
+  });
+
+  testWidgets('Back during a copy keeps the progress card; the screen shows the result after', (tester) async {
+    final done = Completer<({int ok, int failed})>();
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => result = await showGetNearby(
+            context,
+            root: mine.path,
+            scan: (_) async => qr,
+            fetch: (_) async => theirs,
+            room: () async => room,
+            canWrite: () async => true,
+            keepAlive: const _NoKeepAlive(),
+            copy: (q, list, todo, onProgress) => (run: done.future, stop: () {}),
+          ),
+          child: const Text('go'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('go'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('get-scan')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('get-them')));
+    await settle(tester);
+    expect(find.byKey(const Key('get-copying')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byKey(const Key('get-copying')), findsOneWidget, reason: 'Back does not close the card while it copies');
+    done.complete((ok: 2, failed: 0));
+    await settle(tester);
+    expect(find.byKey(const Key('get-copying')), findsNothing);
+    expect(find.textContaining('All copied: 2 files'), findsOneWidget);
+    expect(result, isNull, reason: 'still on the screen');
   });
 
   testWidgets('what is here already: Up to date; nothing at all to get says so', (tester) async {

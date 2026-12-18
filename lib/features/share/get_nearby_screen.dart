@@ -141,19 +141,25 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
     unawaited(showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ProgressDialog(
-        key: const Key('get-copying'),
-        title: 'Getting songs and extras',
-        progress: progress,
-        onStop: () {
-          stopped = true;
-          job.stop();
-        },
+      // (Back does not close it while it copies: Stop does.)
+      builder: (_) => PopScope(
+        canPop: false,
+        child: ProgressDialog(
+          key: const Key('get-copying'),
+          title: 'Getting songs and extras',
+          progress: progress,
+          onStop: () {
+            stopped = true;
+            job.stop();
+          },
+        ),
       ),
     ));
+    setState(() => _busy = true);
     final r = await ScreenAwake.during(() => job.run);
     unawaited(widget.keepAlive.release('get-nearby'));
     if (!mounted) return;
+    _busy = false;
     Navigator.of(context).pop();
     progress.dispose();
     setState(() {
