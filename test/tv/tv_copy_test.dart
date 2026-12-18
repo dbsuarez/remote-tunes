@@ -112,6 +112,17 @@ void main() {
     expect(File('$tv/x/a').existsSync(), isFalse);
   });
 
+  test('a file of the same size but changed (another time on both sides) is copied again; without times, size only', () {
+    final phone = {'DATA/songs.rtidx': 10, 'DATA/a.mid': 5};
+    final tv = {'DATA/songs.rtidx': 10, 'DATA/a.mid': 5};
+    final folders = {'DATA'};
+    expect(toCopy(phone, tv, folders: folders, fonts: const {}), isEmpty, reason: 'no times: as before');
+    final got = toCopy(phone, tv, folders: folders, fonts: const {}, phoneTimes: const {'DATA/songs.rtidx': 9000000, 'DATA/a.mid': 1000}, tvTimes: const {'DATA/songs.rtidx': 1000, 'DATA/a.mid': 2500});
+    expect(got.map((f) => f.rel), ['DATA/songs.rtidx']);
+    expect(toCopy(phone, tv, folders: folders, fonts: const {}, phoneTimes: const {'DATA/a.mid': 9000000}), isEmpty, reason: 'an older TV sends no times');
+    expect(tvTimesOf({'DATA/a.mid': 5, 'bad': 'x'}), {'DATA/a.mid': 5});
+  });
+
   test('the server hands out its list with its key only, and none when it has no list', () async {
     final server = TvCopyServer(const [], list: () => {'name': 'Ana', 'files': [[0, 'DATA/a', 3, 1000]]});
     final port = await server.start();

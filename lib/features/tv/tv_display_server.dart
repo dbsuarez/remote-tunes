@@ -570,6 +570,8 @@ class TvDisplayServer {
       if (room != null) 'free': room.free,
       if (room != null) 'total': room.total,
       'files': [for (final e in have.entries) [e.key, e.value]],
+      // When each changed (a phone of 1.0.159 or later also copies a file changed at the same size).
+      if (writable) 'times': timesUnder(copyRoot, [...tvCopyFolders, tvCopySoundfonts]),
     }));
   }
 
@@ -588,6 +590,7 @@ class TvDisplayServer {
       base: _base(remote, port),
       key: key,
       files: todo,
+      modifiedOf: tvTimesOf(m['times']),
       onProblem: (file, why) {
         if (problems++ < 5) log.add('copy: $file did not come: $why', sticky: true);
       },

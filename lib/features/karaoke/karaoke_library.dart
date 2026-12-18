@@ -1,6 +1,8 @@
 /// The karaoke songs: the `.mid` and `.kar` files of a folder the owner chose, with a search, and the choice of sounds.
 library;
 
+import '../share/get_nearby_screen.dart' show showGetNearby;
+import '../share/share_nearby_screen.dart' show ShareNearbyScreen;
 import '../setlists/setlists_screen.dart';
 import '../setlists/song_traits.dart' show SongMarks;
 import 'dart:async';
@@ -99,7 +101,7 @@ class PartyOpeningCover extends StatelessWidget {
 }
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv, this.librarySongs, this.playMusic, this.openVideos, this.loadVideos = tubeokeVideos});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv, this.librarySongs, this.playMusic, this.openVideos, this.loadVideos = tubeokeVideos, this.getNearby});
 
   /// The TV the music is linked to, to sing on (null: none).
   final TvKaraokeEngine? Function()? linkedTv;
@@ -144,6 +146,9 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
 
   /// Reads the Tube-oke videos (a test gives its own).
   final Future<List<OtherSong>> Function() loadVideos;
+
+  /// Gets songs and extras from a phone nearby; true when files came (null: the real screen, see get_nearby_screen.dart).
+  final Future<bool> Function(BuildContext context)? getNearby;
 
   @override
   ConsumerState<KaraokeLibraryScreen> createState() => _KaraokeLibraryScreenState();
@@ -594,6 +599,14 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   }
 
   /// Adds the songs, videos and sounds of a zip that someone gave.
+  /// Songs and extras from a phone nearby; what came is read at once.
+  Future<void> _getNearby() async {
+    final came = await (widget.getNearby ?? (context) => showGetNearby(context))(context);
+    if (came && mounted) await _scan();
+  }
+
+  void _share() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ShareNearbyScreen(name: _rules.partyName.isEmpty ? null : _rules.partyName)));
+
   Future<void> _addFiles() async {
     final path = await showFileBrowser(context, title: 'Choose a karaoke zip', extensions: const {'zip'}, needsAllFiles: true);
     if (path == null || !mounted) return;
@@ -650,6 +663,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     showSongbookDialog(context, songs: KaraokeShelf.songs(), partyName: _rules.partyName, machineFirst: _rules.machineNumbers);
                   case 'files':
                     _addFiles();
+                  case 'share':
+                    _share();
+                  case 'get':
+                    _getNearby();
                   case 'rescan':
                     _scan();
                   case 'names':
@@ -672,6 +689,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                 const PopupMenuItem(key: Key('karaoke-photos'), value: 'photos', child: _MenuRow(Icons.photo_library_rounded, 'Party photos')),
                 PopupMenuItem(key: const Key('karaoke-book'), value: 'book', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.menu_book_rounded, 'Make a songbook (PDF)')),
                 PopupMenuItem(key: const Key('karaoke-files'), value: 'files', enabled: !_scanning, child: const _MenuRow(Icons.folder_zip_rounded, 'Add karaoke files')),
+                const PopupMenuItem(key: Key('karaoke-share'), value: 'share', child: _MenuRow(Icons.qr_code_2_rounded, 'Share songs and extras')),
+                PopupMenuItem(key: const Key('karaoke-get'), value: 'get', enabled: !_scanning, child: const _MenuRow(Icons.download_rounded, 'Get songs and extras')),
                 PopupMenuItem(key: const Key('karaoke-rescan'), value: 'rescan', enabled: !_scanning, child: const _MenuRow(Icons.refresh_rounded, 'Look for songs again')),
                 PopupMenuItem(key: const Key('karaoke-names'), value: 'names', enabled: !_scanning, child: const _MenuRow(Icons.auto_fix_high_rounded, 'Tidy song names')),
                 const PopupMenuDivider(),
@@ -685,7 +704,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
           ? Center(
               child: _scanning
                   ? const CircularProgressIndicator()
-                  : Padding(
+                  : SingleChildScrollView(
+                      // (Sideways, a phone's height is less than the buttons need.)
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -693,10 +713,12 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                           const Icon(Icons.mic_external_on_rounded, size: 56),
                           const SizedBox(height: 12),
                           const Text(
-                              'No songs yet.\n\nIf someone gave you a karaoke zip, add it here. Or put the song pack (songs.rtidx and songs.rtpack) in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.',
+                              'No songs yet. Get them from a phone nearby, or add a karaoke zip.\n\n(Or put the song pack, songs.rtidx and songs.rtpack, in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.)',
                               textAlign: TextAlign.center),
                           const SizedBox(height: 16),
-                          FilledButton.icon(key: const Key('karaoke-add-files'), onPressed: _addFiles, icon: const Icon(Icons.folder_zip_rounded), label: const Text('Add karaoke files')),
+                          FilledButton.icon(key: const Key('karaoke-get-nearby'), onPressed: _getNearby, icon: const Icon(Icons.download_rounded), label: const Text('Get songs and extras from a phone nearby')),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(key: const Key('karaoke-add-files'), onPressed: _addFiles, icon: const Icon(Icons.folder_zip_rounded), label: const Text('Add karaoke files')),
                           if (_needsAccess) ...[
                             const SizedBox(height: 16),
                             FilledButton(key: const Key('karaoke-allow'), onPressed: () => ref.read(fileAccessProvider).openSettings(), child: const Text('Allow access to files')),

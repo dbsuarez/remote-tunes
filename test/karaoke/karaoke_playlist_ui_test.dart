@@ -126,11 +126,11 @@ void main() {
     late Directory mine;
     String songPath(int n, String name) => '${mine.path}${Platform.pathSeparator}${n.toString().padLeft(6, '0')} - $name.kar';
 
-    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, List<String> Function()? startQueue, Size size = const Size(500, 1200), bool opened = false, void Function()? before, String? dataFolder}) async {
+    Future<void> openLibrary(WidgetTester tester, {bool startInParty = false, bool alwaysParty = false, VoidCallback? afterParty, List<String> Function()? startQueue, Size size = const Size(500, 1200), bool opened = false, void Function()? before, String? dataFolder, bool empty = false, Future<bool> Function(BuildContext context)? getNearby}) async {
       await shrink(tester, size: size);
       mine = Directory.systemTemp.createTempSync('mykarmid');
       addTearDown(() => mine.deleteSync(recursive: true));
-      for (final name in ['Alpha Song', 'Bravo Song', 'Charlie Song']) {
+      for (final name in empty ? const <String>[] : ['Alpha Song', 'Bravo Song', 'Charlie Song']) {
         File('${mine.path}${Platform.pathSeparator}$name.kar').writeAsBytesSync(song().bytes);
       }
       before?.call();
@@ -146,6 +146,7 @@ void main() {
             afterParty: afterParty,
             startQueue: startQueue?.call() ?? const [],
             openPath: opened ? '${mine.path}${Platform.pathSeparator}Alpha Song.kar' : null,
+            getNearby: getNearby,
           ),
         ),
       ));
@@ -156,6 +157,23 @@ void main() {
         if (i >= 24 && find.byType(LinearProgressIndicator).evaluate().isEmpty && find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
       }
     }
+
+    testWidgets('no songs yet: the first button gets them from a phone nearby; songs that came are read at once', (tester) async {
+      var asked = 0;
+      await openLibrary(tester, empty: true, getNearby: (context) async {
+        asked++;
+        File('${mine.path}${Platform.pathSeparator}Delta Song.kar').writeAsBytesSync(song().bytes);
+        return true;
+      });
+      expect(find.textContaining('Get them from a phone nearby'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('karaoke-get-nearby')));
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      expect(asked, 1);
+      expect(find.text('Delta Song'), findsOneWidget);
+    });
 
     testWidgets("a pack song is copied out to MyKarMid/Edited to be changed, and the pack's version comes back", (tester) async {
       final packDir = (await tester.runAsync(() async {
@@ -281,7 +299,7 @@ void main() {
       expect(find.byIcon(Icons.piano_rounded), findsNothing);
       await tester.tap(find.byKey(const Key('karaoke-menu')));
       await tester.pumpAndSettle();
-      for (final k in ['karaoke-party', 'karaoke-invite', 'karaoke-tv-screen', 'karaoke-sounds', 'karaoke-files', 'karaoke-rescan', 'karaoke-settings']) {
+      for (final k in ['karaoke-party', 'karaoke-invite', 'karaoke-tv-screen', 'karaoke-sounds', 'karaoke-files', 'karaoke-share', 'karaoke-get', 'karaoke-rescan', 'karaoke-settings']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
       await tester.tap(find.byKey(const Key('karaoke-settings')));

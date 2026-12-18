@@ -3,6 +3,12 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.160 — Share songs with a phone nearby
+
+- **Share songs and extras:** Karaoke ⋮ > *Share songs and extras* shows a QR code. On the other phone, *Get songs and extras* > *Scan the QR*: it shows what it can get, by kind (Songs, Sound fonts, Background videos…) with the size of each, ticks all but the videos, and *Get them* copies them. Both phones on the same Wi-Fi, or the other on this phone's hotspot. Later, the same steps get only what is new or changed. A copy that stops goes on from there next time; it checks the room first and keeps the screen on. Logs, party photos and songbooks are never shared.
+- **No songs yet:** the empty Karaoke screen's first button is *Get songs and extras from a phone nearby*.
+- **Copy to the TV** also sees a file that changed but kept its size (a new song list of a pack), with a TV of this version.
+
 ## 1.0.159 — The words like a karaoke machine
 
 - **The words at a party:** the rows are empty while only the music plays, the next lines come in about 4 seconds before they are sung (the first lines of the song too), and the rows go empty when the song's last line is sung, like a karaoke machine. Any break of 6 seconds or more counts. Karaoke settings > Lyrics > *Words after a music break*: *Just before they are sung* (new) or *At once* (as before).

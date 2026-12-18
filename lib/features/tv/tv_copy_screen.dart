@@ -103,7 +103,8 @@ Future<String> checkNewSongs(CastLink link, {required ScaffoldMessengerState? me
   }
   if (space['writable'] != true) return 'locked';
   final phone = filesUnder(root, [...tvCopyFolders, tvCopySoundfonts]);
-  final todo = toCopy(phone, tvFilesOf(space['files']), folders: last.folders, fonts: last.fonts, skip: last.skip);
+  final times = timesUnder(root, [...tvCopyFolders, tvCopySoundfonts]);
+  final todo = toCopy(phone, tvFilesOf(space['files']), folders: last.folders, fonts: last.fonts, skip: last.skip, phoneTimes: times, tvTimes: tvTimesOf(space['times']));
   if (todo.isEmpty) return 'nothing new';
   final need = todo.fold<int>(0, (s, f) => s + f.size);
   final free = space['free'];
@@ -120,7 +121,7 @@ Future<String> checkNewSongs(CastLink link, {required ScaffoldMessengerState? me
     return 'asked';
   }
   messenger?.showSnackBar(SnackBar(content: Text('Copying ${todo.length} new file${todo.length == 1 ? '' : 's'} to ${link.tv}…')));
-  final r = await TvNewSongsCopy.run(link, todo, root: root);
+  final r = await TvNewSongsCopy.run(link, todo, root: root, times: times);
   messenger?.showSnackBar(SnackBar(
     content: Text(r == null
         ? 'The copy to ${link.tv} stopped (the TV went away). It goes on the next time.'
@@ -136,7 +137,7 @@ class TvNewSongsCopy {
   static bool running = false;
 
   /// Copies [todo] to the TV of [link]; how many came and how many did not (null: the TV went away).
-  static Future<({int ok, int failed})?> run(CastLink link, List<({String rel, int size})> todo, {String root = remoteTunesRoot}) async {
+  static Future<({int ok, int failed})?> run(CastLink link, List<({String rel, int size})> todo, {String root = remoteTunesRoot, Map<String, int> times = const {}}) async {
     running = true;
     final server = TvCopyServer([for (final f in todo) '$root/${f.rel}']);
     try {
@@ -148,6 +149,7 @@ class TvNewSongsCopy {
         'files': [
           for (var i = 0; i < todo.length; i++) [i, todo[i].rel, todo[i].size],
         ],
+        'times': {for (final f in todo) if (times[f.rel] != null) f.rel: times[f.rel]},
       });
       final m = await Future.any<Map<String, Object?>?>([done, link.lost.then((_) => null)]);
       if (m == null) return null;
@@ -247,13 +249,16 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
   Future<void> _spaceCame(Map<String, Object?> m) async {
     final files = m['files'];
     final phone = filesUnder(widget.root, [...tvCopyFolders, tvCopySoundfonts]);
+    final times = timesUnder(widget.root, [...tvCopyFolders, tvCopySoundfonts]);
     final last = await TvCopyChoice.read(widget.link.tv);
     if (!mounted) return;
     setState(() {
       _free = m['free'] as int?;
       _total = m['total'] as int?;
       _tv = tvFilesOf(files);
+      _tvTimes = tvTimesOf(m['times']);
       _phone = phone;
+      _phoneTimes = times;
       if (last != null) {
         _folders
           ..clear()
@@ -269,11 +274,14 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
     });
   }
 
-  List<({String rel, int size})> get _todo => toCopy(_phone, _tv, folders: _folders, fonts: _fonts, skip: _skip);
+  List<({String rel, int size})> get _todo => toCopy(_phone, _tv, folders: _folders, fonts: _fonts, skip: _skip, phoneTimes: _phoneTimes, tvTimes: _tvTimes);
+
+  Map<String, int> _phoneTimes = const {};
+  Map<String, int> _tvTimes = const {};
 
   /// What is still to go in [folder] (or, for the fonts, in [rel]).
   int _left(bool Function(String rel) of) =>
-      toCopy(_phone, _tv, folders: {...tvCopyFolders}, fonts: _phone.keys.toSet(), skip: _skip).where((f) => of(f.rel)).fold(0, (s, f) => s + f.size);
+      toCopy(_phone, _tv, folders: {...tvCopyFolders}, fonts: _phone.keys.toSet(), skip: _skip, phoneTimes: _phoneTimes, tvTimes: _tvTimes).where((f) => of(f.rel)).fold(0, (s, f) => s + f.size);
 
   /// The videos (or pictures) of [folder] to copy: ticked one by one, or a whole folder in it at once.
   Future<void> _pick(String folder) async {
@@ -308,6 +316,7 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
       'files': [
         for (var i = 0; i < todo.length; i++) [i, todo[i].rel, todo[i].size],
       ],
+      'times': {for (final f in todo) if (_phoneTimes[f.rel] != null) f.rel: _phoneTimes[f.rel]},
     });
   }
 

@@ -7,6 +7,14 @@ next version.
 
 ## tv — On the TV
 
+### phone-share-nearby · 1.0.160
+Do: On the X695: Karaoke ⋮ > Share songs and extras. On the tablet (same Wi-Fi): Karaoke ⋮ > Get songs and extras > Scan the QR; tick Songs, Get them. Then put a new .kar in MyKarMid on the X695 and do it again.
+See: The kinds with sizes (videos not ticked), the progress card with Stop, "All copied: N files." and the songs there at once. The second time only the new song comes; a kind with nothing new says Up to date.
+
+### tv-copy-changed · 1.0.160
+Do: Copy to the TV, then replace a file on the phone with a changed one of the same size (or a new song list of a pack), and copy again.
+See: The changed file is offered and copied again.
+
 ### tv-score-roll · 1.0.159
 Do: On the TV's own party, sing a song to the end and watch the score.
 See: The number counts up all the way (not already at the score when the card shows) and the confetti falls its whole time. Then Save a log: the line "score shown, longest pause in drawing … ms" says how long the TV stopped drawing; write that number in the note.

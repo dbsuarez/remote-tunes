@@ -53,13 +53,42 @@ typedef CopyFile = ({int i, String rel, int size});
 
 /// The files of [phone] the TV has not got yet (not there, or of another size), of the chosen [folders] and sound fonts [fonts],
 /// but not those left out one by one ([skip]: videos and pictures). Paths from the root, as in [filesUnder].
+/// A file changed when both sides say when it last changed ([phoneTimes], [tvTimes], ms) and that is 2 s or more apart (an
+/// older TV says no time: then only the size counts).
 List<({String rel, int size})> toCopy(Map<String, int> phone, Map<String, int> tv,
-        {required Set<String> folders, required Set<String> fonts, Set<String> skip = const {}}) =>
+        {required Set<String> folders, required Set<String> fonts, Set<String> skip = const {}, Map<String, int> phoneTimes = const {}, Map<String, int> tvTimes = const {}}) =>
     [
       for (final e in phone.entries)
-        if ((folders.contains(e.key.split('/').first) || fonts.contains(e.key)) && !skip.contains(e.key) && tv[e.key] != e.value)
+        if ((folders.contains(e.key.split('/').first) || fonts.contains(e.key)) && !skip.contains(e.key) && (tv[e.key] != e.value || _changed(phoneTimes[e.key], tvTimes[e.key])))
           (rel: e.key, size: e.value),
     ];
+
+bool _changed(int? a, int? b) => a != null && b != null && (a - b).abs() >= 2000;
+
+/// When each file under [folders] of [root] last changed (ms), by its path from [root].
+Map<String, int> timesUnder(String root, Iterable<String> folders) {
+  final found = <String, int>{};
+  for (final f in folders) {
+    final dir = Directory('$root/$f');
+    if (!dir.existsSync()) continue;
+    try {
+      for (final e in dir.listSync(recursive: true, followLinks: false)) {
+        if (e is! File || e.path.endsWith('.part')) continue;
+        try {
+          found[e.path.substring(root.length + 1).replaceAll('\\', '/')] = e.lastModifiedSync().millisecondsSinceEpoch;
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+  return found;
+}
+
+/// The times another side sent (`times`: path → ms); anything else is left out.
+Map<String, int> tvTimesOf(Object? times) => {
+      if (times is Map)
+        for (final e in times.entries)
+          if (e.key is String && e.value is int) e.key as String: e.value as int,
+    };
 
 /// The folders whose files can be chosen one by one (big, and not all wanted on every TV), with what their files are called.
 const tvCopyPickable = {'BGV': 'videos', 'BGP': 'pictures'};
