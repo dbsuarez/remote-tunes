@@ -61,6 +61,10 @@ See: They sound about as loud as each other.
 Do: Karaoke > menu (top right) > Setlists: try Karaoke Night, Warm Up, Slow Songs and Not Sung Yet, then Party on one.
 See: Each makes a list of karaoke songs (Slow Songs: slow ones; Not Sung Yet: none sung at a party lately). Party opens the party with those songs in the queue. Setlists is no longer in the side menu.
 
+### phone-duets-birit · 1.0.159
+Do: Karaoke > menu > Setlists > Duets, then Birit (the first time it looks at every song once: wait for the count). Hold a song that does not belong: Not a duet / Not birit. In the songs list, a song's menu > Put in Duets (or Birit).
+See: Duets: songs for two. Birit: the big, high songs, from moderate to the hardest. A song taken out stays out; one put in is there. The second time the lists open at once.
+
 ### phone-make-a-list · 1.0.159
 Do: Library > Playlists > Make a list for me.
 See: Warm Up, Chill Session and New to You, made from the music library; Play plays the list, Save keeps it as a playlist.

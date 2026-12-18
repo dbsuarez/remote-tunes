@@ -12,6 +12,8 @@ enum SetlistKind {
   karaokeWarmUp('Warm Up', 'Songs sung at your parties before (or in your karaoke playlists), from easy to lively.', karaoke: true),
   slowSongs('Slow Songs', 'Ballads and love songs (a slow tempo), for a quiet hour.', karaoke: true),
   notSungYet('Not Sung Yet', 'Songs no party has sung, or not for a long while.', karaoke: true),
+  duets('Duets', 'Songs for two: two singers in the artist, "Duet" in the title, or the parts marked in the words. Hold a song to take it out.', karaoke: true),
+  birit('Birit', 'The big songs: a high, wide melody with long high notes, from moderate to the hardest. Hold a song to take it out.', karaoke: true),
   // The music ones (in Playlists), made from the music library.
   warmUp('Warm Up', 'Songs you know, from easy to lively.'),
   chill('Chill Session', 'Slow and soft songs, for the background.'),
@@ -51,9 +53,17 @@ class SetlistSong {
     this.skips = 0,
     this.lastPlayed,
     this.favorite = false,
+    this.duet = false,
+    this.birit = false,
+    this.power,
   });
 
   final Object key;
+
+  /// For two singers (Duets), one of the big songs (Birit), and how hard it is to sing (null: not known).
+  final bool duet;
+  final bool birit;
+  final double? power;
   final String title;
   final String artist;
 
@@ -64,6 +74,11 @@ class SetlistSong {
   final int skips;
   final DateTime? lastPlayed;
   final bool favorite;
+
+  /// The same song, put in Duets or Birit or taken out (the owner's say).
+  SetlistSong marked({bool? duet, bool? birit}) => SetlistSong(
+        key: key, title: title, artist: artist, seconds: seconds, energy: energy, plays: plays, skips: skips, lastPlayed: lastPlayed,
+        favorite: favorite, duet: duet ?? this.duet, birit: birit ?? this.birit, power: power);
 
   /// The length counted for a song whose own is not known.
   static const usualSeconds = 4 * 60;
@@ -113,7 +128,7 @@ List<SetlistSong> makeSetlist(SetlistKind kind, List<SetlistSong> all, {required
     // The same artist only so often in one list.
     if (p.song.artist.isNotEmpty && picked.where((s) => _sameArtist(s, p.song)).length >= 3) continue;
     // Slow songs a third of the list at most (but in a Chill Session), so they can be spread out.
-    if (kind.rule != SetlistKind.chill && p.song.energy == Energy.slow && slow >= picked.length ~/ 3 + 1) continue;
+    if (kind.rule != SetlistKind.chill && kind != SetlistKind.duets && kind != SetlistKind.birit && p.song.energy == Energy.slow && slow >= picked.length ~/ 3 + 1) continue;
     if (p.song.energy == Energy.slow) slow++;
     picked.add(p.song);
     seconds += p.song.length;
@@ -123,11 +138,16 @@ List<SetlistSong> makeSetlist(SetlistKind kind, List<SetlistSong> all, {required
     SetlistKind.warmUp => _rising(picked, random),
     SetlistKind.chill => [...picked]..shuffle(random),
     SetlistKind.newToYou => [...picked]..shuffle(random),
+    SetlistKind.duets => [...picked]..shuffle(random),
+    // From moderate to the hardest: the night builds up.
+    SetlistKind.birit => [...picked]..sort((a, b) => (a.power ?? 0).compareTo(b.power ?? 0)),
     _ => picked,
   };
   // Karaoke Night's 2 openers and its finale stay where they are.
   final fixed = kind == SetlistKind.karaokeNight && ordered.length >= 4;
   final spread = spreadArtists(ordered, from: fixed ? 2 : 1, end: fixed ? ordered.length - 1 : null);
+  // Birit keeps its rising order (the same singer is still kept apart); its slow songs may follow each other.
+  if (kind == SetlistKind.birit) return spread;
   return kind.rule == SetlistKind.chill ? spread : limitSlowRuns(spread, end: fixed ? spread.length - 1 : null);
 }
 
@@ -142,6 +162,8 @@ List<SetlistSong> _poolFor(SetlistKind kind, List<SetlistSong> all, DateTime at)
     SetlistKind.warmUp => [for (final s in all) if ((s.plays > 0 || s.favorite) && !tooSkipped(s) && s.energy != Energy.slow) s],
     SetlistKind.chill => [for (final s in all) if (s.energy != Energy.lively && !tooSkipped(s)) s],
     SetlistKind.newToYou => [for (final s in all) if ((s.plays == 0 || (s.lastPlayed != null && s.lastPlayed!.isBefore(longAgo))) && !tooSkipped(s)) s],
+    SetlistKind.duets => [for (final s in all) if (s.duet) s],
+    SetlistKind.birit => [for (final s in all) if (s.birit) s],
     _ => const [],
   };
 }
@@ -157,6 +179,7 @@ double _weight(SetlistKind kind, SetlistSong s, DateTime at) {
     SetlistKind.chill => (s.energy == Energy.slow ? 3 : 1) + sqrt(liked) / 2,
     // The favourites gone quiet first.
     SetlistKind.newToYou => 1 + (s.favorite ? 3 : 0) + days / 120,
+    SetlistKind.duets || SetlistKind.birit => 1 + sqrt(liked),
     _ => 1,
   };
 }

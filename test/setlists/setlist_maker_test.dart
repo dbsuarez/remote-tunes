@@ -18,6 +18,9 @@ List<SetlistSong> library(int n, {DateTime? now}) {
         skips: i % 13 == 0 ? 6 : 0,
         favorite: i % 9 == 0,
         lastPlayed: (i * 7) % 11 == 0 ? null : at.subtract(Duration(days: (i * 3) % 200)),
+        duet: i % 6 == 1,
+        birit: i % 7 == 2,
+        power: 60.0 + (i * 13) % 37,
       ),
   ];
 }
@@ -88,7 +91,7 @@ void main() {
   });
 
   test('the karaoke Warm Up, Slow Songs and Not Sung Yet are made like the music ones, from the karaoke songs', () {
-    expect(SetlistKind.of(karaoke: true), [SetlistKind.karaokeNight, SetlistKind.karaokeWarmUp, SetlistKind.slowSongs, SetlistKind.notSungYet]);
+    expect(SetlistKind.of(karaoke: true), [SetlistKind.karaokeNight, SetlistKind.karaokeWarmUp, SetlistKind.slowSongs, SetlistKind.notSungYet, SetlistKind.duets, SetlistKind.birit]);
     expect(SetlistKind.of(karaoke: false), [SetlistKind.warmUp, SetlistKind.chill, SetlistKind.newToYou]);
     final songs = library(800);
     for (final (k, like) in [(SetlistKind.karaokeWarmUp, SetlistKind.warmUp), (SetlistKind.slowSongs, SetlistKind.chill), (SetlistKind.notSungYet, SetlistKind.newToYou)]) {
@@ -96,6 +99,16 @@ void main() {
       expect(k.rule, like);
       expect([for (final s in makeSetlist(k, songs, random: Random(2), now: now)) s.key], [for (final s in makeSetlist(like, songs, random: Random(2), now: now)) s.key], reason: k.name);
     }
+  });
+
+  test('Duets holds only duets; Birit only birit songs, from moderate to the hardest (near enough: a singer is kept apart)', () {
+    final duets = makeSetlist(SetlistKind.duets, library(800), random: Random(2), now: now);
+    expect(duets.every((s) => s.duet), isTrue);
+    final birit = makeSetlist(SetlistKind.birit, library(800), random: Random(2), now: now);
+    expect(birit.every((s) => s.birit), isTrue);
+    final half = birit.length ~/ 2;
+    double mean(Iterable<SetlistSong> l) => l.fold(0.0, (n, s) => n + s.power!) / l.length;
+    expect(mean(birit.skip(half)), greaterThan(mean(birit.take(half))));
   });
 
   test('songs skipped more than played are left out', () {

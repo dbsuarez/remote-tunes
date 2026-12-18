@@ -2,6 +2,7 @@
 library;
 
 import '../setlists/setlists_screen.dart';
+import '../setlists/song_traits.dart' show SongMarks;
 import 'dart:async';
 import 'dart:io';
 
@@ -820,6 +821,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                               } else if (v == 'all') {
                                 // Everything shown now, from this song on, one after the other.
                                 _open(path, queue: shown);
+                              } else if (v == 'duet' || v == 'birit') {
+                                unawaited(_putIn(path, birit: v == 'birit'));
                               }
                             },
                             itemBuilder: (_) => [
@@ -831,6 +834,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                               const PopupMenuItem(value: 'all', child: Text('Play this list from here')),
                               if (isPackPath(path)) const PopupMenuItem(value: 'editout', child: Text('Copy out to edit')),
                               if (_editedPath(path) != null) const PopupMenuItem(value: 'original', child: Text("Use the pack's version")),
+                              const PopupMenuItem(value: 'duet', child: Text('Put in Duets')),
+                              const PopupMenuItem(value: 'birit', child: Text('Put in Birit')),
                             ],
                           ),
                         );
@@ -842,6 +847,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
               ],
             ),
     );
+  }
+
+  /// The owner says this song is a duet (or birit): it is in that setlist from now on (the app found it or not).
+  Future<void> _putIn(String path, {required bool birit}) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await (await SongMarks.load()).mark(path, birit: birit, yes: true);
+    messenger.showSnackBar(SnackBar(content: Text('"${songNameOf(path)}" is in ${birit ? 'Birit' : 'Duets'} (Setlists).')));
   }
 
   /// The owner's changed copy of a song of the pack (null: none, or not a pack song).

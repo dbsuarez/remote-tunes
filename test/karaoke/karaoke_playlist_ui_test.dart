@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/setlists/song_traits.dart' show SongMarks;
 import 'package:remote_tunes/features/karaoke/song_pack.dart' show buildSongPack;
 import 'package:remote_tunes/features/karaoke/karaoke_library.dart';
 import 'package:remote_tunes/features/karaoke/last_queue.dart';
@@ -211,6 +212,21 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('karaoke-search-clear')), findsNothing);
       expect(find.byKey(ValueKey('karaoke-song-${songPath(1, 'Alpha Song')}')), findsOneWidget);
+      await done(tester);
+    });
+
+    testWidgets('a song put in Duets (or Birit) from its menu is kept so', (tester) async {
+      await openLibrary(tester);
+      final path = songPath(1, 'Alpha Song');
+      for (final (item, birit) in [('Put in Duets', false), ('Put in Birit', true)]) {
+        await tester.tap(find.byKey(ValueKey('karaoke-menu-$path')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(item));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+        final marks = await tester.runAsync(SongMarks.load);
+        expect(birit ? marks!.birit(path) : marks!.duet(path), isTrue, reason: item);
+      }
       await done(tester);
     });
 

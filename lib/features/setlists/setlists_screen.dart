@@ -18,11 +18,19 @@ import '../karaoke/karaoke_playlists.dart';
 import '../karaoke/party_history.dart';
 import '../music/local_music_source.dart';
 import 'setlist_maker.dart';
+import 'song_traits.dart';
 import 'setlist_sources.dart';
 
 /// What the screen does with the world (a test gives its own).
 class SetlistActions {
-  const SetlistActions({required this.librarySongs, required this.karaokeSongs, required this.play, required this.savePlaylist, required this.saveKaraokeList});
+  const SetlistActions({required this.librarySongs, required this.karaokeSongs, required this.play, required this.savePlaylist, required this.saveKaraokeList, this.karaokeAll, this.mark});
+
+  /// Every karaoke song, with whether it is a duet or birit (for those two lists; null: [karaokeSongs]). [progress]: how many have
+  /// been looked at, of how many (the first time each song is read).
+  final Future<List<SetlistSong>> Function(void Function(int done, int of) progress)? karaokeAll;
+
+  /// The owner says a song is not a duet (or not birit): it is kept so.
+  final Future<void> Function(String path, {required bool birit})? mark;
 
   final Future<List<SetlistSong>> Function() librarySongs;
   final Future<List<SetlistSong>> Function() karaokeSongs;
@@ -81,7 +89,12 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
   late SetlistKind _kind = _kinds.first;
 
   /// The songs to choose from, read once each.
-  Future<List<SetlistSong>>? _library, _karaoke;
+  Future<List<SetlistSong>>? _library, _karaoke, _all;
+
+  /// How many karaoke songs have been looked at, of how many (while the Duets or Birit list is first made).
+  final _looked = ValueNotifier<(int, int)?>(null);
+
+  static bool _traitKind(SetlistKind k) => k == SetlistKind.duets || k == SetlistKind.birit;
   final Map<SetlistKind, List<SetlistSong>> _lists = {};
   bool _busy = false;
   String? _problem;
@@ -92,8 +105,22 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
           final history = PartyHistory();
           await history.load();
           final lists = KaraokePlaylists();
-          return karaokeSetlistSongs(songs: await karaokeSongs(), sung: history.all, inPlaylists: await karaokePlaylistSongs(lists), random: _random);
+          return karaokeSetlistSongs(songs: await karaokeSongs(), sung: history.all, inPlaylists: await karaokePlaylistSongs(lists), random: _random, store: await TraitStore.mine());
         },
+        karaokeAll: (progress) async {
+          final history = PartyHistory();
+          await history.load();
+          final lists = KaraokePlaylists();
+          return karaokeAllSetlistSongs(
+            songs: await karaokeSongs(),
+            sung: history.all,
+            inPlaylists: await karaokePlaylistSongs(lists),
+            store: await TraitStore.mine(),
+            marks: await SongMarks.load(),
+            progress: progress,
+          );
+        },
+        mark: (path, {required birit}) async => (await SongMarks.load()).mark(path, birit: birit, yes: false),
         play: (ids) async {
           final core = await ref.read(playerCoreProvider.future);
           await LocalMusicSource(core.library, core.engine).playSongs(ids);
@@ -120,8 +147,51 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
     unawaited(_show(_kind));
   }
 
-  Future<List<SetlistSong>> _songsFor(SetlistKind kind) =>
-      kind.karaoke ? (_karaoke ??= _actions.karaokeSongs()) : (_library ??= _actions.librarySongs());
+  Future<List<SetlistSong>> _songsFor(SetlistKind kind) {
+    if (_traitKind(kind)) {
+      final all = _actions.karaokeAll;
+      return _all ??= all == null ? _actions.karaokeSongs() : all((done, of) => _looked.value = (done, of));
+    }
+    return kind.karaoke ? (_karaoke ??= _actions.karaokeSongs()) : (_library ??= _actions.librarySongs());
+  }
+
+  @override
+  void dispose() {
+    _looked.dispose();
+    super.dispose();
+  }
+
+  /// Hold a song of Duets or Birit: "Not a duet" / "Not birit" takes it out, and it stays out.
+  Future<void> _notThis(int index) async {
+    final kind = _kind;
+    if (!_traitKind(kind)) return;
+    final birit = kind == SetlistKind.birit;
+    final song = _lists[kind]![index];
+    final yes = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListTile(
+          key: const Key('setlist-not-this'),
+          leading: const Icon(Icons.remove_circle_outline_rounded),
+          title: Text(birit ? 'Not birit' : 'Not a duet'),
+          subtitle: Text('"${song.title}" is taken out of ${kind.label}, and kept out.'),
+          onTap: () => Navigator.pop(ctx, true),
+        ),
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await _actions.mark?.call(song.key as String, birit: birit);
+    final all = await _all;
+    if (all != null) {
+      final at = all.indexWhere((s) => s.key == song.key);
+      if (at >= 0) all[at] = birit ? all[at].marked(birit: false) : all[at].marked(duet: false);
+    }
+    if (!mounted) return;
+    final list = _lists[kind]!;
+    list.removeWhere((s) => s.key == song.key);
+    _changed();
+    _say('"${song.title}" is no longer in ${kind.label}.');
+  }
 
   /// Shows the kept list of [kind], or makes one.
   Future<void> _show(SetlistKind kind) async {
@@ -156,7 +226,9 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
 
   /// Reads the songs again and makes a new list.
   Future<void> _retry() async {
-    if (_kind.karaoke) {
+    if (_traitKind(_kind)) {
+      _all = null;
+    } else if (_kind.karaoke) {
       _karaoke = null;
     } else {
       _library = null;
@@ -321,6 +393,17 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
           const CircularProgressIndicator(),
           const SizedBox(height: 12),
           Text(_kind.karaoke ? 'Looking at the karaoke songs…' : 'Looking at the library…'),
+          // The first time, every song is read once (and kept): how far it is.
+          if (_traitKind(_kind))
+            ValueListenableBuilder<(int, int)?>(
+              valueListenable: _looked,
+              builder: (_, l, _) => l == null || l.$1 >= l.$2
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('${l.$1} of ${l.$2} songs (only the first time)', key: const Key('setlist-looked')),
+                    ),
+            ),
         ]),
       );
     }
@@ -334,6 +417,8 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
             SetlistKind.karaokeWarmUp => 'Nothing for a Warm Up yet: it takes songs sung at a party before, or in a karaoke playlist.',
             SetlistKind.slowSongs => 'No slow karaoke songs found.',
             SetlistKind.notSungYet => 'Every song has been sung lately.',
+            SetlistKind.duets => 'No duets found. A song can be put in Duets from its menu in the songs list.',
+            SetlistKind.birit => 'No birit songs found (they need a melody in the file). A song can be put in Birit from its menu in the songs list.',
           };
       return Center(
         child: Padding(
@@ -364,6 +449,7 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
           onDismissed: (_) => _remove(i),
           child: ListTile(
             key: Key('setlist-row-$i'),
+            onLongPress: _traitKind(_kind) && _actions.mark != null ? () => unawaited(_notThis(i)) : null,
             leading: SizedBox(width: 32, child: Center(child: Text('${i + 1}', style: Theme.of(context).textTheme.titleSmall))),
             title: Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text([if (s.artist.isNotEmpty) s.artist, _energyName(s.energy)].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis),
