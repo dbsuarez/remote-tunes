@@ -26,6 +26,6 @@ The owner wants guests to put on ordinary songs at a party and have them play wi
 
 - The guest page is `lib/features/karaoke/party_page.dart` (the tabs), served by `party_server.dart`; the TV's party is `lib/features/tv/tv_party.dart`.
 - The player's library and its synced lyrics live in the Music part (`lib/features/music/`, lyrics in the player). The Karaoke screen already reads the library through `KaraokeLibraryScreen.librarySongs`/`playMusic`, which shows how to get the list.
-- The TV has to have the files: an MP3 on the phone isn't on the TV. Find out how the TV's own party gets the player's library (the TV's RemoteTunes folder, or the phone casting music the way music cast already works) before building that part.
+- **Where the MP3s come from (the owner, 2026-12-18):** the owner supplies them and copies them to the TV / Mi Box by hand; family and friends put their own on their phones. The app doesn't share or download MP3s (not in nearby share, not online). Each device's MP3s tab shows that device's own library: on the TV, the music files on the TV itself (find where the TV's player looks for them).
 - YouTube songs at a party already play without score; follow how they switch the karaoke features off.
 - Queue entries need a kind (karaoke song, YouTube, MP3) wherever they are saved, shown on the TV or sent to guests.
