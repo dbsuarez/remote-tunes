@@ -7,6 +7,14 @@ next version.
 
 ## tv — On the TV
 
+### phone-get-online · 1.0.161
+Do: On the X695: copy the MEGA folder link, then Karaoke ⋮ > Get songs and extras > Paste the link; tick what to get and Get them (on Wi-Fi). Then close it and open it again: Check for updates.
+See: The kinds with sizes (videos not ticked), the progress card, "All copied: N files." and the songs there at once; the second time "Everything is up to date." Write in the note how long the 637 MB song pack took.
+
+### phone-get-online-mobile · 1.0.161
+Do: With Wi-Fi off, Get songs and extras > Check for updates, tick something small, Get them.
+See: "This uses mobile data: …" with the size before anything is fetched; Cancel fetches nothing.
+
 ### phone-share-nearby · 1.0.160
 Do: On the X695: Karaoke ⋮ > Share songs and extras. On the tablet (same Wi-Fi): Karaoke ⋮ > Get songs and extras > Scan the QR; tick Songs, Get them. Then put a new .kar in MyKarMid on the X695 and do it again.
 See: The kinds with sizes (videos not ticked), the progress card with Stop, "All copied: N files." and the songs there at once. The second time only the new song comes; a kind with nothing new says Up to date.

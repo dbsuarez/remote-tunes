@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.161 — Get songs and extras from the internet
+
+- **From the internet:** *Get songs and extras* has a second way for family and friends far away. Copy the link you were sent (a MEGA folder link), then *Paste the link*: the same list by kind with sizes follows (videos not ticked), and *Get them* fetches them with the progress card and Stop. The link is kept on the phone: later, *Check for updates* gets only what was added or replaced in the folder. *Forget the link* takes it away.
+- Not on Wi-Fi, it asks first and says how much mobile data it uses. When MEGA's free download limit is reached, it stops and says so; what came is kept, and the next try goes on from there.
+- Songs that are already here (copied from a phone nearby, or by hand) are not fetched again.
+- **No songs yet:** the empty Karaoke screen's first button is now *Get songs and extras* (nearby or from the internet).
+
 ## 1.0.160 — Share songs with a phone nearby
 
 - **Share songs and extras:** Karaoke ⋮ > *Share songs and extras* shows a QR code. On the other phone, *Get songs and extras* > *Scan the QR*: it shows what it can get, by kind (Songs, Sound fonts, Background videos…) with the size of each, ticks all but the videos, and *Get them* copies them. Both phones on the same Wi-Fi, or the other on this phone's hotspot. Later, the same steps get only what is new or changed. A copy that stops goes on from there next time; it checks the room first and keeps the screen on. Logs, party photos and songbooks are never shared.

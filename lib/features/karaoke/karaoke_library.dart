@@ -147,7 +147,7 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   /// Reads the Tube-oke videos (a test gives its own).
   final Future<List<OtherSong>> Function() loadVideos;
 
-  /// Gets songs and extras from a phone nearby; true when files came (null: the real screen, see get_nearby_screen.dart).
+  /// Gets songs and extras from a phone nearby or the internet; true when files came (null: the real screen, see get_nearby_screen.dart).
   final Future<bool> Function(BuildContext context)? getNearby;
 
   @override
@@ -599,7 +599,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   }
 
   /// Adds the songs, videos and sounds of a zip that someone gave.
-  /// Songs and extras from a phone nearby; what came is read at once.
+  /// Songs and extras from a phone nearby or the internet; what came is read at once.
   Future<void> _getNearby() async {
     final came = await (widget.getNearby ?? (context) => showGetNearby(context))(context);
     if (came && mounted) await _scan();
@@ -713,10 +713,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                           const Icon(Icons.mic_external_on_rounded, size: 56),
                           const SizedBox(height: 12),
                           const Text(
-                              'No songs yet. Get them from a phone nearby, or add a karaoke zip.\n\n(Or put the song pack, songs.rtidx and songs.rtpack, in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.)',
+                              'No songs yet. Get them from a phone nearby or from the link you were sent, or add a karaoke zip.\n\n(Or put the song pack, songs.rtidx and songs.rtpack, in RemoteTunes/DATA, and your own .kar and .mid files in RemoteTunes/MyKarMid, at the root of the phone. They are found by themselves.)',
                               textAlign: TextAlign.center),
                           const SizedBox(height: 16),
-                          FilledButton.icon(key: const Key('karaoke-get-nearby'), onPressed: _getNearby, icon: const Icon(Icons.download_rounded), label: const Text('Get songs and extras from a phone nearby')),
+                          FilledButton.icon(key: const Key('karaoke-get-nearby'), onPressed: _getNearby, icon: const Icon(Icons.download_rounded), label: const Text('Get songs and extras')),
                           const SizedBox(height: 8),
                           OutlinedButton.icon(key: const Key('karaoke-add-files'), onPressed: _addFiles, icon: const Icon(Icons.folder_zip_rounded), label: const Text('Add karaoke files')),
                           if (_needsAccess) ...[
