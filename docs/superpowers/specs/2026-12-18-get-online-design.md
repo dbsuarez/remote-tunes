@@ -35,7 +35,8 @@ files) and a downloaded file decrypts to the original bytes.
 ## How it works
 
 - **The folder:** the link `https://mega.nz/folder/<id>#<key>`. The list: MEGA's `f` request for the folder; each node's key is
-  decrypted with the folder key (AES-ECB), its name from its attributes (AES-CBC, `MEGA{"n":…}`). The top folder's own name
+  decrypted with the folder key (AES-ECB) — a node can carry several keys (`handle:key/handle:key`; files added after the
+  folder was shared do): the one of the shared folder's own handle (the first node of the list) is used — its name from its attributes (AES-CBC, `MEGA{"n":…}`). The top folder's own name
   (`RemoteTunes`) is left out of each path, so `RemoteTunes/DATA/songs.rtpack` goes to `DATA/songs.rtpack`; old `Score` and
   `Applause` go to `Sounds` (as a karaoke zip does).
 - **A file:** MEGA's `g` request gives an address; the bytes are fetched (with a range to go on from a `.part`) and decrypted
