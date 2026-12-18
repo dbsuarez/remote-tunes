@@ -69,7 +69,7 @@ void main() {
     expect(listed!(), {
       'name': 'Ana',
       'files': [
-        [0, 'DATA/songs.rtpack', 3, File('${root.path}/DATA/songs.rtpack').lastModifiedSync().millisecondsSinceEpoch],
+        [0, 'DATA/songs.rtpack', 3, File('${root.path}/DATA/songs.rtpack').statSync().modified.millisecondsSinceEpoch],
       ],
     });
     await tester.pageBack();

@@ -26,7 +26,7 @@ void main() {
     final found = shareFilesUnder(root.path);
     expect(found.keys.toSet(), {'DATA/songs.rtpack', 'BGV/View/a.mp4', 'Sounds/90 to 99.mp3'});
     expect(found['DATA/songs.rtpack']!.size, 3);
-    expect(found['DATA/songs.rtpack']!.modified, File('${root.path}/DATA/songs.rtpack').lastModifiedSync().millisecondsSinceEpoch);
+    expect(found['DATA/songs.rtpack']!.modified, File('${root.path}/DATA/songs.rtpack').statSync().modified.millisecondsSinceEpoch);
   });
 
   test('the same file: same size and a time less than 2 s apart', () {
