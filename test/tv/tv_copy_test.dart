@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -109,6 +110,48 @@ void main() {
     expect(refused.firstProblem, 'a: the phone answered 403', reason: 'why it did not come is kept for the log');
     expect(told, ['a the phone answered 403', 'a the phone answered 403', 'a the phone answered 403']);
     expect(File('$tv/x/a').existsSync(), isFalse);
+  });
+
+  test('the server hands out its list with its key only, and none when it has no list', () async {
+    final server = TvCopyServer(const [], list: () => {'name': 'Ana', 'files': [[0, 'DATA/a', 3, 1000]]});
+    final port = await server.start();
+    addTearDown(server.stop);
+    final bare = TvCopyServer(const []);
+    final bp = await bare.start();
+    addTearDown(bare.stop);
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    Future<(int, String)> get(int p, String path) async {
+      final r = await (await client.getUrl(Uri.parse('http://127.0.0.1:$p$path'))).close();
+      return (r.statusCode, await r.transform(utf8.decoder).join());
+    }
+
+    final ok = await get(port, '/list?k=${server.key}');
+    expect(ok.$1, 200);
+    expect(jsonDecode(ok.$2), {'name': 'Ana', 'files': [[0, 'DATA/a', 3, 1000]]});
+    expect((await get(port, '/list?k=bad')).$1, 403);
+    expect((await get(bp, '/list?k=${bare.key}')).$1, 404);
+  });
+
+  test('the copier gives each file the time it has on the other phone, also one already here', () async {
+    _write(phone, 'DATA/a.dat', 3000, 1);
+    _write(phone, 'DATA/b.dat', 10, 2);
+    _write(tv, 'DATA/b.dat', 10, 2);
+    final server = TvCopyServer(['$phone/DATA/a.dat', '$phone/DATA/b.dat']);
+    final port = await server.start();
+    addTearDown(server.stop);
+    const when = 1700000000000;
+    final r = await TvCopier(
+      root: tv,
+      base: 'http://127.0.0.1:$port',
+      key: server.key,
+      files: const [(i: 0, rel: 'DATA/a.dat', size: 3000), (i: 1, rel: 'DATA/b.dat', size: 10)],
+      modifiedOf: const {'DATA/a.dat': when, 'DATA/b.dat': when + 5000},
+      onProgress: (_) {},
+    ).run();
+    expect(r, (ok: 2, failed: 0));
+    expect(File('$tv/DATA/a.dat').lastModifiedSync().millisecondsSinceEpoch, when);
+    expect(File('$tv/DATA/b.dat').lastModifiedSync().millisecondsSinceEpoch, when + 5000);
   });
 
   group('through the link', () {

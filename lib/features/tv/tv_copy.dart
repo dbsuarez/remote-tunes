@@ -64,11 +64,13 @@ List<({String rel, int size})> toCopy(Map<String, int> phone, Map<String, int> t
 /// The folders whose files can be chosen one by one (big, and not all wanted on every TV), with what their files are called.
 const tvCopyPickable = {'BGV': 'videos', 'BGP': 'pictures'};
 
-/// The phone's side: hands out [files] (absolute paths), each by its number, only with [key].
+/// The phone's side: hands out [files] (absolute paths), each by its number, only with [key]; with a [list], also what it hands
+/// out (`/list`: for a phone nearby, see share_nearby_screen.dart).
 class TvCopyServer {
-  TvCopyServer(this.files);
+  TvCopyServer(this.files, {this.list});
 
   final List<String> files;
+  final Map<String, Object?> Function()? list;
   final key = base64Url.encode(List<int>.generate(12, (_) => math.Random.secure().nextInt(256))).replaceAll('=', '');
   HttpServer? _http;
 
@@ -86,6 +88,12 @@ class TvCopyServer {
 
   Future<Response> _handle(Request request) async {
     final segs = request.url.pathSegments;
+    if (segs.length == 1 && segs[0] == 'list') {
+      if (request.url.queryParameters['k'] != key) return Response.forbidden('Not allowed.');
+      final l = list;
+      if (l == null) return Response.notFound('No list.');
+      return Response.ok(jsonEncode(l()), headers: {'content-type': 'application/json'});
+    }
     if (segs.length != 2 || segs[0] != 'copy' || request.url.queryParameters['k'] != key) return Response.forbidden('Not allowed.');
     final i = int.tryParse(segs[1]);
     if (i == null || i < 0 || i >= files.length) return Response.notFound('No such file.');
@@ -98,7 +106,7 @@ typedef CopyProgress = ({int done, int total, String file, int n, int of});
 
 /// The TV's side: fetches [files] from the phone at [base] (`http://ip:port`) into [root].
 class TvCopier {
-  TvCopier({required this.root, required this.base, required this.key, required this.files, required this.onProgress, this.onProblem, HttpClient? client, this.every = const Duration(milliseconds: 500)})
+  TvCopier({required this.root, required this.base, required this.key, required this.files, required this.onProgress, this.onProblem, this.modifiedOf = const {}, HttpClient? client, this.every = const Duration(milliseconds: 500)})
       : _client = client ?? HttpClient();
 
   final String root;
@@ -106,6 +114,10 @@ class TvCopier {
   final String key;
   final List<CopyFile> files;
   final void Function(CopyProgress p) onProgress;
+
+  /// When each file last changed on the other side (ms, by its path): it is given that time here, so a later look knows it is
+  /// the same file.
+  final Map<String, int> modifiedOf;
 
   /// Why a try at a file failed (for the log): what went wrong, in a few words.
   final void Function(String file, String why)? onProblem;
@@ -167,7 +179,11 @@ class TvCopier {
   /// One file, from where a copy of it stopped. [got]: how much of it is here now.
   Future<bool> _one(CopyFile f, void Function(int bytes) got) async {
     final dest = File('$root/${f.rel}');
-    if (dest.existsSync() && dest.lengthSync() == f.size) {
+    if (dest.existsSync() && dest.lengthSync() == f.size && modifiedOf[f.rel] == null) {
+      got(f.size);
+      return true;
+    }
+    if (dest.existsSync() && dest.lengthSync() == f.size && _sameTime(dest, f.rel)) {
       got(f.size);
       return true;
     }
@@ -210,6 +226,25 @@ class TvCopier {
     }
     if (dest.existsSync()) dest.deleteSync();
     part.renameSync(dest.path);
+    _keepTime(dest, f.rel);
     return true;
+  }
+
+  bool _sameTime(File dest, String rel) {
+    try {
+      return (dest.lastModifiedSync().millisecondsSinceEpoch - modifiedOf[rel]!).abs() < 2000;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _keepTime(File dest, String rel) {
+    final ms = modifiedOf[rel];
+    if (ms == null) return;
+    try {
+      dest.setLastModifiedSync(DateTime.fromMillisecondsSinceEpoch(ms));
+    } catch (_) {
+      onProblem?.call(rel, 'its time could not be set');
+    }
   }
 }
