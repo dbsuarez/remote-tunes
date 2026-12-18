@@ -29,3 +29,13 @@ The owner wants guests to put on ordinary songs at a party and have them play wi
 - **Where the MP3s come from (the owner, 2026-12-18):** the owner supplies them and copies them to the TV / Mi Box by hand; family and friends put their own on their phones. The app doesn't share or download MP3s (not in nearby share, not online). Each device's MP3s tab shows that device's own library: on the TV, the music files on the TV itself (find where the TV's player looks for them).
 - YouTube songs at a party already play without score; follow how they switch the karaoke features off.
 - Queue entries need a kind (karaoke song, YouTube, MP3) wherever they are saved, shown on the TV or sent to guests.
+
+## Option: MP3s from MEGA too (the owner's idea, 2026-12-18; not decided)
+
+- A **Music** folder in MEGA becomes a tenth kind (`shareKinds`: `Music` → *Music*), unticked by default like the videos, landing in
+  RemoteTunes/Music; the player's library also looks there, so the songs are in the player and in the guests' MP3s tab (phone and TV).
+  Nearby share could carry it the same way.
+- Weigh first: the karaoke folder's link is in the public APK, so music there is open to anyone; commercial MP3s are what gets a
+  folder taken down (and the songs with it). Suggested: a **second MEGA folder only for music**, not built in, its link pasted by
+  family (*Use another link* already exists, but then one device follows one folder: the Get screen would need two links, songs
+  and music). Also MEGA's free download limit with big music folders.
