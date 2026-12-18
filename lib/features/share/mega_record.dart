@@ -13,6 +13,10 @@ import 'mega_folder.dart';
 import 'share_files.dart';
 
 const megaLinkPref = 'mega_link';
+
+/// The owner's folder: the app gets its songs and extras from here unless another link was pasted. (The owner chose to have it
+/// in the app, 2026-12-18.)
+const builtInMegaLink = 'https://mega.nz/folder/F3dUWAgJ#z1OrCQDU20V9L26zr_8WYg';
 const megaTakenPref = 'mega_taken';
 
 Future<MegaLink?> keptMegaLink() async => MegaLink.find((await SharedPreferences.getInstance()).getString(megaLinkPref) ?? '');

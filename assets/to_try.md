@@ -7,8 +7,8 @@ next version.
 
 ## tv — On the TV
 
-### phone-get-online · 1.0.161
-Do: On the X695: copy the MEGA folder link, then Karaoke ⋮ > Get songs and extras > Paste the link; tick what to get and Get them (on Wi-Fi). Then close it and open it again: Check for updates.
+### phone-get-online · 1.0.162
+Do: On a phone that never pasted a link: Karaoke ⋮ > Get songs and extras > Check for updates (nothing to paste); tick what to get and Get them (on Wi-Fi). Then close it and open it again: Check for updates.
 See: The kinds with sizes (videos not ticked), the progress card, "All copied: N files." and the songs there at once; the second time "Everything is up to date." Write in the note how long the 637 MB song pack took.
 
 ### phone-get-online-mobile · 1.0.161

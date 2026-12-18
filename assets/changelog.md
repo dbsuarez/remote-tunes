@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.162 — The songs online, nothing to paste
+
+- **From the internet:** the app knows where its songs and extras are online. *Get songs and extras* > *Check for updates* lists them at once, with nothing to paste; the next times it gets only what is new or changed. *Use another link* still takes a different MEGA folder link (and *Back to the app's own link* returns).
+
 ## 1.0.161 — Get songs and extras from the internet
 
 - **From the internet:** *Get songs and extras* has a second way for family and friends far away. Copy the link you were sent (a MEGA folder link), then *Paste the link*: the same list by kind with sizes follows (videos not ticked), and *Get them* fetches them with the progress card and Stop. The link is kept on the phone: later, *Check for updates* gets only what was added or replaced in the folder. *Forget the link* takes it away.

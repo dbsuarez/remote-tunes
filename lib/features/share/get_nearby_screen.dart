@@ -85,6 +85,7 @@ Future<bool> showGetNearby(
   Future<MegaResult<MegaFolder>> Function(MegaLink link)? fetchMega,
   MegaCopyMaker? copyMega,
   Future<bool> Function()? wifi,
+  String? builtInLink = builtInMegaLink,
 }) async =>
     await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => GetNearbyScreen(
@@ -101,6 +102,7 @@ Future<bool> showGetNearby(
         copyMega: copyMega ??
             (link, todo, onProgress, onTaken) => mega.copyMega(root: root, link: link, files: todo, onProgress: onProgress, onTaken: onTaken),
         wifi: wifi ?? net.onWifi,
+        builtInLink: builtInLink == null ? null : MegaLink.find(builtInLink),
       ),
     )) ??
     false;
@@ -120,6 +122,7 @@ class GetNearbyScreen extends StatefulWidget {
     required this.fetchMega,
     required this.copyMega,
     required this.wifi,
+    this.builtInLink,
   });
 
   final String root;
@@ -134,6 +137,9 @@ class GetNearbyScreen extends StatefulWidget {
   final Future<MegaResult<MegaFolder>> Function(MegaLink link) fetchMega;
   final MegaCopyMaker copyMega;
   final Future<bool> Function() wifi;
+
+  /// The app's own folder (null: none; then a link is pasted).
+  final MegaLink? builtInLink;
 
   @override
   State<GetNearbyScreen> createState() => _GetNearbyScreenState();
@@ -150,8 +156,9 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
   bool _noAccess = false;
   String? _message;
 
-  /// From the internet: the folder's link (kept on the phone) and its files by place, while they are listed.
+  /// From the internet: a pasted link (kept on the phone), the folder listed and its files by place, while they are listed.
   MegaLink? _kept;
+  MegaLink? get _link => _kept ?? widget.builtInLink;
   MegaLink? _online;
   Map<String, MegaFile> _megaFiles = const {};
 
@@ -223,7 +230,8 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
         });
         return;
     }
-    await keepMegaLink(link);
+    final pasted = link.text != widget.builtInLink?.text;
+    if (pasted) await keepMegaLink(link);
     final here = shareFilesUnder(widget.root);
     final taken = await megaTaken();
     final adopt = megaAdopt(folder.files, here, taken);
@@ -233,7 +241,7 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
     final missing = missingByKind(theirs, mine);
     if (!mounted) return;
     setState(() {
-      _kept = link;
+      if (pasted) _kept = link;
       _online = link;
       _qr = null;
       _megaFiles = {for (final f in folder.files) f.rel: f};
@@ -391,18 +399,20 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
             const SizedBox(height: 32),
             Text('From the internet', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
-            Text(_kept == null
+            Text(_link == null
                 ? 'Copy the link you were sent (a MEGA folder link), then tap Paste the link.'
-                : 'Gets only what is new or changed in the folder of your link.'),
+                : _kept == null
+                    ? 'Gets the songs and extras from the internet; later only what is new or changed.'
+                    : 'Gets only what is new or changed in the folder of your link.'),
             const SizedBox(height: 16),
-            if (_kept == null)
+            if (_link == null)
               FilledButton.tonalIcon(key: const Key('get-paste'), onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste_rounded), label: const Text('Paste the link'))
             else ...[
-              FilledButton.tonalIcon(key: const Key('get-check'), onPressed: _busy ? null : () => _listOnline(_kept!), icon: const Icon(Icons.cloud_download_rounded), label: const Text('Check for updates')),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(key: const Key('get-forget'), onPressed: _busy ? null : _forget, child: const Text('Forget the link')),
-              ),
+              FilledButton.tonalIcon(key: const Key('get-check'), onPressed: _busy ? null : () => _listOnline(_link!), icon: const Icon(Icons.cloud_download_rounded), label: const Text('Check for updates')),
+              Wrap(spacing: 8, children: [
+                TextButton(key: const Key('get-other'), onPressed: _busy ? null : _paste, child: const Text('Use another link')),
+                if (_kept != null) TextButton(key: const Key('get-forget'), onPressed: _busy ? null : _forget, child: Text(widget.builtInLink == null ? 'Forget the link' : "Back to the app's own link")),
+              ]),
             ],
           ],
           if (_busy) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),

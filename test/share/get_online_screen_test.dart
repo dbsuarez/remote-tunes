@@ -48,7 +48,9 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester) async {
+  MegaLink? asked;
+
+  Future<void> open(WidgetTester tester, {String? builtIn}) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
         builder: (context) => TextButton(
@@ -61,7 +63,11 @@ void main() {
             keepAlive: const _NoKeepAlive(),
             clipboard: () async => clip,
             typeLink: (_) async => typed,
-            fetchMega: (_) async => folder,
+            builtInLink: builtIn,
+            fetchMega: (l) async {
+              asked = l;
+              return folder;
+            },
             wifi: () async => wifi,
             copyMega: (l, todo, onProgress, onTaken) {
               copied = [for (final f in todo) f.rel];
@@ -165,6 +171,25 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('get-paste')), findsOneWidget);
     expect(await keptMegaLink(), isNull);
+  });
+
+  testWidgets("the app's own link: Check for updates at once, nothing to paste; Use another link still pastes", (tester) async {
+    final own = 'https://mega.nz/folder/OwnLink1#${megaB64Encode(List.generate(16, (i) => 40 + i))}';
+    await open(tester, builtIn: own);
+    expect(find.byKey(const Key('get-paste')), findsNothing);
+    expect(find.byKey(const Key('get-forget')), findsNothing);
+    await tester.tap(find.byKey(const Key('get-check')));
+    await settle(tester);
+    expect(asked!.text, own);
+    expect(find.byKey(const Key('get-kind-DATA')), findsOneWidget);
+    expect(await keptMegaLink(), isNull, reason: "the app's own link is not kept as a pasted one");
+    await tester.tap(find.byKey(const Key('get-them')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('get-other')));
+    await settle(tester);
+    expect(asked!.text, link);
+    expect((await keptMegaLink())!.text, link);
+    expect(find.byKey(const Key('get-forget')), findsNothing, reason: 'still listing');
   });
 
   testWidgets('no internet says so', (tester) async {
