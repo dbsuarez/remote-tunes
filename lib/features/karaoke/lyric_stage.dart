@@ -752,7 +752,11 @@ class _StageWordsState extends State<StageWords> with TickerProviderStateMixin {
 /// after it on the other row; odd lines stay on the top row, even ones on the bottom row, each replaced once it is sung. Only a band behind the lines is dark ([dim]), so the picture
 /// or video above can be watched.
 class StageTwoLines extends StatefulWidget {
-  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.hold = const Duration(milliseconds: StageBackdrop.defaultHoldMs), this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look, this.breakMs = lyricBreakMs});
+  const StageTwoLines({super.key, required this.lines, required this.position, required this.dim, this.effect = LyricEffect.fadeRise, this.hold = const Duration(milliseconds: StageBackdrop.defaultHoldMs), this.lead = const Duration(milliseconds: 800), this.fontScale = 1, this.onSeek, this.doubleTap = false, this.look, this.breakMs = lyricBreakMs, this.dots = (start: true, breaks: true)});
+
+  /// Countdown dots before the first word of the song ([start]) and before the words come back after a break ([breaks]): one
+  /// goes out each second of the song, the last as the singing starts (a party passes its own rules; elsewhere both).
+  final ({bool start, bool breaks}) dots;
 
   /// This long without words (ms) is a break: the rows show nothing of after it until the last line before it has been read.
   /// A party with a shorter break card passes its own, so a line sung after the break is not shown before it, then hidden by
@@ -786,6 +790,49 @@ class StageTwoLines extends StatefulWidget {
 
 /// The break in the singing the rows start afresh after, unless told otherwise ([StageTwoLines.breakMs]).
 const lyricBreakMs = 9000;
+
+/// As on a karaoke machine ([LyricLook.breakWait]): a break this long or more already empties the rows...
+const lyricMachineBreakMs = 6000;
+
+/// ...and the lines after it come back this long before they are sung (as the first lines of the song do), with the dots.
+const lyricComeBackMs = 4000;
+
+/// How many countdown dots there are at most (one a second).
+const lyricDots = 4;
+
+/// Where the rows are in the song: the lines shown (from, to: not included; none when equal) and the first line of the part
+/// they belong to, or are waiting for ([first]: its first word is not sung yet when [waiting] or the dots count down).
+typedef LyricPage = ({int from, int to, int first});
+
+/// As a karaoke machine shows them: the part of the song between breaks of [breakMs] or more comes in [lyricComeBackMs] before
+/// its first word (the first part too), stays until its last line has been read ([holdMs] after its last word), and then the
+/// rows are empty until the next part comes in; after the last part too.
+LyricPage machinePage(List<StageLine> lines, int ms, int holdMs, int breakMs) {
+  int sungOf(StageLine l) => l.words.length > 1 ? l.words.last.ms : l.startMs + 4000;
+  var from = 0;
+  var showFrom = lines.first.startMs - lyricComeBackMs;
+  for (var i = 1; i <= lines.length; i++) {
+    final end = i == lines.length;
+    // A line timed only as a whole is guessed sung in 4 s: it needs the longer break of the rows' own to be sure.
+    final need = lines[i - 1].words.length > 1 ? breakMs : max(breakMs, lyricBreakMs);
+    if (!end && lines[i].startMs - sungOf(lines[i - 1]) < need) continue;
+    final int gone = sungOf(lines[i - 1]) + 1000 + max(holdMs, 1500);
+    if (ms < showFrom) return (from: from, to: from, first: from);
+    if (ms < gone) return (from: from, to: i, first: from);
+    if (end) break;
+    from = i;
+    showFrom = max<int>(gone, lines[i].startMs - lyricComeBackMs);
+  }
+  return (from: lines.length, to: lines.length, first: lines.length);
+}
+
+/// How many countdown dots show at [ms] before [firstMs] (0: none).
+int lyricDotsAt(int firstMs, int ms) {
+  final left = firstMs - ms;
+  // Only the last few seconds (as the lines come in), never through a whole break.
+  if (left <= 0 || left > lyricDots * 1000) return 0;
+  return min(lyricDots, (left / 1000).ceil());
+}
 
 class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateMixin {
   /// The lines shown now, from and to (not included): those between the breaks around [ms] (no words for [breakMs] or more,
@@ -863,7 +910,17 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
         // after it, the first on the top row (the sung line does not stay on its row through the break).
         // With four rows it is the same, a row in four: lines 1, 5, 9... on the first row, 2, 6, 10... on the second, and so on;
         // a row's line gives way to the one four further on when the line after it is being sung.
-        final (from, to) = _page(lines, ms, hold.inMilliseconds, widget.breakMs);
+        final LyricPage page;
+        if (look.breakWait) {
+          page = machinePage(lines, ms, hold.inMilliseconds, min(widget.breakMs, lyricMachineBreakMs));
+        } else {
+          final (f, t) = _page(lines, ms, hold.inMilliseconds, widget.breakMs);
+          page = (from: f, to: t, first: f);
+        }
+        final (:from, :to, :first) = page;
+        // The countdown dots: before the first word of the song, and of a part after a break (as the rules say).
+        final dotsFor = first == 0 ? widget.dots.start : widget.dots.breaks;
+        final dotCount = first < lines.length && dotsFor ? lyricDotsAt(lines[first].startMs, ms) : 0;
         int rowLine(int parity) {
           var e = from + parity;
           if (e >= to) return -1;
@@ -910,6 +967,12 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
               child: KeyedSubtree(key: ValueKey(i), child: line(i)),
             );
 
+        // The dots float just above the first row: they take no room, so the rows never move for them.
+        final dotSize = big * 0.3;
+        Widget withDots(Widget rows) => Stack(clipBehavior: Clip.none, children: [
+              rows,
+              Positioned(left: 0, right: 0, top: -dotSize * 1.8, height: dotSize * 1.8, child: CountdownDots(key: const Key('stage-dots'), count: dotCount, size: dotSize, colour: accent)),
+            ]);
         final split = look.place == LyricPlace.split;
         // Room for what is at the top of the screen (the buttons, what plays now).
         final topRoom = size.shortestSide * 0.17;
@@ -930,8 +993,8 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
             padding: EdgeInsets.fromLTRB(16, split ? topRoom : 0, 16, size.shortestSide * 0.04),
             // Top / Bottom: the first half of the rows at the top of the screen, the rest at the bottom.
             child: split
-                ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [stack(shown.sublist(0, n ~/ 2)), stack(shown.sublist(n ~/ 2))])
-                : stack(shown),
+                ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [withDots(stack(shown.sublist(0, n ~/ 2))), stack(shown.sublist(n ~/ 2))])
+                : withDots(stack(shown)),
           );
         }
         List<Widget> withGaps(List<int> rows) => [for (var r = 0; r < rows.length; r++) ...[if (r > 0) const SizedBox(height: 6), placed(rows[r])]];
@@ -946,13 +1009,49 @@ class _StageTwoLinesState extends State<StageTwoLines> with TickerProviderStateM
           key: split ? const Key('stage-two-lines') : null,
           padding: EdgeInsets.fromLTRB(16, split ? topRoom : 0, 16, 16),
           child: split
-              ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [band(withGaps(shown.sublist(0, n ~/ 2))), band(withGaps(shown.sublist(n ~/ 2)))])
-              : band(withGaps(shown), key: const Key('stage-two-lines')),
+              ? Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [withDots(band(withGaps(shown.sublist(0, n ~/ 2)))), band(withGaps(shown.sublist(n ~/ 2)))])
+              : withDots(band(withGaps(shown), key: const Key('stage-two-lines'))),
         );
       },
     );
     return _Resting(lines: lines, position: position, rest: look.rest, child: rows);
   }
+}
+
+/// The dots before the words come in, as on a karaoke machine: [count] of [lyricDots] show, one going out each second.
+class CountdownDots extends StatelessWidget {
+  const CountdownDots({super.key, required this.count, required this.size, required this.colour});
+
+  final int count;
+  final double size;
+  final Color colour;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: size * 1.8,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var d = 0; d < lyricDots; d++)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: size * 0.35),
+                child: AnimatedOpacity(
+                  opacity: d < count ? 1 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Container(
+                    width: size,
+                    height: size,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colour,
+                      border: Border.all(color: Colors.black, width: max(1.5, size * 0.12)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
 /// A line whose colour flows through its letters (or goes a word at a time with [steps]): as on a karaoke machine, or in the

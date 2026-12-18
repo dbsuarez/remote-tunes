@@ -3,6 +3,17 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.159 — The words like a karaoke machine
+
+- **The words at a party:** the rows are empty while only the music plays, the next lines come in about 4 seconds before they are sung (the first lines of the song too), and the rows go empty when the song's last line is sung, like a karaoke machine. Any break of 6 seconds or more counts. Karaoke settings > Lyrics > *Words after a music break*: *Just before they are sung* (new) or *At once* (as before).
+- **Countdown:** four dots above the words count down to the first lines and after a break, going out one by one. *How it counts*: **Dots** (new, the usual) or **3-2-1** (the big numbers, as before).
+- **The title card:** as a song starts, its number, title, artist and who sings it show in the middle while the intro plays, now on the TV too (it showed only for a moment there).
+- **The score on the TV:** the number counts up and the confetti falls their whole time, also on a TV box that stops drawing for a moment as the song ends (it showed the count already done and the confetti for a blink). The TV's log says how long it stopped.
+- **TV sound:** a TV that never changed its sound settings now plays the suggested ones (1024 × 4, Steady, 48000): they stopped the crackle on the Mi Box. *As before* is still there.
+- **The TV** keeps how long a break is while the words are sung (it forgot it, so its break card could come late).
+- **The app's own letters:** the app brings its own Roboto, so a tablet or a phone whose maker put in another font looks the same.
+- **Control another phone:** connects by itself only when one Player is saved; with a phone and a tablet saved you pick. While it connects there is *Cancel*, and every other Player can be picked at once.
+
 ## 1.0.158 — Hold Melody to choose
 
 - **Guests' keypad:** hold *Melody* for a row with Off, 25, 50, 75 and 100%; tap one to set it at once (a tap on Melody still makes it one step louder). The level now is filled in; a tap anywhere else closes the row.

@@ -29,7 +29,6 @@ void main() {
       expect(i.see, isNotEmpty, reason: i.id);
       expect(i.version, matches(RegExp(r'^1\.0\.\d+$')), reason: i.id);
     }
-    expect(items.first.id, 'tv-sound');
   });
 
   test('a Do or See line can go on to the next lines; notes before the first group are left out', () {

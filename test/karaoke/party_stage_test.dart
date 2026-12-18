@@ -18,7 +18,7 @@ import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_recap.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
-import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show StageLine, StageWord;
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show CountdownDots, StageLine, StageWord;
 import 'package:remote_tunes/features/karaoke/party_flow.dart';
 import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
@@ -2059,6 +2059,7 @@ void main() {
 
   testWidgets('the 3-2-1 counts down to the first word, over the music; the words are not there before the music', (tester) async {
     File(songs[0].path).writeAsBytesSync(song(480 * 10).bytes); // the first word after five seconds
+    rules.countStyle = CountStyle.numbers;
     rules
       ..countdown = true
       ..announce = true;
@@ -2093,9 +2094,38 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('dots (the default): as on a karaoke machine, dots above the first line count to the first word; no 3-2-1', (tester) async {
+    File(songs[0].path).writeAsBytesSync(song(480 * 10).bytes); // the first word after five seconds
+    rules
+      ..countdown = true
+      ..announce = true;
+    expect(rules.countStyle, CountStyle.dots);
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(engine.calls, contains('play'), reason: 'no 3-2-1 before the music');
+    Future<int> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      expect(find.byKey(const Key('party-countdown')), findsNothing);
+      return tester.widget<CountdownDots>(find.byKey(const Key('stage-dots'))).count;
+    }
+
+    expect(await at(1.5), 4);
+    expect(await at(2.5), 3);
+    expect(await at(4.5), 1);
+    expect(await at(5.1), 0);
+    await finish(tester);
+  });
+
   testWidgets('the 3-2-1 comes again when the words return after a long break (unless turned off)', (tester) async {
     // Words at 0 and 1 s, then nothing until 16 s.
     File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(0, 5, 'one '), (960, 5, 'two '), (960 * 16, 5, r'\three ')])).bytes);
+    rules.countStyle = CountStyle.numbers;
     rules.countdown = true;
     await open(tester);
     await openKeypad(tester);
@@ -2131,6 +2161,7 @@ void main() {
   testWidgets('the instrumental timer: a ring counts down the seconds of music before the words, the 3-2-1 takes over, and it can be turned off', (tester) async {
     // The first word at 12 s, then 13 s, then nothing until 30 s.
     File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(960 * 12, 5, 'one '), (960 * 13, 5, 'two '), (960 * 30, 5, r'\three ')])).bytes);
+    rules.countStyle = CountStyle.numbers;
     rules.countdown = true;
     await open(tester);
     await openKeypad(tester);
@@ -2477,6 +2508,9 @@ void main() {
     expect(title, findsOneWidget);
     expect(find.byKey(const Key('party-intro-artist')), findsOneWidget);
     expect(find.textContaining('Venga Boys'), findsWidgets);
+    // As a karaoke machine shows it: the song's number too, and here who sings it.
+    expect(find.byKey(const Key('party-intro-number')), findsOneWidget);
+    expect(find.byKey(const Key('party-intro-singer')), findsOneWidget);
     final dy = tester.getCenter(title).dy;
     expect(dy, inInclusiveRange(120, 300), reason: 'in the middle, not in the corner');
     expect(tester.widget<AnimatedOpacity>(find.byKey(const Key('party-intro'))).opacity, 1);

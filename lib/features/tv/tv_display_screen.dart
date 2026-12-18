@@ -24,7 +24,7 @@ import '../karaoke/party_rules.dart' show SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_flow.dart' show PartyPause;
 import '../karaoke/party_recap.dart' show PartyRecap, PartyRecapView;
-import '../karaoke/party_stage.dart' show GetReadyBanner, MelodyNote, PartyPauseCard, PartyStroked, ReservedMark;
+import '../karaoke/party_stage.dart' show GetReadyBanner, MelodyNote, PartyPauseCard, PartyStroked, ReservedMark, SongTitleCard;
 import '../karaoke/party_suggest.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/score_sound.dart';
@@ -653,10 +653,22 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
               child: AnimatedPadding(
                 duration: const Duration(milliseconds: 200),
                 padding: EdgeInsets.only(bottom: _bar ? _barRoom : 0),
-                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, look: d.lyricLook, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale, breakMs: (d.party?['breakMs'] as num?)?.toInt() ?? lyricBreakMs),
+                child: StageTwoLines(key: const Key('tv-two-rows'), lines: _lines, position: d.position, dim: behind.dim, look: d.lyricLook, effect: behind.effect, hold: Duration(milliseconds: behind.holdMs), fontScale: _rowScale, breakMs: d.partyWords.breakMs, dots: d.partyWords.dots),
               ),
             ),
-        if (singing && rows && d.party == null && title.isNotEmpty)
+        // A party's title card as the song starts: its number, name, artist and singer, until the first lines come in.
+        if (d.partyIntro case final c? when singing && rows)
+          IgnorePointer(
+            child: ValueListenableBuilder<int>(
+              valueListenable: d.position,
+              builder: (_, ms, child) => AnimatedOpacity(key: const Key('tv-party-intro'), duration: const Duration(milliseconds: 700), opacity: ms < c.ms ? 1 : 0, child: child),
+              child: Align(
+                alignment: const Alignment(0, -0.3),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 96), child: SongTitleCard(number: c.number, title: c.title, artist: c.artist, singer: c.singer, scale: 2.2)),
+              ),
+            ),
+          )
+        else if (singing && rows && d.party == null && title.isNotEmpty)
           IgnorePointer(
             child: ValueListenableBuilder<int>(
               valueListenable: d.position,
@@ -989,6 +1001,9 @@ class _PartyOverlay extends StatelessWidget {
                     confetti: (party['confetti'] as num?)?.toInt() ?? 70,
                     confettiFor: Duration(milliseconds: (party['confettiMs'] as num?)?.toInt() ?? 6000),
                     confettiAlways: party['confettiAlways'] == true,
+                    // A box that stops drawing as the song ends: the count and the confetti wait for it, not the clock.
+                    longestStep: const Duration(milliseconds: 200),
+                    onDone: (pause) => TvLog.instance.add('score shown, longest pause in drawing ${pause.inMilliseconds} ms'),
                   ),
                 ),
               )

@@ -217,7 +217,10 @@ void main() {
     server.display.changed();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('party-score')), findsOneWidget);
-    await tester.pump(const Duration(seconds: 7));
+    // (In steps: the TV's count moves on with the pictures drawn, not past a long pause.)
+    for (var i = 0; i < 70; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(tester.widget<Text>(find.byKey(const Key('party-score'))).data, '91');
     // The party ended: the recap has the whole screen.
     server.display.party = {

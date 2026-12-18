@@ -124,8 +124,16 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', String? by, P
       // And near the end, the next singer called to get ready.
       final call = flow.getReady.value;
       final ready = call == null ? const <String, Object?>{} : {'ready': {'singer': call.singer, 'title': call.title}};
-      // And a break card sooner than the words' own break: the TV's rows start afresh after the same breaks.
-      final words = flow.wordsBreakMs < lyricBreakMs ? {'breakMs': flow.wordsBreakMs} : const <String, Object?>{};
+      // And how the words' rows count and start afresh (the TV keeps these while the words are sung): the break card's length
+      // when it comes sooner than the words' own break, and the countdown dots at the start and after breaks.
+      final dots = flow.wordDots;
+      final words = <String, Object?>{if (flow.wordsBreakMs < lyricBreakMs) 'breakMs': flow.wordsBreakMs, 'dots': [dots.start, dots.breaks]};
+      // And the title card at the start (the TV takes it away by the song's own time).
+      final named = flow.titleCard;
+      final introMs = flow.introMs;
+      if (named != null && introMs > 0) {
+        words['intro'] = {'number': named.number, 'title': named.title, 'artist': named.artist, 'singer': named.singer, 'ms': introMs};
+      }
       if (typed.isNotEmpty) return {'kind': 'typing', 'typed': typed, if (by != null) 'by': by, if (found != null) ...{'title': found.title, 'artist': found.artist}, ...timer, ...paused, ...ready, ...words};
       return ring == null && card == null && call == null ? {'kind': 'none', ...words} : {'kind': 'music', ...timer, ...paused, ...ready, ...words};
   }

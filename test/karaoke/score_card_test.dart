@@ -48,4 +48,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 3000));
     expect(rain, findsOneWidget);
   });
+
+  testWidgets('a box that stops drawing for 3 s as the score comes: with a longest step the count waits for it', (tester) async {
+    Duration? pause;
+    Future<void> show({Duration? step}) => tester.pumpWidget(MaterialApp(
+          home: PartyScoreCard(
+            key: UniqueKey(),
+            result: const SongResult(singer: 'Ana', title: 'Boom', score: 90, votes: 0),
+            onTap: () {},
+            countFor: const Duration(milliseconds: 4000),
+            longestStep: step,
+            onDone: (p) => pause = p,
+          ),
+        ));
+    String shown() => tester.widget<Text>(find.byKey(const Key('party-score'))).data!;
+    // As the clock goes (a phone): the 3 s are gone from the count.
+    await show();
+    await tester.pump(const Duration(seconds: 3));
+    final byClock = int.parse(shown());
+    // The TV: it goes on where it was.
+    await show(step: const Duration(milliseconds: 200));
+    await tester.pump(const Duration(seconds: 3));
+    expect(int.parse(shown()), lessThan(byClock));
+    expect(int.parse(shown()), lessThan(30), reason: 'one step of 0.2 s of the 4 s count');
+    for (var i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(shown(), '90');
+    expect(pause, const Duration(seconds: 3), reason: 'the longest pause is told (the TV logs it)');
+  });
 }

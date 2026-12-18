@@ -18,6 +18,7 @@ import '../../core/theme/skin.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/lyric_font.dart' show LyricFont, knownLyricFamily;
 import '../karaoke/lyric_look.dart';
+import '../karaoke/lyric_stage.dart' show lyricBreakMs;
 import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
 import '../karaoke/soundfont_store.dart';
@@ -70,6 +71,13 @@ class TvDisplay extends ChangeNotifier {
 
   /// What the party stage on the phone shows between songs (the idle list or the score), drawn over the TV's screen; null: nothing.
   Map<String, Object?>? party;
+
+  /// How the party's words' rows start afresh after a break and where its countdown dots are (kept while the words are sung,
+  /// when [party] is null). Without a party: the rows' own break, dots at the start and after breaks.
+  ({int breakMs, ({bool start, bool breaks}) dots}) partyWords = (breakMs: lyricBreakMs, dots: (start: true, breaks: true));
+
+  /// The party's title card as the song starts, shown until the song is [PartyIntro.ms] in (null: none).
+  PartyIntro? partyIntro;
 
   /// The photo collage of the song just sung, shown over everything; null: none.
   Uint8List? collage;
@@ -357,6 +365,10 @@ class TvDisplayServer {
   /// The phone name of this TV's own party, linked to itself.
   static const selfName = 'This TV';
 
+  /// The party's countdown dots, as [start, breaks] (an older phone sends none: both, as on a machine).
+  static ({bool start, bool breaks}) _dotsOf(Object? v) =>
+      v is List && v.length == 2 && v[0] is bool && v[1] is bool ? (start: v[0] as bool, breaks: v[1] as bool) : (start: true, breaks: true);
+
   /// The pass of this TV's own party, linked to itself (kept for this run only).
   String? _selfToken;
 
@@ -491,6 +503,8 @@ class TvDisplayServer {
       ..file = null
       ..karaokeFromTv = false
       ..partyOn = false
+      ..partyWords = (breakMs: lyricBreakMs, dots: (start: true, breaks: true))
+      ..partyIntro = null
       ..lastKaraoke = false
       ..lastTab = null
       ..libraryAt = const []
@@ -778,6 +792,9 @@ class TvDisplayServer {
           display.changed();
         case TvTo.party:
           display.party = const {'idle', 'score', 'wait', 'next', 'count', 'typing', 'music', 'recap'}.contains(m['kind']) ? Map<String, Object?>.from(m) : null;
+          // How the rows count and start afresh comes with every kind, also while the words are sung ('none').
+          display.partyWords = (breakMs: (m['breakMs'] as num?)?.toInt() ?? lyricBreakMs, dots: _dotsOf(m['dots']));
+          display.partyIntro = partyIntroOf(m['intro']);
           display.partyOn = true;
           display.karaokeFromTv = false;
           display.changed();
@@ -1248,6 +1265,8 @@ class TvDisplayServer {
       ..kNow = null
       ..kNext = const []
       ..party = null
+      ..partyWords = (breakMs: lyricBreakMs, dots: (start: true, breaks: true))
+      ..partyIntro = null
       ..collage = null
       ..partyOn = false
       ..karaokeFromTv = false;
@@ -1290,4 +1309,17 @@ class TvDisplayServer {
     _http = null;
     display.dispose();
   }
+}
+
+/// A party song's title card, as the phone sends it to the TV.
+typedef PartyIntro = ({String number, String title, String artist, String singer, int ms});
+
+/// The title card in a party message (null when there is none, or it makes no sense).
+PartyIntro? partyIntroOf(Object? v) {
+  if (v is! Map) return null;
+  final title = v['title'];
+  final ms = v['ms'];
+  if (title is! String || title.isEmpty || ms is! num || ms <= 0) return null;
+  String text(String k) => v[k] is String ? v[k] as String : '';
+  return (number: text('number'), title: title, artist: text('artist'), singer: text('singer'), ms: ms.toInt());
 }

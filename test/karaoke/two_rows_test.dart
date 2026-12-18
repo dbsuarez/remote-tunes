@@ -90,12 +90,12 @@ void main() {
 }
 
 void afterBreak() {
-  testWidgets('after a long break the rows start afresh: the next two lines, the first on top, the sung one gone', (tester) async {
+  testWidgets('at once (as up to 1.0.158): after a long break the rows start afresh: the next two lines, the first on top, the sung one gone', (tester) async {
     final ms = ValueNotifier<int>(0);
     StageLine line(int at, String text) => StageLine([for (final (i, w) in text.split(' ').indexed) StageWord(at + i * 400, '$w ')]);
     // Three lines, a break of 20 s, then three more.
     final lines = [line(1000, 'One a b'), line(3000, 'Two c d'), line(5000, 'Three e f'), line(27000, 'Four g h'), line(29000, 'Five i j'), line(31000, 'Six k l')];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, look: const LyricLook(breakWait: false)))));
     bool shown(String t) => find.textContaining(t, findRichText: true).evaluate().isNotEmpty;
     double y(String t) => tester.getTopLeft(find.textContaining(t, findRichText: true).first).dy;
     Future<void> at(int t) async {
@@ -118,12 +118,12 @@ void afterBreak() {
     expect(y('Six'), lessThan(y('Five')));
   });
 
-  testWidgets('with a party\'s shorter break (its break card), a line sung after a 6 s break is not shown before it', (tester) async {
+  testWidgets('at once: with a party\'s shorter break (its break card), a line sung after a 6 s break is not shown before it', (tester) async {
     final ms = ValueNotifier<int>(0);
     StageLine line(int at, String text) => StageLine([for (final (i, w) in text.split(' ').indexed) StageWord(at + i * 400, '$w ')]);
     // Two lines, 6 s without words (the last word of Two is at 3800), then two more.
     final lines = [line(1000, 'One a b'), line(3000, 'Two c d'), line(9800, 'Three e f'), line(11800, 'Four g h')];
-    Future<void> show(int breakMs) => tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(key: ValueKey(breakMs), lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, breakMs: breakMs))));
+    Future<void> show(int breakMs) => tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(key: ValueKey(breakMs), lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, breakMs: breakMs, look: const LyricLook(breakWait: false)))));
     bool shown(String t) => find.textContaining(t, findRichText: true).evaluate().isNotEmpty;
     ms.value = 3600; // Two is being sung (past its middle), just before the break
     await show(lyricBreakMs);
@@ -139,6 +139,8 @@ void afterBreak() {
     expect(shown('Three'), isTrue, reason: 'the next page waits through the break');
     expect(shown('Two'), isFalse);
   });
+
+  machine();
 
   // Real songs from the app's karaoke folder, each with a long break between words in the middle.
   for (final name in ['Pagdating ng Panahon.kar', 'Bruno_Mars_-_Talking_to_the_moon.mid']) {
@@ -163,7 +165,7 @@ void afterBreak() {
       final ms = ValueNotifier<int>(0);
       bool shown() => find.textContaining(mark, findRichText: true).evaluate().isNotEmpty;
       for (final breakMs in [lyricBreakMs, 6000]) {
-        await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(key: ValueKey(breakMs), lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, breakMs: breakMs))));
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(key: ValueKey(breakMs), lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, breakMs: breakMs, look: const LyricLook(breakWait: false)))));
         ms.value = before.words.last.ms - 100; // the last word before the break
         await tester.pump();
         await tester.pump();
@@ -252,5 +254,93 @@ void nextByHalfway() {
     await at(12100);
     expect(shown('Three'), isTrue, reason: 'halfway through line 2 (12 s), line 3 is there to read: before, it came at 13 s or later');
     expect(shown('One'), isFalse);
+  });
+}
+
+/// As a karaoke machine shows them (the default): empty rows in a break, the lines back 4 s before they are sung, with dots.
+void machine() {
+  StageLine line(int at, String text) => StageLine([for (final (i, w) in text.split(' ').indexed) StageWord(at + i * 400, '$w ')]);
+  // Words from 5 s; a break of 20 s after Three; a short one (4 s) after Four.
+  final lines = [line(5000, 'One a b'), line(7000, 'Two c d'), line(9000, 'Three e f'), line(30000, 'Four g h'), line(35000, 'Five i j'), line(37000, 'Six k l')];
+
+  Future<bool Function(String)> open(WidgetTester tester, ValueNotifier<int> ms, {({bool start, bool breaks}) dots = (start: true, breaks: true)}) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StageTwoLines(lines: lines, position: ms, dim: 0.5, lead: Duration.zero, hold: const Duration(milliseconds: 1500), effect: LyricEffect.none, dots: dots, look: const LyricLook(rest: 0)))));
+    return (t) => find.textContaining(t, findRichText: true).evaluate().isNotEmpty;
+  }
+
+  int dots(WidgetTester tester) => tester.widget<CountdownDots>(find.byKey(const Key('stage-dots'))).count;
+
+  testWidgets('machine: the first lines come 4 s before the first word, with dots going out one a second', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    final shown = await open(tester, ms);
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await at(500);
+    expect(shown('One'), isFalse, reason: 'the intro: nothing yet');
+    await at(1200);
+    expect(shown('One') && shown('Two'), isTrue);
+    expect(dots(tester), 4);
+    await at(3500);
+    expect(dots(tester), 2);
+    await at(4900);
+    expect(dots(tester), 1);
+    await at(5000);
+    expect(dots(tester), 0, reason: 'gone as the singing starts');
+  });
+
+  testWidgets('machine: a break empties the rows once the last line is read; the next lines come back 4 s before, with dots', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    final shown = await open(tester, ms);
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await at(9600);
+    expect(shown('Three'), isTrue);
+    expect(shown('Four'), isFalse, reason: 'after the break: not before it');
+    await at(14000);
+    expect(shown('Three') || shown('Four') || shown('Five'), isFalse, reason: 'the break: empty rows');
+    expect(dots(tester), 0);
+    await at(25900);
+    expect(shown('Four'), isFalse);
+    await at(26100);
+    expect(shown('Four'), isTrue);
+    expect(dots(tester), 4);
+    await at(29100);
+    expect(dots(tester), 1);
+    // A 4 s gap (Four's last word at 30800, Five at 35000) is no break: Five already shows under Four.
+    await at(30500);
+    expect(shown('Five'), isTrue);
+  });
+
+  testWidgets('machine: after the last line has been read the rows are empty; the party can turn the dots off', (tester) async {
+    final ms = ValueNotifier<int>(0);
+    final shown = await open(tester, ms, dots: (start: false, breaks: true));
+    Future<void> at(int t) async {
+      ms.value = t;
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await at(3000);
+    expect(shown('One'), isTrue);
+    expect(dots(tester), 0, reason: 'no dots at the start');
+    await at(27000);
+    expect(dots(tester), 3, reason: 'still after the break');
+    await at(37900);
+    expect(shown('Six'), isTrue);
+    await at(42000);
+    expect(shown('Six') || shown('Five'), isFalse, reason: 'the song is over: nothing stays');
+  });
+
+  test('machine: the setting goes to the TV, on unless the phone said off', () {
+    expect(LyricLook.fromJson(const LyricLook(breakWait: false).toJson()).breakWait, isFalse);
+    expect(LyricLook.fromJson(const <String, Object?>{}).breakWait, isTrue);
   });
 }

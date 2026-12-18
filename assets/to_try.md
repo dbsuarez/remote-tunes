@@ -7,9 +7,17 @@ next version.
 
 ## tv — On the TV
 
-### tv-sound · 1.0.157
-Do: On the Mi Box, start the TV's own party. Party menu > Sound settings (crackle?) > Suggested values, then Try it. Then a real song.
-See: No crackle, and the words still in time with the music. If it still crackles: Sound buffer 2048, then Buffers ahead 8, then Sound quality 32000, then Sound path Saving or Old, with Try it after each. Write which values worked in the note.
+### tv-score-roll · 1.0.159
+Do: On the TV's own party, sing a song to the end and watch the score.
+See: The number counts up all the way (not already at the score when the card shows) and the confetti falls its whole time. Then Save a log: the line "score shown, longest pause in drawing … ms" says how long the TV stopped drawing; write that number in the note.
+
+### tv-words-breaks · 1.0.159
+Do: On the TV's own party, sing a song with a long music break in the middle (and see its start and end).
+See: The rows are empty while only the music plays; the next lines come in about 4 seconds before they are sung, with four dots above them going out one by one; the first lines of the song come the same way. When the last line is sung the rows go empty.
+
+### tv-title-card · 1.0.159
+Do: On the TV's own party, start a song with a music intro (with Next up off).
+See: The song's number, title, artist and "Sung by" the singer in the middle while the intro plays, fading out as the first lines come in.
 
 ### tv-self-update · 1.0.157
 Do: On the TV, update the app with its own update button (when a new version is out).
@@ -22,10 +30,6 @@ See: The app closes to the TV's home screen. With Party flow > Close the app whe
 ### tv-recap · 1.0.149
 Do: End a party with a few songs sung.
 See: The recap shows on the TV with a countdown; Back closes it.
-
-### tv-score-slow · 1.0.153
-Do: Sing a song with scoring on, on the TV.
-See: The score counts up slowly (about 4 seconds), confetti falls for about 6 seconds, the card waits for the number.
 
 ### tv-guest-typing · 1.0.153
 Do: From a guest's phone, type a number on the keypad (do not reserve yet).
@@ -72,6 +76,18 @@ Do: With the phone running a party on the TV, lock the phone (off the charger) f
 See: The TV keeps playing; pause and Next from the locked phone still work; unlocking finds it where it was.
 
 ## phone — On the phone
+
+### phone-font · 1.0.159
+Do: Open the app on the tablet and on a phone, side by side.
+See: The letters look the same on both (the app has its own Roboto now), in the menus, the Player and the party.
+
+### phone-controller-cancel · 1.0.159
+Do: With the other phone and the tablet both saved as Players, open Control another phone.
+See: Neither connects by itself; tap the tablet and it connects. While one connects, Cancel stops it, and another Player can be tapped at once.
+
+### phone-count-style · 1.0.159
+Do: Karaoke settings > party settings > Countdown > How it counts: try Dots, then 3-2-1, singing a song each time.
+See: Dots: four dots above the words before the first lines and after breaks, no big 3-2-1. 3-2-1: the big numbers as before.
 
 ### phone-pip · 1.0.152
 Do: During a party, press Home (small window: When I press Home).

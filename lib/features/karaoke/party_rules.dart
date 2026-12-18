@@ -23,6 +23,15 @@ enum YoutubeKeep { sung, reserved, none }
 
 enum ScoreLevel { easy, normal, hard }
 
+/// How the count to the words looks: a karaoke machine's dots by the first line (one goes out each second), or our big 3-2-1.
+enum CountStyle {
+  dots('Dots'),
+  numbers('3-2-1');
+
+  const CountStyle(this.label);
+  final String label;
+}
+
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
 enum KeyMemoryMode { off, song, singer }
 
@@ -185,6 +194,10 @@ class PartyRules extends ChangeNotifier {
 
   /// ... and to the words after a long break in the song.
   bool countBreaks = true;
+
+  /// Dots by the first line (as on a karaoke machine) or the big 3-2-1 above the words. The count before the music (when it
+  /// does not count to the words) is always the 3-2-1.
+  CountStyle countStyle = CountStyle.dots;
 
   /// A ring in the corner counts down the seconds of music before the words (at the start, and after a long break).
   bool instrumentalTimer = true;
@@ -556,6 +569,7 @@ class PartyRules extends ChangeNotifier {
       speakNumbers = p.getBool('${_prefix}speak') ?? speakNumbers;
       countdown = p.getBool('${_prefix}countdown') ?? countdown;
       countToWords = p.getBool('${_prefix}countToWords') ?? countToWords;
+      countStyle = CountStyle.values.asNameMap()[p.getString('${_prefix}countStyle')] ?? countStyle;
       youtube = p.getBool('${_prefix}youtube') ?? youtube;
       youtubeKeep = YoutubeKeep.values.asNameMap()[p.getString('${_prefix}youtubeKeep')] ?? youtubeKeep;
       endAfterWords = p.getInt('${_prefix}endAfterWords') ?? endAfterWords;
@@ -639,6 +653,7 @@ class PartyRules extends ChangeNotifier {
       await p.setBool('${_prefix}speak', speakNumbers);
       await p.setBool('${_prefix}countdown', countdown);
       await p.setBool('${_prefix}countToWords', countToWords);
+      await p.setString('${_prefix}countStyle', countStyle.name);
       await p.setBool('${_prefix}youtube', youtube);
       await p.setString('${_prefix}youtubeKeep', youtubeKeep.name);
       await p.setInt('${_prefix}endAfterWords', endAfterWords);

@@ -25,6 +25,7 @@ const _shadowKey = 'karaoke_lyric_shadow';
 const _restKey = 'karaoke_lyric_rest';
 const _placeKey = 'karaoke_lyric_place';
 const _rowsKey = 'karaoke_lyric_rows';
+const _breakWaitKey = 'karaoke_lyric_break_wait';
 
 /// The letters of the machine look, unless the owner chose a font (Nunito, see assets/fonts).
 const machineLyricFont = 'LyricsRound';
@@ -52,7 +53,12 @@ class LyricLook {
     this.place = LyricPlace.centre,
     this.rest = usualRest,
     this.rows = 2,
+    this.breakWait = true,
   });
+
+  /// As on a karaoke machine: in a music break the rows are empty, and the lines after it come in shortly before they are sung,
+  /// as the first lines of the song do (off: they come in once the line before the break has been read, as up to 1.0.158).
+  final bool breakWait;
 
   final LyricStyle style;
 
@@ -93,7 +99,7 @@ class LyricLook {
   /// The colour to show now (0: the style's own).
   int get shownColour => randomColour && songColour != 0 ? songColour : colour;
 
-  LyricLook copyWith({LyricStyle? style, bool? flow, int? colour, bool? randomColour, int? songColour, double? size, int? outline, bool? shadow, LyricPlace? place, int? rest, int? rows}) => LyricLook(
+  LyricLook copyWith({LyricStyle? style, bool? flow, int? colour, bool? randomColour, int? songColour, double? size, int? outline, bool? shadow, LyricPlace? place, int? rest, int? rows, bool? breakWait}) => LyricLook(
         style: style ?? this.style,
         flow: flow ?? this.flow,
         colour: colour ?? this.colour,
@@ -105,6 +111,7 @@ class LyricLook {
         place: place ?? this.place,
         rest: rest ?? this.rest,
         rows: rows ?? this.rows,
+        breakWait: breakWait ?? this.breakWait,
       );
 
   /// The look this phone uses; the stage listens, so a change shows at once.
@@ -125,6 +132,7 @@ class LyricLook {
         place: LyricPlace.values.asNameMap()[p.getString(_placeKey)] ?? LyricPlace.centre,
         rest: (p.getInt(_restKey) ?? usualRest).clamp(0, 60),
         rows: _rowsOf(p.getInt(_rowsKey)),
+        breakWait: p.getBool(_breakWaitKey) ?? true,
       );
     } catch (_) {}
     return current.value;
@@ -146,6 +154,7 @@ class LyricLook {
       await p.setString(_placeKey, look.place.name);
       await p.setInt(_restKey, look.rest);
       await p.setInt(_rowsKey, look.rows);
+      await p.setBool(_breakWaitKey, look.breakWait);
     } catch (_) {}
   }
 
@@ -160,7 +169,7 @@ class LyricLook {
   }
 
   /// What the phone tells the TV, beside the rest of the look (see `tvLook`; the names must not be those of the backdrop).
-  Map<String, Object?> toJson() => {'s': style.name, 'w': flow, 'lc': shownColour, 'lz': size, 'lo': outline, 'lx': shadow, 'lp': place.name, 'lr': rest, 'll': rows};
+  Map<String, Object?> toJson() => {'s': style.name, 'w': flow, 'lc': shownColour, 'lz': size, 'lo': outline, 'lx': shadow, 'lp': place.name, 'lr': rest, 'll': rows, 'lb': breakWait};
 
   static LyricLook fromJson(Object? j) {
     if (j is! Map) return const LyricLook();
@@ -175,10 +184,11 @@ class LyricLook {
       place: LyricPlace.values.asNameMap()[j['lp']] ?? LyricPlace.centre,
       rest: r is int ? r.clamp(0, 60) : usualRest,
       rows: _rowsOf(j['ll']),
+      breakWait: j['lb'] is bool ? j['lb'] as bool : true,
     );
   }
 
-  List<Object> get _all => [style, flow, colour, randomColour, songColour, size, outline, shadow, place, rest, rows];
+  List<Object> get _all => [style, flow, colour, randomColour, songColour, size, outline, shadow, place, rest, rows, breakWait];
 
   @override
   bool operator ==(Object other) {
@@ -281,8 +291,15 @@ class _LyricLookTilesState extends State<LyricLookTiles> {
               onChanged: (v) => LyricLook.use(look.copyWith(outline: v.round()), keep: false),
               onChangeEnd: (v) => LyricLook.use(LyricLook.current.value.copyWith(outline: v.round())),
             ),
+            const Text('Words after a music break'),
+            Text('Just before they are sung: as on a karaoke machine, the rows are empty in a break of 6 seconds or more, and the '
+                'next lines come in 4 seconds before the singing (the first lines of the song too). At once: they come in as soon as '
+                'the line before the break has been read.', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            chips('break', look.breakWait, const [(true, 'wait', 'Just before they are sung'), (false, 'now', 'At once')], (v) => LyricLook.use(look.copyWith(breakWait: v))),
+            const SizedBox(height: 8),
             const Text('Hide the words when nobody sings'),
-            Text('In a long instrumental part they go, and come back before the 3-2-1. After the last words they go too.', style: Theme.of(context).textTheme.bodySmall),
+            Text('In a long instrumental part they go, and come back before the countdown. After the last words they go too.', style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 4),
             chips('rest', look.rest, [for (final s in LyricLook.restChoices) (s, '$s', s == 0 ? 'Never' : '$s s or more')], (v) => LyricLook.use(look.copyWith(rest: v))),
             toggle('lyric-shadow', 'Shadow', 'A soft shadow behind the words.', look.shadow, (v) => LyricLook.use(look.copyWith(shadow: v))),

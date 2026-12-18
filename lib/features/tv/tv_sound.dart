@@ -167,8 +167,11 @@ String tvSoundLagText(TvSound s) => s.lagMs == 0
     ? 'Auto: Android picks how much is kept ready; the words do not wait.'
     : 'The music now comes about ${s.lagMs} ms after it is made; the words wait for it.';
 
+/// How a TV sounds until its sound settings are changed: the suggested values (they stopped the Mi Box's crackle).
+const tvSoundFirst = TvSound.suggested;
+
 /// The TV's sound now. The TV's player listens: a change starts the synthesizer again with it.
-final tvSound = ValueNotifier<TvSound>(TvSound.before);
+final tvSound = ValueNotifier<TvSound>(tvSoundFirst);
 
 const _key = 'tv_sound';
 

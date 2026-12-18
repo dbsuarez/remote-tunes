@@ -21,6 +21,13 @@ void main() {
     tvSound.value = TvSound.before;
   });
 
+  test('a TV that never changed its sound plays the suggested values (they stopped the Mi Box crackle)', () async {
+    expect(tvSoundFirst, TvSound.suggested);
+    tvSound.value = tvSoundFirst;
+    await loadTvSound();
+    expect(tvSound.value, TvSound.suggested, reason: 'nothing saved: it stays');
+  });
+
   group('the settings', () {
     test('as before is how 1.0.156 played (Auto); the suggested values are the safer ones', () {
       expect(TvSound.before.toJson(), {'buffer': 0, 'ahead': 4, 'notes': 64, 'rate': 44100, 'path': 'fast'});

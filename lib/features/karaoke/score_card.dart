@@ -22,7 +22,17 @@ class PartyScoreCard extends StatefulWidget {
     this.confetti = 70,
     this.confettiFor = const Duration(milliseconds: 3600),
     this.confettiAlways = false,
+    this.longestStep,
+    this.onDone,
   });
+
+  /// The most the card moves on from one drawn picture to the next (null: as the clock goes). A TV box that stops drawing for a
+  /// few seconds as the song ends would otherwise show the number already counted and the confetti almost over: with this, the
+  /// count waits for it.
+  final Duration? longestStep;
+
+  /// When it has all been shown, with the longest pause between two pictures (a TV logs it).
+  final void Function(Duration longestPause)? onDone;
 
   /// How many pieces of confetti fall (0: none), for how long, and whether for every score (not only from [goodScoreFrom]).
   final int confetti;
@@ -45,7 +55,12 @@ class PartyScoreCard extends StatefulWidget {
 
 class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProviderStateMixin {
   // The count takes the first part of the time, the confetti the rest.
-  late final AnimationController _c;
+  final _t = ValueNotifier<double>(0);
+  late final _ticker = createTicker(_tick);
+  late final Duration _total;
+  Duration _last = Duration.zero;
+  Duration _shown = Duration.zero;
+  Duration _longestPause = Duration.zero;
   late final List<_Piece> _pieces;
   late final double _countShare;
 
@@ -56,13 +71,29 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
     _pieces = [for (var i = 0; i < widget.confetti; i++) _Piece(random)];
     final total = widget.countFor + widget.confettiFor;
     _countShare = widget.countFor.inMilliseconds / total.inMilliseconds;
-    _c = AnimationController(vsync: this, duration: total)..forward();
+    _total = total;
+    _ticker.start();
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _ticker.dispose();
+    _t.dispose();
     super.dispose();
+  }
+
+  void _tick(Duration elapsed) {
+    final pause = elapsed - _last;
+    _last = elapsed;
+    if (pause > _longestPause) _longestPause = pause;
+    final most = widget.longestStep;
+    _shown += most != null && pause > most ? most : pause;
+    final t = _total.inMicroseconds <= 0 ? 1.0 : (_shown.inMicroseconds / _total.inMicroseconds).clamp(0.0, 1.0);
+    _t.value = t;
+    if (t >= 1) {
+      _ticker.stop();
+      widget.onDone?.call(_longestPause);
+    }
   }
 
   @override
@@ -71,9 +102,9 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
     final tier = r.tier;
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return AnimatedBuilder(
-      animation: _c,
+      animation: _t,
       builder: (context, _) {
-        final t = still ? 1.0 : _c.value;
+        final t = still ? 1.0 : _t.value;
         final count = (t / _countShare).clamp(0.0, 1.0);
         final shown = (r.score * Curves.easeOutCubic.transform(count)).round();
         final done = count >= 1;

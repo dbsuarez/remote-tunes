@@ -19,6 +19,7 @@ import 'karaoke_session.dart';
 import 'key_memory.dart';
 import 'lyric_look.dart';
 import 'lyric_stage.dart';
+import 'machine_numbers.dart' show shownNumber;
 import 'melody_memory.dart';
 import 'midi_file.dart';
 import 'party_rules.dart';
@@ -571,9 +572,10 @@ class PartyFlow extends ChangeNotifier {
         announcing.value = null;
       }
       if (rules.countdown) {
-        // Counting to the first word, only what does not fit in the song's own intro comes before the music.
+        // Counting to the first word, only what does not fit in the song's own intro comes before the music (the dots count to
+        // it on the rows, so nothing comes before the music then).
         final intro = _countsToWords ? firstWordMs! / session.tempo : 0;
-        final before = 3 - (intro ~/ 1000).clamp(0, 3);
+        final before = _countsToWords && rules.countStyle == CountStyle.dots ? 0 : 3 - (intro ~/ 1000).clamp(0, 3);
         for (var n = 3; n > 3 - before; n--) {
           if (_gone || !identical(_session, session)) return;
           count.value = n;
@@ -704,17 +706,41 @@ class PartyFlow extends ChangeNotifier {
   /// When the first word is sung, in ms of the song (null: no words).
   int? get firstWordMs => _lines.firstOrNull?.startMs;
 
+  /// How long the song's title card stays in the middle as it starts (ms of the song; 0: none), as a karaoke machine shows it
+  /// over the intro. Not when "Next up" has just said it; gone by the time the first lines come in (4 s before they are sung).
+  int get introMs {
+    if (rules.announce || _song == null) return 0;
+    final first = firstWordMs;
+    final ms = first == null ? 8000 : min(8000, first - lyricComeBackMs);
+    return ms < 1500 ? 0 : ms;
+  }
+
+  /// What the title card says: the song's number (as the songbook shows it; empty for a song without one), its name, the
+  /// artist and who sings it.
+  ({String number, String title, String artist, String singer})? get titleCard {
+    final s = _song;
+    if (s == null) return null;
+    return (number: s.number > 0 ? shownNumber(s.number, machine: rules.machineNumbers) : '', title: s.title, artist: s.artist, singer: rules.shownNow ?? '');
+  }
+
   /// When the last word of the song being sung is sung, in ms of the song (null: a song with no words, e.g. from YouTube).
   int? get lastWordMs => _lines.lastWhere((l) => l.words.isNotEmpty, orElse: () => const StageLine([])).words.lastOrNull?.ms;
 
   /// The 3-2-1 goes on over the music. A song whose words come at once is counted in before it.
   bool get _countsToWords => rules.countdown && rules.countToWords && (firstWordMs ?? 0) >= 1000;
 
+  /// The countdown dots by the words' rows (instead of the 3-2-1 to the words): at the first word, and after the breaks.
+  ({bool start, bool breaks}) get wordDots {
+    final on = rules.countdown && rules.countStyle == CountStyle.dots;
+    return (start: on && rules.countToWords, breaks: on && rules.countBreaks);
+  }
+
   /// The last three seconds before the first word, and before the words come back after a long break.
   void _countIn(KaraokeSession session, int at) {
     if (!session.playing) return;
     var n = 0;
-    if (rules.countdown) {
+    // The dots count on the words' rows themselves.
+    if (rules.countdown && rules.countStyle == CountStyle.numbers) {
       for (final word in [if (_countsToWords) firstWordMs!, if (rules.countBreaks) ..._wordsAfterBreaks()]) {
         final left = (word - at) / session.tempo;
         if (left > 0 && left <= 3000) n = (left / 1000).ceil();

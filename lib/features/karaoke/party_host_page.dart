@@ -422,9 +422,10 @@ const partyHostPage = r'''<!DOCTYPE html>
       toggle('announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".');
       if (st.announce) toggle('announceSpeak', 'Say it aloud', 'A voice reads the announcement.');
       toggle('tvSounds', 'Voice and sounds on the TV', 'With a TV, the announcement, the spoken numbers and the score sounds come from it. Off: from the main phone.');
-      toggle('countdown', 'Countdown 3-2-1', 'So the singer knows when to start.');
-      if (st.countdown) toggle('countToWords', 'Count to the first word', 'The 3-2-1 ends when the singing starts. Off: it comes before the music starts.');
-      if (st.countdown) toggle('countBreaks', 'Count after long breaks', 'A 3-2-1 also comes before the words return after a long stretch of music.');
+      toggle('countdown', 'Countdown', 'So the singer knows when to start.');
+      if (st.countdown) chips('countStyle', 'How it counts', 'Dots: as on a karaoke machine, dots above the first line go out one a second. 3-2-1: big numbers above the words.');
+      if (st.countdown) toggle('countToWords', 'Count to the first word', 'The count ends when the singing starts. Off: a 3-2-1 comes before the music starts.');
+      if (st.countdown) toggle('countBreaks', 'Count after long breaks', 'The count also comes before the words return after a stretch of music.');
       toggle('instrumentalTimer', 'Instrumental timer', 'While only music plays, a ring in the corner counts down the seconds until the words.');
       toggle('getReady', 'Call the next singer', 'Near the end of a song the next singer is told to get ready.');
       if (st.getReady) numbers('getReadySeconds', 'Call them', 'This long before the song ends.', function (n) { return n + ' s before'; });

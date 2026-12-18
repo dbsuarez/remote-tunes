@@ -1385,6 +1385,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                 hold: Duration(milliseconds: backdrop.holdMs),
                 fontScale: 1.0,
                 breakMs: _flow.wordsBreakMs,
+                dots: _flow.wordDots,
               ),
               ),
             ),
@@ -1589,14 +1590,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   static const _yellow = Color(0xFFFFC107);
 
-  /// How long the song's name stays in the middle of the screen as it starts.
-  /// Not at all when "Next up" has said it already; and it is gone well before the first word.
-  int get _introMs {
-    if (_rules.announce) return 0;
-    final first = _flow.firstWordMs;
-    final ms = first == null ? 8000 : min(8000, first - 4000);
-    return ms < 1500 ? 0 : ms;
-  }
+  /// How long the title card stays in the middle of the screen as the song starts (see [PartyFlow.introMs]).
+  int get _introMs => _flow.introMs;
 
   /// "Next up": who sings what, before the song starts.
   Widget _announcement() => IgnorePointer(
@@ -1688,27 +1683,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           alignment: const Alignment(0, -0.3),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 48),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PartyStroked(
-                  song.title,
-                  size: 44,
-                  maxLines: 2,
-                  key: const Key('party-intro-title'),
-                ),
-                if (song.artist.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  PartyStroked(
-                    song.artist,
-                    size: 28,
-                    color: _yellow,
-                    maxLines: 2,
-                    key: const Key('party-intro-artist'),
-                  ),
-                ],
-              ],
-            ),
+            child: switch (_flow.titleCard) {
+              final c? => SongTitleCard(number: c.number, title: c.title, artist: c.artist, singer: c.singer),
+              null => SongTitleCard(title: song.title, artist: song.artist),
+            },
           ),
         ),
       ),
@@ -1997,6 +1975,38 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       },
     );
   }
+}
+
+/// A song's title card as it starts, the way a karaoke machine shows it over the intro: the song's number, its name, the
+/// artist, and (at a party) who sings it. [scale] makes it larger (the TV).
+class SongTitleCard extends StatelessWidget {
+  const SongTitleCard({super.key, required this.title, this.number = '', this.artist = '', this.singer = '', this.scale = 1});
+
+  final String number;
+  final String title;
+  final String artist;
+  final String singer;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (number.isNotEmpty) ...[
+            PartyStroked(number, size: 30 * scale, color: partyPink, key: const Key('party-intro-number')),
+            SizedBox(height: 4 * scale),
+          ],
+          PartyStroked(title, size: 44 * scale, maxLines: 2, key: const Key('party-intro-title')),
+          if (artist.isNotEmpty) ...[
+            SizedBox(height: 8 * scale),
+            PartyStroked(artist, size: 28 * scale, color: const Color(0xFFFFC107), maxLines: 2, key: const Key('party-intro-artist')),
+          ],
+          if (singer.isNotEmpty) ...[
+            SizedBox(height: 16 * scale),
+            PartyStroked('Sung by $singer', size: 26 * scale, maxLines: 2, key: const Key('party-intro-singer')),
+          ],
+        ],
+      );
 }
 
 /// Words with a black outline, readable on any picture.
