@@ -4,9 +4,19 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/pairing_qr.dart';
 
 /// Full-screen camera that reads the Player's pairing QR code. Pops with the
-/// parsed [PairingQr], or with nothing if the user backs out.
+/// parsed [PairingQr], or with nothing if the user backs out. With [read], it
+/// reads another kind of QR (a share of songs: see share_qr.dart) and pops with
+/// what [read] makes of it; [wrong] is said for any other code.
 class QrScanScreen extends StatefulWidget {
-  const QrScanScreen({super.key});
+  const QrScanScreen({super.key, this.read, this.wrong, this.title, this.hint, this.typeInstead});
+
+  final Object? Function(String raw)? read;
+  final String? wrong;
+  final String? title;
+  final String? hint;
+
+  /// The button under a camera that cannot be used (null: "Connect by typing instead").
+  final String? typeInstead;
 
   @override
   State<QrScanScreen> createState() => _QrScanScreenState();
@@ -31,14 +41,14 @@ class _QrScanScreenState extends State<QrScanScreen> {
     for (final b in capture.barcodes) {
       final raw = b.rawValue;
       if (raw == null) continue;
-      final qr = PairingQr.parse(raw);
+      final qr = (widget.read ?? PairingQr.parse)(raw);
       if (qr != null) {
         _done = true;
         Navigator.of(context).pop(qr);
         return;
       }
       if (_problem == null) {
-        setState(() => _problem =
+        setState(() => _problem = widget.wrong ??
             "That QR code isn't from a RemoteTunes Player. Scan the code shown on the Player screen.");
       }
     }
@@ -48,7 +58,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan Player QR code')),
+      appBar: AppBar(title: Text(widget.title ?? 'Scan Player QR code')),
       body: SafeArea(
         child: Column(
           children: [
@@ -65,16 +75,18 @@ class _QrScanScreenState extends State<QrScanScreen> {
                         children: [
                           const Icon(Icons.no_photography_rounded, size: 48),
                           const SizedBox(height: 12),
-                          const Text(
-                            "The camera isn't available. Allow camera access for "
-                            'RemoteTunes in Android settings, or go back and '
-                            'connect by typing.',
+                          Text(
+                            widget.typeInstead != null
+                                ? "The camera isn't available. Allow camera access for RemoteTunes in Android settings."
+                                : "The camera isn't available. Allow camera access for "
+                                    'RemoteTunes in Android settings, or go back and '
+                                    'connect by typing.',
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('Connect by typing instead'),
+                            child: Text(widget.typeInstead ?? 'Connect by typing instead'),
                           ),
                         ],
                       ),
@@ -89,6 +101,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
                 children: [
                   Text(
                     _problem ??
+                        widget.hint ??
                         'On the Player phone, open RemoteTunes → Start as PLAYER '
                             'and point this camera at the QR code.',
                     textAlign: TextAlign.center,
