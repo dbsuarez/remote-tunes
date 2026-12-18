@@ -26,11 +26,17 @@ The owner wants guests to put on ordinary songs at a party and have them play wi
 
 - The guest page is `lib/features/karaoke/party_page.dart` (the tabs), served by `party_server.dart`; the TV's party is `lib/features/tv/tv_party.dart`.
 - The player's library and its synced lyrics live in the Music part (`lib/features/music/`, lyrics in the player). The Karaoke screen already reads the library through `KaraokeLibraryScreen.librarySongs`/`playMusic`, which shows how to get the list.
-- **Where the MP3s come from (the owner, 2026-12-18):** the owner supplies them and copies them to the TV / Mi Box by hand; family and friends put their own on their phones. The app doesn't share or download MP3s (not in nearby share, not online). Each device's MP3s tab shows that device's own library: on the TV, the music files on the TV itself (find where the TV's player looks for them).
+- **Where the MP3s come from (the owner, 2026-12-18):** the owner supplies them and copies them to the TV / Mi Box by hand; family and friends put their own on their phones. (Superseded below: they also come from MEGA.) Each device's MP3s tab shows that device's own library: on the TV, the music files on the TV itself (find where the TV's player looks for them).
 - YouTube songs at a party already play without score; follow how they switch the karaoke features off.
 - Queue entries need a kind (karaoke song, YouTube, MP3) wherever they are saved, shown on the TV or sent to guests.
 
-## Option: MP3s from MEGA too (the owner's idea, 2026-12-18; not decided)
+## MP3s from MEGA too — DECIDED (the owner, 2026-12-18): in the same folder
+
+The owner put the MP3s inside the app's own MEGA folder (RemoteTunes, the built-in link), so the TV, family and friends get them
+from there like the songs. (Check the folder's exact name in MEGA when building, e.g. `MP3s`, and use it as the kind.) The app
+of today (1.0.163) leaves a folder it does not know out, so nothing breaks before this is built. The notes below were written
+before the decision; the second-folder suggestion is dropped.
+
 
 - A **Music** folder in MEGA becomes a tenth kind (`shareKinds`: `Music` → *Music*), unticked by default like the videos, landing in
   RemoteTunes/Music; the player's library also looks there, so the songs are in the player and in the guests' MP3s tab (phone and TV).
