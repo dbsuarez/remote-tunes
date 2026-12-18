@@ -15,6 +15,7 @@ import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/key_memory.dart';
 import 'package:remote_tunes/features/karaoke/party_settings.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
+import 'package:remote_tunes/features/karaoke/instrumental_ring.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_recap.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
@@ -2225,6 +2226,40 @@ void main() {
     expect(find.byKey(const Key('party-countdown')), findsOneWidget);
     rules.instrumentalTimer = false;
     expect(await at(20), isNull, reason: 'turned off');
+    await finish(tester);
+  });
+
+  testWidgets('with the dots the ring goes when they come, as with the 3-2-1; the new look is the usual, the old one is kept', (tester) async {
+    File(songs[0].path).writeAsBytesSync(MidiFile.parse(smf(metas: [(960 * 12, 5, 'one '), (960 * 13, 5, 'two '), (960 * 30, 5, r'\three ')])).bytes);
+    rules.countStyle = CountStyle.dots;
+    rules.countdown = true;
+    expect(rules.ringStyle, RingStyle.stage);
+    await open(tester);
+    await openKeypad(tester);
+    await type(tester, '1');
+    await tester.tap(find.byKey(const Key('pk-play')));
+    await settle(tester);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    Future<String?> at(double seconds) async {
+      engine.tick = (seconds * 960).round();
+      await settle(tester, rounds: 3);
+      await tester.pump(const Duration(milliseconds: 500));
+      final f = find.byKey(const Key('instrumental-left'));
+      return f.evaluate().isEmpty ? null : tester.widget<Text>(f.first).data;
+    }
+
+    expect(await at(2), '10');
+    expect(tester.widget<InstrumentalRing>(find.byKey(const Key('party-music-ring'))).style, RingStyle.stage);
+    expect(await at(7.5), '5');
+    expect(await at(9), isNull, reason: 'the dots to the first word take over');
+    expect(await at(20), '10', reason: 'a long break');
+    expect(await at(27), isNull, reason: 'the dots before the words come back take over');
+    rules.ringStyle = RingStyle.classic;
+    expect(await at(20), '10');
+    expect(tester.widget<InstrumentalRing>(find.byKey(const Key('party-music-ring'))).style, RingStyle.classic);
     await finish(tester);
   });
 

@@ -41,6 +41,16 @@ enum ScoreStyle {
   final String label;
 }
 
+/// How the instrumental timer looks: in the words' colour, outlined like the dots and the party's numbers, or the cyan ring on
+/// a dark disc (as before).
+enum RingStyle {
+  stage('Stage'),
+  classic('Classic');
+
+  const RingStyle(this.label);
+  final String label;
+}
+
 /// What the stage remembers of the key and the speed of a song: nothing, per song (whoever sings it) or per singer (whatever they sing).
 enum KeyMemoryMode { off, song, singer }
 
@@ -210,6 +220,9 @@ class PartyRules extends ChangeNotifier {
 
   /// A ring in the corner counts down the seconds of music before the words (at the start, and after a long break).
   bool instrumentalTimer = true;
+
+  /// How the instrumental timer looks.
+  RingStyle ringStyle = RingStyle.stage;
 
   /// This many seconds without a word is a long break.
   int breakSeconds = 10;
@@ -597,6 +610,7 @@ class PartyRules extends ChangeNotifier {
       scoreDelay = p.getInt('${_prefix}scoreDelay') ?? scoreDelay;
       scoreCountMs = p.getInt('${_prefix}scoreCountMs') ?? scoreCountMs;
       scoreStyle = ScoreStyle.values.asNameMap()[p.getString('${_prefix}scoreStyle')] ?? scoreStyle;
+      ringStyle = RingStyle.values.asNameMap()[p.getString('${_prefix}ringStyle')] ?? ringStyle;
       melodyOn = p.getInt('${_prefix}melodyOn') ?? melodyOn;
       announce = p.getBool('${_prefix}announce') ?? announce;
       closeAppAfter = p.getBool('${_prefix}closeAppAfter') ?? closeAppAfter;
@@ -682,6 +696,7 @@ class PartyRules extends ChangeNotifier {
       await p.setInt('${_prefix}scoreDelay', scoreDelay);
       await p.setInt('${_prefix}scoreCountMs', scoreCountMs);
       await p.setString('${_prefix}scoreStyle', scoreStyle.name);
+      await p.setString('${_prefix}ringStyle', ringStyle.name);
       await p.setInt('${_prefix}melodyOn', melodyOn);
       await p.setBool('${_prefix}announce', announce);
       await p.setBool('${_prefix}closeAppAfter', closeAppAfter);

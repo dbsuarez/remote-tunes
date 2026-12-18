@@ -775,7 +775,7 @@ class PartyFlow extends ChangeNotifier {
   /// a line sung after a break is not shown before the card hides it.
   int get wordsBreakMs => rules.breakCard ? min(lyricBreakMs, rules.breakSeconds * 1000) : lyricBreakMs;
 
-  /// The ring in the corner while only music plays (the 3-2-1 takes over from it).
+  /// The ring in the corner while only music plays (the 3-2-1, or the dots, take over from it).
   void _musicLeft(KaraokeSession session, int at, int counting) {
     ({int left, int of})? ring;
     PartyPause? card;
@@ -789,7 +789,10 @@ class PartyFlow extends ChangeNotifier {
       for (final (from, to) in _stretches) {
         if (at >= from && at < to) {
           final leftMs = (to - at) / session.tempo;
-          if (rules.instrumentalTimer) ring = (left: (leftMs / 1000).ceil(), of: ((to - from) / session.tempo / 1000).ceil());
+          // The dots before the words take over from it, as the 3-2-1 does.
+          final dots = wordDots;
+          final dotted = leftMs <= lyricDots * 1000 && (from == 0 ? dots.start : dots.breaks);
+          if (rules.instrumentalTimer && !dotted) ring = (left: (leftMs / 1000).ceil(), of: ((to - from) / session.tempo / 1000).ceil());
           // Gone a few seconds before the words, so the singer looks at them again.
           if (rules.breakCard && from > 0 && leftMs > 4000) card = _pauseCard();
           break;

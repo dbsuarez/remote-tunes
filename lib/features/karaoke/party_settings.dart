@@ -271,6 +271,8 @@ class _SettingsState extends State<_Settings> {
               _toggle('ps-count-breaks', 'Count after long breaks', 'The count also comes before the words return after a stretch of music.', rules.countBreaks, (v) => rules.countBreaks = v),
             ],
             _toggle('ps-music-ring', 'Instrumental timer', 'While only music plays (before the first word, and in a long break), a ring in the corner counts down the seconds until the words.', rules.instrumentalTimer, (v) => rules.instrumentalTimer = v),
+            if (rules.instrumentalTimer)
+              _chips('ps-ring-style', 'How the timer looks', "Stage: in the words' colour, outlined like the dots and the numbers. Classic: the cyan ring on a dark disc.", rules.ringStyle, [for (final c in RingStyle.values) (c, c.name, c.label)], (v) => rules.ringStyle = v),
             _toggle('ps-get-ready', 'Call the next singer', 'Near the end of a song the next singer is told to get ready: on the screen, on the TV, on their own phone, and aloud with Say it aloud.', rules.getReady, (v) => rules.getReady = v),
             if (rules.getReady) _step('ps-get-ready-time', 'Call them', 'This long before the song ends.', rules.getReadySeconds, PartyRules.getReadyTimes, (v) => '$v s before', (v) => rules.getReadySeconds = v),
             _toggle('ps-break-card', 'The song again in a long break', 'In a long break in the singing, the song\'s name, the singer and who is next show again until the words come back.', rules.breakCard, (v) => rules.breakCard = v),

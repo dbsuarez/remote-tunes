@@ -427,6 +427,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       if (st.countdown) toggle('countToWords', 'Count to the first word', 'The count ends when the singing starts. Off: a 3-2-1 comes before the music starts.');
       if (st.countdown) toggle('countBreaks', 'Count after long breaks', 'The count also comes before the words return after a stretch of music.');
       toggle('instrumentalTimer', 'Instrumental timer', 'While only music plays, a ring in the corner counts down the seconds until the words.');
+      if (st.instrumentalTimer) chips('ringStyle', 'How the timer looks', 'Stage: in the words\' colour, outlined like the dots and the numbers. Classic: the cyan ring on a dark disc.');
       toggle('getReady', 'Call the next singer', 'Near the end of a song the next singer is told to get ready.');
       if (st.getReady) numbers('getReadySeconds', 'Call them', 'This long before the song ends.', function (n) { return n + ' s before'; });
       toggle('breakCard', 'The song again in a long break', 'The song\'s name, the singer and who is next show again until the words come back.');

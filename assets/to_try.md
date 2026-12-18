@@ -7,6 +7,10 @@ next version.
 
 ## tv — On the TV
 
+### party-ring-stage · 1.0.162
+Do: At a party, sing a song with a long intro (Dots countdown), on the phone and on the TV. Then Karaoke settings > How the timer looks > Classic.
+See: The ring in the words' colour with a black edge, counting down; it goes as the dots come. Classic brings back the cyan ring.
+
 ### phone-get-online · 1.0.162
 Do: On a phone that never pasted a link: Karaoke ⋮ > Get songs and extras > Check for updates (nothing to paste); tick what to get and Get them (on Wi-Fi). Then close it and open it again: Check for updates.
 See: The kinds with sizes (videos not ticked), the progress card, "All copied: N files." and the songs there at once; the second time "Everything is up to date." Write in the note how long the 637 MB song pack took.

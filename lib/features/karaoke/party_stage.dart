@@ -1648,7 +1648,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         alignment: const Alignment(0.95, -0.55),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 400),
-          child: ring == null ? const SizedBox.shrink() : InstrumentalRing(key: const Key('party-music-ring'), left: ring.left, of: ring.of),
+          child: ring == null ? const SizedBox.shrink() : InstrumentalRing(key: const Key('party-music-ring'), left: ring.left, of: ring.of, style: _rules.ringStyle),
         ),
       ),
     ),

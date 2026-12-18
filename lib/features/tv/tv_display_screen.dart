@@ -20,7 +20,7 @@ import '../karaoke/duet.dart';
 import '../karaoke/lyric_stage.dart';
 import '../controller/discovery.dart';
 import '../karaoke/midi_file.dart';
-import '../karaoke/party_rules.dart' show ScoreStyle, SongResult;
+import '../karaoke/party_rules.dart' show RingStyle, ScoreStyle, SongResult;
 import '../karaoke/party_panels.dart' show partyPink;
 import '../karaoke/party_flow.dart' show PartyPause;
 import '../karaoke/party_recap.dart' show PartyRecap, PartyRecapView;
@@ -51,6 +51,7 @@ import '../update/update_service.dart' show MethodChannelUpdateNative;
 import '../to_try/to_try_screen.dart';
 import 'tv_widgets.dart' show tvDigitOf;
 import '../karaoke/instrumental_ring.dart';
+import '../karaoke/lyric_look.dart' show LyricLook;
 import '../../core/app_orientation.dart';
 
 /// How far the arrows and the fast keys move the song.
@@ -535,7 +536,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
                       fit: StackFit.expand,
                       children: [
                         _body(d, file),
-                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!, own: TvParty.current.value),
+                        if (d.party != null && d.yt == null && d.cast == null) _PartyOverlay(key: ValueKey('${d.party!['kind']}-${d.party!['kind'] == 'typing' ? '' : d.party!['title']}-${d.party!['score']}'), party: d.party!, own: TvParty.current.value, look: d.lyricLook),
                         // The photos of the song just sung, over everything until the phone takes them away.
                         if (d.collage != null && d.yt == null && d.cast == null)
                           IgnorePointer(
@@ -905,9 +906,12 @@ class _RecapClosingState extends State<_RecapClosing> {
 }
 
 class _PartyOverlay extends StatelessWidget {
-  const _PartyOverlay({super.key, required this.party, this.own});
+  const _PartyOverlay({super.key, required this.party, this.own, this.look = const LyricLook()});
 
   final Map<String, Object?> party;
+
+  /// The words' look (the instrumental timer takes their colour).
+  final LyricLook look;
 
   /// The TV's own party (null: a phone's): the select page also shows how guests join and where the menu is.
   final TvParty? own;
@@ -971,7 +975,7 @@ class _PartyOverlay extends StatelessWidget {
               ),
             ),
           if (left != null)
-            Align(alignment: const Alignment(0.93, -0.82), child: InstrumentalRing(key: const Key('tv-music-ring'), left: left, of: (party['of'] as num?)?.toInt() ?? left, size: 170)),
+            Align(alignment: const Alignment(0.93, -0.82), child: InstrumentalRing(key: const Key('tv-music-ring'), left: left, of: (party['of'] as num?)?.toInt() ?? left, size: 170, style: RingStyle.values.asNameMap()[party['ringStyle']] ?? RingStyle.classic, colour: ringColourOf(look))),
           // Near the end: the next singer called to get ready (not while a number is typed: that has the top).
           if (party['ready'] case final Map<String, Object?> r when party['kind'] == 'music')
             Align(

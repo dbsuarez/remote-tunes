@@ -117,7 +117,7 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', String? by, P
     // A number typed while a song is sung shows over the top of the TV (the words stay in sight).
     case PartyStep.singing || PartyStep.ending:
       // And the instrumental timer (the seconds of music left before the words).
-      final timer = ring == null ? const <String, Object?>{} : {'left': ring.left, 'of': ring.of};
+      final timer = ring == null ? const <String, Object?>{} : {'left': ring.left, 'of': ring.of, 'ringStyle': flow.rules.ringStyle.name};
       // And in a long break, the song, the singer and who is next (as 'pause', apart from the typed number's song).
       final card = flow.pause.value;
       final paused = card == null ? const <String, Object?>{} : {'pause': card.toJson()};

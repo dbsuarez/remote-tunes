@@ -5,6 +5,8 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 
 ## 1.0.162 — The songs online, nothing to paste
 
+- **The instrumental timer** goes when the countdown dots come (it stayed on beside them), as it does for the 3-2-1.
+- **Its new look:** the ring is in the words' colour with a black edge, like the dots, and its number is white with a black edge, like the party's other numbers; no dark disc behind it. Karaoke settings > *How the timer looks*: **Stage** (new, the usual) or **Classic** (the cyan ring, as before). The TV shows the one chosen.
 - **From the internet:** the app knows where its songs and extras are online. *Get songs and extras* > *Check for updates* lists them at once, with nothing to paste; the next times it gets only what is new or changed. *Use another link* still takes a different MEGA folder link (and *Back to the app's own link* returns).
 
 ## 1.0.161 — Get songs and extras from the internet
