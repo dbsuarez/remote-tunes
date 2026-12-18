@@ -214,6 +214,17 @@ void main() {
       await done(tester);
     });
 
+    testWidgets("Karaoke's menu has the Setlists (they left the side menu)", (tester) async {
+      await openLibrary(tester);
+      await tester.tap(find.byKey(const Key('karaoke-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('karaoke-setlists')), findsOneWidget);
+      expect(find.text('Setlists'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await done(tester);
+    });
+
     testWidgets('a song goes into a new playlist, then another into it; the Playlists tab shows it and opens its page', (tester) async {
       await openLibrary(tester);
       expect(find.byKey(ValueKey('karaoke-song-${songPath(1, 'Alpha Song')}')), findsOneWidget);

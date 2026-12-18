@@ -1,6 +1,7 @@
 /// The karaoke songs: the `.mid` and `.kar` files of a folder the owner chose, with a search, and the choice of sounds.
 library;
 
+import '../setlists/setlists_screen.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -384,13 +385,13 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   /// A queue left from a party that closed by itself: brought back, as the setting says (asked, at once, or not). True when it came
   /// back (it then waits for Start the queue).
   /// [KaraokeLibraryScreen.startQueue] goes in the queue, under the host's name (the songs no longer here are left out).
-  Future<bool> _queueGiven() async {
+  Future<bool> _queueGiven(List<String> given) async {
     _kept = Future.value(); // the last party's queue is not offered as well
     await _rules.load();
     final known = _songs.toSet();
     final host = _rules.hostName;
     var added = 0;
-    for (final path in widget.startQueue) {
+    for (final path in given) {
       if (known.contains(path) && _reservations.reserve(path, by: host) > 0) added++;
     }
     if (added > 0) _rules.addSinger(host);
@@ -435,23 +436,39 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     return _reservations.putBack(songs) > 0;
   }
 
+  /// The karaoke setlists (Karaoke Night, Warm Up, Slow Songs, Not Sung Yet): Party puts one in this screen's party queue.
+  void _setlists() => unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (ctx) => SetlistsScreen(
+          karaoke: true,
+          startParty: (paths) async {
+            Navigator.of(ctx).pop();
+            await _startParty(given: paths);
+          },
+        ),
+      )));
+
   /// A party is being opened or is open from here: a second one is not (two parties are two servers, one of them unseen).
   bool _partyOpen = false;
 
-  Future<void> _startParty({bool first = false}) async {
+  /// [given]: songs to put in the queue (a setlist), instead of the last party's.
+  Future<void> _startParty({bool first = false, List<String>? given}) async {
     if (_partyOpen || PartyStageScreen.showing > 0) return;
     _partyOpen = true;
     try {
-      await _openParty(first: first);
+      await _openParty(first: first, given: given);
     } finally {
       _partyOpen = false;
     }
   }
 
-  Future<void> _openParty({bool first = false}) async {
+  Future<void> _openParty({bool first = false, List<String>? given}) async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
-    final restored = first && widget.startQueue.isNotEmpty ? await _queueGiven() : await _offerLastQueue();
+    final restored = given != null
+        ? await _queueGiven(given)
+        : first && widget.startQueue.isNotEmpty
+            ? await _queueGiven(widget.startQueue)
+            : await _offerLastQueue();
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PartyStageScreen(
@@ -622,6 +639,8 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
                     _startParty();
                   case 'invite':
                     _invite();
+                  case 'setlists':
+                    _setlists();
                   case 'tv':
                     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TvDisplayScreen(name: 'RemoteTunes (this phone)')));
                   case 'sounds':
@@ -645,6 +664,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
               },
               itemBuilder: (_) => [
                 PopupMenuItem(key: const Key('karaoke-party'), value: 'party', enabled: _songs.isNotEmpty, child: const _MenuRow(Icons.celebration_rounded, 'Party mode')),
+                const PopupMenuItem(key: Key('karaoke-setlists'), value: 'setlists', child: _MenuRow(Icons.auto_awesome_rounded, 'Setlists')),
                 PopupMenuItem(key: const Key('karaoke-invite'), value: 'invite', child: _MenuRow(Icons.qr_code_2_rounded, _party.guestCount.value > 0 ? 'Invite guests (${_party.guestCount.value} joined)' : 'Invite guests')),
                 const PopupMenuItem(key: Key('karaoke-tv-screen'), value: 'tv', child: _MenuRow(Icons.tv_rounded, 'Use this device as a TV screen')),
                 const PopupMenuItem(key: Key('karaoke-sounds'), value: 'sounds', child: _MenuRow(Icons.piano_rounded, 'Sounds')),

@@ -59,7 +59,10 @@ class SetlistStore {
 }
 
 class SetlistsScreen extends ConsumerStatefulWidget {
-  const SetlistsScreen({super.key, this.actions, this.random, this.startParty});
+  const SetlistsScreen({super.key, this.actions, this.random, this.startParty, this.karaoke});
+
+  /// The karaoke setlists (in Karaoke's menu) or the music ones (in Playlists); null: all of them.
+  final bool? karaoke;
 
   final SetlistActions? actions;
 
@@ -74,7 +77,8 @@ class SetlistsScreen extends ConsumerStatefulWidget {
 class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
   late final Random _random = widget.random ?? Random();
   late final SetlistActions _actions = widget.actions ?? _realActions();
-  SetlistKind _kind = SetlistKind.karaokeNight;
+  late final List<SetlistKind> _kinds = widget.karaoke == null ? SetlistKind.values : SetlistKind.of(karaoke: widget.karaoke!);
+  late SetlistKind _kind = _kinds.first;
 
   /// The songs to choose from, read once each.
   Future<List<SetlistSong>>? _library, _karaoke;
@@ -248,7 +252,7 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
     final list = _lists[_kind];
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Setlists')),
+      appBar: AppBar(title: Text(widget.karaoke == false ? 'Make a list for me' : 'Setlists')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -258,7 +262,7 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
               spacing: 8,
               runSpacing: 4,
               children: [
-                for (final k in SetlistKind.values)
+                for (final k in _kinds)
                   ChoiceChip(key: Key('setlist-kind-${k.name}'), label: Text(k.label), selected: k == _kind, onSelected: (_) => unawaited(_show(k))),
               ],
             ),
@@ -327,6 +331,9 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
             SetlistKind.warmUp => 'Nothing for a Warm Up yet: it takes songs you have played before. Play some music first.',
             SetlistKind.newToYou => 'Every song has been played lately. Add some new music.',
             SetlistKind.chill => 'No slow songs found. Genres such as Acoustic or Classical help.',
+            SetlistKind.karaokeWarmUp => 'Nothing for a Warm Up yet: it takes songs sung at a party before, or in a karaoke playlist.',
+            SetlistKind.slowSongs => 'No slow karaoke songs found.',
+            SetlistKind.notSungYet => 'Every song has been sung lately.',
           };
       return Center(
         child: Padding(

@@ -20,7 +20,6 @@ class AppDrawer extends StatelessWidget {
     required this.onHelp,
     this.onSkins,
     this.onInsights,
-    this.onSetlists,
     this.onAmbience,
     this.onYouTube,
     this.onKaraoke,
@@ -54,8 +53,6 @@ class AppDrawer extends StatelessWidget {
   /// What the library says about itself (null: not shown, e.g. for another phone's library).
   final VoidCallback? onInsights;
 
-  /// Setlists made by the app (null: not here, e.g. as a remote control).
-  final VoidCallback? onSetlists;
 
   /// Calming sounds layered together (null: not shown).
   final VoidCallback? onAmbience;
@@ -136,7 +133,6 @@ class AppDrawer extends StatelessWidget {
             if (onYouTube != null) item(Icons.smart_display_rounded, youTubeName, onYouTube!),
             if (onKaraoke != null) item(Icons.mic_external_on_rounded, 'Karaoke', onKaraoke!),
             if (showEqualizer) item(Icons.equalizer_rounded, 'Equalizer', onEqualizer),
-            if (onSetlists != null) item(Icons.auto_awesome_rounded, 'Setlists', onSetlists!),
             if (onInsights != null) item(Icons.insights_rounded, 'Insights', onInsights!),
             item(Icons.cast_connected_rounded, 'Remote playback', onRemotePlayback),
             if (onComputer != null) item(Icons.computer_rounded, 'Play on a computer', onComputer!),

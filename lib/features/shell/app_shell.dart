@@ -1,3 +1,4 @@
+import '../setlists/setlists_screen.dart';
 import '../computer/computer_screen.dart';
 import '../tv/music_cast.dart';
 import '../tv/tv_display_screen.dart';
@@ -39,7 +40,6 @@ import '../youtube/youtube_player.dart' show YtRequest;
 import '../youtube/youtube_screen.dart';
 import '../karaoke/song_kinds.dart' show LibrarySong;
 import '../karaoke/karaoke_library.dart';
-import '../setlists/setlists_screen.dart';
 import '../karaoke/party_admin.dart';
 import '../karaoke/party_stage.dart' show PartyStageScreen;
 import '../controller/controller_client.dart';
@@ -494,17 +494,6 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         onHelp: () => context.push(AppRoutes.help),
         onSkins: () => context.push(AppRoutes.skins),
         onInsights: remote ? null : () => context.push(AppRoutes.insights),
-        onSetlists: remote
-            ? null
-            : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => SetlistsScreen(
-                    // A Karaoke Night goes straight into a party's queue; when the party ends, back to the setlist.
-                    startParty: (paths) {
-                      final navigator = Navigator.of(context);
-                      return navigator.push(MaterialPageRoute<void>(builder: (_) => _karaoke(alwaysParty: true, startQueue: paths, afterParty: navigator.pop)));
-                    },
-                  ),
-                )),
         ambienceName: ref.watch(settingsProvider).valueOrNull?.ambienceName ?? AppSettings.defaultAmbienceName,
         youTubeName: ref.watch(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,
         onAmbience: () => Navigator.of(context).push(
@@ -949,6 +938,8 @@ class _LibraryTab extends ConsumerWidget {
       startOnPlaylists: startOnPlaylists,
       startOnAudiobooks: startOnAudiobooks,
       onSearch: onSearch,
+      // Setlists made from this phone's own library: Warm Up, Chill Session, New to You.
+      onMakeList: local ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SetlistsScreen(karaoke: false))) : null,
       extraCategories: active.extraCategories,
       emptyMessage: local
           ? 'Your library is empty.\nAdd a folder of music, or single songs with the + button at the top.'

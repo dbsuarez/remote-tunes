@@ -57,9 +57,13 @@ See: Dots: four dots above the words before the first lines and after breaks, no
 Do: Play a few loud and quiet MIDI songs one after the other.
 See: They sound about as loud as each other.
 
-### phone-karaoke-night · 1.0.139
-Do: Setlists > Karaoke Night > Party.
-See: A party starts with those songs in the queue.
+### phone-karaoke-night · 1.0.159
+Do: Karaoke > menu (top right) > Setlists: try Karaoke Night, Warm Up, Slow Songs and Not Sung Yet, then Party on one.
+See: Each makes a list of karaoke songs (Slow Songs: slow ones; Not Sung Yet: none sung at a party lately). Party opens the party with those songs in the queue. Setlists is no longer in the side menu.
+
+### phone-make-a-list · 1.0.159
+Do: Library > Playlists > Make a list for me.
+See: Warm Up, Chill Session and New to You, made from the music library; Play plays the list, Save keeps it as a playlist.
 
 ### phone-quiet-hours · 1.0.134
 Do: Turn on Quiet hours for the next half hour and play a song in it (a YouTube song too).

@@ -13,6 +13,7 @@ list in the menu under *What's new* (so nobody has to open GitHub to read it), a
 - **The score on the TV:** the number counts up and the confetti falls their whole time, also on a TV box that stops drawing for a moment as the song ends (it showed the count already done and the confetti for a blink). The TV's log says how long it stopped.
 - **TV sound:** a TV that never changed its sound settings now plays the suggested ones (1024 × 4, Steady, 48000): they stopped the crackle on the Mi Box. *As before* is still there.
 - **The TV** keeps how long a break is while the words are sung (it forgot it, so its break card could come late).
+- **Setlists moved:** the karaoke ones are in Karaoke's menu (top right) > *Setlists*: **Karaoke Night**, and new **Warm Up** (songs sung at your parties before), **Slow Songs** (ballads, from their tempo) and **Not Sung Yet**. *Party* puts the list in the queue. The music ones are in Playlists > **Make a list for me**: Warm Up, Chill Session and New to You. The side menu has no Setlists any more.
 - **The app's own letters:** the app brings its own Roboto, so a tablet or a phone whose maker put in another font looks the same.
 - **Control another phone:** connects by itself only when one Player is saved; with a phone and a tablet saved you pick. While it connects there is *Cancel*, and every other Player can be picked at once.
 

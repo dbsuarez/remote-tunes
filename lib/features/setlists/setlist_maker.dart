@@ -7,17 +7,33 @@ import 'dart:math';
 
 /// The kinds of setlist.
 enum SetlistKind {
-  karaokeNight('Karaoke Night', 'Lively openers, the crowd favourites in the middle, a big finish.'),
+  // The karaoke ones (in Karaoke's menu), made from the karaoke songs and what the parties sang.
+  karaokeNight('Karaoke Night', 'Lively openers, the crowd favourites in the middle, a big finish.', karaoke: true),
+  karaokeWarmUp('Warm Up', 'Songs sung at your parties before (or in your karaoke playlists), from easy to lively.', karaoke: true),
+  slowSongs('Slow Songs', 'Ballads and love songs (a slow tempo), for a quiet hour.', karaoke: true),
+  notSungYet('Not Sung Yet', 'Songs no party has sung, or not for a long while.', karaoke: true),
+  // The music ones (in Playlists), made from the music library.
   warmUp('Warm Up', 'Songs you know, from easy to lively.'),
   chill('Chill Session', 'Slow and soft songs, for the background.'),
   newToYou('New to You', 'Songs you have never played, or not for a long while.');
 
-  const SetlistKind(this.label, this.help);
+  const SetlistKind(this.label, this.help, {this.karaoke = false});
   final String label;
   final String help;
 
   /// Made from the karaoke songs (else from the music library).
-  bool get karaoke => this == karaokeNight;
+  final bool karaoke;
+
+  /// The music kind whose rules it follows (a karaoke Warm Up is made like the music one).
+  SetlistKind get rule => switch (this) {
+        karaokeWarmUp => warmUp,
+        slowSongs => chill,
+        notSungYet => newToYou,
+        _ => this,
+      };
+
+  /// The kinds of the karaoke part, or of the music.
+  static List<SetlistKind> of({required bool karaoke}) => [for (final k in values) if (k.karaoke == karaoke) k];
 }
 
 /// How lively a song is.
@@ -85,10 +101,10 @@ Energy energyOfTempo(double? bpm) {
 /// made by the same rules.
 List<SetlistSong> makeSetlist(SetlistKind kind, List<SetlistSong> all, {required Random random, DateTime? now, int minutes = 50}) {
   final at = now ?? DateTime.now();
-  final pool = _poolFor(kind, all, at);
+  final pool = _poolFor(kind.rule, all, at);
   if (pool.isEmpty) return const [];
   // Each song's chance, with some luck mixed in so each list differs.
-  final scored = [for (final s in pool) (song: s, score: _weight(kind, s, at) * (0.55 + random.nextDouble() * 0.9))]..sort((a, b) => b.score.compareTo(a.score));
+  final scored = [for (final s in pool) (song: s, score: _weight(kind.rule, s, at) * (0.55 + random.nextDouble() * 0.9))]..sort((a, b) => b.score.compareTo(a.score));
   final picked = <SetlistSong>[];
   var seconds = 0, slow = 0;
   final target = minutes * 60;
@@ -97,21 +113,22 @@ List<SetlistSong> makeSetlist(SetlistKind kind, List<SetlistSong> all, {required
     // The same artist only so often in one list.
     if (p.song.artist.isNotEmpty && picked.where((s) => _sameArtist(s, p.song)).length >= 3) continue;
     // Slow songs a third of the list at most (but in a Chill Session), so they can be spread out.
-    if (kind != SetlistKind.chill && p.song.energy == Energy.slow && slow >= picked.length ~/ 3 + 1) continue;
+    if (kind.rule != SetlistKind.chill && p.song.energy == Energy.slow && slow >= picked.length ~/ 3 + 1) continue;
     if (p.song.energy == Energy.slow) slow++;
     picked.add(p.song);
     seconds += p.song.length;
   }
-  final ordered = switch (kind) {
+  final ordered = switch (kind.rule) {
     SetlistKind.karaokeNight => _energyCurve(picked),
     SetlistKind.warmUp => _rising(picked, random),
     SetlistKind.chill => [...picked]..shuffle(random),
     SetlistKind.newToYou => [...picked]..shuffle(random),
+    _ => picked,
   };
   // Karaoke Night's 2 openers and its finale stay where they are.
   final fixed = kind == SetlistKind.karaokeNight && ordered.length >= 4;
   final spread = spreadArtists(ordered, from: fixed ? 2 : 1, end: fixed ? ordered.length - 1 : null);
-  return kind == SetlistKind.chill ? spread : limitSlowRuns(spread, end: fixed ? spread.length - 1 : null);
+  return kind.rule == SetlistKind.chill ? spread : limitSlowRuns(spread, end: fixed ? spread.length - 1 : null);
 }
 
 /// The total length of [songs], in seconds (a song of unknown length counts as [SetlistSong.usualSeconds]).
@@ -125,6 +142,7 @@ List<SetlistSong> _poolFor(SetlistKind kind, List<SetlistSong> all, DateTime at)
     SetlistKind.warmUp => [for (final s in all) if ((s.plays > 0 || s.favorite) && !tooSkipped(s) && s.energy != Energy.slow) s],
     SetlistKind.chill => [for (final s in all) if (s.energy != Energy.lively && !tooSkipped(s)) s],
     SetlistKind.newToYou => [for (final s in all) if ((s.plays == 0 || (s.lastPlayed != null && s.lastPlayed!.isBefore(longAgo))) && !tooSkipped(s)) s],
+    _ => const [],
   };
 }
 
@@ -139,6 +157,7 @@ double _weight(SetlistKind kind, SetlistSong s, DateTime at) {
     SetlistKind.chill => (s.energy == Energy.slow ? 3 : 1) + sqrt(liked) / 2,
     // The favourites gone quiet first.
     SetlistKind.newToYou => 1 + (s.favorite ? 3 : 0) + days / 120,
+    _ => 1,
   };
 }
 

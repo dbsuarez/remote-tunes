@@ -36,13 +36,14 @@ void main() {
 
   List<String>? partied;
 
-  Future<void> open(WidgetTester tester, {List<SetlistSong>? library, List<SetlistSong>? karaoke, int seed = 1}) async {
+  Future<void> open(WidgetTester tester, {List<SetlistSong>? library, List<SetlistSong>? karaoke, int seed = 1, bool? only}) async {
     tester.view.physicalSize = const Size(500, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
       child: MaterialApp(
         home: SetlistsScreen(
+          karaoke: only,
           random: Random(seed),
           startParty: (paths) async => partied = paths,
           actions: SetlistActions(
@@ -78,6 +79,27 @@ void main() {
   });
 
   String title(WidgetTester tester, int row) => (tester.widget<ListTile>(find.byKey(Key('setlist-row-$row'))).title as Text).data!;
+
+  testWidgets("Karaoke's setlists are the karaoke ones (Party on each); Playlists' are the music ones (Play)", (tester) async {
+    await open(tester, only: true);
+    for (final k in SetlistKind.values) {
+      expect(find.byKey(Key('setlist-kind-${k.name}')), k.karaoke ? findsOneWidget : findsNothing, reason: k.name);
+    }
+    await tester.tap(find.byKey(const Key('setlist-kind-slowSongs')));
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('setlist-party')), findsOneWidget);
+    expect(libraryReads, 0, reason: 'the music library is not read');
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, only: false);
+    expect(find.text('Make a list for me'), findsOneWidget);
+    for (final k in SetlistKind.values) {
+      expect(find.byKey(Key('setlist-kind-${k.name}')), k.karaoke ? findsNothing : findsOneWidget, reason: k.name);
+    }
+    expect(find.byKey(const Key('setlist-play')), findsOneWidget);
+  });
 
   testWidgets('opens on a Karaoke Night with its length; it is saved as a karaoke playlist (no Play here)', (tester) async {
     await open(tester);

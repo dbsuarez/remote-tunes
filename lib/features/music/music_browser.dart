@@ -137,7 +137,11 @@ class MusicBrowser extends StatefulWidget {
     this.extraCategories = const [],
     this.startOnPlaylists = false,
     this.startOnAudiobooks = false,
+    this.onMakeList,
   });
+
+  /// Opens the music setlists (Warm Up, Chill Session, New to You) from Playlists (null: not here, e.g. as a remote control).
+  final VoidCallback? onMakeList;
 
   /// Open straight on the playlists (the menu's Playlists shortcut).
   final bool startOnPlaylists;
@@ -1188,10 +1192,22 @@ class _MusicBrowserState extends State<MusicBrowser> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: _newPlaylist,
-                            icon: const Icon(Icons.add_rounded),
-                            label: const Text('New playlist'),
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              TextButton.icon(
+                                onPressed: _newPlaylist,
+                                icon: const Icon(Icons.add_rounded),
+                                label: const Text('New playlist'),
+                              ),
+                              if (widget.onMakeList case final make?)
+                                TextButton.icon(
+                                  key: const Key('make-a-list'),
+                                  onPressed: make,
+                                  icon: const Icon(Icons.auto_awesome_rounded),
+                                  label: const Text('Make a list for me'),
+                                ),
+                            ],
                           ),
                         ),
                       ),

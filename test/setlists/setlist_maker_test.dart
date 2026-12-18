@@ -87,6 +87,17 @@ void main() {
     expect(fresh.every((s) => s.plays == 0 || s.lastPlayed!.isBefore(now.subtract(const Duration(days: 60)))), isTrue);
   });
 
+  test('the karaoke Warm Up, Slow Songs and Not Sung Yet are made like the music ones, from the karaoke songs', () {
+    expect(SetlistKind.of(karaoke: true), [SetlistKind.karaokeNight, SetlistKind.karaokeWarmUp, SetlistKind.slowSongs, SetlistKind.notSungYet]);
+    expect(SetlistKind.of(karaoke: false), [SetlistKind.warmUp, SetlistKind.chill, SetlistKind.newToYou]);
+    final songs = library(800);
+    for (final (k, like) in [(SetlistKind.karaokeWarmUp, SetlistKind.warmUp), (SetlistKind.slowSongs, SetlistKind.chill), (SetlistKind.notSungYet, SetlistKind.newToYou)]) {
+      expect(k.karaoke, isTrue);
+      expect(k.rule, like);
+      expect([for (final s in makeSetlist(k, songs, random: Random(2), now: now)) s.key], [for (final s in makeSetlist(like, songs, random: Random(2), now: now)) s.key], reason: k.name);
+    }
+  });
+
   test('songs skipped more than played are left out', () {
     final all = library(800);
     for (final kind in SetlistKind.values) {
