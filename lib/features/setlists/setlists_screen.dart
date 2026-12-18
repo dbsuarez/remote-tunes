@@ -12,6 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/haptics.dart';
+import '../../core/screen_awake.dart';
+import '../library/import_actions.dart' show ProgressDialog;
+import '../library/import_service.dart' show ImportProgress;
 import '../../providers/connection_providers.dart' show playerCoreProvider;
 import '../../providers/providers.dart';
 import '../karaoke/karaoke_playlists.dart';
@@ -27,7 +30,8 @@ class SetlistActions {
 
   /// Every karaoke song, with whether it is a duet or birit (for those two lists; null: [karaokeSongs]). [progress]: how many have
   /// been looked at, of how many (the first time each song is read).
-  final Future<List<SetlistSong>> Function(void Function(int done, int of) progress)? karaokeAll;
+  /// [stopped]: Stop was tapped (the songs read so far are used).
+  final Future<List<SetlistSong>> Function(void Function(int done, int of) progress, bool Function() stopped)? karaokeAll;
 
   /// The owner says a song is not a duet (or not birit): it is kept so.
   final Future<void> Function(String path, {required bool birit})? mark;
@@ -91,8 +95,30 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
   /// The songs to choose from, read once each.
   Future<List<SetlistSong>>? _library, _karaoke, _all;
 
-  /// How many karaoke songs have been looked at, of how many (while the Duets or Birit list is first made).
-  final _looked = ValueNotifier<(int, int)?>(null);
+  /// How many karaoke songs have been looked at, of how many (while the Duets or Birit list is first made), in the progress card.
+  final _looked = ValueNotifier<ImportProgress?>(null);
+  bool _card = false, _stopLooking = false;
+
+  /// The first look at the songs: the progress card shows (only when songs are really read), Stop ends it.
+  void _onLooked(int done, int of) {
+    _looked.value = ImportProgress(done, of, 'Each song once: next time it opens at once.');
+    if (_card || done >= of || !mounted) return;
+    _card = true;
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: ProgressDialog(key: const Key('setlist-looking'), progress: _looked, title: 'Looking at the karaoke songs', onStop: () => _stopLooking = true),
+      ),
+    ));
+  }
+
+  void _closeCard() {
+    if (!_card || !mounted) return;
+    _card = false;
+    Navigator.of(context).pop();
+  }
 
   static bool _traitKind(SetlistKind k) => k == SetlistKind.duets || k == SetlistKind.birit;
   final Map<SetlistKind, List<SetlistSong>> _lists = {};
@@ -107,7 +133,7 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
           final lists = KaraokePlaylists();
           return karaokeSetlistSongs(songs: await karaokeSongs(), sung: history.all, inPlaylists: await karaokePlaylistSongs(lists), random: _random, store: await TraitStore.mine());
         },
-        karaokeAll: (progress) async {
+        karaokeAll: (progress, stopped) async {
           final history = PartyHistory();
           await history.load();
           final lists = KaraokePlaylists();
@@ -118,6 +144,7 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
             store: await TraitStore.mine(),
             marks: await SongMarks.load(),
             progress: progress,
+            stopped: stopped,
           );
         },
         mark: (path, {required birit}) async => (await SongMarks.load()).mark(path, birit: birit, yes: false),
@@ -150,7 +177,16 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
   Future<List<SetlistSong>> _songsFor(SetlistKind kind) {
     if (_traitKind(kind)) {
       final all = _actions.karaokeAll;
-      return _all ??= all == null ? _actions.karaokeSongs() : all((done, of) => _looked.value = (done, of));
+      if (all == null) return _all ??= _actions.karaokeSongs();
+      // The screen stays on while every song is read the first time.
+      return _all ??= () async {
+        _stopLooking = false;
+        try {
+          return await ScreenAwake.during(() => all(_onLooked, () => _stopLooking));
+        } finally {
+          _closeCard();
+        }
+      }();
     }
     return kind.karaoke ? (_karaoke ??= _actions.karaokeSongs()) : (_library ??= _actions.librarySongs());
   }
@@ -393,17 +429,6 @@ class _SetlistsScreenState extends ConsumerState<SetlistsScreen> {
           const CircularProgressIndicator(),
           const SizedBox(height: 12),
           Text(_kind.karaoke ? 'Looking at the karaoke songs…' : 'Looking at the library…'),
-          // The first time, every song is read once (and kept): how far it is.
-          if (_traitKind(_kind))
-            ValueListenableBuilder<(int, int)?>(
-              valueListenable: _looked,
-              builder: (_, l, _) => l == null || l.$1 >= l.$2
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text('${l.$1} of ${l.$2} songs (only the first time)', key: const Key('setlist-looked')),
-                    ),
-            ),
         ]),
       );
     }

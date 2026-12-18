@@ -134,6 +134,7 @@ Future<List<SetlistSong>> karaokeAllSetlistSongs({
   required TraitStore store,
   required SongMarks marks,
   void Function(int done, int of)? progress,
+  bool Function()? stopped,
   double biritShare = 0.15,
 }) async {
   final times = <String, int>{}, best = <String, int>{};
@@ -145,7 +146,7 @@ Future<List<SetlistSong>> karaokeAllSetlistSongs({
     if (l == null || s.at.isAfter(l)) last[s.path] = s.at;
   }
   final listed = inPlaylists.toSet();
-  final traits = await store.traitsFor([for (final s in songs) s.path], progress: progress);
+  final traits = await store.traitsFor([for (final s in songs) s.path], progress: progress, stopped: stopped);
   bool wide(SongTraits t) => t.power != null && t.top! - t.low! >= 12;
   // The hardest [biritShare] by rank (songs as hard as each other do not all get in).
   final ranked = [for (final s in songs) if (traits[s.path] case final t? when wide(t)) (s.path, t.power!)]..sort((a, b) => b.$2.compareTo(a.$2));

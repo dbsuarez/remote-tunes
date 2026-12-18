@@ -10,6 +10,7 @@ import 'package:remote_tunes/data/database/app_database.dart';
 import 'package:remote_tunes/data/repositories/library_repository.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart' show PartySong;
+import 'package:remote_tunes/core/screen_awake.dart';
 import 'package:remote_tunes/features/setlists/setlist_maker.dart';
 import 'package:remote_tunes/features/setlists/setlist_sources.dart';
 import 'package:remote_tunes/features/setlists/setlists_screen.dart';
@@ -36,7 +37,7 @@ void main() {
 
   List<String>? partied;
 
-  Future<void> open(WidgetTester tester, {List<SetlistSong>? library, List<SetlistSong>? karaoke, int seed = 1, bool? only}) async {
+  Future<void> open(WidgetTester tester, {List<SetlistSong>? library, List<SetlistSong>? karaoke, int seed = 1, bool? only, Future<List<SetlistSong>> Function(void Function(int, int) progress, bool Function() stopped)? all}) async {
     tester.view.physicalSize = const Size(500, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -52,6 +53,7 @@ void main() {
               return library ?? songs(300);
             },
             karaokeSongs: () async => karaoke ?? songs(200, prefix: 'Kar', karaoke: true),
+            karaokeAll: all,
             play: (ids) async => played.add(ids),
             savePlaylist: (name, ids) async {
               saved.add((name, ids));
@@ -79,6 +81,54 @@ void main() {
   });
 
   String title(WidgetTester tester, int row) => (tester.widget<ListTile>(find.byKey(Key('setlist-row-$row'))).title as Text).data!;
+
+  testWidgets('Duets the first time: the progress card while every song is read, the screen kept on, Stop ends it', (tester) async {
+    var stoppedAt = -1;
+    var awake = 0;
+    await open(tester, only: true, all: (progress, stopped) async {
+      for (var i = 0; i <= 500; i += 50) {
+        if (stopped()) {
+          stoppedAt = i;
+          break;
+        }
+        progress(i, 500);
+        awake = ScreenAwake.holds;
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      return [for (final s in songs(40, prefix: 'Duo', karaoke: true)) s.marked(duet: true)];
+    });
+    await tester.tap(find.byKey(const Key('setlist-kind-duets')));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
+    expect(find.byKey(const Key('setlist-looking')), findsOneWidget);
+    expect(find.text('Looking at the karaoke songs'), findsOneWidget);
+    expect(awake, greaterThan(0), reason: 'the screen stays on');
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.tap(find.byKey(const Key('progress-stop')));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    }
+    expect(stoppedAt, greaterThan(0));
+    expect(find.byKey(const Key('setlist-looking')), findsNothing, reason: 'the card closes');
+    expect(ScreenAwake.holds, 0);
+    expect(find.byKey(const Key('setlist-row-0')), findsOneWidget, reason: 'the list from the songs read');
+  });
+
+  testWidgets('Duets when every song was read before: no card', (tester) async {
+    await open(tester, only: true, all: (progress, stopped) async {
+      progress(500, 500);
+      return [for (final s in songs(40, prefix: 'Duo', karaoke: true)) s.marked(duet: true)];
+    });
+    await tester.tap(find.byKey(const Key('setlist-kind-duets')));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.byKey(const Key('setlist-looking')), findsNothing);
+    expect(find.byKey(const Key('setlist-row-0')), findsOneWidget);
+  });
 
   testWidgets("Karaoke's setlists are the karaoke ones (Party on each); Playlists' are the music ones (Play)", (tester) async {
     await open(tester, only: true);

@@ -269,7 +269,8 @@ class TraitStore {
   }
 
   /// The traits of [paths] (null for one that cannot be read). [progress] says how many have been looked at, of how many.
-  Future<Map<String, SongTraits?>> traitsFor(List<String> paths, {void Function(int done, int of)? progress}) async {
+  /// [stopped]: asked before each batch; true leaves the rest unread (what was read is kept, the next time goes on from there).
+  Future<Map<String, SongTraits?>> traitsFor(List<String> paths, {void Function(int done, int of)? progress, bool Function()? stopped}) async {
     await _load();
     final out = <String, SongTraits?>{};
     final todo = <(String, String)>[];
@@ -285,6 +286,7 @@ class TraitStore {
     var done = paths.length - todo.length;
     progress?.call(done, paths.length);
     for (var i = 0; i < todo.length; i += batch) {
+      if (stopped?.call() ?? false) break;
       final part = todo.sublist(i, min(i + batch, todo.length));
       final bytes = <Uint8List?>[];
       for (final (p, _) in part) {

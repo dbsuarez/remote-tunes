@@ -151,7 +151,7 @@ Future<void> findEditedSongsAction(BuildContext context, WidgetRef ref) async {
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
-      child: _ProgressDialog(progress: progress, title: 'Looking for edited songs'),
+      child: ProgressDialog(progress: progress, title: 'Looking for edited songs'),
     ),
   );
   int? found;
@@ -186,7 +186,7 @@ Future<void> refreshLibraryTags(BuildContext context, WidgetRef ref) async {
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
-      child: _ProgressDialog(progress: progress, title: 'Updating tags'),
+      child: ProgressDialog(progress: progress, title: 'Updating tags'),
     ),
   );
   int? filled;
@@ -228,7 +228,7 @@ Future<void> measureLibraryLoudness(BuildContext context, WidgetRef ref) async {
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
-      child: _ProgressDialog(progress: progress, title: 'Measuring loudness', onStop: () => stop = true),
+      child: ProgressDialog(progress: progress, title: 'Measuring loudness', onStop: () => stop = true),
     ),
   );
   LoudnessJobResult? result;
@@ -277,7 +277,7 @@ Future<ImportResult?> _runJob(
     barrierDismissible: false,
     builder: (_) => PopScope(
       canPop: false,
-      child: _ProgressDialog(progress: progress, title: title),
+      child: ProgressDialog(progress: progress, title: title),
     ),
   );
 
@@ -472,8 +472,10 @@ Future<String?> quietRescanWith(LibraryImportService service) async {
   return null;
 }
 
-class _ProgressDialog extends StatelessWidget {
-  const _ProgressDialog({required this.progress, this.title = 'Adding music', this.onStop});
+/// The progress card of a long job (adding music, reading tags, measuring loudness, the karaoke setlists' first look): a bar,
+/// how many of how many, and the one being read; with a Stop button for work that can be left half done.
+class ProgressDialog extends StatelessWidget {
+  const ProgressDialog({super.key, required this.progress, this.title = 'Adding music', this.onStop});
 
   final ValueNotifier<ImportProgress?> progress;
   final String title;
