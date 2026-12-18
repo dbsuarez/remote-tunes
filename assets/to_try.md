@@ -11,14 +11,6 @@ next version.
 Do: On the Mi Box: start page > Get songs from the internet; Check for updates, tick Songs, Get them. Then Start a party and find a song that came. Later, put a new .kar in the MEGA folder and start the TV again.
 See: The kinds with sizes, the progress card, "All copied", and the songs in the party at once. After the new .kar: the start page's button (or a note in the party) says new songs are online.
 
-### party-ring-stage · 1.0.162
-Do: At a party, sing a song with a long intro (Dots countdown), on the phone and on the TV. Then Karaoke settings > How the timer looks > Classic.
-See: The ring in the words' colour with a black edge, counting down; it goes as the dots come. Classic brings back the cyan ring.
-
-### phone-get-online · 1.0.162
-Do: On a phone that never pasted a link: Karaoke ⋮ > Get songs and extras > Check for updates (nothing to paste); tick what to get and Get them (on Wi-Fi). Then close it and open it again: Check for updates.
-See: The kinds with sizes (videos not ticked), the progress card, "All copied: N files." and the songs there at once; the second time "Everything is up to date." Write in the note how long the 637 MB song pack took.
-
 ### phone-get-online-mobile · 1.0.161
 Do: With Wi-Fi off, Get songs and extras > Check for updates, tick something small, Get them.
 See: "This uses mobile data: …" with the size before anything is fetched; Cancel fetches nothing.
