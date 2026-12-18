@@ -22,12 +22,12 @@ const karaokeFolders = {
   'BGV': 'Background videos',
   'BGP': 'Background pictures',
   'Fonts': 'Fonts for the words',
-  'Score': 'Score sounds',
-  'Applause': 'Applause',
+  'Sounds': 'Party sounds',
   'Vocal Numbers': 'Spoken numbers',
 };
 
-final _folderNamed = {for (final f in karaokeFolders.keys) f.toLowerCase(): f};
+/// (A zip made before the sounds were put together: its Score and Applause go to Sounds.)
+final _folderNamed = {for (final f in karaokeFolders.keys) f.toLowerCase(): f, 'score': 'Sounds', 'applause': 'Sounds'};
 
 class KaraokeZipException implements Exception {
   const KaraokeZipException(this.message);

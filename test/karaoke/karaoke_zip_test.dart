@@ -40,6 +40,8 @@ void main() {
     expect(karaokePlaceOf('dlc_02.rtidx'), 'MyPacks/dlc_02.rtidx');
     expect(karaokePlaceOf('x/songs.rtpack'), 'DATA/songs.rtpack');
     expect(karaokePlaceOf('a.SF3'), 'SF/a.SF3');
+    expect(karaokePlaceOf('RemoteTunes/Applause/clap.mp3'), 'Sounds/clap.mp3');
+    expect(karaokePlaceOf('sounds/90 to 99.mp3'), 'Sounds/90 to 99.mp3');
     for (final bad in ['notes.txt', '../BGV/a.mp4', 'BGV/../../a.mp4', r'BGV\..\..\a.mp4', 'BGV/c:/a.mp4', 'BGV/.hidden', '__MACOSX/BGV/a.mp4', 'BGV/Thumbs.db', '/', '']) {
       expect(karaokePlaceOf(bad), isNull, reason: bad);
     }
@@ -51,14 +53,14 @@ void main() {
       final zip = zipOf({'data/songs.rtidx': [1, 2], 'data/songs.rtpack': big, 'bgv/View/á.mp4': plain, 'Score/empty.mp3': [], 'readme.txt': [1]}, squeeze: squeeze);
       final plan = await planKaraokeZip(zip, root: root);
       expect(plan.unknown, 1);
-      expect(plan.folders, {'DATA': 2, 'BGV': 1, 'Score': 1});
+      expect(plan.folders, {'DATA': 2, 'BGV': 1, 'Sounds': 1}, reason: 'an old Score folder goes to Sounds');
       expect(plan.add.last.$2, 'DATA/songs.rtidx', reason: 'the list of the pack is last');
       var last = 0;
       expect(await addKaraokeZip(plan, root: root, progress: (n) => last = n), 4);
       expect(last, plan.bytes);
       expect(here('DATA/songs.rtpack').readAsBytesSync(), big);
       expect(here('BGV/View/á.mp4').readAsBytesSync(), plain);
-      expect(here('Score/empty.mp3').lengthSync(), 0);
+      expect(here('Sounds/empty.mp3').lengthSync(), 0);
       expect(Directory(root).listSync(recursive: true).where((e) => e.path.endsWith('.part')), isEmpty);
       final again = await planKaraokeZip(zip, root: root);
       expect((again.add.length, again.kept), (0, 4));
