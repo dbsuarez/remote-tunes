@@ -244,12 +244,14 @@ class PartyRules extends ChangeNotifier {
   int scoreDelay = 2;
   static const scoreDelays = [0, 1, 2, 3, 5, 8];
 
-  /// How long the score counts up from 00, in ms (on a TV the quick one was over before the room looked).
-  int scoreCountMs = 4000;
+  /// How long the score counts up from 00, in ms (on a TV the quick one was over before the room looked); [scoreWithDrum]: as
+  /// long as the score sound takes to its crash, as on a karaoke machine.
+  int scoreCountMs = scoreWithDrum;
+  static const scoreWithDrum = 0;
 
   /// The digits spin and stop (as on a karaoke machine) or the number counts up.
   ScoreStyle scoreStyle = ScoreStyle.rolling;
-  static const scoreCounts = [2400, 4000, 6000];
+  static const scoreCounts = [scoreWithDrum, 2400, 4000, 6000];
 
   /// How loud the guide melody is when it is on (a song that starts with it, a singer who wants it, the MELODY key), in %;
   /// 0: the MELODY key goes one step louder each time (25, 50, 75, 100 and off), and songs start with it at 100.

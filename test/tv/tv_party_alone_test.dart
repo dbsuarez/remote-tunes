@@ -86,7 +86,7 @@ void main() {
         speakDigit: (_) {},
         playScore: () async {},
         speak: (_) async {},
-        playCheer: () async {},
+        playCheer: (_) async {},
         bgvList: () => const [],
         announceFor: const Duration(milliseconds: 200),
         cheerAfter: const Duration(milliseconds: 100),

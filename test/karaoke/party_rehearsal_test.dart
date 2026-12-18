@@ -244,7 +244,7 @@ void main() {
         afterScore: const Duration(seconds: 2),
         announceFor: const Duration(seconds: 1),
         playScore: () async {},
-        playCheer: () async {},
+        playCheer: (_) async {},
         speak: (_) async {},
         bgvList: () => const [],
         linkedTv: cast.karaokeEngine,

@@ -98,7 +98,7 @@ Map<String, Object?> partyOnTv(PartyFlow flow, {String typed = '', String? by, P
     case PartyStep.score:
       final r = flow.result!;
       final rules = flow.rules;
-      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge, 'countMs': rules.scoreCountMs, 'style': rules.scoreStyle.name, 'confetti': rules.confetti, 'confettiMs': rules.confettiMs, 'confettiAlways': rules.confettiAlways};
+      return {'kind': 'score', 'singer': r.singer, 'title': r.title, 'score': r.score, 'votes': r.votes, if (r.badge != null) 'badge': r.badge, 'countMs': flow.scoreCountMs, 'style': rules.scoreStyle.name, 'confetti': rules.confetti, 'confettiMs': rules.confettiMs, 'confettiAlways': rules.confettiAlways};
     case PartyStep.select:
       return {
         'kind': 'idle',

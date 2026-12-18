@@ -25,13 +25,13 @@ class SilenceSupport(messenger: BinaryMessenger) {
     init {
         channel.setMethodCallHandler { call, result ->
             val path = call.argument<String>("path")
-            if (call.method != "soundEnd" || path == null) {
+            if ((call.method != "soundEnd" && call.method != "loudest") || path == null) {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
             worker.execute {
                 val found = try {
-                    soundEnd(path)
+                    if (call.method == "loudest") loudest(path) else soundEnd(path)
                 } catch (_: Exception) {
                     null // A file that cannot be read this way simply plays to its end.
                 }
@@ -43,6 +43,91 @@ class SilenceSupport(messenger: BinaryMessenger) {
     fun dispose() {
         channel.setMethodCallHandler(null)
         worker.shutdown()
+    }
+
+    /**
+     * Where a short sound is loudest: {"at": ms, "duration": ms} (the crash of a drum roll, so the score stands on it), or null.
+     * The loudest 25 ms of the first 20 s.
+     */
+    private fun loudest(path: String): Map<String, Long>? {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(path)
+            val track = (0 until extractor.trackCount).firstOrNull {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            } ?: return null
+            val format = extractor.getTrackFormat(track)
+            val duration = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+            extractor.selectTrack(track)
+            val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            try {
+                codec.configure(format, null, null, 0)
+                codec.start()
+                val info = MediaCodec.BufferInfo()
+                var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                var floats = false
+                var inputDone = false
+                var block = 0L // the 25 ms block being summed
+                var sum = 0.0
+                var best = -1.0
+                var bestAt = 0L
+                val deadline = SystemClock.elapsedRealtime() + 20_000
+                while (SystemClock.elapsedRealtime() < deadline) {
+                    if (!inputDone) {
+                        val i = codec.dequeueInputBuffer(5_000)
+                        if (i >= 0) {
+                            val size = extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
+                            if (size < 0 || extractor.sampleTime > 20_000_000L) {
+                                codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                codec.queueInputBuffer(i, 0, size, extractor.sampleTime, 0)
+                                extractor.advance()
+                            }
+                        }
+                    }
+                    val o = codec.dequeueOutputBuffer(info, 5_000)
+                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        val out = codec.outputFormat
+                        rate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        floats = out.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                            out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                    } else if (o >= 0) {
+                        if (info.size > 0) {
+                            val buffer = codec.getOutputBuffer(o)!!.order(ByteOrder.nativeOrder())
+                            buffer.position(info.offset)
+                            buffer.limit(info.offset + info.size)
+                            val count = if (floats) buffer.asFloatBuffer().limit() else buffer.asShortBuffer().limit()
+                            val f = if (floats) buffer.asFloatBuffer() else null
+                            val s = if (floats) null else buffer.asShortBuffer()
+                            for (n in 0 until count) {
+                                val at = info.presentationTimeUs + (n / channels) * 1_000_000L / rate
+                                val b = at / 25_000L
+                                if (b != block) {
+                                    if (sum > best) { best = sum; bestAt = block * 25 }
+                                    block = b
+                                    sum = 0.0
+                                }
+                                val v = if (f != null) f.get(n).toDouble() else s!!.get(n) / 32768.0
+                                sum += v * v
+                            }
+                        }
+                        codec.releaseOutputBuffer(o, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            if (sum > best) { best = sum; bestAt = block * 25 }
+                            return if (best > 0) mapOf("at" to bestAt, "duration" to duration / 1000) else null
+                        }
+                    }
+                }
+                return null
+            } finally {
+                codec.release()
+            }
+        } finally {
+            extractor.release()
+        }
     }
 
     /** {"end": ms, "duration": ms}, or null if it cannot be told. */

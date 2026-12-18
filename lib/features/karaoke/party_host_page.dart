@@ -439,7 +439,7 @@ const partyHostPage = r'''<!DOCTYPE html>
       numbers('endAfterWords', 'Music after the last words', 'How long the music plays on before it fades out.', function (n) { return n === 0 ? 'To the end' : n + ' s'; });
       numbers('scoreDelay', 'Score shows after', 'How long after the song ends the score card comes.', function (n) { return n === 0 ? 'At once' : n + ' s'; });
       chips('scoreStyle', 'How the score shows', 'Rolling digits: as on a karaoke machine, the digits spin and stop one by one. Count up: the number counts up from 00.');
-      numbers('scoreCountMs', 'How long the score takes', 'How long the digits spin, or the number takes to count up, before the score stands.', function (n) { return ({ 2400: 'Quick', 4000: 'Slow', 6000: 'Slower' })[n] || (n / 1000) + ' s'; });
+      numbers('scoreCountMs', 'How long the score takes', 'How long the digits spin, or the number takes to count up, before the score stands.', function (n) { return ({ 0: 'With the drum roll', 2400: 'Quick', 4000: 'Slow', 6000: 'Slower' })[n] || (n / 1000) + ' s'; });
       numbers('melodyOn', 'Melody when on', 'How loud the guide melody is when it is turned on (the MELODY key, a singer who wants it). Steps: each press one step louder.', function (n) { return n === 0 ? 'Steps' : n + '%'; });
       numbers('confetti', 'Confetti', 'How much falls after a score of 70 and up.', function (n) { return ({ 0: 'Off', 30: 'A little', 70: 'Usual', 150: 'Lots' })[n] || 'A storm'; });
       if (st.confetti) numbers('confettiMs', 'Confetti for', 'How long it keeps falling.', function (n) { return (n / 1000) + ' s'; });

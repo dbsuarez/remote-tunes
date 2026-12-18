@@ -119,7 +119,9 @@ class PartyFlow extends ChangeNotifier {
     this.playCheer,
     this.makeVideo,
     this.onVideo,
-  });
+  }) {
+    unawaited(_findHit());
+  }
 
   /// What makes the sound: the TV when there is one, else this phone.
   final KaraokeEngine phone;
@@ -162,7 +164,10 @@ class PartyFlow extends ChangeNotifier {
     if (!rules.announceSpeak || _tvSounds != null) return;
     if (await (voiceDone ?? voiceDoneHere)()) await Future<void>.delayed(voiceGap);
   }
-  final Future<void> Function()? playScore, playCheer;
+  final Future<void> Function()? playScore;
+
+  /// Plays the sound after a score of this (a test counts them; null: the sound of its level from the Applause folder).
+  final Future<void> Function(int score)? playCheer;
 
   /// Who sings what (null: nobody), where the song is (ms), the number of the countdown (0: none) and the "Next up" showing.
   final now = ValueNotifier<({String title, String singer})?>(null);
@@ -249,6 +254,22 @@ class PartyFlow extends ChangeNotifier {
   Timer? _advance;
   Timer? _cheerTimer;
   ScoreSound? _scoreSound;
+
+  /// When the score sound crashes (ms), for "With the drum roll"; looked up as the party starts and after each score.
+  int? _hitMs;
+
+  Future<void> _findHit() async {
+    final ms = await scoreSoundHitMs();
+    if (!_gone) _hitMs = ms;
+  }
+
+  /// How long the digits spin (or the number counts up): as chosen, or with the drum roll until its crash (4 s with no score
+  /// sound or one that cannot be read).
+  int get scoreCountMs {
+    if (rules.scoreCountMs != PartyRules.scoreWithDrum) return rules.scoreCountMs;
+    final hit = _hitMs;
+    return hit == null || hit < 1500 ? 4000 : min(hit, 10000);
+  }
   ScoreSound? _cheerSound;
 
   // How much of the song was skipped over (ms): the position jumped ahead while it played.
@@ -950,10 +971,13 @@ class PartyFlow extends ChangeNotifier {
     _tell();
     if (result != null) _sound(_scoreSound ??= ScoreSound(), playScore);
     _cheerTimer?.cancel();
-    // A good score is cheered once the number has counted up.
-    if (result != null && result.score >= goodScoreFrom) {
+    // Once the number stands, the sound of its level: a fanfare, applause, a clap or a try-again (as on a karaoke machine).
+    if (result != null) {
+      final cheer = _cheerSound ??= ScoreSound();
+      cheer.pick = () => cheerPathFor(result.score);
+      final own = playCheer;
       // (Once the number has counted up: [cheerAfter] is for the quick count, the party may count slower.)
-      _cheerTimer = Timer(cheerAfter * (rules.scoreCountMs / 2400), () => _sound(_cheerSound ??= ScoreSound(source: cheerSounds), playCheer));
+      _cheerTimer = Timer(cheerAfter * (scoreCountMs / 2400), () => _sound(cheer, own == null ? null : () => own(result.score)));
     }
     _advance?.cancel();
     _advance = Timer(
@@ -965,7 +989,7 @@ class PartyFlow extends ChangeNotifier {
   /// How long the score card stays: as long as asked, and at least until the number has counted up and been seen a moment (a
   /// slow count is not cut off by the next song).
   Duration _scoreHold(SongResult r) {
-    final least = Duration(milliseconds: rules.scoreCountMs + 1000);
+    final least = Duration(milliseconds: scoreCountMs + 1000);
     return least > afterScore ? least : afterScore;
   }
 
@@ -974,6 +998,7 @@ class PartyFlow extends ChangeNotifier {
     if (_gone) return;
     _advance?.cancel();
     _cheerTimer?.cancel();
+    unawaited(_findHit());
     unawaited(_scoreSound?.stop());
     unawaited(_cheerSound?.stop());
     if (_tvSounds case final t?) t.hush();

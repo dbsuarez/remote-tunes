@@ -110,7 +110,8 @@ class _SettingsState extends State<_Settings> {
   bool _tvSend = false;
   bool _tvScroll = false;
   String _score = '';
-  String _cheer = '';
+  /// The pick for each level of the sound after the score.
+  final Map<CheerLevel, String> _cheers = {};
 
   /// The stage's look, for how the lines come in (kept with the background: see `StageBackdrop`).
   StageBackdrop? _look;
@@ -159,7 +160,7 @@ class _SettingsState extends State<_Settings> {
       final tv = await tvBgvSettings();
       final scroll = (await tvLook())['l'] == StageLayout.scroll.name;
       final score = await chosenScoreSound();
-      final cheer = await cheerSounds.chosen();
+      final cheers = {for (final l in CheerLevel.values) l: await l.sounds.chosen()};
       final melody = await melodyAtStart();
       final even = await evenLoudness();
       final capitals = await packCapitalsOn();
@@ -169,7 +170,7 @@ class _SettingsState extends State<_Settings> {
           _even = even;
           _capitals = capitals;
           _score = score;
-          _cheer = cheer;
+          _cheers.addAll(cheers);
           _startParty = v;
           _locked = locked;
           _tvBgv = tv.use;
@@ -182,17 +183,28 @@ class _SettingsState extends State<_Settings> {
 
   String _labelOf(SoundFolder source, String choice, String folderName) {
     if (choice == scoreSoundNone) return 'None';
-    final files = source.files();
-    if (files.isEmpty) return 'No sounds in RemoteTunes/$folderName';
-    return files.contains(choice) ? choice : '${files.first} (first one)';
+    final path = source.pathFor(choice);
+    if (path == null) return 'No sounds in RemoteTunes/$folderName';
+    final name = path.split('/').last;
+    if (name == choice) return name;
+    return source.hints.any(name.toLowerCase().contains) ? '$name (by its name)' : '$name (first one)';
   }
 
   String get _scoreLabel => _labelOf(scoreSounds, _score, 'Score');
-  String get _cheerLabel => _labelOf(cheerSounds, _cheer, 'Applause');
+
+  /// What a level plays: its file, none, or the level below's.
+  String _levelLabel(CheerLevel level) {
+    final choice = _cheers[level] ?? '';
+    if (choice == scoreSoundNone) return 'None';
+    final path = level.pathFor(choice);
+    if (path == null) return level.index < CheerLevel.good.index ? 'The one of the level below' : 'No sound for it in RemoteTunes/Applause';
+    return path.split('/').last;
+  }
 
   /// A choice of one of the sounds of a folder (with a button to listen to each), or none. Returns what was picked.
-  Future<String?> _pickSound(String title, SoundFolder source, String current) async {
+  Future<String?> _pickSound(String title, SoundFolder source, String current, {String? inUse}) async {
     final files = source.files();
+    final using = inUse ?? (current != scoreSoundNone ? source.pathFor(current)?.split('/').last : null);
     final preview = ScoreSound(source: source);
     final picked = await showDialog<String>(
       context: context,
@@ -202,7 +214,7 @@ class _SettingsState extends State<_Settings> {
           for (final name in files)
             ListTile(
               key: Key('score-$name'),
-              leading: Icon(name == current || (current != scoreSoundNone && !files.contains(current) && name == files.first) ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
+              leading: Icon(name == using ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded, color: partyPink),
               title: Text(name),
               trailing: IconButton(
                 key: Key('score-play-$name'),
@@ -233,12 +245,38 @@ class _SettingsState extends State<_Settings> {
     if (mounted) setState(() => _score = picked);
   }
 
-  Future<void> _pickCheerSound() async {
-    final picked = await _pickSound('Cheer sound', cheerSounds, _cheer);
-    if (picked == null) return;
-    await cheerSounds.choose(picked);
-    if (mounted) setState(() => _cheer = picked);
-  }
+  /// The sounds after the score, one per level: each opens its own pick.
+  Future<void> _pickCheerSounds() => showDialog<void>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, redraw) => SimpleDialog(
+            title: const Text('Sounds after the score'),
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text('As on a karaoke machine: once the number stands, a sound for how well it was sung. Found by their names in RemoteTunes/Applause (perfect, fanfare, applause, clap, try again), or picked here.'),
+              ),
+              for (final level in CheerLevel.values)
+                ListTile(
+                  key: Key('cheer-level-${level.name}'),
+                  title: Text(level.label),
+                  subtitle: Text(_levelLabel(level)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    final current = _cheers[level] ?? '';
+                    final path = current == scoreSoundNone ? null : level.pathFor(current);
+                    final picked = await _pickSound('After ${level.label}', level.sounds, current, inUse: path?.split('/').last);
+                    if (picked == null) return;
+                    await level.sounds.choose(picked);
+                    _cheers[level] = picked;
+                    redraw(() {});
+                    if (mounted) setState(() {});
+                  },
+                ),
+            ],
+          ),
+        ),
+      );
 
   Future<void> _set(String key, bool v) async {
     try {
@@ -491,7 +529,7 @@ class _SettingsState extends State<_Settings> {
             _step('ps-end-after', 'Music after the last words', 'How long the music plays on before it fades out. Silence at the end of a song is always skipped.', rules.endAfterWords, PartyRules.endTimes, (v) => v == 0 ? 'To the end' : '$v s', (v) => rules.endAfterWords = v),
             _step('ps-score-delay', 'Score shows after', 'How long after the song ends the score card comes.', rules.scoreDelay, PartyRules.scoreDelays, (v) => v == 0 ? 'At once' : '$v s', (v) => rules.scoreDelay = v),
             _chips('ps-score-style', 'How the score shows', 'Rolling digits: as on a karaoke machine, the digits spin and stop one by one. Count up: the number counts up from 00.', rules.scoreStyle, [for (final c in ScoreStyle.values) (c, c.name, c.label)], (v) => rules.scoreStyle = v),
-            _chips('ps-score-count', 'How long the score takes', 'How long the digits spin, or the number takes to count up, before the score stands.', rules.scoreCountMs, const [(2400, 'quick', 'Quick'), (4000, 'slow', 'Slow'), (6000, 'slower', 'Slower')], (v) => rules.scoreCountMs = v),
+            _chips('ps-score-count', 'How long the score takes', 'How long the digits spin, or the number takes to count up, before the score stands. With the drum roll: until the Score sound\'s crash, as on a karaoke machine.', rules.scoreCountMs, const [(PartyRules.scoreWithDrum, 'drum', 'With the drum roll'), (2400, 'quick', 'Quick'), (4000, 'slow', 'Slow'), (6000, 'slower', 'Slower')], (v) => rules.scoreCountMs = v),
             _step('ps-confetti', 'Confetti', 'How much falls after a score of 70 and up.', rules.confetti, PartyRules.confettiAmounts, (v) => switch (v) { 0 => 'Off', 30 => 'A little', 70 => 'Usual', 150 => 'Lots', _ => 'A storm' }, (v) => rules.confetti = v),
             if (rules.confetti > 0) ...[
               _step('ps-confetti-time', 'Confetti for', 'How long it keeps falling.', rules.confettiMs, PartyRules.confettiLengths, (v) => '${(v / 1000).toStringAsFixed(v % 1000 == 0 ? 0 : 1)} s', (v) => rules.confettiMs = v),
@@ -559,7 +597,7 @@ class _SettingsState extends State<_Settings> {
               rules.speakAlways = v == 'always';
             }),
             _open('ks-score-sound', Icons.celebration_rounded, 'Score sound', _scoreLabel, _pickScoreSound),
-            _open('ks-cheer-sound', Icons.celebration_outlined, 'Cheer sound', 'After a score of $goodScoreFrom or more, with the confetti. $_cheerLabel', _pickCheerSound),
+            _open('ks-cheer-sound', Icons.celebration_outlined, 'Sounds after the score', 'One for each level: ${[for (final l in CheerLevel.values) '${l.label}: ${_levelLabel(l)}'].join('; ')}.', _pickCheerSounds),
           ],
       };
 

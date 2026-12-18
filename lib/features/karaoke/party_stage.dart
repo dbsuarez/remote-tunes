@@ -134,7 +134,7 @@ class PartyStageScreen extends StatefulWidget {
 
   /// Says the announcement aloud (the phone's voice; a test passes its own) and plays the cheer after a good score.
   final Future<void> Function(String text)? speak;
-  final Future<void> Function()? playCheer;
+  final Future<void> Function(int score)? playCheer;
 
   /// Waits until the phone's voice is done talking (true: it was talking). A test passes its own.
   final Future<bool> Function()? voiceDone;
@@ -1410,7 +1410,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         else if (_flow.result != null)
           Positioned.fill(
             child: Builder(builder: (context) {
-              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, countFor: Duration(milliseconds: _rules.scoreCountMs), style: _rules.scoreStyle, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
+              final card = PartyScoreCard(result: _flow.result!, onTap: _flow.next, countFor: Duration(milliseconds: _flow.scoreCountMs), style: _rules.scoreStyle, confetti: _rules.confetti, confettiFor: Duration(milliseconds: _rules.confettiMs), confettiAlways: _rules.confettiAlways);
               // The collage beside the score.
               return _collage == null ? card : Row(children: [Expanded(child: card), Expanded(child: _collageView())]);
             }),

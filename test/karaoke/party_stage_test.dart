@@ -23,6 +23,7 @@ import 'package:remote_tunes/features/karaoke/party_flow.dart';
 import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
+import 'package:remote_tunes/features/karaoke/score_sound.dart' show scoreFolder, defaultScoreFolder, loudestAt;
 import 'package:remote_tunes/features/tv/tv_display_server.dart';
 import 'package:remote_tunes/features/tv/tv_karaoke_engine.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -62,7 +63,7 @@ void main() {
   var nowPlaying = <String?>[];
   final said = <String>[];
   var videos = <String>[];
-  var cheers = 0;
+  final cheered = <int>[];
   final spoken = <String>[];
   KaraokePlaylists? lists;
   PartyYoutube? youtube;
@@ -87,7 +88,7 @@ void main() {
     connectTv = null;
     linkedTv = null;
     photographer = null;
-    cheers = 0;
+    cheered.clear();
     spoken.clear();
     lists = null;
     youtube = null;
@@ -150,7 +151,7 @@ void main() {
                   playScore: () async => scoreSounds++,
                   speak: (t) async => spoken.add(t),
                   voiceDone: voiceDone ?? () async => false,
-                  playCheer: () async => cheers++,
+                  playCheer: (score) async => cheered.add(score),
                   announceFor: const Duration(seconds: 2),
                   cheerAfter: const Duration(milliseconds: 500),
                   playlists: lists,
@@ -349,6 +350,38 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await settle(tester, rounds: 6);
     expect(find.byKey(const Key('party-result')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('"With the drum roll" (the usual): the digits stand on the Score sound\'s crash', (tester) async {
+    final drums = Directory.systemTemp.createTempSync('drum_');
+    File('${drums.path}/drumroll.mp3').writeAsBytesSync([1]);
+    scoreFolder = drums.path;
+    final real = loudestAt;
+    loudestAt = (path) async => path.endsWith('drumroll.mp3') ? 7000 : null;
+    addTearDown(() {
+      scoreFolder = defaultScoreFolder;
+      loudestAt = real;
+      drums.deleteSync(recursive: true);
+    });
+    expect(rules.scoreCountMs, PartyRules.scoreWithDrum);
+    rules.scoreStyle = ScoreStyle.countUp;
+    await open(tester, afterScore: const Duration(seconds: 1));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await openKeypad(tester);
+    await singFirst(tester);
+    rules.vote('Ana', 90);
+    engine
+      ..done = true
+      ..playing = false
+      ..tick = 4000;
+    await settle(tester, rounds: 3);
+    await tester.pump(const Duration(milliseconds: 5500));
+    expect(int.parse(tester.widget<Text>(find.byKey(const Key('party-score'))).data!), lessThan(90), reason: 'the crash is at 7 s');
+    await tester.pump(const Duration(milliseconds: 1700));
+    expect(tester.widget<Text>(find.byKey(const Key('party-score'))).data, '90');
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester, rounds: 6);
     await finish(tester);
   });
 
@@ -1186,7 +1219,7 @@ void main() {
           speakDigit: said.add,
           playScore: () async => scoreSounds++,
           speak: (t) async => spoken.add(t),
-          playCheer: () async => cheers++,
+          playCheer: (score) async => cheered.add(score),
           announceFor: const Duration(seconds: 2),
           cheerAfter: const Duration(milliseconds: 500),
           linkedTv: () => link,
@@ -1459,7 +1492,7 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a good score is cheered after the count-up; a poor one is not', (tester) async {
+  testWidgets('a score gets the sound of its level once the count is done', (tester) async {
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
@@ -1469,13 +1502,13 @@ void main() {
       ..playing = false
       ..tick = 4000;
     await settle(tester, rounds: 3);
-    expect(cheers, 0, reason: 'not yet: the number is still counting');
+    expect(cheered, isEmpty, reason: 'not yet: the number is still counting');
     await tester.pump(const Duration(milliseconds: 700));
-    expect(cheers, 1, reason: 'from 70, as the confetti');
+    expect(cheered, [72], reason: 'once the number stands: the sound of its level');
     await finish(tester);
   });
 
-  testWidgets('a score under 70 is not cheered', (tester) async {
+  testWidgets('a score under 70 gets its sound too (a clap, or a try-again under 60)', (tester) async {
     await open(tester);
     await openKeypad(tester);
     await singFirst(tester);
@@ -1486,7 +1519,7 @@ void main() {
       ..tick = 4000;
     await settle(tester, rounds: 3);
     await tester.pump(const Duration(milliseconds: 700));
-    expect(cheers, 0);
+    expect(cheered, [65]);
     await finish(tester);
   });
 
