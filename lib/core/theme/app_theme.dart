@@ -27,6 +27,9 @@ class AppTheme {
   AppTheme._();
 
   /// The dark theme in the colors of [skin] (the RemoteTunes look by default).
+  /// The family of the app's letters (pubspec.yaml: AppRoboto).
+  static const appFont = 'AppRoboto';
+
   static ThemeData dark({Skin skin = Skin.remoteTunes}) {
     final onPrimary = skin.primary.computeLuminance() > 0.4 ? const Color(0xFF101010) : Colors.white;
     final scheme = ColorScheme.fromSeed(
@@ -45,6 +48,8 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      // The app's own Roboto, the same on every device (some makers put their own font in Android).
+      fontFamily: appFont,
       brightness: Brightness.dark,
       colorScheme: scheme,
       scaffoldBackgroundColor: skin.background,

@@ -38,10 +38,18 @@ class _Client extends ControllerClient {
   _Client() : super();
 
   final calls = <String>[];
+  /// What was asked while the screen opened (before the test's own taps).
+  List<String> atOpen = const [];
   final _stream = StreamController<ControllerClientState>.broadcast();
+  ControllerClientState now = const ControllerClientState();
+
+  void emit(ControllerClientState s) {
+    now = s;
+    _stream.add(s);
+  }
 
   @override
-  ControllerClientState get current => const ControllerClientState();
+  ControllerClientState get current => now;
   @override
   Stream<ControllerClientState> get stateStream => _stream.stream;
 
@@ -69,7 +77,11 @@ class _Client extends ControllerClient {
       calls.add('pair $host:$port');
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    calls.add('cancel');
+    emit(const ControllerClientState());
+  }
+
   @override
   Future<void> dispose() async {}
 }
@@ -108,7 +120,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
-    // The first saved Player is tried on its own when the screen opens.
+    // The saved Player is tried on its own when the screen opens, if it is the only one.
+    client.atOpen = List.of(client.calls);
     client.calls.clear();
     await tester.tap(find.text('Other ways to connect'));
     await tester.pumpAndSettle();
@@ -130,6 +143,42 @@ void main() {
     await tester.pump();
     expect(client.calls, ['resume s1 192.168.18.219:8765 room=4DUQNSQS using=null:null'],
         reason: 'the picked address is carried by the saved Player itself');
+  });
+
+  testWidgets('one saved Player is tried when the page opens; with a phone and a tablet saved, neither (the user picks)',
+      (tester) async {
+    var client = await open(tester, saved: [trusted('s1', 'My Phone')], nearby: const []);
+    expect(client.atOpen, [startsWith('resume s1')]);
+    await tester.pumpWidget(const SizedBox());
+    client = await open(tester, saved: [trusted('s1', 'My Phone'), trusted('s2', 'Tablet', host: '10.0.0.6')], nearby: const []);
+    expect(client.atOpen, isEmpty);
+  });
+
+  testWidgets('while it connects: Cancel stops it, and another Player can be picked at once', (tester) async {
+    final client = await open(
+      tester,
+      saved: [trusted('s1', 'My Phone'), trusted('s2', 'Tablet', host: '10.0.0.6')],
+      nearby: const [DiscoveredPlayer(name: 'New tablet', host: '10.9.9.9', port: 8765)],
+    );
+    client.emit(const ControllerClientState(status: ControllerStatus.connecting, host: '10.0.0.5'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Connecting to 10.0.0.5…'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ctl-cancel')));
+    await tester.pump();
+    expect(client.calls, ['cancel']);
+    expect(find.byKey(const Key('ctl-cancel')), findsNothing);
+
+    client.calls.clear();
+    client.emit(const ControllerClientState(status: ControllerStatus.connecting, host: '10.0.0.5'));
+    await tester.pump();
+    await tester.pump();
+    // The other saved Player, and a new one to pair, are not switched off while it connects.
+    await tester.tap(find.widgetWithText(ListTile, 'Tablet'));
+    await tester.pump();
+    await tester.tap(find.text('New tablet'));
+    await tester.pump();
+    expect(client.calls, [startsWith('resume s2'), 'pair 10.9.9.9:8765']);
   });
 
   testWidgets('a Player we do not know still goes through pairing', (tester) async {

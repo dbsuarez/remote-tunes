@@ -38,7 +38,7 @@ Future<Uint8List> captionCollage(Uint8List jpg, CollageCaption caption) async {
       TextPainter(
         text: TextSpan(
           text: s,
-          style: TextStyle(fontFamily: 'Roboto', fontSize: size, color: color, fontWeight: weight, letterSpacing: spacing, height: 1.15),
+          style: TextStyle(fontFamily: 'AppRoboto', fontSize: size, color: color, fontWeight: weight, letterSpacing: spacing, height: 1.15),
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,

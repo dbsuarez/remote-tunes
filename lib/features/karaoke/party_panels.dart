@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_theme.dart';
 import 'direct_connect.dart';
 import 'karaoke_playlists.dart';
 import 'karaoke_reservations.dart';
@@ -25,7 +26,7 @@ const partyKey = Color(0xFF303036);
 
 /// Dark colours with the pink accent, for what sits in a panel (so text fields, switches and tabs match).
 ThemeData partyTheme(BuildContext context) {
-  final base = ThemeData.dark(useMaterial3: true);
+  final base = ThemeData(useMaterial3: true, brightness: Brightness.dark, fontFamily: AppTheme.appFont);
   return base.copyWith(
     colorScheme: base.colorScheme.copyWith(primary: partyPink, secondary: partyPink, surface: partyPanel),
     scaffoldBackgroundColor: partyPanel,

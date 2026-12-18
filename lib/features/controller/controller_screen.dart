@@ -52,9 +52,10 @@ class _ControllerScreenState extends ConsumerState<ControllerScreen> {
     }
     if (!mounted) return;
     setState(() => _trusted = list);
-    // Reconnect to the Player used last, without pairing again.
+    // Reconnect to the Player used last, without pairing again; only when it is the only one: with two or more (a phone and a
+    // tablet), the page is opened to pick one, so nothing is started for the user (the app's own start still reconnects).
     if (autoConnect &&
-        list.isNotEmpty &&
+        list.length == 1 &&
         _client.current.status == ControllerStatus.disconnected) {
       _connectTrusted(list.first);
     }
@@ -366,22 +367,32 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
         if (connecting) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 8),
-          Text(_connectingText(widget.state)),
+          // Cancel, or pick another Player below: everything stays usable while it connects (a new pick ends this try).
+          Row(children: [
+            Expanded(child: Text(_connectingText(widget.state))),
+            TextButton(
+              key: const Key('ctl-cancel'),
+              onPressed: () => unawaited(widget.client.disconnect()),
+              child: const Text('Cancel'),
+            ),
+          ]),
           const SizedBox(height: 16),
         ],
         if (widget.trusted.isNotEmpty) ...[
           _TrustedCard(
             players: widget.trusted,
-            enabled: !connecting,
+            enabled: true,
             onConnect: widget.onConnectTrusted,
             onForget: widget.onForget,
           ),
           const SizedBox(height: 16),
         ],
-        _ScanCard(onScan: connecting ? null : _scan),
+        _ScanCard(onScan: _scan),
         const SizedBox(height: 8),
         // Everything below is the fallback: kept folded so the screen is short.
         Theme(
+          // Keyed: it stays open when the "Connecting…" line comes and goes above it.
+          key: const ValueKey('ctl-other-ways'),
           data: theme.copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -391,9 +402,9 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
             childrenPadding: const EdgeInsets.only(bottom: 8),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (showLocal) ..._localSection(theme, connecting),
+              if (showLocal) ..._localSection(theme),
               if (showLocal && showOnline) const SizedBox(height: 24),
-              if (showOnline) ..._onlineSection(theme, connecting, mode),
+              if (showOnline) ..._onlineSection(theme, mode),
             ],
           ),
         ),
@@ -406,7 +417,7 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
     return 'Connecting online…';
   }
 
-  List<Widget> _localSection(ThemeData theme, bool connecting) {
+  List<Widget> _localSection(ThemeData theme) {
     final discovered = ref.watch(discoveredPlayersProvider);
     return [
       Row(
@@ -448,7 +459,6 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
                               : '${p.host}:${p.port}',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
-                        enabled: !connecting,
                         onTap: () => _connect(
                           host: p.host,
                           port: p.port,
@@ -467,7 +477,6 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
       const SizedBox(height: 8),
       TextField(
         controller: _host,
-        enabled: !connecting,
         keyboardType: TextInputType.url,
         autocorrect: false,
         decoration: const InputDecoration(
@@ -478,7 +487,6 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
       const SizedBox(height: 12),
       TextField(
         controller: _port,
-        enabled: !connecting,
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         decoration: const InputDecoration(labelText: 'Port'),
@@ -490,7 +498,7 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
       ],
       const SizedBox(height: 16),
       FilledButton(
-        onPressed: connecting ? null : _connectManual,
+        onPressed: _connectManual,
         child: const Text('Connect'),
       ),
       const SizedBox(height: 8),
@@ -502,7 +510,7 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
     ];
   }
 
-  List<Widget> _onlineSection(ThemeData theme, bool connecting, ConnectionMode mode) {
+  List<Widget> _onlineSection(ThemeData theme, ConnectionMode mode) {
     final onlineOnly = mode == ConnectionMode.onlineOnly;
     return [
       Row(
@@ -527,7 +535,6 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
       const SizedBox(height: 12),
       RoomCodeField(
         controller: _room,
-        enabled: !connecting,
         errorText: _roomError,
         onChanged: (_) {
           if (_roomError != null) setState(() => _roomError = null);
@@ -543,7 +550,7 @@ class _ConnectViewState extends ConsumerState<_ConnectView> {
             backgroundColor: RtColors.violet,
             foregroundColor: const Color(0xFF1B1240),
           ),
-          onPressed: connecting ? null : _connectOnline,
+          onPressed: _connectOnline,
           icon: const Icon(Icons.public_rounded),
           label: const Text('Connect online'),
         ),

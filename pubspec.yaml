@@ -96,7 +96,22 @@ flutter:
     - assets/fonts/OFL.txt
     - assets/fonts/OFL_pixelify_sans.txt
     - assets/fonts/OFL_press_start_2p.txt
+    - assets/fonts/OFL_roboto.txt
   fonts:
+    # The app's own letters (Roboto, SIL Open Font License), so a tablet or phone whose maker put in its own font still looks
+    # the same. Cut from Roboto's variable font at fixed weights (500 and 600 for titles and buttons, 800 for big numbers).
+    - family: AppRoboto
+      fonts:
+        - asset: assets/fonts/app_roboto_regular.ttf
+          weight: 400
+        - asset: assets/fonts/app_roboto_medium.ttf
+          weight: 500
+        - asset: assets/fonts/app_roboto_semibold.ttf
+          weight: 600
+        - asset: assets/fonts/app_roboto_bold.ttf
+          weight: 700
+        - asset: assets/fonts/app_roboto_extrabold.ttf
+          weight: 800
     # The letters of the karaoke words (Nunito).
     - family: LyricsRound
       fonts:
