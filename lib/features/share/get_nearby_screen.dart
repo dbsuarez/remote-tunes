@@ -1,24 +1,58 @@
 /// Get songs and extras (Karaoke ⋮, and the empty Karaoke screen): scan the QR of a phone that shares (share_nearby_screen.dart),
-/// tick what to get, and copy it. Later, the same: only what is new or changed comes.
+/// or paste the link of a MEGA folder (kept for *Check for updates*); tick what to get, and copy it. Later, the same: only what
+/// is new or changed comes.
 library;
 
 import 'dart:async';
 
 import 'package:flutter/material.dart' hide KeepAlive;
+import 'package:flutter/services.dart';
 
 import '../../core/file_access.dart';
 import '../../core/keep_alive.dart';
+import '../../core/network_addresses.dart' as net;
 import '../../core/screen_awake.dart';
 import '../controller/qr_scan_screen.dart';
 import '../library/import_actions.dart' show ProgressDialog;
 import '../library/import_service.dart' show ImportProgress;
 import '../tv/tv_copy.dart' show CopyProgress, remoteTunesRoot, sizeText;
+import 'mega_folder.dart';
+import 'mega_get.dart';
+import 'mega_get.dart' as mega show copyMega;
+import 'mega_record.dart';
 import 'nearby_get.dart';
 import 'share_files.dart';
 import 'share_qr.dart';
 
 /// Copies [todo] of [list] from [qr], telling how it goes (a test gives its own).
 typedef NearbyCopyMaker = NearbyCopy Function(ShareQr qr, ShareList list, List<ShareFile> todo, void Function(CopyProgress p) onProgress);
+
+/// Copies [todo] of the MEGA folder [link], telling how it goes and what came (a test gives its own).
+typedef MegaCopyMaker = GetJob Function(MegaLink link, List<MegaFile> todo, void Function(CopyProgress p) onProgress, void Function(String rel, int ts) onTaken);
+
+const _limitText = "MEGA's free download limit is reached for now. What came is kept; try again in a few hours.";
+
+Future<String?> _clipboard() async => (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+
+Future<String?> _typeLink(BuildContext context) {
+  final field = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('The link'),
+      content: TextField(
+        key: const Key('get-link-field'),
+        controller: field,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'https://mega.nz/folder/…'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(key: const Key('get-link-ok'), onPressed: () => Navigator.of(context).pop(field.text), child: const Text('OK')),
+      ],
+    ),
+  ).whenComplete(field.dispose);
+}
 
 /// Room kept free beyond what is copied.
 const _spare = 50 * 1000 * 1000;
@@ -46,6 +80,11 @@ Future<bool> showGetNearby(
   Future<({int free, int total})?> Function()? room,
   Future<bool> Function()? canWrite,
   KeepAlive keepAlive = const KeepAlive(),
+  Future<String?> Function()? clipboard,
+  Future<String?> Function(BuildContext context)? typeLink,
+  Future<MegaResult<MegaFolder>> Function(MegaLink link)? fetchMega,
+  MegaCopyMaker? copyMega,
+  Future<bool> Function()? wifi,
 }) async =>
     await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => GetNearbyScreen(
@@ -56,12 +95,32 @@ Future<bool> showGetNearby(
         room: room ?? () => FileAccess().space(),
         canWrite: canWrite ?? () => FileAccess().canWriteAll(),
         keepAlive: keepAlive,
+        clipboard: clipboard ?? _clipboard,
+        typeLink: typeLink ?? _typeLink,
+        fetchMega: fetchMega ?? fetchMegaFolder,
+        copyMega: copyMega ??
+            (link, todo, onProgress, onTaken) => mega.copyMega(root: root, link: link, files: todo, onProgress: onProgress, onTaken: onTaken),
+        wifi: wifi ?? net.onWifi,
       ),
     )) ??
     false;
 
 class GetNearbyScreen extends StatefulWidget {
-  const GetNearbyScreen({super.key, required this.root, required this.scan, required this.fetch, required this.copy, required this.room, required this.canWrite, required this.keepAlive});
+  const GetNearbyScreen({
+    super.key,
+    required this.root,
+    required this.scan,
+    required this.fetch,
+    required this.copy,
+    required this.room,
+    required this.canWrite,
+    required this.keepAlive,
+    required this.clipboard,
+    required this.typeLink,
+    required this.fetchMega,
+    required this.copyMega,
+    required this.wifi,
+  });
 
   final String root;
   final Future<ShareQr?> Function(BuildContext context) scan;
@@ -70,6 +129,11 @@ class GetNearbyScreen extends StatefulWidget {
   final Future<({int free, int total})?> Function() room;
   final Future<bool> Function() canWrite;
   final KeepAlive keepAlive;
+  final Future<String?> Function() clipboard;
+  final Future<String?> Function(BuildContext context) typeLink;
+  final Future<MegaResult<MegaFolder>> Function(MegaLink link) fetchMega;
+  final MegaCopyMaker copyMega;
+  final Future<bool> Function() wifi;
 
   @override
   State<GetNearbyScreen> createState() => _GetNearbyScreenState();
@@ -85,6 +149,103 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
   bool _came = false;
   bool _noAccess = false;
   String? _message;
+
+  /// From the internet: the folder's link (kept on the phone) and its files by place, while they are listed.
+  MegaLink? _kept;
+  MegaLink? _online;
+  Map<String, MegaFile> _megaFiles = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(keptMegaLink().then((l) {
+      if (mounted) setState(() => _kept = l);
+    }));
+  }
+
+  Future<void> _paste() async {
+    var link = MegaLink.find(await widget.clipboard() ?? '');
+    if (link == null) {
+      if (!mounted) return;
+      final typed = await widget.typeLink(context);
+      if (typed == null || !mounted) return;
+      link = MegaLink.find(typed);
+      if (link == null) {
+        setState(() => _message = "That isn't a MEGA folder link. It looks like https://mega.nz/folder/… with a # and a key after it.");
+        return;
+      }
+    }
+    await _listOnline(link);
+  }
+
+  Future<void> _forget() async {
+    await forgetMegaLink();
+    if (mounted) {
+      setState(() {
+        _kept = null;
+        _message = null;
+      });
+    }
+  }
+
+  Future<void> _listOnline(MegaLink link) async {
+    if (!await widget.canWrite()) {
+      if (mounted) setState(() => _noAccess = true);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+      _noAccess = false;
+    });
+    final r = await widget.fetchMega(link);
+    if (!mounted) return;
+    final MegaFolder folder;
+    switch (r) {
+      case MegaOk(:final value):
+        folder = value;
+      case MegaGone():
+        setState(() {
+          _busy = false;
+          _message = 'That folder is not there any more. Ask for a new link.';
+        });
+        return;
+      case MegaLimit():
+        setState(() {
+          _busy = false;
+          _message = _limitText;
+        });
+        return;
+      case MegaOffline():
+        setState(() {
+          _busy = false;
+          _message = "MEGA can't be reached. Is this phone on the internet?";
+        });
+        return;
+    }
+    await keepMegaLink(link);
+    final here = shareFilesUnder(widget.root);
+    final taken = await megaTaken();
+    final adopt = megaAdopt(folder.files, here, taken);
+    await megaRecord(adopt);
+    final mine = megaMine(folder.files, here, {...taken, ...adopt});
+    final theirs = megaTheirs(folder.files);
+    final missing = missingByKind(theirs, mine);
+    if (!mounted) return;
+    setState(() {
+      _kept = link;
+      _online = link;
+      _qr = null;
+      _megaFiles = {for (final f in folder.files) f.rel: f};
+      _list = (name: 'the internet', files: theirs, numbers: const {});
+      _mine = mine;
+      _missing = missing;
+      _ticked
+        ..clear()
+        ..addAll([for (final e in missing.entries) if (e.value.files > 0 && e.key != 'BGV') e.key]);
+      _busy = false;
+    });
+  }
 
   Future<void> _scan() async {
     final qr = await widget.scan(context);
@@ -112,6 +273,7 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
     final missing = missingByKind(list.files, mine);
     setState(() {
       _qr = qr;
+      _online = null;
       _list = list;
       _mine = mine;
       _missing = missing;
@@ -134,8 +296,33 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
       setState(() => _message = 'Not enough room: ${sizeText(bytes + _spare - room.free)} more is needed. Untick something, or make room on this phone.');
       return;
     }
+    final online = _online;
+    if (online != null && !await widget.wifi()) {
+      if (!mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const Key('get-mobile-data'),
+          content: Text('This uses mobile data: ${sizeText(bytes)}.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+            FilledButton(key: const Key('get-mobile-go'), onPressed: () => Navigator.of(context).pop(true), child: const Text('Get them')),
+          ],
+        ),
+      );
+      if (go != true) return;
+    }
+    if (!mounted) return;
     final progress = ValueNotifier<ImportProgress?>(null);
-    final job = widget.copy(_qr!, _list!, todo, (p) => progress.value = ImportProgress(p.n, p.of, '${sizeText(p.done)} of ${sizeText(p.total)} · ${p.file.split('/').last}'));
+    void onProgress(CopyProgress p) => progress.value = ImportProgress(p.n, p.of, '${sizeText(p.done)} of ${sizeText(p.total)} · ${p.file.split('/').last}');
+    final taken = <String, int>{};
+    final GetJob job;
+    if (online != null) {
+      job = widget.copyMega(online, [for (final f in todo) if (_megaFiles[f.rel] != null) _megaFiles[f.rel]!], onProgress, (rel, ts) => taken[rel] = ts);
+    } else {
+      final nearby = widget.copy(_qr!, _list!, todo, onProgress);
+      job = (run: nearby.run.then((r) => (ok: r.ok, failed: r.failed, limit: false)), stop: nearby.stop);
+    }
     var stopped = false;
     unawaited(widget.keepAlive.hold('get-nearby', 'Getting songs and extras'));
     unawaited(showDialog<void>(
@@ -158,17 +345,21 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
     setState(() => _busy = true);
     final r = await ScreenAwake.during(() => job.run);
     unawaited(widget.keepAlive.release('get-nearby'));
+    await megaRecord(taken);
     if (!mounted) return;
     _busy = false;
     Navigator.of(context).pop();
     progress.dispose();
     setState(() {
       _came = _came || r.ok > 0;
-      _message = stopped
-          ? 'Stopped; scan again to go on.'
-          : r.failed == 0
-              ? 'All copied: ${r.ok} ${r.ok == 1 ? 'file' : 'files'}.'
-              : '${r.ok} copied, ${r.failed} did not come; scan again to finish.';
+      final again = online != null ? 'tap Check for updates' : 'scan again';
+      _message = r.limit
+          ? _limitText
+          : stopped
+              ? 'Stopped; $again to go on.'
+              : r.failed == 0
+                  ? 'All copied: ${r.ok} ${r.ok == 1 ? 'file' : 'files'}.'
+                  : '${r.ok} copied, ${r.failed} did not come; $again to finish.';
       _list = null;
     });
   }
@@ -192,9 +383,27 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
         ),
         body: ListView(padding: const EdgeInsets.all(20), children: [
           if (list == null) ...[
+            Text('From a phone nearby', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
             const Text('Get the songs, sound fonts, videos and pictures of a phone nearby. On that phone: Karaoke ⋮ > Share songs and extras. Both on the same Wi-Fi (or this one on its hotspot).'),
             const SizedBox(height: 16),
             FilledButton.icon(key: const Key('get-scan'), onPressed: _busy ? null : _scan, icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Scan the QR')),
+            const SizedBox(height: 32),
+            Text('From the internet', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(_kept == null
+                ? 'Copy the link you were sent (a MEGA folder link), then tap Paste the link.'
+                : 'Gets only what is new or changed in the folder of your link.'),
+            const SizedBox(height: 16),
+            if (_kept == null)
+              FilledButton.tonalIcon(key: const Key('get-paste'), onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste_rounded), label: const Text('Paste the link'))
+            else ...[
+              FilledButton.tonalIcon(key: const Key('get-check'), onPressed: _busy ? null : () => _listOnline(_kept!), icon: const Icon(Icons.cloud_download_rounded), label: const Text('Check for updates')),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(key: const Key('get-forget'), onPressed: _busy ? null : _forget, child: const Text('Forget the link')),
+              ),
+            ],
           ],
           if (_busy) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_noAccess) ...[

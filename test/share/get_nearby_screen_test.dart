@@ -9,6 +9,7 @@ import 'package:remote_tunes/features/share/get_nearby_screen.dart';
 import 'package:remote_tunes/features/share/nearby_get.dart';
 import 'package:remote_tunes/features/share/share_files.dart';
 import 'package:remote_tunes/features/share/share_qr.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late Directory mine;
@@ -23,6 +24,7 @@ void main() {
   setUp(() {
     mine = Directory.systemTemp.createTempSync('mine_');
     ScreenAwake.setFlag = (_) async {};
+    SharedPreferences.setMockInitialValues({});
     theirs = listOf([
       (rel: 'DATA/songs.rtpack', size: 611000000, modified: 1000),
       (rel: 'DATA/songs.rtidx', size: 1000, modified: 1000),

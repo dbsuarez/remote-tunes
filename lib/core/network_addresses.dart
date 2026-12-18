@@ -51,3 +51,19 @@ bool _carrierShared(String address) {
   final a = int.tryParse(parts[0]), b = int.tryParse(parts[1]);
   return a == 100 && b != null && b >= 64 && b <= 127;
 }
+
+/// On Wi-Fi: the phone's Wi-Fi (wlan0) has an address. Its own hotspot alone (ap0, wlan1…) is not: its internet is mobile data.
+bool onWifiFrom(List<(String, String)> found) => found.any((e) => e.$1.toLowerCase() == 'wlan0' && e.$2.isNotEmpty);
+
+Future<bool> onWifi() async {
+  try {
+    final interfaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+    return onWifiFrom([
+      for (final i in interfaces)
+        for (final a in i.addresses)
+          if (!a.isLinkLocal) (i.name, a.address),
+    ]);
+  } catch (_) {
+    return false;
+  }
+}

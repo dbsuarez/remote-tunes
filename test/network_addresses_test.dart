@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/core/network_addresses.dart';
 
 void main() {
+  wifiTests();
   test('mobile data is left out, so the QR code has the Wi-Fi address', () {
     // A MediaTek phone (the Infinix) with mobile data on: ccmni comes first in the system's list.
     expect(lanAddresses([('ccmni1', '10.151.22.7'), ('wlan0', '192.168.1.40')]), ['192.168.1.40']);
@@ -27,5 +28,14 @@ void main() {
 
   test('only mobile data: no address, so the app says it is not on a Wi-Fi network', () {
     expect(lanAddresses([('ccmni0', '10.1.2.3')]), isEmpty);
+  });
+}
+
+void wifiTests() {
+  test('onWifiFrom: Wi-Fi is wlan0; only the hotspot or mobile data is not', () {
+    expect(onWifiFrom([('wlan0', '192.168.1.5'), ('rmnet0', '10.1.2.3')]), isTrue);
+    expect(onWifiFrom([('rmnet0', '10.1.2.3')]), isFalse);
+    expect(onWifiFrom([('ap0', '192.168.43.1'), ('ccmni1', '10.2.3.4')]), isFalse);
+    expect(onWifiFrom([]), isFalse);
   });
 }
