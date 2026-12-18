@@ -164,7 +164,7 @@ class TvParty {
       logProblem('tv party: reading the songs', e);
     }
     final songs = KaraokeShelf.songs();
-    if (songs.isEmpty) return 'No songs on this TV. Put the song pack in RemoteTunes/DATA.';
+    if (songs.isEmpty) return 'No songs on this TV yet. Get songs from the internet (below), or copy them from a phone.';
     final reservations = KaraokeReservations();
     await loadTvQrSize();
     final rules = PartyRules(reservations: reservations, nameDefault: tvPartyName);
@@ -370,4 +370,13 @@ class _Silent implements KaraokeEngine {
   Future<KaraokeState> state() async => const KaraokeState();
   @override
   Future<void> release() async {}
+}
+
+/// The songs are read again (new ones came from the internet), for a party going on and the next one.
+Future<void> reloadTvSongs({String root = tvPartyRoot}) async {
+  try {
+    await loadKaraokeShelf(dataFolder: '$root/DATA', packsFolder: '$root/MyPacks', customFolder: '$root/MyKarMid');
+  } catch (e) {
+    logProblem('tv: reading the songs again', e);
+  }
 }

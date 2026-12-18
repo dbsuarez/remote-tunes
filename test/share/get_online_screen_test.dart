@@ -10,6 +10,7 @@ import 'package:remote_tunes/features/share/mega_crypto.dart';
 import 'package:remote_tunes/features/share/mega_folder.dart';
 import 'package:remote_tunes/features/share/mega_get.dart';
 import 'package:remote_tunes/features/share/mega_record.dart';
+import 'package:remote_tunes/features/share/online_news.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 MegaFile mf(String rel, int size, [int ts = 1700000000]) => (rel: rel, size: size, ts: ts, handle: 'h$rel', key: Uint8List(16), iv: Uint8List(8));
@@ -50,7 +51,7 @@ void main() {
 
   MegaLink? asked;
 
-  Future<void> open(WidgetTester tester, {String? builtIn}) async {
+  Future<void> open(WidgetTester tester, {String? builtIn, bool tv = false}) async {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
         builder: (context) => TextButton(
@@ -64,6 +65,7 @@ void main() {
             clipboard: () async => clip,
             typeLink: (_) async => typed,
             builtInLink: builtIn,
+            tv: tv,
             fetchMega: (l) async {
               asked = l;
               return folder;
@@ -190,6 +192,24 @@ void main() {
     expect(asked!.text, link);
     expect((await keptMegaLink())!.text, link);
     expect(find.byKey(const Key('get-forget')), findsNothing, reason: 'still listing');
+  });
+
+  testWidgets('on a TV: only the internet, the remote starts on Check for updates, and the look at start can be turned off', (tester) async {
+    await open(tester, builtIn: link, tv: true);
+    expect(find.byKey(const Key('get-scan')), findsNothing, reason: 'a TV has no camera');
+    expect(find.text('From a phone nearby'), findsNothing);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('get-check'))).autofocus, isTrue);
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('get-auto'))).value, isTrue);
+    await tester.tap(find.byKey(const Key('get-auto')));
+    await settle(tester);
+    expect(await onlineCheckOn(), isFalse);
+    wifi = false;
+    await tester.tap(find.byKey(const Key('get-check')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('get-them')));
+    await settle(tester);
+    expect(find.byKey(const Key('get-mobile-data')), findsNothing, reason: 'a TV has no mobile data');
+    expect(copied, isNotNull);
   });
 
   testWidgets('no internet says so', (tester) async {

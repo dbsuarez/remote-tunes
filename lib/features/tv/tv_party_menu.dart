@@ -18,6 +18,7 @@ import 'tv_log_file.dart';
 import 'tv_party.dart';
 import 'tv_sound_dialog.dart';
 import '../to_try/to_try_screen.dart';
+import '../share/get_nearby_screen.dart' show showGetNearby;
 
 Future<void> showTvPartyMenu(BuildContext context, TvParty party) => showDialog<void>(
       context: context,
@@ -61,6 +62,9 @@ class _Menu extends StatelessWidget {
                 onPressed: () => unawaited(setTvQrSmall(!small)),
               ),
             ),
+            _Item(key: const Key('tpm-get'), icon: Icons.cloud_download_rounded, label: 'Get songs from the internet', onPressed: () => then(() async {
+                  if (await showGetNearby(outer, tv: true)) await reloadTvSongs();
+                })),
             _Item(key: const Key('tpm-tv-sound'), icon: Icons.graphic_eq_rounded, label: 'Sound settings (crackle?)', onPressed: () => then(() => showTvSoundSettings(outer, party.sound))),
             _Item(key: const Key('tpm-settings'), icon: Icons.settings_rounded, label: 'Settings', onPressed: () => then(() => showPartySettings(outer, party.rules, onLook: () => unawaited(party.control.reloadBackdrop?.call())))),
             _Item(key: const Key('tpm-to-try'), icon: Icons.checklist_rounded, label: 'To try (new things to check)', onPressed: () => then(() => Navigator.of(outer).push(MaterialPageRoute<void>(builder: (_) => const ToTryScreen(tv: true))))),

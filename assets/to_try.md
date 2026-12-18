@@ -7,6 +7,10 @@ next version.
 
 ## tv — On the TV
 
+### tv-get-online · 1.0.163
+Do: On the Mi Box: start page > Get songs from the internet; Check for updates, tick Songs, Get them. Then Start a party and find a song that came. Later, put a new .kar in the MEGA folder and start the TV again.
+See: The kinds with sizes, the progress card, "All copied", and the songs in the party at once. After the new .kar: the start page's button (or a note in the party) says new songs are online.
+
 ### party-ring-stage · 1.0.162
 Do: At a party, sing a song with a long intro (Dots countdown), on the phone and on the TV. Then Karaoke settings > How the timer looks > Classic.
 See: The ring in the words' colour with a black edge, counting down; it goes as the dots come. Classic brings back the cyan ring.

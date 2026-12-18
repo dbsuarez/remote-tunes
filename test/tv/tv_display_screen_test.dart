@@ -105,12 +105,47 @@ void main() {
   testWidgets('no songs on the TV: the loading screen goes and the start page shows as it was', (tester) async {
     final started = await openAuto(tester);
     expect(find.byKey(const Key('tv-boot')), findsOneWidget);
-    started.complete('No songs on this TV. Put the song pack in RemoteTunes/DATA.');
+    started.complete('No songs on this TV yet. Get songs from the internet (below), or copy them from a phone.');
     await tester.pump();
     await tester.pump();
     expect(find.byKey(const Key('tv-boot')), findsNothing);
     expect(find.byKey(const Key('tv-start-party')), findsOneWidget);
     expect(engine.calls, isEmpty, reason: 'no sounds loaded for nothing');
+    await close(tester);
+  });
+
+  testWidgets('the start page: Get songs from the internet, and what is new online when the TV started', (tester) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    ({int files, int bytes})? news = (files: 12, bytes: 40000000);
+    var opened = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: TvDisplayScreen(
+        server: server,
+        exitable: false,
+        startParty: (_, {restore = false}) async => 'No songs on this TV yet.',
+        onlineNews: () async => news,
+        getSongs: (_) async {
+          opened++;
+          news = null;
+          return true;
+        },
+      ),
+    ));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.textContaining('New songs are online: 12 files, 40 MB'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tv-get-songs')));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(opened, 1);
+    expect(find.textContaining('New songs are online'), findsNothing, reason: 'looked again after they came');
+    expect(find.byKey(const Key('tv-get-songs')), findsOneWidget);
     await close(tester);
   });
 

@@ -3,6 +3,13 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.163 — The TV gets its songs from the internet
+
+- **On the TV:** the start page has *Get songs from the internet*, and so has the party's Menu. The same list by kind with sizes (videos not ticked) and *Get them*, big for the room and the remote; no phone needed. What came is sung at once, also in a party going on.
+- **New songs online:** when the TV starts it looks once; if there is something new, the start page's button says so (*New songs are online: 12 files, 40 MB*), and in a party a note says where to get them. Nothing comes without *Get them*. *Look for new songs when the TV starts* (on the TV's Get screen) turns it off.
+- A TV with no songs says to get them from the internet, or from a phone.
+- A phone on a cable network is not asked about mobile data.
+
 ## 1.0.162 — The songs online, nothing to paste
 
 - **The instrumental timer** goes when the countdown dots come (it stayed on beside them), as it does for the 3-2-1.

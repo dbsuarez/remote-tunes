@@ -21,6 +21,7 @@ import 'mega_get.dart';
 import 'mega_get.dart' as mega show copyMega;
 import 'mega_record.dart';
 import 'nearby_get.dart';
+import 'online_news.dart';
 import 'share_files.dart';
 import 'share_qr.dart';
 
@@ -86,6 +87,7 @@ Future<bool> showGetNearby(
   MegaCopyMaker? copyMega,
   Future<bool> Function()? wifi,
   String? builtInLink = builtInMegaLink,
+  bool tv = false,
 }) async =>
     await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => GetNearbyScreen(
@@ -103,6 +105,7 @@ Future<bool> showGetNearby(
             (link, todo, onProgress, onTaken) => mega.copyMega(root: root, link: link, files: todo, onProgress: onProgress, onTaken: onTaken),
         wifi: wifi ?? net.onWifi,
         builtInLink: builtInLink == null ? null : MegaLink.find(builtInLink),
+        tv: tv,
       ),
     )) ??
     false;
@@ -123,6 +126,7 @@ class GetNearbyScreen extends StatefulWidget {
     required this.copyMega,
     required this.wifi,
     this.builtInLink,
+    this.tv = false,
   });
 
   final String root;
@@ -140,6 +144,10 @@ class GetNearbyScreen extends StatefulWidget {
 
   /// The app's own folder (null: none; then a link is pasted).
   final MegaLink? builtInLink;
+
+  /// On a TV: only the internet (no camera for a QR), bigger for the room, the remote starting on Check for updates, and
+  /// the look at start.
+  final bool tv;
 
   @override
   State<GetNearbyScreen> createState() => _GetNearbyScreenState();
@@ -162,12 +170,19 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
   MegaLink? _online;
   Map<String, MegaFile> _megaFiles = const {};
 
+  bool _checkAtStart = true;
+
   @override
   void initState() {
     super.initState();
     unawaited(keptMegaLink().then((l) {
       if (mounted) setState(() => _kept = l);
     }));
+    if (widget.tv) {
+      unawaited(onlineCheckOn().then((on) {
+        if (mounted) setState(() => _checkAtStart = on);
+      }));
+    }
   }
 
   Future<void> _paste() async {
@@ -305,7 +320,8 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
       return;
     }
     final online = _online;
-    if (online != null && !await widget.wifi()) {
+    // (A TV has no mobile data.)
+    if (online != null && !widget.tv && !await widget.wifi()) {
       if (!mounted) return;
       final go = await showDialog<bool>(
         context: context,
@@ -373,7 +389,12 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => widget.tv
+      // Read across a room.
+      ? MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)), child: Builder(builder: _page))
+      : _page(context);
+
+  Widget _page(BuildContext context) {
     final theme = Theme.of(context);
     final list = _list;
     final upToDate = list != null && _missing.values.every((m) => m.files == 0);
@@ -390,13 +411,15 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
           leading: BackButton(onPressed: () => Navigator.of(context).pop(_came)),
         ),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          if (list == null) ...[
+          if (list == null && !widget.tv) ...[
             Text('From a phone nearby', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             const Text('Get the songs, sound fonts, videos and pictures of a phone nearby. On that phone: Karaoke ⋮ > Share songs and extras. Both on the same Wi-Fi (or this one on its hotspot).'),
             const SizedBox(height: 16),
             FilledButton.icon(key: const Key('get-scan'), onPressed: _busy ? null : _scan, icon: const Icon(Icons.qr_code_scanner_rounded), label: const Text('Scan the QR')),
             const SizedBox(height: 32),
+          ],
+          if (list == null) ...[
             Text('From the internet', style: theme.textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(_link == null
@@ -408,12 +431,24 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
             if (_link == null)
               FilledButton.tonalIcon(key: const Key('get-paste'), onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste_rounded), label: const Text('Paste the link'))
             else ...[
-              FilledButton.tonalIcon(key: const Key('get-check'), onPressed: _busy ? null : () => _listOnline(_link!), icon: const Icon(Icons.cloud_download_rounded), label: const Text('Check for updates')),
+              FilledButton.tonalIcon(key: const Key('get-check'), autofocus: widget.tv, onPressed: _busy ? null : () => _listOnline(_link!), icon: const Icon(Icons.cloud_download_rounded), label: const Text('Check for updates')),
               Wrap(spacing: 8, children: [
                 TextButton(key: const Key('get-other'), onPressed: _busy ? null : _paste, child: const Text('Use another link')),
                 if (_kept != null) TextButton(key: const Key('get-forget'), onPressed: _busy ? null : _forget, child: Text(widget.builtInLink == null ? 'Forget the link' : "Back to the app's own link")),
               ]),
             ],
+            if (widget.tv)
+              SwitchListTile(
+                key: const Key('get-auto'),
+                contentPadding: EdgeInsets.zero,
+                value: _checkAtStart,
+                onChanged: (v) {
+                  setState(() => _checkAtStart = v);
+                  unawaited(setOnlineCheck(v));
+                },
+                title: const Text('Look for new songs when the TV starts'),
+                subtitle: const Text('It only says so; nothing comes without Get them.'),
+              ),
           ],
           if (_busy) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (_noAccess) ...[

@@ -34,6 +34,8 @@ import '../karaoke/stage_backdrop.dart';
 import '../player/server/player_advertiser.dart';
 import 'cast_player.dart';
 import 'tv_copy.dart';
+import '../share/get_nearby_screen.dart' show showGetNearby;
+import '../share/online_news.dart' show onlineCheckOn, onlineNews;
 import 'tv_display_server.dart';
 import 'tv_party.dart';
 import 'tv_party_menu.dart';
@@ -61,7 +63,13 @@ const tvSkipSeconds = 10.0;
 const _tvSafe = 0.95;
 
 class TvDisplayScreen extends StatefulWidget {
-  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update, this.phones, this.startParty, this.autoParty = false});
+  const TvDisplayScreen({super.key, this.server, this.name = 'RemoteTunes TV', this.exitable = true, this.update, this.phones, this.startParty, this.autoParty = false, this.onlineNews, this.getSongs});
+
+  /// What is new online, looked at once as the TV starts (a test gives its own; by default: if that is not turned off).
+  final Future<({int files, int bytes})?> Function()? onlineNews;
+
+  /// Get songs from the internet (a test gives its own); true when files came.
+  final Future<bool> Function(BuildContext context)? getSongs;
 
   /// Starts the TV's own party (a test gives its own songs): null when it runs, else why not. [restore]: the songs left waiting
   /// come back.
@@ -149,9 +157,39 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   // The phone's score sound and cheer overlap: each takes a free player.
   final _sound = SoundMixer();
 
+  /// New online (null: nothing, or not looked at).
+  ({int files, int bytes})? _news;
+
+  Future<({int files, int bytes})?> _lookOnline() async => widget.onlineNews != null ? widget.onlineNews!() : (await onlineCheckOn() ? await onlineNews() : null);
+
+  /// Looks online once as the TV starts; during a party a note says so (the start page shows it on its button).
+  Future<void> _newsAtStart() async {
+    final news = await _lookOnline();
+    if (!mounted || news == null) return;
+    setState(() => _news = news);
+    if (TvParty.current.value != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        key: const Key('tv-online-news'),
+        content: Text('New songs are online (${_newsText(news)}): Menu > Get songs from the internet.', style: const TextStyle(fontSize: 26)),
+        duration: const Duration(seconds: 12),
+      ));
+    }
+  }
+
+  /// Get songs from the internet; then looks again (and the songs are read again for a party going on).
+  Future<void> _getSongs() async {
+    final came = await (widget.getSongs ?? (c) => showGetNearby(c, tv: true))(context);
+    if (!mounted) return;
+    final news = await _lookOnline();
+    if (mounted) setState(() => _news = news);
+    if (came) await reloadTvSongs();
+  }
+
   @override
   void initState() {
     super.initState();
+    // Only on a TV itself (not a phone trying the screen, nor a test with its own server and no look of its own).
+    if (!widget.exitable && (widget.onlineNews != null || widget.server == null)) unawaited(_newsAtStart());
     AppOrientation.hold(this, AppOrientation.sideways);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(ScreenAwake.during(() => _awake.future));
@@ -606,7 +644,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     if (d.cast != null && !_browsing) return _castView(d);
     if (d.cast == null && (file != null || d.party != null)) return _song(d);
     if (d.phone != null && (d.rows != null || d.cast != null)) return TvHome(display: d, onAsk: _askFromHome, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, onNowPlaying: () => setState(() => _browsing = false), onDisconnect: () => unawaited(_server.disconnect()), registerBack: (f) => _onBack('home', f));
-    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onParty: widget.exitable ? null : _startParty, whyNot: _whyNot, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone, room: _server.room);
+    return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onParty: widget.exitable ? null : _startParty, onGetSongs: widget.exitable ? null : _getSongs, news: _news, whyNot: _whyNot, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone, room: _server.room);
   }
 
   /// Music from the phone: the now-playing screen (see `tv_now_playing.dart`). The remote's buttons ask the phone.
@@ -1140,6 +1178,8 @@ class _OnOpenState extends State<_OnOpen> {
   }
 }
 
+String _newsText(({int files, int bytes}) n) => '${n.files} ${n.files == 1 ? 'file' : 'files'}, ${sizeText(n.bytes)}';
+
 /// The start page's first button: the remote is on it from the start.
 class _StartParty extends StatefulWidget {
   const _StartParty({required this.onPressed});
@@ -1183,7 +1223,11 @@ class _StartPartyState extends State<_StartParty> {
 
 /// The page before a phone is connected: what to do, and the four digits.
 class _Waiting extends StatelessWidget {
-  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call, this.onParty, this.whyNot, this.room});
+  const _Waiting({required this.name, required this.pin, this.error, this.onLeave, this.update, this.phones, this.call, this.onParty, this.whyNot, this.room, this.onGetSongs, this.news});
+
+  /// Get songs from the internet, and what is new there.
+  final VoidCallback? onGetSongs;
+  final ({int files, int bytes})? news;
 
   /// Starts the TV's own party (no phone needed); [whyNot] says why it did not.
   final VoidCallback? onParty;
@@ -1232,6 +1276,20 @@ class _Waiting extends StatelessWidget {
                     if (whyNot != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(whyNot!, key: const Key('tv-party-why'), style: theme.titleLarge?.copyWith(color: Colors.amberAccent))),
                     const SizedBox(height: 8),
                     const _OnOpen(),
+                  ],
+                  if (onGetSongs != null) ...[
+                    const SizedBox(height: 24),
+                    OutlinedButton.icon(
+                      key: const Key('tv-get-songs'),
+                      onPressed: onGetSongs,
+                      icon: const Icon(Icons.cloud_download_rounded, size: 32),
+                      label: Text(news == null ? 'Get songs from the internet' : 'New songs are online: ${_newsText(news!)}. Get them', style: const TextStyle(fontSize: 28)),
+                      style: ButtonStyle(
+                        foregroundColor: const WidgetStatePropertyAll(Colors.white),
+                        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 32, vertical: 16)),
+                        side: WidgetStateProperty.resolveWith((s) => BorderSide(color: news != null ? Colors.amberAccent : Colors.white54, width: s.contains(WidgetState.focused) ? 5 : 2)),
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 40),
                   Text('On your phone, open Karaoke, play a song and tap the TV button.', textAlign: TextAlign.center, style: theme.headlineSmall?.copyWith(color: Colors.white)),

@@ -52,8 +52,12 @@ bool _carrierShared(String address) {
   return a == 100 && b != null && b >= 64 && b <= 127;
 }
 
-/// On Wi-Fi: the phone's Wi-Fi (wlan0) has an address. Its own hotspot alone (ap0, wlan1…) is not: its internet is mobile data.
-bool onWifiFrom(List<(String, String)> found) => found.any((e) => e.$1.toLowerCase() == 'wlan0' && e.$2.isNotEmpty);
+/// Not on mobile data: the phone's Wi-Fi (wlan0) or a cable (eth…) has an address. Its own hotspot alone (ap0, wlan1…) is not:
+/// its internet is mobile data.
+bool onWifiFrom(List<(String, String)> found) => found.any((e) {
+      final n = e.$1.toLowerCase();
+      return (n == 'wlan0' || n.startsWith('eth')) && e.$2.isNotEmpty;
+    });
 
 Future<bool> onWifi() async {
   try {

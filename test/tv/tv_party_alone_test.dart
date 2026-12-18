@@ -109,7 +109,7 @@ void main() {
   testWidgets('with no songs it says why and does not start', (tester) async {
     await withTv(tester);
     final why = await start(tester);
-    expect(why, 'No songs on this TV. Put the song pack in RemoteTunes/DATA.');
+    expect(why, 'No songs on this TV yet. Get songs from the internet (below), or copy them from a phone.');
     expect(TvParty.current.value, isNull);
     expect(tv.display.phone, isNull, reason: 'the TV did not link to itself');
   });

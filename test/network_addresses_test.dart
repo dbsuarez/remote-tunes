@@ -37,5 +37,6 @@ void wifiTests() {
     expect(onWifiFrom([('rmnet0', '10.1.2.3')]), isFalse);
     expect(onWifiFrom([('ap0', '192.168.43.1'), ('ccmni1', '10.2.3.4')]), isFalse);
     expect(onWifiFrom([]), isFalse);
+    expect(onWifiFrom([('eth0', '192.168.1.9')]), isTrue, reason: 'a cable is not mobile data either');
   });
 }

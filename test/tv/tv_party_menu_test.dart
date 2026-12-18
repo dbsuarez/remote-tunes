@@ -223,6 +223,7 @@ void main() {
     expect(find.byKey(const Key('tpm-invite')), findsOneWidget);
     expect(find.byKey(const Key('tpm-skip')), findsOneWidget);
     expect(find.byKey(const Key('tpm-settings')), findsOneWidget);
+    expect(find.byKey(const Key('tpm-get')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('tpm-skip')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('tpm-skip')));
