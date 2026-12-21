@@ -3,8 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.164 — Karaoke opens quicker, and the party's words are yours
+## 1.0.164 — Karaoke opens quicker, the party's words are yours, and MP3s at the party
 
+- **MP3s at the party:** the guests' page has a fourth tab, **MP3s** (only when there are some): every MP3 by title, or found by a word of the song or the singer, with Reserve. An MP3 plays in its turn with the party's background and its timed words (no timed words: only the background), and none of the karaoke things: no score, no countdown, no timer, no melody, and not counted as sung.
+- **Where they come from:** RemoteTunes/MP3s and the folders in it, on a phone, a tablet or the TV; on a phone or tablet the Library's songs too. *Get songs and extras* has *MP3s for the party* (not ticked at first: they are big), from the internet or a phone nearby, and so has *Copy to the TV*. The words are looked up once and kept; a .lrc of the same name beside an MP3 is used first.
+- **With the TV:** it plays its own copy when it has the same file (the same name and size, from the internet or copied); otherwise the phone sends it as it plays.
 - **Party texts:** Party settings > *Party texts* has every word the party shows and says (*Sung by*, *Select a Song*, *GET READY*, the six score words and their lines, the recap, the stage's messages, what is said aloud), each in a box to change, with a button back to the built-in text. *Save* and the party uses them at once; no new version needed. A box left empty keeps the built-in text.
 - They are kept in RemoteTunes/Texts/party_texts.txt, which can also be changed by hand. *Texts* goes with the other extras: shared nearby, copied to the TV, and got from the internet (put the file in the MEGA folder's Texts).
 - **Karaoke opens on MIDI** (the karaoke songs), not All. The songs show at once; the Tube-oke videos and the Library's MP3s are read after them, so they no longer slow the songs down.

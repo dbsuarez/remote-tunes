@@ -7,6 +7,10 @@ next version.
 
 ## tv — On the TV
 
+### tv-party-mp3s · 1.0.164
+Do: On the Mi Box: Get songs from the internet, tick MP3s for the party. Start a party; from a guest's phone reserve an MP3 in the MP3s tab. Then, with a phone party linked to the TV, reserve an MP3 the TV has and one only the phone has (a Library song).
+See: Each plays on the TV with the background and its words, no score; the phone's own song comes over Wi-Fi.
+
 ### tv-get-online · 1.0.163
 Do: On the Mi Box: start page > Get songs from the internet; Check for updates, tick Songs, Get them. Then Start a party and find a song that came. Later, put a new .kar in the MEGA folder and start the TV again.
 See: The kinds with sizes, the progress card, "All copied", and the songs in the party at once. After the new .kar: the start page's button (or a note in the party) says new songs are online.
@@ -52,6 +56,10 @@ Do: With Photo collage on, sing a song on a party shown on the TV.
 See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
+
+### phone-party-mp3s · 1.0.164
+Do: Get songs and extras > From the internet: tick MP3s for the party, Get them. Start a party; on a guest's phone open the MP3s tab, search a song, Reserve it. Then reserve one from the Library too.
+See: The MP3s tab with the songs; the MP3 plays in its turn over the party's background, its words shown when they are timed, no score card after; the next song comes.
 
 ### phone-party-texts · 1.0.164
 Do: Party settings > Party texts: change "Sung by {singer}" to your own words and a score word (PERFECT); Save. Sing a song. Then copy the extras to the TV (or put Texts/party_texts.txt in the MEGA folder and get it there) and start a party on the TV.

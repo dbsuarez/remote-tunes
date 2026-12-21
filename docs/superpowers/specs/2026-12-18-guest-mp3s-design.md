@@ -1,6 +1,7 @@
-# MP3s for the guests at a party — design (not built)
+# MP3s for the guests at a party — design (built in 1.0.164)
 
-Date: 2026-12-18. The owner's idea; written down to build when there are credits.
+Date: 2026-12-18. The owner's idea. Built 2026-12-21: see docs/superpowers/plans/2026-12-21-party-mp3s.md (the folder is
+`MP3s`; every device reads RemoteTunes/MP3s, phones and tablets add the Library; a TV plays its own copy or the phone's).
 
 ## What
 
