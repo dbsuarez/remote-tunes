@@ -265,7 +265,7 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
       _missing = missing;
       _ticked
         ..clear()
-        ..addAll([for (final e in missing.entries) if (e.value.files > 0 && e.key != 'BGV') e.key]);
+        ..addAll([for (final e in missing.entries) if (e.value.files > 0 && !shareUntickedKinds.contains(e.key)) e.key]);
       _busy = false;
     });
   }
@@ -302,7 +302,7 @@ class _GetNearbyScreenState extends State<GetNearbyScreen> {
       _missing = missing;
       _ticked
         ..clear()
-        ..addAll([for (final e in missing.entries) if (e.value.files > 0 && e.key != 'BGV') e.key]);
+        ..addAll([for (final e in missing.entries) if (e.value.files > 0 && !shareUntickedKinds.contains(e.key)) e.key]);
       _busy = false;
     });
   }

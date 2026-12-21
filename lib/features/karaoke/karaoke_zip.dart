@@ -25,6 +25,7 @@ const karaokeFolders = {
   'Sounds': 'Party sounds',
   'Vocal Numbers': 'Spoken numbers',
   'Texts': 'Party texts (party_texts.txt)',
+  'MP3s': 'MP3s for the party',
 };
 
 /// (A zip made before the sounds were put together: its Score and Applause go to Sounds.)

@@ -19,7 +19,11 @@ const shareKinds = <String, String>{
   'Sounds': 'Party sounds',
   'Vocal Numbers': 'Spoken numbers',
   'Texts': 'Party texts',
+  'MP3s': 'MP3s for the party',
 };
+
+/// The kinds not ticked at first (big, and not wanted on every device).
+const shareUntickedKinds = {'BGV', 'MP3s'};
 
 /// Every file under the shared folders of [root], by its path from [root]. Unfinished copies are left out.
 Map<String, ShareFile> shareFilesUnder(String root) {

@@ -17,7 +17,7 @@ import '../../core/serve_file.dart';
 const remoteTunesRoot = '/storage/emulated/0/RemoteTunes';
 
 /// The folders a TV needs for a party of its own (the sound fonts of SF are chosen one by one).
-const tvCopyFolders = ['DATA', 'MyKarMid', 'MyPacks', 'BGP', 'BGV', 'Sounds', 'Fonts', 'Vocal Numbers', 'Texts'];
+const tvCopyFolders = ['DATA', 'MyKarMid', 'MyPacks', 'BGP', 'BGV', 'Sounds', 'Fonts', 'Vocal Numbers', 'Texts', 'MP3s'];
 
 /// The sound fonts folder.
 const tvCopySoundfonts = 'SF';
@@ -91,7 +91,7 @@ Map<String, int> tvTimesOf(Object? times) => {
     };
 
 /// The folders whose files can be chosen one by one (big, and not all wanted on every TV), with what their files are called.
-const tvCopyPickable = {'BGV': 'videos', 'BGP': 'pictures'};
+const tvCopyPickable = {'BGV': 'videos', 'BGP': 'pictures', 'MP3s': 'songs'};
 
 /// The phone's side: hands out [files] (absolute paths), each by its number, only with [key]; with a [list], also what it hands
 /// out (`/list`: for a phone nearby, see share_nearby_screen.dart).

@@ -184,7 +184,8 @@ class _TvCopyScreenState extends State<TvCopyScreen> {
   Timer? _late;
   Map<String, int> _phone = const {}, _tv = const {};
   int? _free, _total;
-  final _folders = <String>{...tvCopyFolders};
+  // (The MP3s only when chosen: big, and not wanted on every TV.)
+  final _folders = <String>{...tvCopyFolders}..remove('MP3s');
   final _fonts = <String>{};
 
   /// Videos and pictures left out one by one.

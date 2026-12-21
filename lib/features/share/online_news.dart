@@ -34,7 +34,7 @@ Future<({int files, int bytes})?> onlineNews({String root = remoteTunesRoot, Meg
     final missing = missingByKind(megaTheirs(files), megaMine(files, here, {...taken, ...adopt}));
     var n = 0, bytes = 0;
     for (final e in missing.entries) {
-      if (e.key == 'BGV') continue;
+      if (shareUntickedKinds.contains(e.key)) continue;
       n += e.value.files;
       bytes += e.value.bytes;
     }
