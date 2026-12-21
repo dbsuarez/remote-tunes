@@ -30,12 +30,14 @@ import 'party_settings.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
 import 'party_invite.dart';
+import 'party_mp3s.dart' show PartyMp3Play, PartyMp3s;
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_shared.dart';
 import 'party_youtube.dart';
 import 'party_songbook.dart';
 import 'song_reports.dart';
+import '../../core/protocol/library_models.dart' show RemoteLyrics;
 import '../tv/tv_log.dart' show TvLog, logProblem;
 import 'songbook_sheet.dart';
 import 'party_stage.dart';
@@ -100,8 +102,11 @@ class PartyOpeningCover extends StatelessWidget {
       );
 }
 
+/// What the party's MP3s need of the music Library: a song's file and words, and the words of a file by its names.
+typedef PartyMusic = ({Future<File?> Function(int id) file, Future<RemoteLyrics> Function(int id) words, Future<RemoteLyrics> Function(String title, String artist) find});
+
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
-  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv, this.librarySongs, this.playMusic, this.openVideos, this.loadVideos = tubeokeVideos, this.getNearby});
+  const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv, this.librarySongs, this.playMusic, this.partyMusic, this.openVideos, this.loadVideos = tubeokeVideos, this.getNearby});
 
   /// The TV the music is linked to, to sing on (null: none).
   final TvKaraokeEngine? Function()? linkedTv;
@@ -140,6 +145,10 @@ class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   /// the Library id of the one tapped; the others follow).
   final Future<List<LibrarySong>> Function()? librarySongs;
   final Future<void> Function(List<int> ids, int start)? playMusic;
+
+  /// A Library song's file and words, and the words of an MP3 by its names, for the party's MP3s (null: only the files of
+  /// RemoteTunes/MP3s, with the words beside them).
+  final PartyMusic? partyMusic;
 
   /// Opens Tube-oke playing these videos from [start] (null: the videos are not offered).
   final Future<void> Function(BuildContext context, List<String> ids, int start)? openVideos;
@@ -497,9 +506,20 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     }
   }
 
+  /// The party's MP3s: the files of RemoteTunes/MP3s at once, then the Library's songs as well once they are read.
+  void _partyMp3s() {
+    var list = PartyMp3s.of();
+    final m = widget.partyMusic;
+    _party.mp3 = PartyMp3Play(list: () => list, libraryFile: m?.file, libraryWords: m?.words, findWords: m?.find);
+    final library = widget.librarySongs;
+    if (m == null || library == null) return;
+    unawaited(library().then((songs) => list = PartyMp3s.of(library: songs), onError: (Object e) => logProblem('party mp3s: the Library', e)));
+  }
+
   Future<void> _openParty({bool first = false, List<String>? given}) async {
     await widget.beforePlaying?.call();
     if (!mounted) return;
+    _partyMp3s();
     final restored = given != null
         ? await _queueGiven(given)
         : first && widget.startQueue.isNotEmpty

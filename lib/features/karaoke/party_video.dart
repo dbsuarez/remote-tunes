@@ -1,9 +1,11 @@
-/// A YouTube song being sung in a party: the video in YouTube's own player, on this phone or on the TV.
+/// A YouTube song being sung in a party: the video in YouTube's own player, on this phone or on the TV. An MP3 of the party
+/// plays the same way, with no picture (the stage's background and its words show instead).
 library;
 
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:just_audio/just_audio.dart';
 
 import '../tv/tv_karaoke_engine.dart';
 import '../youtube/youtube_player.dart';
@@ -32,6 +34,12 @@ abstract class PartyVideo extends ChangeNotifier {
   /// Seconds into the video.
   int position = 0;
   bool _closed = false;
+
+  /// Where it is, in ms (an MP3 knows it finer than a video: its words follow it).
+  int get positionMs => position * 1000;
+
+  /// An MP3 of the party (no picture of its own: the stage shows its background and words).
+  bool get isMp3 => false;
 
   /// The share of its volume it plays at (quiet hours: see `PartyRules.volumeLimit`).
   double limit = 1;
@@ -151,6 +159,73 @@ class TvVideo extends PartyVideo {
     if (_closed) return;
     tv.stopVideo();
     unawaited(_sub.cancel());
+    await super.close();
+  }
+}
+
+/// An MP3 of the party played on this phone, from its file.
+class PhoneAudio extends PartyVideo {
+  PhoneAudio(super.id, this.file, {AudioPlayer Function()? makePlayer}) : _player = (makePlayer ?? AudioPlayer.new)() {
+    _subs = [
+      _player.playerStateStream.listen((s) {
+        if (s.processingState == ProcessingState.completed) {
+          _heard(on: false, over: true);
+        } else {
+          _heard(on: s.playing && s.processingState != ProcessingState.idle);
+        }
+      }, onError: (Object e) => _heard(wrong: 'That MP3 could not be played.')),
+      _player.positionStream.listen((p) {
+        _ms = p.inMilliseconds;
+        _heard(at: p.inSeconds);
+      }),
+    ];
+  }
+
+  final String file;
+  final AudioPlayer _player;
+  late final List<StreamSubscription<Object?>> _subs;
+  int _ms = 0;
+
+  @override
+  bool get isMp3 => true;
+
+  @override
+  int get positionMs => _ms;
+
+  @override
+  Widget? get view => null;
+
+  @override
+  Future<void> setLimit(double value) async {
+    if (value == limit) return;
+    limit = value;
+    await _player.setVolume(value);
+  }
+
+  @override
+  Future<void> start({int at = 0, bool paused = false}) async {
+    try {
+      await _player.setFilePath(file, initialPosition: Duration(seconds: at));
+      await _player.setVolume(limit);
+      if (!paused) unawaited(_player.play());
+    } catch (_) {
+      _heard(wrong: 'That MP3 could not be played.');
+    }
+  }
+
+  @override
+  Future<void> play() => _player.play();
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    unawaited(_player.dispose());
     await super.close();
   }
 }

@@ -269,6 +269,12 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           final core = await ref.read(playerCoreProvider.future);
           await LocalMusicSource(core.library, core.engine).playSongs(ids, startSongId: start);
         },
+        // The party's MP3s: a Library song's file and words, and a file's words looked up and kept as the Library's are.
+        partyMusic: (
+          file: (id) async => (await ref.read(playerCoreProvider.future)).library.audioFileFor(id),
+          words: (id) async => (await ref.read(playerCoreProvider.future)).library.lyrics(id),
+          find: (title, artist) => ref.read(lyricsServiceProvider).forTrack(title: title, artist: artist),
+        ),
         openVideos: (context, ids, start) => Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => YouTubeScreen(
             name: ref.read(settingsProvider).valueOrNull?.youTubeName ?? AppSettings.defaultYouTubeName,

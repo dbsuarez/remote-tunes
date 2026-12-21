@@ -31,6 +31,7 @@ import 'party_admin.dart';
 import 'party_flow.dart';
 import 'guest_sounds.dart';
 import 'collage_caption.dart';
+import 'party_mp3s.dart' show isPartyMp3;
 import 'party_photos.dart';
 import 'party_photo_store.dart';
 import 'party_invite.dart';
@@ -84,6 +85,7 @@ class PartyStageScreen extends StatefulWidget {
     this.voiceDone,
     this.youtube,
     this.makeVideo,
+    this.makeAudio,
     this.playCheer,
     this.announceFor = const Duration(seconds: 3),
     this.cheerAfter = const Duration(milliseconds: 2400),
@@ -161,6 +163,9 @@ class PartyStageScreen extends StatefulWidget {
   final PartyYoutube? youtube;
   final PartyVideo Function(String id)? makeVideo;
 
+  /// Makes the player of an MP3 on this phone (a test has its own).
+  final PartyVideo Function(String path, String file)? makeAudio;
+
   /// How long the score stays up before the next song starts.
   final Duration afterScore;
 
@@ -235,6 +240,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     playScore: widget.playScore,
     playCheer: widget.playCheer,
     makeVideo: widget.makeVideo,
+    mp3: widget.server.mp3,
+    makeAudio: widget.makeAudio,
     onVideo: (id, {required bad}) {
       final yt = widget.youtube;
       if (yt == null) return;
@@ -712,6 +719,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// The YouTube songs that were reserved get their names, and go in the list if that is wanted.
   void _nameVideos() {
     for (final path in _res.items) {
+      // An MP3 reserved: its name, as the lists show it.
+      if (isPartyMp3(path) && !_byPath.containsKey(path)) {
+        if (widget.server.mp3?.known(path) case final s?) _byPath[path] = s;
+        continue;
+      }
       final id = ytIdOf(path);
       final yt = widget.youtube;
       if (id == null || yt == null || !_kept.add(id)) continue;
@@ -1023,7 +1035,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Future<void> _list() => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _flow.start, labelOf: (p) => ytIdOf(p) == null ? songNameOf(p) : _byPath[p]?.title ?? 'YouTube video'),
+    builder: (_) => ReservationsSheet(reservations: _res, onPlay: _flow.start, labelOf: (p) => _byPath[p]?.title ?? (ytIdOf(p) == null ? songNameOf(p) : 'YouTube video')),
   );
 
   Future<void> _background() async {
@@ -1338,19 +1350,21 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   Widget _stage(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final s = _flow.session;
+    // An MP3 has no session: its words and its name show as a karaoke song's do.
+    final mp3 = _flow.video?.isMp3 ?? false;
+    final s = _flow.session ?? (mp3 ? const Object() : null);
     final singing = _flow.song != null;
     // In the small window only the background, the words and the countdown: nothing else to fit in a stamp.
     final small = _small;
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (_flow.video?.view case final video?)
+        if (_flow.video?.view case final video? when !mp3)
           // (Taps are for the stage: the buttons come back.)
           ColoredBox(key: const Key('party-video'), color: Colors.black, child: IgnorePointer(child: video))
         else
           StageBackdropView(backdrop: backdrop),
-        if (_flow.video != null && _flow.video!.view == null)
+        if (_flow.video != null && _flow.video!.view == null && !mp3)
           Center(child: Padding(padding: const EdgeInsets.all(48), child: PartyStroked('${_flow.song?.title ?? ''}\non ${_tv.engine?.tv ?? 'the TV'}', size: 26))),
         // A tap brings the buttons back while a song is on.
         Positioned.fill(

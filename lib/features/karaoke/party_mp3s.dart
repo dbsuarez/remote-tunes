@@ -7,9 +7,13 @@ library;
 
 import 'dart:io';
 
+import '../../core/protocol/library_models.dart' show RemoteLyrics;
 import '../tv/tv_copy.dart' show remoteTunesRoot;
+import '../tv/tv_log.dart' show logProblem;
+import 'lyric_stage.dart' show StageLine;
 import 'party_server.dart' show PartySong;
 import 'song_kinds.dart' show LibrarySong, OtherSong;
+import 'stage_lyrics.dart' show stageLinesOf;
 
 /// The folder of the MP3s, as it is in the MEGA folder too (the `MP3s` kind of the extras).
 const partyMp3Kind = 'MP3s';
@@ -93,5 +97,54 @@ class PartyMp3s {
     final found = [for (final s in songs) if (w.every('${s.title} ${s.artist}'.toLowerCase().contains)) s]
       ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return found.take(limit).toList();
+  }
+}
+
+/// What the party needs to play an MP3: its file, and its timed words (none when they have no times: they are not shown).
+class PartyMp3Play {
+  PartyMp3Play({required this.list, this.libraryFile, this.libraryWords, this.findWords});
+
+  /// The party's MP3s (read when the party opens).
+  final PartyMp3s Function() list;
+
+  /// A library song's file and words (a phone or tablet; null on the TV).
+  final Future<File?> Function(int id)? libraryFile;
+  final Future<RemoteLyrics> Function(int id)? libraryWords;
+
+  /// The words of a file, looked up by its title and artist (kept, so each is looked up once).
+  final Future<RemoteLyrics> Function(String title, String artist)? findWords;
+
+  PartySong? known(String path) => list().known(path);
+
+  /// The file to play for [path] (null: it is not there any more).
+  Future<String?> fileOf(String path) async {
+    try {
+      if (partyMp3LibraryId(path) case final id?) return (await libraryFile?.call(id))?.path;
+      return await File(path).exists() ? path : null;
+    } catch (e) {
+      logProblem('party mp3: finding $path', e);
+      return null;
+    }
+  }
+
+  /// The timed words of [song] (its file at [file]): a .lrc of the same name beside it first, then the library's or those
+  /// looked up.
+  Future<List<StageLine>> wordsOf(PartySong song, String file) async {
+    try {
+      final dot = file.lastIndexOf('.');
+      final lrc = File('${dot > 0 ? file.substring(0, dot) : file}.lrc');
+      RemoteLyrics? found;
+      if (await lrc.exists()) found = RemoteLyrics(found: true, synced: await lrc.readAsString());
+      if (found == null || found.synced.trim().isEmpty) {
+        final id = partyMp3LibraryId(song.path);
+        found = id != null ? await libraryWords?.call(id) : await findWords?.call(song.title, song.artist);
+      }
+      if (found == null) return const [];
+      final lines = stageLinesOf(found, 0);
+      return lines.timed ? lines.lines : const [];
+    } catch (e) {
+      logProblem('party mp3: the words of ${song.title}', e);
+      return const [];
+    }
   }
 }

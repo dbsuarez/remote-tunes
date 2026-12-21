@@ -54,11 +54,17 @@ class LyricsService {
     if (!await _isEnabled()) return const RemoteLyrics(disabled: true);
     final song = await library.songById(songId);
     if (song == null) return const RemoteLyrics();
-    final title = _clean(song.title);
-    final artist = _clean(song.artist);
+    return forTrack(title: song.title, artist: song.artist ?? '', album: song.album, durationSeconds: song.durationSeconds ?? 0, refresh: refresh);
+  }
+
+  /// Lyrics for a song by its names (a party's MP3 that is not in the library), kept the same way as a library song's.
+  Future<RemoteLyrics> forTrack({required String title, required String artist, String? album, int durationSeconds = 0, bool refresh = false}) async {
+    if (!await _isEnabled()) return const RemoteLyrics(disabled: true);
+    title = _clean(title);
+    artist = _clean(artist);
     if (title.isEmpty) return const RemoteLyrics();
-    final album = _clean(song.album);
-    final duration = song.durationSeconds ?? 0;
+    album = _clean(album);
+    final duration = durationSeconds;
     final key = trackKey(title, artist, album, duration);
 
     final cached = refresh

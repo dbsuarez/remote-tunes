@@ -24,6 +24,7 @@ import 'karaoke_intake.dart' show customNumberOf;
 import 'karaoke_library.dart' show songNameOf;
 import 'karaoke_reservations.dart';
 import 'party_host_page.dart';
+import 'party_mp3s.dart' show PartyMp3Play, isPartyMp3, partyMp3NameOf;
 import 'party_page.dart';
 import 'party_photos.dart' show PartyPhotoBook;
 import 'party_songbook.dart';
@@ -161,6 +162,9 @@ class PartyServer {
 
   /// The TV's own party (its host's page says so: some settings are only for it).
   bool tvAlone = false;
+
+  /// The party's MP3s (null, or none: the guest page has no MP3s tab).
+  PartyMp3Play? mp3;
 
   /// Takes a list a guest gave by putting its songs in the queue, sung by that guest (the TV's own party: no playlists there).
   Future<String> queueList(SharedList list) async {
@@ -482,6 +486,12 @@ class PartyServer {
         return _join(body);
       case 'songs':
         return _songs(request.url.queryParameters['q'] ?? '');
+      case 'mp3s':
+        return _json({
+          'songs': [
+            for (final s in mp3?.list().search(request.url.queryParameters['q'] ?? '', 40) ?? const <PartySong>[]) {'mp3': s.path, 'title': s.title, 'artist': s.artist},
+          ],
+        });
       case 'yt':
         return _ytSaved(request.url.queryParameters['q'] ?? '');
       case 'ytfind':
@@ -1093,11 +1103,12 @@ class PartyServer {
           return {
             'number': song?.number ?? 0,
             if (video != null) 'video': video,
+            if (isPartyMp3(path)) 'mp3': path,
             'title': song?.title ?? _named(path).title,
             'singer': partner == null ? by : reservations.whoOf(path, rules?.hostName ?? 'Host'),
             'with': ?partner,
             'mine': by == me,
-            if (by == me && video == null) 'melody': reservations.melodyOf(path),
+            if (by == me && video == null && !isPartyMp3(path)) 'melody': reservations.melodyOf(path),
           };
         }(),
     ];
@@ -1125,6 +1136,7 @@ class PartyServer {
       'guests': _guests.length,
       'limit': limit,
       'youtube': _yt == null ? null : {'search': _yt!.canSearch},
+      if (!(mp3?.list().isEmpty ?? true)) 'mp3s': true,
       'canRemove': r?.guestsRemove ?? true,
       'melodyChoice': r?.singerMelody ?? true,
       if (onSound != null && (r?.guestSounds ?? true)) 'sounds': {'boo': r?.guestBoo ?? false},
@@ -1211,6 +1223,8 @@ class PartyServer {
   PartySong? _wanted(Map<String, dynamic> body) {
     final video = body['video'];
     if (video is String) return _yt?.known(video);
+    final file = body['mp3'];
+    if (file is String) return mp3?.known(file);
     final number = body['number'];
     return number is int ? byNumber(number) : null;
   }
@@ -1222,6 +1236,7 @@ class PartyServer {
   PartySong? _songOf(String path) {
     final video = ytIdOf(path);
     if (video != null) return youtube?.known(video) ?? PartySong(number: 0, title: 'YouTube video', artist: '', path: path);
+    if (isPartyMp3(path)) return mp3?.known(path) ?? PartySong(number: 0, title: partyMp3NameOf(path).title, artist: partyMp3NameOf(path).artist, path: path);
     final tail = path.split(RegExp(r'[\\/]')).last;
     final n = int.tryParse(path.startsWith('pack:') ? path.substring(5) : (RegExp(r'^(\d{6}) - ').firstMatch(tail)?.group(1) ?? ''));
     return n == null ? null : byNumber(n);
@@ -1243,7 +1258,7 @@ class PartyServer {
       }
     }
     // With or without the guide melody, as the singer chose (when the host lets singers choose): kept with the song as it goes in.
-    final melody = body['melody'] is bool && (r?.singerMelody ?? true) && ytIdOf(song.path) == null ? body['melody'] as bool : null;
+    final melody = body['melody'] is bool && (r?.singerMelody ?? true) && ytIdOf(song.path) == null && !isPartyMp3(song.path) ? body['melody'] as bool : null;
     final position = reservations.reserve(song.path, by: me, melody: melody);
     return _json({'ok': true, 'title': song.title, 'position': position});
   }

@@ -22,6 +22,7 @@ import 'lyric_stage.dart';
 import 'machine_numbers.dart' show shownNumber;
 import 'melody_memory.dart';
 import 'midi_file.dart';
+import 'party_mp3s.dart' show PartyMp3Play, isPartyMp3;
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_texts.dart';
@@ -120,6 +121,8 @@ class PartyFlow extends ChangeNotifier {
     this.playCheer,
     this.makeVideo,
     this.onVideo,
+    this.mp3,
+    this.makeAudio,
   }) {
     unawaited(_findHit());
   }
@@ -144,6 +147,12 @@ class PartyFlow extends ChangeNotifier {
 
   /// A YouTube song was sung to its end ([bad] false), or can never be played.
   final void Function(String id, {required bool bad})? onVideo;
+
+  /// The party's MP3s: their files and words (null: none at this party).
+  final PartyMp3Play? mp3;
+
+  /// Makes the player of an MP3 ([path] in the queue, [file] to play) on this phone (a test has its own).
+  final PartyVideo Function(String path, String file)? makeAudio;
 
   // See [PartyStageScreen] for these.
   final Duration announceFor, cheerAfter, afterScore;
@@ -525,7 +534,7 @@ class PartyFlow extends ChangeNotifier {
       ..remove(path)
       ..insert(0, path);
     if (_recent.length > 20) _recent.removeLast();
-    final song = byPath[path];
+    final song = byPath[path] ?? (isPartyMp3(path) ? mp3?.known(path) : null);
     // (A file reserved from a folder, not one of the party's songs: its name, as the lists show it.)
     final title = song?.title ?? songNameOf(path);
     _song = song ?? PartySong(number: customNumberOf(path) ?? 0, title: title, artist: '', path: path);
@@ -541,6 +550,7 @@ class PartyFlow extends ChangeNotifier {
     try {
       _duet = null;
       if (ytIdOf(path) case final id?) return await _beginVideo(id, path, title, by, partner, song?.artist ?? '', run);
+      if (isPartyMp3(path)) return await _beginMp3(path, _song!, by, partner, run);
       final bytes = await readSongBytes(path);
       final file = MidiFile.parse(
         Uint8List.fromList(bytes),
@@ -662,10 +672,43 @@ class PartyFlow extends ChangeNotifier {
 
   PartyVideo _makeVideo(String id) => (makeVideo ?? PhoneVideo.new)(id);
 
+  /// An MP3: it plays with the stage's background and its timed words, and none of the karaoke things: it is not a song
+  /// that is sung (no score, no 3-2-1, no timer, no melody, no key, not in what was sung).
+  Future<void> _beginMp3(String path, PartySong song, String by, String? partner, int run) async {
+    final play = mp3;
+    final file = await play?.fileOf(path);
+    if (_gone || run != _run) return;
+    if (play == null || file == null) {
+      _error = 'That MP3 is not here any more.';
+      await _failed();
+      if (!_gone && run == _run) {
+        _loading = false;
+        _tell();
+      }
+      return;
+    }
+    _lines = await play.wordsOf(song, file);
+    if (_gone || run != _run) return;
+    if (!await _opening(path, song.title, by, partner, song.artist, run, scored: false)) return;
+    await _playVideo((makeAudio ?? PhoneAudio.new)(path, file));
+    if (_gone || run != _run) return;
+    _moment(PartyMoment.singing);
+  }
+
   /// A YouTube song: the video brings its own words, so there is no 3-2-1, no key and nothing behind it.
   Future<void> _beginVideo(String id, String path, String title, String by, String? partner, String artist, int run) async {
+    if (!await _opening(path, title, by, partner, artist, run)) return;
+    final on = tv();
+    await _playVideo(on == null ? _makeVideo(id) : TvVideo(id, on, title: title));
+    if (_gone || run != _run) return;
+    _moment(PartyMoment.singing);
+  }
+
+  /// What a video or an MP3 does as it opens: who sings it, and "Next up" said when the party says so ([scored]: a song
+  /// that is sung and scored). False: another song was asked for meanwhile.
+  Future<bool> _opening(String path, String title, String by, String? partner, String artist, int run, {bool scored = true}) async {
     final who = partner == null ? by : duetName(by, partner);
-    rules.startSong(title: title, singer: by, partner: partner);
+    if (scored) rules.startSong(title: title, singer: by, partner: partner);
     _moment(PartyMoment.opened);
     now.value = (title: title, singer: who);
     onNow?.call(path);
@@ -674,15 +717,12 @@ class PartyFlow extends ChangeNotifier {
       announcing.value = (singer: who, title: title, artist: artist);
       if (rules.announceSpeak) _announce(partyText('say_next_up', {'singer': who, 'title': title}));
       await Future<void>.delayed(announceFor);
-      if (_gone || run != _run) return;
+      if (_gone || run != _run) return false;
       await _voiceQuiet();
-      if (_gone || run != _run) return;
+      if (_gone || run != _run) return false;
       announcing.value = null;
     }
-    final on = tv();
-    await _playVideo(on == null ? _makeVideo(id) : TvVideo(id, on, title: title));
-    if (_gone || run != _run) return;
-    _moment(PartyMoment.singing);
+    return true;
   }
 
   Future<void> _playVideo(PartyVideo v, {int at = 0, bool paused = false}) async {
@@ -712,7 +752,7 @@ class PartyFlow extends ChangeNotifier {
         _tell();
         return;
       }
-      position.value = v.position * 1000;
+      position.value = v.positionMs;
       // Quiet hours start (or end) during a song: the sound follows.
       if (v.limit != rules.volumeLimit) unawaited(v.setLimit(rules.volumeLimit));
       if ((_loading && v.started) || was != v.playing) {

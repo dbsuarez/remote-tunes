@@ -19,7 +19,9 @@ import 'package:remote_tunes/features/karaoke/instrumental_ring.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
 import 'package:remote_tunes/features/karaoke/party_recap.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
-import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show CountdownDots, StageLine, StageWord;
+import 'package:remote_tunes/core/protocol/library_models.dart' show RemoteLyrics;
+import 'package:remote_tunes/features/karaoke/lyric_stage.dart' show CountdownDots, StageLine, StageTwoLines, StageWord;
+import 'package:remote_tunes/features/karaoke/party_mp3s.dart';
 import 'package:remote_tunes/features/karaoke/party_flow.dart';
 import 'package:remote_tunes/features/karaoke/party_suggest.dart';
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
@@ -69,6 +71,7 @@ void main() {
   KaraokePlaylists? lists;
   PartyYoutube? youtube;
   late FakeYtPlayer video;
+  FakeAudio? audio;
   Future<TvKaraokeEngine?> Function(BuildContext)? connectTv;
   TvKaraokeEngine? Function()? linkedTv;
   PartyPhotographer? photographer;
@@ -158,6 +161,7 @@ void main() {
                   playlists: lists,
                   youtube: youtube,
                   makeVideo: (id) => PhoneVideo(id, makePlayer: () => video),
+                  makeAudio: (path, file) => audio = FakeAudio(path, file),
                   connectTv: connectTv,
                   linkedTv: linkedTv,
                   bgvList: () => videos,
@@ -896,6 +900,45 @@ void main() {
     expect(find.byKey(const Key('party-video')), findsNothing);
     expect(engine.calls, contains('play'));
     expect(youtube!.saved(), isEmpty);
+    await finish(tester);
+  });
+
+  testWidgets('an MP3 plays in its turn with its timed words, and none of the karaoke things: no score, not in what was sung', (tester) async {
+    final file = File('${dir.path}/Don McLean - Vincent.mp3')..writeAsStringSync('x');
+    final asked = <String>[];
+    server.mp3 = PartyMp3Play(
+      list: () => PartyMp3s.of(folder: dir.path),
+      findWords: (title, artist) async {
+        asked.add('$artist - $title');
+        return const RemoteLyrics(found: true, synced: '[00:01.00]Starry, starry night\n[00:05.00]Paint your palette blue and grey');
+      },
+    );
+    await open(tester);
+    final listed = server.mp3!.list().songs.single.path;
+    expect(listed.replaceAll('\\', '/'), file.path.replaceAll('\\', '/'));
+    res.reserve(listed, by: 'Ana');
+    await settle(tester);
+    expect(audio?.file, listed);
+    expect(audio!.calls, ['start']);
+    expect(asked, ['Don McLean - Vincent']);
+    expect(rules.singerNow, isNull, reason: 'not a song that is sung and scored');
+    expect(find.byKey(const Key('party-video')), findsNothing, reason: 'the stage, not a video');
+    audio!.go(at: 2000);
+    await settle(tester);
+    expect(find.byType(StageTwoLines), findsOneWidget);
+    audio!.go(at: 200000, over: true);
+    await settle(tester, rounds: 14);
+    expect(find.byKey(const Key('party-result')), findsNothing, reason: 'no score card');
+    expect(rules.lastResult, isNull);
+    expect(nowPlaying.last, isNull);
+    // One that is gone: it is passed over, and the next song comes.
+    audio = null;
+    res
+      ..reserve('${dir.path}/gone.mp3', by: 'Ben')
+      ..reserve(songs[0].path, by: 'Ana');
+    await settle(tester, rounds: 14);
+    expect(audio, isNull);
+    expect(engine.calls, contains('play'));
     await finish(tester);
   });
 
@@ -2664,4 +2707,40 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+/// An MP3 of the party that plays nowhere: the test says where it is and when it ends.
+class FakeAudio extends PartyVideo {
+  FakeAudio(super.id, this.file);
+
+  final String file;
+  final calls = <String>[];
+  int _ms = 0;
+
+  @override
+  bool get isMp3 => true;
+
+  @override
+  int get positionMs => _ms;
+
+  @override
+  Widget? get view => null;
+
+  void go({required int at, bool over = false}) {
+    _ms = at;
+    position = at ~/ 1000;
+    started = true;
+    playing = !over;
+    ended = over;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> start({int at = 0, bool paused = false}) async => calls.add('start');
+
+  @override
+  Future<void> play() async => calls.add('play');
+
+  @override
+  Future<void> pause() async => calls.add('pause');
 }
