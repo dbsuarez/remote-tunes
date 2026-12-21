@@ -1750,7 +1750,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   void _startInfo() {
     _infoTimer?.cancel();
-    _info.value = -(_introMs ~/ 1000);
+    // (With the name staying in the middle the line starts at once, with what comes next.)
+    _info.value = _flow.nameStays ? 0 : -(_introMs ~/ 1000);
     _infoTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _info.value++,
@@ -1761,7 +1762,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Widget? _infoLine(PartySong song, int tick) {
     if (tick < 0 || tick % (_infoShow + _infoGap) >= _infoShow) return null;
     final reserved = _res.items;
-    final at = (tick ~/ (_infoShow + _infoGap)) % (1 + reserved.length);
+    // An MP3 whose name stays in the middle: no "Now playing" (it would say it twice), only what comes next.
+    final stays = _flow.nameStays;
+    if (stays && reserved.isEmpty) return null;
+    final at = stays ? 1 + (tick ~/ (_infoShow + _infoGap)) % reserved.length : (tick ~/ (_infoShow + _infoGap)) % (1 + reserved.length);
     if (at == 0) return _nowPlaying(song);
     final next = _byPath[reserved[at - 1]];
     final by = _res.whoOf(reserved[at - 1], _rules.hostName);
@@ -1793,8 +1797,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     key: const Key('party-now-title'),
     parts: [
       StrokedPart('${partyText('now_playing')}  ', size: 15, weight: FontWeight.w600),
-      StrokedPart(_num(song.number), size: 22, color: partyPink),
-      const StrokedPart('  –  ', size: 22),
+      // (An MP3 has no number: not "YouTube", which number 0 is for a video.)
+      if (!isPartyMp3(song.path)) ...[
+        StrokedPart(_num(song.number), size: 22, color: partyPink),
+        const StrokedPart('  –  ', size: 22),
+      ],
       StrokedPart(song.title, size: 22),
       if (song.artist.isNotEmpty) ...[
         const StrokedPart('  –  ', size: 22),

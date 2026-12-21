@@ -3,9 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.166 — Guests can join at once
+## 1.0.166 — Guests can join at once, and an MP3 with no words shows its name
 
 - **Guests can join as soon as the party opens:** the phone's guests' page is ready the moment the party opens, as on the TV and on a karaoke machine; there is no need to tap Invite first (Invite still shows the code and the address). A new switch in Party settings, **Guests can join as soon as the party opens**, is on; turned off, the page waits for Invite as before.
+- **An MP3 with no words shows its name:** the song's title card (its name, who sings it, where it plays from) stays in the middle of the stage and the TV for the whole song, instead of an empty screen; the line at the top then only says what comes next.
+- **Now playing for an MP3** no longer says *YouTube* before its name.
 
 ## 1.0.165 — Where each MP3 plays from
 

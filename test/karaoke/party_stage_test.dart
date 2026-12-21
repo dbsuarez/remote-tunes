@@ -959,6 +959,53 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('an MP3 with no words: its name stays in the middle, and the line at the top only says what comes next', (tester) async {
+    File('${dir.path}/Don McLean - Vincent.mp3').writeAsStringSync('x');
+    server.mp3 = PartyMp3Play(list: () => PartyMp3s.of(folder: dir.path), findWords: (_, __) async => const RemoteLyrics(found: false));
+    await open(tester);
+    res.reserve(server.mp3!.list().songs.single.path, by: 'Ana');
+    await settle(tester);
+    res.reserve(songs[2].path, by: 'Ben');
+    audio!.go(at: 60000);
+    await settle(tester);
+    expect(tester.widget<AnimatedOpacity>(find.byKey(const Key('party-intro'))).opacity, 1, reason: 'the name stays');
+    expect(find.text('Vincent'), findsWidgets);
+    final seen = <String>{};
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(seconds: 1));
+      if (find.byKey(const Key('party-now-title')).evaluate().isNotEmpty) seen.add('now');
+      if (find.byKey(const Key('party-reserved-line')).evaluate().isNotEmpty) seen.add('next');
+    }
+    expect(seen, {'next'}, reason: 'no "Now playing": the name is in the middle already');
+    expect(tester.widget<AnimatedOpacity>(find.byKey(const Key('party-intro'))).opacity, 1);
+    audio!.go(at: 200000, over: true);
+    await settle(tester, rounds: 14);
+    await finish(tester);
+  });
+
+  testWidgets('an MP3 with words: "Now playing" says its name, not YouTube', (tester) async {
+    File('${dir.path}/Don McLean - Vincent.mp3').writeAsStringSync('x');
+    server.mp3 = PartyMp3Play(
+      list: () => PartyMp3s.of(folder: dir.path),
+      findWords: (_, __) async => const RemoteLyrics(found: true, synced: '[00:30.00]Starry, starry night\n[00:35.00]Paint your palette blue and grey'),
+    );
+    await open(tester);
+    res.reserve(server.mp3!.list().songs.single.path, by: 'Ana');
+    await settle(tester);
+    var shown = false;
+    for (var i = 0; i < 20 && !shown; i++) {
+      audio!.go(at: 2000 + i * 1000);
+      await tester.pump(const Duration(seconds: 1));
+      shown = find.byKey(const Key('party-now-title')).evaluate().isNotEmpty;
+    }
+    expect(shown, isTrue);
+    expect(find.descendant(of: find.byKey(const Key('party-now-title')), matching: find.textContaining('YouTube', findRichText: true)), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('party-now-title')), matching: find.textContaining('Vincent', findRichText: true)), findsWidgets);
+    audio!.go(at: 200000, over: true);
+    await settle(tester, rounds: 14);
+    await finish(tester);
+  });
+
   testWidgets('in quiet hours a YouTube song plays at the quiet volume too', (tester) async {
     PartyYoutube.key = '';
     youtube = PartyYoutube(

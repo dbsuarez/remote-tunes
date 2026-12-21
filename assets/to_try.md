@@ -57,6 +57,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-mp3-no-words · 1.0.166
+Do: At a party (with and without the Mi Box), reserve an MP3 that has no words, with a karaoke song reserved after it; then an MP3 that has words.
+See: The one with no words keeps its name in the middle of the phone and the TV all through; the top line shows only Coming next. The one with words: Now playing says its name with no "YouTube".
+
 ### phone-guests-at-once · 1.0.166
 Do: Open the party on the phone and, without tapping Invite, scan the code a guest has from before (or type the address) on another phone. Then end the party, turn off Party settings > Guests can join as soon as the party opens, and open the party again.
 See: With the switch on, the guest joins at once. Off, the page does not answer until Invite is tapped.

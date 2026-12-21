@@ -771,12 +771,16 @@ class PartyFlow extends ChangeNotifier {
     await v.start(at: at, paused: paused);
   }
 
+  /// An MP3 with no timed words: its name stays in the middle all through (on the TV too), so the screen is not empty.
+  bool get nameStays => _song != null && (_video?.isMp3 ?? false) && _lines.isEmpty;
+
   /// When the first word is sung, in ms of the song (null: no words).
   int? get firstWordMs => _lines.firstOrNull?.startMs;
 
   /// How long the song's title card stays in the middle as it starts (ms of the song; 0: none), as a karaoke machine shows it
   /// over the intro. Not when "Next up" has just said it; gone by the time the first lines come in (4 s before they are sung).
   int get introMs {
+    if (nameStays) return 1 << 30;
     if (rules.announce || _song == null) return 0;
     final first = firstWordMs;
     final ms = first == null ? 8000 : min(8000, first - lyricComeBackMs);
