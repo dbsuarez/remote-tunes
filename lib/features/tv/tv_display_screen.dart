@@ -533,6 +533,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   }
 
   List<StageLine> _linesOf(TvDisplay d) {
+    // A party's MP3: its timed words, a line at a time.
+    if (d.mp3Lines case final m?) return [for (final (ms, text) in m) StageLine.whole(ms, text)];
     final file = d.file;
     if (file == null) return const [];
     return duetLinesFrom([
@@ -544,8 +546,9 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   Widget build(BuildContext context) {
     final d = _display;
     final file = d.file;
-    if (!identical(file, _linesFor)) {
-      _linesFor = file;
+    final from = d.mp3Lines ?? file;
+    if (!identical(from, _linesFor)) {
+      _linesFor = from;
       _lines = _linesOf(d);
     }
     return PopScope(
@@ -649,7 +652,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
   Widget _bodyOf(TvDisplay d, MidiFile? file) {
     if (d.yt != null) return TvYoutube(key: ValueKey(d.yt), yt: d.yt!, skin: d.skin, onStop: _server.stopYt, onNote: _server.log.add, onEvent: _server.ytSaid, pauses: _server.ytPauses, volumes: _server.ytVolumes, registerBack: (f) => _onBack('yt', f));
     if (d.cast != null && !_browsing) return _castView(d);
-    if (d.cast == null && (file != null || d.party != null)) return _song(d);
+    if (d.cast == null && (file != null || d.party != null || d.mp3Lines != null)) return _song(d);
     if (d.phone != null && (d.rows != null || d.cast != null)) return TvHome(display: d, onAsk: _askFromHome, onLog: () => unawaited(_server.sendLog()), onSing: _server.singFromTv, onNowPlaying: () => setState(() => _browsing = false), onDisconnect: () => unawaited(_server.disconnect()), registerBack: (f) => _onBack('home', f));
     return _Waiting(name: _server.name, pin: _server.pin, error: d.error, onParty: widget.exitable ? null : _startParty, onGetSongs: widget.exitable ? null : _getSongs, news: _news, whyNot: _whyNot, onLeave: widget.exitable ? _back : null, update: widget.update, phones: widget.phones, call: _server.callPhone, room: _server.room);
   }
@@ -695,7 +698,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     final title = d.songTitle.isNotEmpty ? d.songTitle : file?.title ?? '';
     final artist = d.songTitle.isNotEmpty ? d.songArtist : file?.artist ?? '';
     final behind = (d.bgv == null ? backdrop : backdrop.copyWith(kind: d.bgvPicture ? BackdropKind.picture : BackdropKind.video, path: d.bgv, fit: BackdropFit.fill, zoom: 1, dx: 0, dy: 0)).copyWith(layout: d.look.layout, effect: d.look.effect, holdMs: d.look.holdMs, dim: d.look.dim);
-    final singing = file != null && !_between(d);
+    final singing = (file != null || d.mp3Lines != null) && !_between(d);
     final rows = behind.layout == StageLayout.twoLines;
     return Stack(
       fit: StackFit.expand,
@@ -704,7 +707,8 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         if (rows || !singing) StageBackdropView(backdrop: behind.copyWith(layout: StageLayout.twoLines)),
         if (singing && rows)
           if (_lines.isEmpty)
-            Center(child: PartyStroked(partyText('no_words'), size: 48))
+            // (An MP3 without timed words shows only the background.)
+            d.mp3Lines != null ? const SizedBox.shrink() : Center(child: PartyStroked(partyText('no_words'), size: 48))
           else
             Align(
               alignment: Alignment.bottomCenter,
@@ -754,7 +758,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
           ),
         ),
         // The guide melody is on: a note in the top right corner while the song plays.
-        if (singing) Positioned(right: 44, top: 36, child: IgnorePointer(child: MelodyNote(on: (d.melody ?? 0) > 0, size: 30))),
+        if (singing && d.mp3Lines == null) Positioned(right: 44, top: 36, child: IgnorePointer(child: MelodyNote(on: (d.melody ?? 0) > 0, size: 30))),
         if (singing && d.kNext.isNotEmpty)
           Positioned(
             left: 48,

@@ -117,6 +117,10 @@ class _Link implements CastLink {
 }
 
 class _CastPlayer implements CastPlayer {
+  @override
+  bool completed = false;
+  @override
+  Future<void> setVolume(double value) async {}
   final calls = <String>[];
   @override
   int positionMs = 0;

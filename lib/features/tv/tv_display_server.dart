@@ -18,6 +18,7 @@ import '../../core/theme/skin.dart';
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/lyric_font.dart' show LyricFont, knownLyricFamily;
 import '../karaoke/lyric_look.dart';
+import '../karaoke/party_mp3s.dart' show partyMp3FilesIn, partyMp3Kind;
 import '../karaoke/lyric_stage.dart' show lyricBreakMs;
 import 'cast_player.dart';
 import '../karaoke/midi_file.dart';
@@ -104,6 +105,9 @@ class TvDisplay extends ChangeNotifier {
 
   /// Its words with the time each line is sung, in milliseconds (empty: none found).
   List<(int, String)> castLines = const [];
+
+  /// A party's MP3 is playing: its timed words (null: none is playing).
+  List<(int, String)>? mp3Lines;
   bool castTimed = true;
 
   /// The colours the owner chose on the phone (the last it told).
@@ -678,6 +682,7 @@ class TvDisplayServer {
           // What was on the TV is put away: it would hide the words (and its music would play on).
           await _castStop();
           _ytStop();
+          await _mp3End();
           final bytes = Uint8List.fromList(base64.decode(m['bytes'] as String));
           final file = MidiFile.parse(bytes, fallbackTitle: (m['title'] as String?) ?? '');
           // The phone is told the TV is still at it, or it would give up on a big soundfont.
@@ -788,6 +793,14 @@ class TvDisplayServer {
           if (m['volume'] case final num v) _ytVolumes.add(v.toDouble().clamp(0, 1));
         case TvTo.ytStop:
           _ytStop();
+        case TvTo.mp3Play:
+          await _mp3Play(m, remote);
+        case TvTo.mp3Pause:
+          if (castPlayer case final p? when _mp3Id != null) m['on'] == true ? await p.pause() : await p.play();
+        case TvTo.mp3Volume:
+          if (castPlayer case final p? when _mp3Id != null && m['volume'] is num) await p.setVolume((m['volume'] as num).toDouble().clamp(0, 1));
+        case TvTo.mp3Stop:
+          await _mp3End();
         case TvTo.kqueue:
           display
             ..kNow = m['now'] as String?
@@ -993,6 +1006,120 @@ class TvDisplayServer {
       if (e.problem != null) 'problem': e.problem,
       if (e.code != null) 'code': e.code,
     }));
+  }
+
+  // ---- a party's MP3 ----
+
+  String? _mp3Id;
+  Timer? _mp3Timer;
+
+  /// Where to play the party's MP3 from: this TV's own copy when it has the same file (by its place under RemoteTunes, or by
+  /// its name and size in RemoteTunes/MP3s), else the phone's address, fetched as it plays.
+  String? _mp3Source(Map<String, Object?> m, String remote) {
+    if (m['file'] case final String f when _here(remote) && File(f).existsSync()) return Uri.file(f).toString();
+    final size = (m['size'] as num?)?.toInt() ?? -1;
+    bool same(String path) {
+      try {
+        final f = File(path);
+        return f.existsSync() && (size < 0 || f.lengthSync() == size);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (m['rel'] case final String rel when rel.isNotEmpty && !rel.split('/').contains('..') && same('$copyRoot/$rel')) {
+      return Uri.file('$copyRoot/$rel').toString();
+    }
+    if (m['name'] case final String name when name.isNotEmpty) {
+      for (final s in partyMp3FilesIn('$copyRoot/$partyMp3Kind')) {
+        if (s.path.split(RegExp(r'[\\/]')).last == name && same(s.path)) return Uri.file(s.path).toString();
+      }
+    }
+    final path = m['path'];
+    return path is String && path.isNotEmpty ? '${_base(remote, m['port'])}$path?k=${m['key']}' : null;
+  }
+
+  Future<void> _mp3Play(Map<String, Object?> m, String remote) async {
+    final id = m['id'];
+    if (id is! String) return;
+    void tell(Map<String, Object?> what) => _send(tvEncode(TvFrom.yt, {'id': id, ...what}));
+    final player = castPlayer;
+    final source = _mp3Source(m, remote);
+    if (player == null || source == null) return tell({'problem': player == null ? 'This TV cannot play MP3s.' : 'That MP3 cannot be reached.'});
+    // What was on the TV is put away.
+    await _castStop();
+    _ytStop();
+    if (display.file != null) {
+      try {
+        await engine.stop();
+      } catch (e) {
+        logProblem('stopping the karaoke', e);
+      }
+      display.file = null;
+    }
+    final at = (m['at'] as num?)?.toInt() ?? 0;
+    final paused = m['paused'] == true;
+    _mp3Id = id;
+    final raw = m['lines'];
+    display
+      ..mp3Lines = [
+        if (raw is List)
+          for (final e in raw)
+            if (e is List && e.length == 2 && e[0] is num && e[1] is String) ((e[0] as num).toInt(), e[1] as String),
+      ]
+      ..songTitle = (m['title'] as String?) ?? ''
+      ..songArtist = (m['artist'] as String?) ?? ''
+      ..playing = !paused
+      ..error = null;
+    display.position.value = at * 1000;
+    display.changed();
+    try {
+      await player.load(source, startMs: at * 1000, play: !paused);
+      if (m['volume'] case final num v) await player.setVolume(v.toDouble().clamp(0, 1));
+    } catch (e) {
+      logProblem('playing the party MP3', e);
+      if (_mp3Id == id) tell({'problem': 'That MP3 could not be played.'});
+      return;
+    }
+    if (_mp3Id != id) return;
+    var started = false, lastAt = -1;
+    bool? lastOn;
+    _mp3Timer?.cancel();
+    _mp3Timer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (_mp3Id != id) return;
+      final ms = player.positionMs, on = player.playing;
+      display.position.value = ms;
+      if (on) started = true;
+      if (started && player.completed) {
+        tell({'on': false, 'at': ms ~/ 1000, 'ms': ms, 'over': true});
+        unawaited(_mp3End());
+        return;
+      }
+      if (on != lastOn) {
+        display.playing = on;
+        display.changed();
+      }
+      if (ms ~/ 1000 != lastAt || on != lastOn) tell({'on': on, 'at': ms ~/ 1000, 'ms': ms});
+      lastAt = ms ~/ 1000;
+      lastOn = on;
+    });
+  }
+
+  /// The party's MP3 stops, and its words go.
+  Future<void> _mp3End() async {
+    if (_mp3Id == null) return;
+    _mp3Id = null;
+    _mp3Timer?.cancel();
+    _mp3Timer = null;
+    try {
+      await castPlayer?.stop();
+    } catch (e) {
+      logProblem('stopping the party MP3', e);
+    }
+    display
+      ..mp3Lines = null
+      ..playing = false;
+    display.changed();
   }
 
   void _ytStop() {

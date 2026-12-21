@@ -690,7 +690,13 @@ class PartyFlow extends ChangeNotifier {
     _lines = await play.wordsOf(song, file);
     if (_gone || run != _run) return;
     if (!await _opening(path, song.title, by, partner, song.artist, run, scored: false)) return;
-    await _playVideo((makeAudio ?? PhoneAudio.new)(path, file));
+    final on = tv();
+    await _playVideo(on == null
+        ? (makeAudio ?? PhoneAudio.new)(path, file)
+        : TvAudio(path, on, title: song.title, artist: song.artist, file: file, lines: [
+            for (final l in _lines)
+              if (l.words.isNotEmpty) (l.words.first.ms, l.words.map((w) => w.text).join()),
+          ]));
     if (_gone || run != _run) return;
     _moment(PartyMoment.singing);
   }

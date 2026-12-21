@@ -35,6 +35,13 @@ class TvTo {
   static const ytPause = 'ytPause'; // on: a party's video waits, or goes on
   static const ytStop = 'ytStop';
   static const ytVolume = 'ytVolume'; // volume (0-1): the share of its sound a party's video plays at (quiet hours)
+  // A party's MP3: id, title, artist, lines [[ms, text], ...] (its timed words), at (seconds), paused, volume, and where it is:
+  // file (this TV's own party), rel (its path under RemoteTunes), name and size (a copy of the TV's own of that name and size is
+  // played), else path, port, key (fetched from the phone as it plays). The TV tells how it goes with `TvFrom.yt` (and `ms`).
+  static const mp3Play = 'mp3Play';
+  static const mp3Pause = 'mp3Pause'; // on: it waits, or goes on
+  static const mp3Volume = 'mp3Volume'; // volume (0-1)
+  static const mp3Stop = 'mp3Stop';
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
   static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, title, artist (the number being typed and its song; not t: that is the kind), typing (typed, title, artist) is a number typed while a song is sung, and music (left, of) the instrumental timer (typing may have left, of too): what the party stage shows between songs, shown over the TV's screen

@@ -11,6 +11,7 @@ import '../karaoke/karaoke_engine.dart';
 import '../karaoke/karaoke_prefs.dart';
 import '../karaoke/soundfont_store.dart';
 import 'cast_file_server.dart';
+import 'tv_copy.dart' show remoteTunesRoot;
 import 'tv_link.dart';
 import 'tv_protocol.dart';
 import 'tv_log.dart';
@@ -66,6 +67,8 @@ class TvKaraokeEngine implements KaraokeEngine {
     if (sendSong) _tell(TvTo.bgv, _bgv);
     final yt = _yt;
     if (yt != null && sendSong) _tell(TvTo.ytPlay, yt);
+    final mp3 = _mp3;
+    if (mp3 != null && sendSong) _tell(TvTo.mp3Play, mp3);
     final midi = _midi;
     if (midi == null) return;
     if (sendSong) {
@@ -115,6 +118,61 @@ class TvKaraokeEngine implements KaraokeEngine {
   void stopVideo() {
     _yt = null;
     _tell(TvTo.ytStop);
+  }
+
+  // The party's MP3 the TV was asked to play, to ask it again after a break.
+  Map<String, Object?>? _mp3;
+
+  /// The TV plays a party's MP3 ([id] its place in the queue, [file] on this phone), with its timed [lines] over the
+  /// background: its own copy when it has the same file, else fetched from here as it plays.
+  Future<void> playMp3(String id, String file, {required String title, required String artist, required List<(int, String)> lines, int at = 0, bool paused = false, double volume = 1}) async {
+    _midi = null;
+    _yt = null;
+    final name = file.split(RegExp(r'[\\/]')).last;
+    var where = <String, Object?>{};
+    var size = -1;
+    try {
+      size = await File(file).length();
+      if (local) {
+        where = {'file': file};
+      } else {
+        final files = _files ??= CastFileServer(null);
+        await files.start();
+        where = files.bgvAt(file);
+      }
+    } catch (e) {
+      logProblem('sending the party MP3', e);
+    }
+    if (_released) return;
+    final rel = file.startsWith('$remoteTunesRoot/') ? file.substring(remoteTunesRoot.length + 1) : null;
+    _tell(TvTo.mp3Play, _mp3 = {
+      'id': id,
+      ...where,
+      'name': name,
+      'size': size,
+      'rel': ?rel,
+      'title': title,
+      'artist': artist,
+      'lines': [for (final (ms, text) in lines) [ms, text]],
+      'at': at,
+      'paused': paused,
+      if (volume < 1) 'volume': volume,
+    });
+  }
+
+  void mp3Volume(double volume) {
+    if (_mp3 != null) _mp3 = {..._mp3!, 'volume': volume};
+    _tell(TvTo.mp3Volume, {'volume': volume});
+  }
+
+  void pauseMp3(bool on) {
+    if (_mp3 != null) _mp3 = {..._mp3!, 'paused': on};
+    _tell(TvTo.mp3Pause, {'on': on});
+  }
+
+  void stopMp3() {
+    _mp3 = null;
+    _tell(TvTo.mp3Stop);
   }
 
   /// The TV can say a text and play a sound itself (false: an older version, or it is gone).
@@ -214,9 +272,10 @@ class TvKaraokeEngine implements KaraokeEngine {
         final what = m['what'];
         if (what is String) _asks.add(what);
       case TvFrom.yt:
-        final yt = _yt;
-        if (yt == null) return;
-        if (m['at'] is num) _yt = {...yt, 'at': m['at'], 'paused': m['on'] == false};
+        final yt = _yt, mp3 = _mp3;
+        if (yt == null && mp3 == null) return;
+        if (yt != null && m['at'] is num) _yt = {...yt, 'at': m['at'], 'paused': m['on'] == false};
+        if (mp3 != null && m['id'] == mp3['id'] && m['at'] is num) _mp3 = {...mp3, 'at': m['at'], 'paused': m['on'] == false};
         _videos.add(m);
       case TvFrom.loading:
         _stillLoading = DateTime.now();

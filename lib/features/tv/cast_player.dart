@@ -21,6 +21,12 @@ abstract class CastPlayer {
   int get positionMs;
   bool get playing;
 
+  /// The song played to its end (a party's MP3: the next song comes).
+  bool get completed;
+
+  /// Plays at [value] of its sound (a party's MP3 in quiet hours).
+  Future<void> setVolume(double value);
+
   /// The song could not be fetched any more (the phone was away): it makes no sound until it is fetched again with [reload].
   bool get broken;
   Future<void> reload({int startMs = 0, bool play = true});
@@ -125,6 +131,12 @@ class JustAudioCastPlayer implements CastPlayer {
 
   @override
   Future<void> pause() => _player.pause();
+
+  @override
+  bool get completed => _player.processingState == ProcessingState.completed;
+
+  @override
+  Future<void> setVolume(double value) => _player.setVolume(value);
 
   @override
   Future<void> seek(int ms) => _player.seek(Duration(milliseconds: ms));

@@ -1411,7 +1411,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               ),
               ),
             ),
-          if (s != null && !small && !_flow.loading && _flow.lines.isEmpty)
+          if (s != null && !small && !_flow.loading && _flow.lines.isEmpty && !mp3)
             Center(
               child: PartyStroked(partyText('no_words'), size: 26),
             ),

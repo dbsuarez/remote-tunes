@@ -124,9 +124,16 @@ class TvVideo extends PartyVideo {
         if (!_closed) notifyListeners();
         return;
       }
+      if (m['ms'] case final num ms) _ms = ms.toInt();
       _heard(on: m['on'] as bool?, at: (m['at'] as num?)?.toInt(), over: m['over'] == true, wrong: m['problem'] as String?, code: (m['code'] as num?)?.toInt());
     });
   }
+
+  // Where it is in ms, when the TV says (an MP3 does).
+  int? _ms;
+
+  @override
+  int get positionMs => _ms ?? super.positionMs;
 
   final TvKaraokeEngine tv;
   final String title;
@@ -226,6 +233,41 @@ class PhoneAudio extends PartyVideo {
       unawaited(s.cancel());
     }
     unawaited(_player.dispose());
+    await super.close();
+  }
+}
+
+/// A party's MP3 played by the TV (its own copy, or fetched from this phone), with its timed words over the TV's background.
+class TvAudio extends TvVideo {
+  TvAudio(super.id, super.tv, {required super.title, required this.file, required this.artist, required this.lines});
+
+  final String file, artist;
+  final List<(int, String)> lines;
+
+  @override
+  bool get isMp3 => true;
+
+  @override
+  Future<void> start({int at = 0, bool paused = false}) =>
+      tv.playMp3(id, file, title: title, artist: artist, lines: lines, at: at, paused: paused, volume: limit);
+
+  @override
+  Future<void> setLimit(double value) async {
+    if (value == limit) return;
+    limit = value;
+    tv.mp3Volume(value);
+  }
+
+  @override
+  Future<void> play() async => tv.pauseMp3(false);
+
+  @override
+  Future<void> pause() async => tv.pauseMp3(true);
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    tv.stopMp3();
     await super.close();
   }
 }

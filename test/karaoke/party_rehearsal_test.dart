@@ -9,7 +9,10 @@ import 'package:remote_tunes/core/keep_alive.dart';
 import 'package:remote_tunes/core/protocol/protocol.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
+import 'package:remote_tunes/core/protocol/library_models.dart' show RemoteLyrics;
+import 'package:remote_tunes/features/karaoke/party_mp3s.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
+import 'package:remote_tunes/features/tv/tv_copy.dart' show remoteTunesRoot;
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
 import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/player/queue/playable_song.dart';
@@ -71,11 +74,19 @@ class _Music implements QueueAwareEngine {
 /// The TV's music player.
 class _TvMusic implements CastPlayer {
   @override
+  bool completed = false;
+  @override
+  Future<void> setVolume(double value) async {}
+  @override
   int positionMs = 0;
   @override
   bool playing = false;
+  String? loaded;
   @override
-  Future<void> load(String url, {int startMs = 0, bool play = true}) async => playing = play;
+  Future<void> load(String url, {int startMs = 0, bool play = true}) async {
+    loaded = url;
+    playing = play;
+  }
   @override
   Future<void> preload(String url) async {}
   @override
@@ -199,12 +210,13 @@ void main() {
   int count(FakeKaraokeEngine e, String call) => e.calls.where((c) => c == call).length;
 
   /// The phone (above) and the TV (below), with the phone's music playing on the TV.
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {String? tvRoot}) async {
     tester.view.physicalSize = const Size(1200, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
       tv = TvDisplayServer(
+        copyRoot: tvRoot ?? remoteTunesRoot,
         engine: tvSound,
         store: SoundfontStore(folder: () async => throw UnimplementedError()),
         name: 'TV',
@@ -323,6 +335,53 @@ void main() {
     await until(tester, () => seen('tv-cast') && tvMusic.playing, 'the music goes on');
     await end(tester);
   });
+
+  for (final own in [false, true]) {
+    testWidgets(own ? 'an MP3 the TV has a copy of (same name and size) is played from the TV\'s own file' : 'an MP3 on the TV: fetched from the phone, its words over the TV\'s background; at its end, no score, the next song', (tester) async {
+      final file = File('${dir.path}/Don McLean - Vincent.mp3')..writeAsStringSync('the sound');
+      final tvRoot = Directory.systemTemp.createTempSync('tvroot');
+      addTearDown(() => tvRoot.deleteSync(recursive: true));
+      if (own) File('${tvRoot.path}/MP3s/Folk/Don McLean - Vincent.mp3').createSync(recursive: true);
+      if (own) File('${tvRoot.path}/MP3s/Folk/Don McLean - Vincent.mp3').writeAsStringSync('the sound');
+      server.mp3 = PartyMp3Play(
+        list: () => PartyMp3s.of(folder: dir.path),
+        findWords: (title, artist) async => const RemoteLyrics(found: true, synced: '[00:01.00]Starry, starry night'),
+      );
+      await start(tester, tvRoot: tvRoot.path.replaceAll('\\', '/'));
+      await openParty(tester);
+      // (The phone's music was on the TV's player before the party.)
+      tvMusic.loaded = null;
+      final listed = server.mp3!.list().songs.single.path;
+      expect(listed.replaceAll('\\', '/'), file.path.replaceAll('\\', '/'));
+      queue
+        ..reserve(listed, by: 'Ana')
+        ..reserve(songs[1].path, by: 'Ben');
+      await until(tester, () => tvMusic.loaded != null, 'the TV plays the MP3');
+      if (own) {
+        expect(tvMusic.loaded, startsWith('file:'));
+        expect(tvMusic.loaded, contains('Folk'));
+      } else {
+        expect(tvMusic.loaded, startsWith('http://'));
+      }
+      expect(rules.singerNow, isNull, reason: 'not a song that is scored');
+      tvMusic
+        ..positionMs = 2000
+        ..playing = true;
+      await until(tester, () => seen('tv-two-rows'), 'its words on the TV');
+      // It plays a moment (the TV looks five times a second), and the phone's music does not come back over it.
+      final playing = tvMusic.loaded;
+      await live(tester, 20);
+      expect(tvMusic.loaded, playing);
+      tvMusic
+        ..completed = true
+        ..playing = false;
+      await until(tester, () => rules.singerNow == 'Ben', 'the next song comes');
+      expect(rules.lastResult, isNull, reason: 'no score for the MP3');
+      nav.currentState!.pop();
+      await live(tester);
+      await end(tester);
+    });
+  }
 
   testWidgets('the TV is switched off in the middle of a song: the phone sings on, and the next song too', (tester) async {
     await start(tester);
