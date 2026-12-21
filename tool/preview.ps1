@@ -12,6 +12,17 @@ Set-Location (Join-Path $PSScriptRoot '..')
 $adb = Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'
 $package = 'com.remotetunes.remote_tunes'
 
+# Build helpers left running by an earlier build (one that was stopped or cut off keeps them) hold gigabytes; enough of
+# them and the next build runs out of memory. Stop them before building and again after, whatever happens, and remove the
+# crash logs they leave.
+function Stop-BuildHelpers {
+  Push-Location android
+  try { & .\gradlew.bat --stop --quiet 2>$null | Out-Null } catch {} finally { Pop-Location }
+  Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -match 'KotlinCompileDaemon|GradleDaemon' } |
+    ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }
+  Remove-Item 'android\hs_err_pid*.log' -Force -ErrorAction SilentlyContinue
+}
+
 $devices = & $adb devices | Select-String -Pattern "`tdevice$"
 if (-not $devices) { throw 'No phone found: plug it in, unlock it and allow USB debugging.' }
 
@@ -38,9 +49,15 @@ Write-Host "Phone has build number $number ($($name.Matches[0].Groups[1].Value))
 
 $defines = @()
 if (Test-Path 'docs\jamendo.json') { $defines += '--dart-define-from-file=docs\jamendo.json' }
-fvm flutter build apk --release --split-per-abi --target-platform android-arm64 `
-  "--build-name=$versionName" "--build-number=$number" @defines
-if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+Stop-BuildHelpers
+try {
+  fvm flutter build apk --release --split-per-abi --target-platform android-arm64 `
+    "--build-name=$versionName" "--build-number=$number" @defines
+  $built = $LASTEXITCODE
+} finally {
+  Stop-BuildHelpers
+}
+if ($built -ne 0) { throw 'The build failed.' }
 
 $apk = 'build\app\outputs\flutter-apk\app-arm64-v8a-release.apk'
 & $adb install -r $apk
