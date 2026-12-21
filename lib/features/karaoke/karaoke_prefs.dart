@@ -49,6 +49,18 @@ Future<({bool use, bool send})> tvBgvSettings() async {
   }
 }
 
+/// Guests can join as soon as the party opens on this phone (its guests' page opens with it), as on the TV and on a karaoke machine.
+/// Off: the page opens only from Invite (or a party kept from the last 12 hours). On unless the owner turned it off.
+const karaokeGuestsAtOnceKey = 'karaoke_guests_at_once';
+
+Future<bool> guestsJoinAtOnce() async {
+  try {
+    return (await SharedPreferences.getInstance()).getBool(karaokeGuestsAtOnceKey) ?? true;
+  } catch (_) {
+    return true;
+  }
+}
+
 /// The Karaoke list also has the Tube-oke videos and the Library's songs (Videos, MP3, All). Off: only the karaoke songs, and
 /// nothing else is read when Karaoke opens. On unless the owner turned it off.
 const karaokeShowOthersKey = 'karaoke_show_others';

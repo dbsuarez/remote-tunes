@@ -34,6 +34,7 @@ import 'collage_caption.dart';
 import 'party_mp3s.dart' show Mp3Source, isPartyMp3;
 import 'party_photos.dart';
 import 'party_photo_store.dart';
+import 'karaoke_prefs.dart' show guestsJoinAtOnce;
 import 'party_invite.dart';
 import 'direct_connect.dart';
 import 'party_lock.dart';
@@ -542,7 +543,11 @@ class _PartyStageScreenState extends State<PartyStageScreen>
         _byPath[s.path] = s;
       }
     }));
-    unawaited((widget.headless ? widget.server.start(wanted: widget.port) : widget.server.resume(wanted: widget.port)).catchError((_) {}));
+    // The guests' page: at once on the TV, and on a phone unless the host chose to open it only from Invite (a party kept from before reopens either way).
+    unawaited(() async {
+      final atOnce = widget.headless || await guestsJoinAtOnce();
+      await (atOnce ? widget.server.start(wanted: widget.port) : widget.server.resume(wanted: widget.port));
+    }().catchError((_) {}));
     widget.control
       ?..end = (() => _end(ask: false))
       ..skip = _flow.stop

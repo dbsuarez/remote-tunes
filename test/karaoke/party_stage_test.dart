@@ -14,6 +14,7 @@ import 'package:remote_tunes/features/karaoke/karaoke_playlists.dart';
 import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/key_memory.dart';
 import 'package:remote_tunes/features/karaoke/party_settings.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_prefs.dart' show karaokeGuestsAtOnceKey;
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/features/karaoke/instrumental_ring.dart';
 import 'package:remote_tunes/features/karaoke/party_history.dart';
@@ -52,8 +53,11 @@ class _QuietServer extends PartyServer {
   _QuietServer(KaraokeReservations res, PartyRules rules)
       : super(reservations: res, rules: rules, search: (_, __) => const [], byNumber: (_) => null, nowPlaying: () => null, addressesOf: () async => ['192.168.1.20'], random: Random(1));
 
+  /// How many times the guests' page was opened.
+  var starts = 0;
+
   @override
-  Future<void> start({int wanted = 8080}) async {}
+  Future<void> start({int wanted = 8080}) async => starts++;
 }
 
 void main() {
@@ -209,6 +213,19 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   }
+
+  testWidgets('guests can join as the party opens (the setting, on unless turned off); off: only from Invite', (tester) async {
+    await open(tester);
+    await settle(tester);
+    expect((server as _QuietServer).starts, 1, reason: 'on by default: the guests\' page opens with the party');
+  });
+
+  testWidgets('with "Guests can join as soon as the party opens" off, the guests\' page waits for Invite', (tester) async {
+    SharedPreferences.setMockInitialValues({karaokeGuestsAtOnceKey: false});
+    await open(tester);
+    await settle(tester);
+    expect((server as _QuietServer).starts, 0);
+  });
 
   testWidgets('the small window: a button for it; in it only the stage (no panels or buttons), and the panel is back after', (tester) async {
     Pip.fake(available: true);

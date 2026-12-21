@@ -90,6 +90,7 @@ class _SettingsState extends State<_Settings> {
 
   bool _startParty = true;
   bool _others = true;
+  bool _guestsAtOnce = true;
   bool _melody = true;
   bool _even = true;
   bool _capitals = true;
@@ -153,6 +154,9 @@ class _SettingsState extends State<_Settings> {
     });
     showOthersInKaraoke().then((v) {
       if (mounted) setState(() => _others = v);
+    });
+    guestsJoinAtOnce().then((v) {
+      if (mounted) setState(() => _guestsAtOnce = v);
     });
     startInPartyMode().then((v) async {
       var locked = false;
@@ -262,6 +266,7 @@ class _SettingsState extends State<_Settings> {
   List<Widget> _rows(SettingsTab tab) => switch (tab) {
         SettingsTab.party => [
             _own('ks-start-party', 'Start on Party Mode', 'Opening Karaoke goes straight to the party screen. Off: the list of songs.', _startParty, karaokeStartPartyKey, (v) => _startParty = v),
+            _own('ks-guests-at-once', 'Guests can join as soon as the party opens', "The guests' page is ready when the party opens: they scan the code or type the address and join. Off: only after you tap Invite.", _guestsAtOnce, karaokeGuestsAtOnceKey, (v) => _guestsAtOnce = v),
             _own('ks-show-others', 'Videos and MP3s in the song list', "The Karaoke list also has the Tube-oke videos and the Library's songs (Videos, MP3, All). Off: only the karaoke songs, and Karaoke opens quicker.", _others, karaokeShowOthersKey, (v) => _others = v),
             _own('ks-locked', 'Keep playing when the phone is locked', 'Off: the song waits until you come back.', _locked, karaokeWhenLockedKey, (v) => _locked = v),
             if (_pipHas)

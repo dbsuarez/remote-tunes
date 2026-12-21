@@ -57,6 +57,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-guests-at-once · 1.0.166
+Do: Open the party on the phone and, without tapping Invite, scan the code a guest has from before (or type the address) on another phone. Then end the party, turn off Party settings > Guests can join as soon as the party opens, and open the party again.
+See: With the switch on, the guest joins at once. Off, the page does not answer until Invite is tapped.
+
 ### phone-mp3-marks · 1.0.165
 Do: With the phone's party linked to the Mi Box (which has the MP3s from the internet), open the guests' MP3s tab; search a word; reserve one marked TV and one Library song.
 See: The count (130 MP3s; then 4 of 130 MP3s). 50 a page with Back / Next and Page 1 of 3 under the list; Next goes back to the top; a search starts at page 1 and hides the buttons when it fits on one page. A TV mark on the songs the TV has, a note on the Library's, a phone on the others; the same marks in the queue and under Now playing, and on the stage as the song starts.
