@@ -274,6 +274,8 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
           file: (id) async => (await ref.read(playerCoreProvider.future)).library.audioFileFor(id),
           words: (id) async => (await ref.read(playerCoreProvider.future)).library.lyrics(id),
           find: (title, artist) => ref.read(lyricsServiceProvider).forTrack(title: title, artist: artist),
+          // (The Replay Gain from its tag or from the Library's measuring: even loudness at the party uses it.)
+          gain: (id) async => (await ref.read(libraryRepositoryProvider).songById(id))?.replayGainDb,
         ),
         openVideos: (context, ids, start) => Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => YouTubeScreen(

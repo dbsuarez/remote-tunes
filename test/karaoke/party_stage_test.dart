@@ -983,6 +983,33 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('even loudness: a loud MP3 plays turned down, measured while it waits in the queue', (tester) async {
+    File('${dir.path}/Loud - Song.mp3').writeAsStringSync('x');
+    final measured = <String>[];
+    server.mp3 = PartyMp3Play(
+      list: () => PartyMp3s.of(folder: dir.path),
+      findWords: (_, __) async => const RemoteLyrics(found: false),
+      measure: (path) async {
+        measured.add(path);
+        return -12.0; // 6 dB louder than the aim
+      },
+    );
+    await open(tester);
+    await openKeypad(tester);
+    await singFirst(tester); // a karaoke song is on: the MP3 waits
+    res.reserve(server.mp3!.list().songs.single.path, by: 'Ana');
+    await settle(tester);
+    expect(measured, hasLength(1), reason: 'measured while it waits');
+    await tester.tap(find.byKey(const Key('pk-stop')));
+    await settle(tester, rounds: 14);
+    expect(audio, isNotNull);
+    expect(audio!.limit, closeTo(0.501, 0.001));
+    expect(measured, hasLength(1), reason: 'not again as it starts');
+    audio!.go(at: 200000, over: true);
+    await settle(tester, rounds: 14);
+    await finish(tester);
+  });
+
   testWidgets('an MP3 with words: "Now playing" says its name, not YouTube', (tester) async {
     File('${dir.path}/Don McLean - Vincent.mp3').writeAsStringSync('x');
     server.mp3 = PartyMp3Play(
@@ -2800,7 +2827,13 @@ class FakeAudio extends PartyVideo {
   }
 
   @override
-  Future<void> start({int at = 0, bool paused = false}) async => calls.add('start');
+  Future<void> start({int at = 0, bool paused = false}) async {
+    calls.add('start');
+    startedAt = at;
+  }
+
+  /// Where it was asked to start, in seconds.
+  int? startedAt;
 
   @override
   Future<void> play() async => calls.add('play');

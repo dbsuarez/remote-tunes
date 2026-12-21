@@ -44,6 +44,9 @@ abstract class PartyVideo extends ChangeNotifier {
   /// The share of its volume it plays at (quiet hours: see `PartyRules.volumeLimit`).
   double limit = 1;
 
+  /// Karaoke's even loudness for an MP3: the share of its volume that brings a loud song down to the usual level (1: none).
+  double even = 1;
+
   /// Plays at [value] of its volume from now on.
   Future<void> setLimit(double value) async => limit = value;
 

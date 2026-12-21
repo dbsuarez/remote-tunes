@@ -350,6 +350,12 @@ class PartyFlow extends ChangeNotifier {
 
   /// The song being sung on [tv] (which is gone, or let go) goes on from this phone, from where it was.
   Future<void> carryOnFrom(KaraokeEngine tv) async {
+    // An MP3 plays on from this phone's own file (not as a video).
+    if (_video case final TvAudio v when identical(v.tv, tv) && !_finishing) {
+      final at = v.position, paused = !v.playing;
+      unawaited(v.close());
+      return _playVideo((makeAudio ?? PhoneAudio.new)(v.id, v.file)..even = v.even, at: at, paused: paused);
+    }
     if (_video case final TvVideo v when identical(v.tv, tv) && !_finishing) {
       final at = v.position, paused = !v.playing;
       unawaited(v.close());
@@ -369,6 +375,13 @@ class PartyFlow extends ChangeNotifier {
     if (_video case final v? when v is! TvVideo) {
       final at = v.position, paused = !v.playing;
       unawaited(v.close());
+      // An MP3 goes to the TV as an MP3: its file (the TV's own copy or sent from here) with its words.
+      if (v.isMp3 && _mp3File != null) {
+        return _playVideo(
+            TvAudio(v.id, tv, title: title, artist: _song?.artist ?? '', file: _mp3File!, lines: _mp3Lines())..even = v.even,
+            at: at,
+            paused: paused);
+      }
       return _playVideo(TvVideo(v.id, tv, title: title), at: at, paused: paused);
     }
     final old = _session;
@@ -674,6 +687,15 @@ class PartyFlow extends ChangeNotifier {
 
   /// An MP3: it plays with the stage's background and its timed words, and none of the karaoke things: it is not a song
   /// that is sung (no score, no 3-2-1, no timer, no melody, no key, not in what was sung).
+  /// The file of the MP3 playing (for it to move between this phone and the TV).
+  String? _mp3File;
+
+  /// The MP3's timed words as the TV takes them: when each line starts, and its text.
+  List<(int, String)> _mp3Lines() => [
+        for (final l in _lines)
+          if (l.words.isNotEmpty) (l.words.first.ms, l.words.map((w) => w.text).join()),
+      ];
+
   Future<void> _beginMp3(String path, PartySong song, String by, String? partner, int run) async {
     final play = mp3;
     final file = await play?.fileOf(path);
@@ -690,13 +712,15 @@ class PartyFlow extends ChangeNotifier {
     _lines = await play.wordsOf(song, file);
     if (_gone || run != _run) return;
     if (!await _opening(path, song.title, by, partner, song.artist, run, scored: false)) return;
+    // A loud MP3 is brought down to the usual loudness (measured while it waited; see PartyMp3Play.evenOf).
+    final even = await play.evenOf(path);
+    if (_gone || run != _run) return;
     final on = tv();
-    await _playVideo(on == null
+    _mp3File = file;
+    await _playVideo((on == null
         ? (makeAudio ?? PhoneAudio.new)(path, file)
-        : TvAudio(path, on, title: song.title, artist: song.artist, file: file, lines: [
-            for (final l in _lines)
-              if (l.words.isNotEmpty) (l.words.first.ms, l.words.map((w) => w.text).join()),
-          ]));
+        : TvAudio(path, on, title: song.title, artist: song.artist, file: file, lines: _mp3Lines()))
+      ..even = even);
     if (_gone || run != _run) return;
     _moment(PartyMoment.singing);
   }
@@ -733,7 +757,7 @@ class PartyFlow extends ChangeNotifier {
 
   Future<void> _playVideo(PartyVideo v, {int at = 0, bool paused = false}) async {
     _video = v;
-    v.limit = rules.volumeLimit;
+    v.limit = rules.volumeLimit * v.even;
     // On the TV there is nothing to wait for here.
     _loading = v.view != null;
     var was = v.playing;
@@ -760,7 +784,7 @@ class PartyFlow extends ChangeNotifier {
       }
       position.value = v.positionMs;
       // Quiet hours start (or end) during a song: the sound follows.
-      if (v.limit != rules.volumeLimit) unawaited(v.setLimit(rules.volumeLimit));
+      if (v.limit != rules.volumeLimit * v.even) unawaited(v.setLimit(rules.volumeLimit * v.even));
       if ((_loading && v.started) || was != v.playing) {
         was = v.playing;
         if (v.started) _loading = false;

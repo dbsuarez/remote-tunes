@@ -11,6 +11,7 @@ import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
 import 'package:remote_tunes/core/protocol/library_models.dart' show RemoteLyrics;
 import 'package:remote_tunes/features/karaoke/party_mp3s.dart';
+import 'party_stage_test.dart' show FakeAudio;
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/tv/tv_copy.dart' show remoteTunesRoot;
 import 'package:remote_tunes/features/karaoke/party_stage.dart';
@@ -150,6 +151,7 @@ void main() {
   late _Music music;
   late _TvMusic tvMusic;
   late TvDisplayServer tv;
+  FakeAudio? phoneAudio;
   late _Wifi wifi;
   late MusicCast cast;
   late KaraokeReservations queue;
@@ -160,6 +162,7 @@ void main() {
   final nav = GlobalKey<NavigatorState>();
 
   setUp(() {
+    phoneAudio = null;
     HttpOverrides.global = null;
     TvLink.keepAlive = const NoKeepAlive();
     SharedPreferences.setMockInitialValues({});
@@ -261,6 +264,7 @@ void main() {
         bgvList: () => const [],
         linkedTv: cast.karaokeEngine,
         connectTv: (_) async => cast.karaokeEngine(),
+        makeAudio: (path, file) => phoneAudio = FakeAudio(path, file),
       ),
     )));
     await until(tester, () => seen('tv-party-select'), 'the TV asks to select a song');
@@ -386,6 +390,28 @@ void main() {
       await end(tester);
     });
   }
+
+  testWidgets('the TV is switched off in the middle of an MP3: it plays on from the phone, from where it was, as an MP3', (tester) async {
+    final file = File('${dir.path}/Don McLean - Vincent.mp3')..writeAsStringSync('the sound');
+    server.mp3 = PartyMp3Play(list: () => PartyMp3s.of(folder: dir.path), findWords: (_, __) async => const RemoteLyrics(found: false));
+    await start(tester);
+    await openParty(tester);
+    tvMusic.loaded = null;
+    queue.reserve(server.mp3!.list().songs.single.path, by: 'Ana');
+    await until(tester, () => tvMusic.loaded != null, 'the TV plays the MP3');
+    tvMusic
+      ..positionMs = 42000
+      ..playing = true;
+    await live(tester, 15);
+    await tester.runAsync(tv.disconnect);
+    await until(tester, () => phoneAudio != null, 'the phone plays it on');
+    expect(phoneAudio!.file.replaceAll('\\', '/'), file.path.replaceAll('\\', '/'), reason: 'the file, not a YouTube video');
+    expect(phoneAudio!.startedAt, 42);
+    expect(tv.display.mp3Lines, isNull, reason: 'the TV lets the MP3 go with the phone');
+    nav.currentState!.pop();
+    await live(tester);
+    await end(tester);
+  });
 
   testWidgets('the TV is switched off in the middle of a song: the phone sings on, and the next song too', (tester) async {
     await start(tester);

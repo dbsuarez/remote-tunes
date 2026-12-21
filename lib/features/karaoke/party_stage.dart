@@ -720,6 +720,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   void _changed() {
     if (!mounted) return;
     _nameVideos();
+    // A reserved MP3 is measured for even loudness while it waits (once: it is kept), so it starts at once.
+    for (final p in _res.items) {
+      if (isPartyMp3(p)) unawaited(widget.server.mp3?.evenOf(p));
+    }
     setState(() {});
     _syncRotation();
     _leaveOut();

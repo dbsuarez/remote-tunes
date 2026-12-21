@@ -21,7 +21,11 @@ class TvKaraokeEngine implements KaraokeEngine {
   TvKaraokeEngine(this.link, {this.onRelease, this.look = tvLook, this.local = false}) {
     _sub = link.messages.listen(_hear);
     _again = link.back.listen(_cameBack);
-    unawaited(link.lost.then((_) => _gone()));
+    // A TV that is gone for good: nothing is sent to it any more, so the files this phone was handing out are closed too.
+    unawaited(link.lost.then((_) {
+      _gone();
+      return _files?.stop();
+    }));
   }
 
   final TvLink link;

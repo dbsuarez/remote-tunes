@@ -14,6 +14,7 @@ import '../karaoke/karaoke_reservations.dart';
 import '../karaoke/karaoke_shelf.dart';
 import '../karaoke/last_queue.dart';
 import '../../core/protocol/library_models.dart' show RemoteLyrics;
+import '../library/loudness_meter.dart' show AndroidLoudnessMeter;
 import '../karaoke/party_mp3s.dart';
 import '../karaoke/party_rules.dart';
 import '../karaoke/party_server.dart';
@@ -195,7 +196,7 @@ class TvParty {
       remember: true,
     )
       ..tvAlone = true
-      ..mp3 = PartyMp3Play(list: () => mp3s, findWords: findWords, onTvAlways: true);
+      ..mp3 = PartyMp3Play(list: () => mp3s, findWords: findWords, measure: AndroidLoudnessMeter().measure, onTvAlways: true);
     // A list a guest gives the host waits on the host's page; taken, its songs go in the queue (the TV keeps no playlists).
     guests.takeList = guests.queueList;
     // The TV's sound settings, also on the host's page (Sound group).

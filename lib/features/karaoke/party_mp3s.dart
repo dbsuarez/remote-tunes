@@ -5,12 +5,19 @@
 /// In the queue a file is its own path; a library song is `mp3:` and its number in the library (as the Karaoke list has it).
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show pow;
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/protocol/library_models.dart' show RemoteLyrics;
+import '../library/loudness_meter.dart' show gainForLoudness;
 import '../tv/tv_copy.dart' show remoteTunesRoot;
 import '../tv/tv_log.dart' show logProblem;
 import 'lyric_stage.dart' show StageLine;
+import 'melody_memory.dart' show evenLoudness;
 import 'party_server.dart' show PartySong;
 import 'song_kinds.dart' show LibrarySong, OtherSong;
 import 'stage_lyrics.dart' show stageLinesOf;
@@ -115,7 +122,7 @@ enum Mp3Source { tv, library, phone }
 
 /// What the party needs to play an MP3: its file, and its timed words (none when they have no times: they are not shown).
 class PartyMp3Play {
-  PartyMp3Play({required this.list, this.libraryFile, this.libraryWords, this.findWords, this.onTvAlways = false});
+  PartyMp3Play({required this.list, this.libraryFile, this.libraryWords, this.libraryGain, this.findWords, this.measure, this.onTvAlways = false});
 
   /// The TV's own party: every MP3 is on the TV.
   final bool onTvAlways;
@@ -162,6 +169,71 @@ class PartyMp3Play {
 
   /// The words of a file, looked up by its title and artist (kept, so each is looked up once).
   final Future<RemoteLyrics> Function(String title, String artist)? findWords;
+
+  /// A Library song's Replay Gain in dB, from its tag or the Library's own measuring (null: it has none).
+  final Future<double?> Function(int id)? libraryGain;
+
+  /// How loud a file is, in LUFS (the Library's meter; null: cannot be measured here).
+  final Future<double?> Function(String path)? measure;
+
+  static const _gainsKey = 'party_mp3_gains';
+  final _even = <String, Future<double>>{};
+  Future<void> _measuring = Future<void>.value();
+
+  /// How loud [path] plays, with Karaoke's even loudness on: 1 as it is, less for a song louder than usual (never more).
+  /// A file is measured once and kept by its name, size and time, so another party does not measure it again.
+  Future<double> evenOf(String path) async {
+    if (!await evenLoudness()) return 1;
+    return _even[path] ??= _gainOf(path).catchError((Object e) {
+      logProblem('party mp3: the loudness of $path', e);
+      return 1.0;
+    });
+  }
+
+  static double _volume(double? db) => db == null || db >= 0 ? 1.0 : pow(10, db / 20).toDouble();
+
+  Future<double> _gainOf(String path) async {
+    if (partyMp3LibraryId(path) case final id?) {
+      if (await libraryGain?.call(id) case final db?) return _volume(db);
+    }
+    final file = await fileOf(path);
+    final meter = measure;
+    if (file == null || meter == null) return 1;
+    final stat = await File(file).stat();
+    final key = '$file|${stat.size}|${stat.modified.millisecondsSinceEpoch}';
+    final kept = await _kept();
+    if (kept.containsKey(key)) return _volume((kept[key] as num?)?.toDouble());
+    // One file at a time: measuring decodes the whole song.
+    final done = Completer<double?>();
+    _measuring = _measuring.then((_) async {
+      try {
+        final lufs = await meter(file);
+        done.complete(lufs == null || lufs.isNaN || lufs.isInfinite ? null : gainForLoudness(lufs));
+      } catch (e) {
+        done.completeError(e);
+      }
+    });
+    final db = await done.future;
+    final now = await _kept()
+      ..[key] = db;
+    // (The oldest go when there are very many.)
+    while (now.length > 3000) {
+      now.remove(now.keys.first);
+    }
+    try {
+      await (await SharedPreferences.getInstance()).setString(_gainsKey, jsonEncode(now));
+    } catch (_) {}
+    return _volume(db);
+  }
+
+  static Future<Map<String, Object?>> _kept() async {
+    try {
+      final text = (await SharedPreferences.getInstance()).getString(_gainsKey);
+      return text == null ? {} : Map<String, Object?>.from(jsonDecode(text) as Map);
+    } catch (_) {
+      return {};
+    }
+  }
 
   PartySong? known(String path) => list().known(path);
 

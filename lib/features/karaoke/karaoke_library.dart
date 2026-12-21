@@ -29,6 +29,7 @@ import 'direct_connect.dart';
 import 'party_settings.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
+import '../library/loudness_meter.dart' show AndroidLoudnessMeter;
 import 'party_invite.dart';
 import 'party_mp3s.dart' show PartyMp3Play, PartyMp3s, isPartyMp3;
 import 'party_rules.dart';
@@ -103,7 +104,7 @@ class PartyOpeningCover extends StatelessWidget {
 }
 
 /// What the party's MP3s need of the music Library: a song's file and words, and the words of a file by its names.
-typedef PartyMusic = ({Future<File?> Function(int id) file, Future<RemoteLyrics> Function(int id) words, Future<RemoteLyrics> Function(String title, String artist) find});
+typedef PartyMusic = ({Future<File?> Function(int id) file, Future<RemoteLyrics> Function(int id) words, Future<RemoteLyrics> Function(String title, String artist) find, Future<double?> Function(int id) gain});
 
 class KaraokeLibraryScreen extends ConsumerStatefulWidget {
   const KaraokeLibraryScreen({super.key, this.engine, this.store, this.beforePlaying, this.dataFolder = defaultKaraokeFolder, this.customFolder = myKarMidFolder, this.packsFolder = myPacksFolder, this.startInParty = false, this.alwaysParty = false, this.afterParty, this.startQueue = const [], this.openPath, this.linkedTv, this.librarySongs, this.playMusic, this.partyMusic, this.openVideos, this.loadVideos = tubeokeVideos, this.getNearby});
@@ -510,7 +511,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   void _partyMp3s() {
     var list = PartyMp3s.of();
     final m = widget.partyMusic;
-    _party.mp3 = PartyMp3Play(list: () => list, libraryFile: m?.file, libraryWords: m?.words, findWords: m?.find);
+    _party.mp3 = PartyMp3Play(list: () => list, libraryFile: m?.file, libraryWords: m?.words, libraryGain: m?.gain, findWords: m?.find, measure: AndroidLoudnessMeter().measure);
     final library = widget.librarySongs;
     if (m == null || library == null) return;
     unawaited(library().then((songs) => list = PartyMp3s.of(library: songs), onError: (Object e) => logProblem('party mp3s: the Library', e)));

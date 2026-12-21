@@ -486,6 +486,10 @@ class TvDisplayServer {
     _heard = null;
     display.away = false;
     unawaited(hush?.call());
+    // A party MP3 stops with the phone gone (its music stops just below).
+    _mp3Id = null;
+    _mp3Timer?.cancel();
+    _mp3Timer = null;
     try {
       await engine.stop();
     } catch (e) {
@@ -499,6 +503,7 @@ class TvDisplayServer {
     display.cast = null;
     display
       ..phone = null
+      ..mp3Lines = null
       ..queue = const []
       ..rows = null
       ..results = null

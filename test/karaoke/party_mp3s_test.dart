@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/features/karaoke/party_mp3s.dart';
 import 'package:remote_tunes/features/share/share_files.dart';
+import 'package:remote_tunes/features/karaoke/melody_memory.dart' show evenLoudnessKey;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('an MP3 is a sound file or a library song; karaoke songs and videos are not', () {
@@ -72,6 +74,45 @@ void main() {
     expect(asked, 1);
     play.refreshTv(now: t.add(const Duration(seconds: 40)));
     expect(asked, 2);
+  });
+
+  test('even loudness: a loud MP3 is turned down (never a quiet one up), measured once a file and kept; a Library song uses its gain', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('mp3even');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final loud = File('${dir.path}/A - Loud.mp3')..writeAsStringSync('xx');
+    final quiet = File('${dir.path}/B - Quiet.mp3')..writeAsStringSync('xx');
+    final measured = <String>[];
+    PartyMp3Play make() => PartyMp3Play(
+          list: () => PartyMp3s.of(folder: dir.path),
+          measure: (path) async {
+            measured.add(path.split(RegExp(r'[\\/]')).last);
+            return path.contains('Loud') ? -10.0 : -24.0; // -8 dB and +6 dB from the -18 LUFS aim
+          },
+          libraryFile: (id) async => loud,
+          libraryGain: (id) async => id == 1 ? -6.0 : null,
+        );
+    final play = make();
+    final both = await Future.wait([play.evenOf(loud.path), play.evenOf(loud.path)]);
+    expect(both[0], closeTo(0.398, 0.001));
+    expect(both[1], both[0]);
+    expect(await play.evenOf(quiet.path), 1.0, reason: 'never turned up');
+    expect(measured, ['A - Loud.mp3', 'B - Quiet.mp3'], reason: 'once each, even asked twice at once');
+    // Kept: another party (another start) does not measure again.
+    expect(await make().evenOf(loud.path), closeTo(0.398, 0.001));
+    expect(measured.length, 2);
+    // A changed file is measured again.
+    loud.writeAsStringSync('xxxxx');
+    expect(await make().evenOf(loud.path), closeTo(0.398, 0.001));
+    expect(measured.length, 3);
+    // A Library song: its own gain; with none, its file is measured.
+    expect(await play.evenOf('mp3:1'), closeTo(0.501, 0.001));
+    expect(await make().evenOf('mp3:2'), closeTo(0.398, 0.001));
+    // The switch off: as it is, nothing measured.
+    SharedPreferences.setMockInitialValues({evenLoudnessKey: false});
+    final off = make();
+    expect(await off.evenOf(quiet.path.replaceAll('Quiet', 'Loud')), 1.0);
+    expect(measured.length, 3);
   });
 
   test('MP3s go with the extras, not ticked at first', () {

@@ -57,6 +57,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-mp3-even · 1.0.167
+Do: Reserve a karaoke song, then a loud MP3 and a quiet one behind it (Karaoke settings > Even loudness on). Then, during an MP3 on the Mi Box, turn the TV off.
+See: The loud MP3 plays about as loud as the karaoke song, the quiet one as it is; each starts at once (measured while it waited). With the TV off, the MP3 plays on from the phone from where it was.
+
 ### phone-mp3-no-words · 1.0.166
 Do: At a party (with and without the Mi Box), reserve an MP3 that has no words, with a karaoke song reserved after it; then an MP3 that has words.
 See: The one with no words keeps its name in the middle of the phone and the TV all through; the top line shows only Coming next. The one with words: Now playing says its name with no "YouTube".
