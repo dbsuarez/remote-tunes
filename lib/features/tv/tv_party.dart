@@ -13,6 +13,8 @@ import '../karaoke/karaoke_engine.dart';
 import '../karaoke/karaoke_reservations.dart';
 import '../karaoke/karaoke_shelf.dart';
 import '../karaoke/last_queue.dart';
+import '../../core/protocol/library_models.dart' show RemoteLyrics;
+import '../karaoke/party_mp3s.dart';
 import '../karaoke/party_rules.dart';
 import '../karaoke/party_server.dart';
 import '../karaoke/party_songbook.dart';
@@ -156,6 +158,9 @@ class TvParty {
 
   static bool _starting = false;
 
+  /// Looks up the words of an MP3 by its names, kept as the Library's are (set by the TV app; null: only a .lrc beside it).
+  static Future<RemoteLyrics> Function(String title, String artist)? findWords;
+
   /// [restore]: the songs left waiting when the last party ended come back (as the settings say: not when they say never).
   static Future<String?> _start(TvDisplayServer server, {required String root, PartyStageScreen Function(TvPartyParts parts)? stageFor, int? guestPort, bool restore = false}) async {
     try {
@@ -170,10 +175,12 @@ class TvParty {
     final rules = PartyRules(reservations: reservations, nameDefault: tvPartyName);
     await rules.load();
     if (guestPort != null) rules.port = guestPort;
+    // Its MP3s: the files of RemoteTunes/MP3s (the folders in it too).
+    final mp3s = PartyMp3s.of(folder: '$root/$partyMp3Kind');
     if (restore && rules.lastQueue != LastQueueMode.never) {
       final kept = await LastQueue.read();
       final known = {for (final s in songs) s.path};
-      if (kept != null) reservations.putBack([for (final e in kept.entries) if (ytIdOf(e.path) != null || known.contains(e.path)) e]);
+      if (kept != null) reservations.putBack([for (final e in kept.entries) if (ytIdOf(e.path) != null || known.contains(e.path) || mp3s.known(e.path) != null) e]);
     }
     // The song being sung (the stage tells it): what the guests' and the host's pages show under Now singing.
     String? singing;
@@ -187,7 +194,8 @@ class TvParty {
       nowPlaying: () => singing,
       remember: true,
     )
-      ..tvAlone = true;
+      ..tvAlone = true
+      ..mp3 = PartyMp3Play(list: () => mp3s, findWords: findWords);
     // A list a guest gives the host waits on the host's page; taken, its songs go in the queue (the TV keeps no playlists).
     guests.takeList = guests.queueList;
     // The TV's sound settings, also on the host's page (Sound group).

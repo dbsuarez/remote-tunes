@@ -127,6 +127,18 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('its MP3s: the files of RemoteTunes/MP3s and the folders in it', (tester) async {
+    someSongs();
+    File('${root.path}/MP3s/OPM/6cyclemind - Sandalan.mp3').createSync(recursive: true);
+    await withTv(tester);
+    PartyServer? guests;
+    await tester.runAsync(() async => await TvParty.start(tv, root: root.path, stageFor: (p) => quietStage((guests = p.server, p).$2), guestPort: 0));
+    await tester.pumpWidget(const MaterialApp(home: TvPartyHost(child: SizedBox())));
+    await settle(tester, rounds: 6);
+    expect([for (final s in guests!.mp3!.list().songs) '${s.artist} - ${s.title}'], ['6cyclemind - Sandalan']);
+    await finish(tester);
+  });
+
   testWidgets('pressed twice while it starts: one party, one link', (tester) async {
     someSongs();
     await withTv(tester);

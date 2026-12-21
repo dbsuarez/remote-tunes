@@ -30,7 +30,7 @@ import 'party_settings.dart';
 import 'karaoke_playlist_ui.dart';
 import 'karaoke_reservations.dart';
 import 'party_invite.dart';
-import 'party_mp3s.dart' show PartyMp3Play, PartyMp3s;
+import 'party_mp3s.dart' show PartyMp3Play, PartyMp3s, isPartyMp3;
 import 'party_rules.dart';
 import 'party_server.dart';
 import 'party_shared.dart';
@@ -452,7 +452,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     // A song must still be in the list (a file of MyKarMid, or a pack song, whose path is no file); a YouTube song plays from its
     // video id alone.
     final known = _songs.toSet();
-    bool still(String path) => ytIdOf(path) != null || known.contains(path);
+    bool still(String path) => ytIdOf(path) != null || isPartyMp3(path) || known.contains(path);
     final songs = [for (final e in kept.entries) if (still(e.path) && !_reservations.items.contains(e.path)) e];
     if (songs.isEmpty || _rules.lastQueue == LastQueueMode.never) {
       if (_reservations.isEmpty) await LastQueue.forget();
