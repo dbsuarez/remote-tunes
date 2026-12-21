@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -41,6 +42,7 @@ import 'party_server.dart';
 import 'party_history.dart';
 import 'party_recap.dart';
 import 'party_suggest.dart';
+import 'party_texts.dart';
 import 'party_tv.dart';
 import 'party_video.dart';
 import 'party_youtube.dart';
@@ -473,6 +475,12 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   @override
   void initState() {
     super.initState();
+    // The owner's words (RemoteTunes/Texts), read again when changed since the last party.
+    if (Platform.isAndroid) {
+      unawaited(loadPartyTexts().then((changed) {
+        if (changed && mounted) setState(() {});
+      }));
+    }
     if (!widget.headless) {
       PartyStageScreen.showing++;
       AppOrientation.hold(this, AppOrientation.sideways);
@@ -882,7 +890,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   /// A guest gave a list: the host is told.
   void _given() {
     final gifts = widget.server.shared.gifts;
-    if (gifts.length > _gifts) _say('${gifts.last.by} gave you a list: "${gifts.last.name}". It is in the host panel, under playlists.');
+    if (gifts.length > _gifts) _say(partyText('msg_gift', {'name': gifts.last.by, 'list': gifts.last.name}));
     _gifts = gifts.length;
   }
 
@@ -958,9 +966,9 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 
   void _reserveTyped({required bool first}) {
     if (_admin()) return;
-    if (_digits.value.isEmpty) return _say('Type a song number first.');
+    if (_digits.value.isEmpty) return _say(partyText('msg_type_number'));
     final song = _typed;
-    if (song == null) return _say('There is no song ${_digits.value}.');
+    if (song == null) return _say(partyText('msg_no_song', {'number': _digits.value}));
     if (_reserve(song, first: first)) _digits.value = '';
   }
 
@@ -976,7 +984,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     if (_flow.idle && _res.isEmpty) {
       _res.reserve(song.path, by: host);
       _rules.addSinger(host);
-      _say('Playing ${song.title}.');
+      _say(partyText('msg_playing', {'title': song.title}));
       return true;
     }
     if (first && _rules.allowFirst) {
@@ -1001,13 +1009,13 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       return _flow.start(song.path);
     }
     if (_digits.value.isNotEmpty) {
-      return _say('There is no song ${_digits.value}.');
+      return _say(partyText('msg_no_song', {'number': _digits.value}));
     }
     // A second tap while a song is being got ready does not take the next one too.
     if (_flow.starting) return;
     final next = _res.next;
     if (next == null) {
-      return _say('Type a song number, or reserve songs first.');
+      return _say(partyText('msg_type_or_reserve'));
     }
     await _flow.start(next);
   }
@@ -1094,7 +1102,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
             if (_res.reserve(p, by: _rules.hostName) > 0) added++;
           }
           if (added > 0) _rules.addSinger(_rules.hostName);
-          _say(added == 0 ? 'Those songs are waiting already.' : '$added song${added == 1 ? '' : 's'} added to the queue.');
+          _say(added == 0 ? partyText('msg_waiting_already') : partyText(added == 1 ? 'msg_added_one' : 'msg_added', {'count': added}));
         },
       );
 
@@ -1390,8 +1398,8 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               ),
             ),
           if (s != null && !small && !_flow.loading && _flow.lines.isEmpty)
-            const Center(
-              child: PartyStroked('This song has no words in it.', size: 26),
+            Center(
+              child: PartyStroked(partyText('no_words'), size: 26),
             ),
           if (_flow.loading && !small)
             const Center(child: CircularProgressIndicator(color: partyPink)),
@@ -1604,7 +1612,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                     key: const Key('party-announce'),
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const PartyStroked('NEXT UP', size: 28, color: _yellow),
+                      PartyStroked(partyText('next_up'), size: 28, color: _yellow),
                       const SizedBox(height: 6),
                       PartyStroked(a.singer, size: 72, color: partyPink),
                       PartyStroked(a.title, size: 44, maxLines: 2),
@@ -1725,7 +1733,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
       key: const Key('party-reserved-line'),
       parts: [
         StrokedPart(
-          at == 1 ? 'Next:  ' : 'Then:  ',
+          '${partyText(at == 1 ? 'coming_next' : 'coming_then')}  ',
           size: 15,
           weight: FontWeight.w600,
         ),
@@ -1748,7 +1756,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   Widget _nowPlaying(PartySong song) => PartyMarquee(
     key: const Key('party-now-title'),
     parts: [
-      const StrokedPart('Now playing:  ', size: 15, weight: FontWeight.w600),
+      StrokedPart('${partyText('now_playing')}  ', size: 15, weight: FontWeight.w600),
       StrokedPart(_num(song.number), size: 22, color: partyPink),
       const StrokedPart('  –  ', size: 22),
       StrokedPart(song.title, size: 22),
@@ -1879,7 +1887,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                'Invite • $n',
+                partyText('invite', {'count': n}),
                 key: const Key('party-invite-count'),
                 style: const TextStyle(
                   color: Colors.white,
@@ -1904,7 +1912,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           setState(() {});
         },
         icon: Icon(Icons.play_arrow_rounded, size: big * 0.3),
-        label: Text('Start the queue (${_res.length} waiting)', style: TextStyle(fontSize: big * 0.2, fontWeight: FontWeight.w800)),
+        label: Text(partyText('start_queue', {'count': _res.length}), style: TextStyle(fontSize: big * 0.2, fontWeight: FontWeight.w800)),
       );
 
   Widget _selectScreen(BuildContext context, Size size) {
@@ -1918,7 +1926,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           children: [
             PartyStroked(
               // (A guest typing on their phone: their name, so the room knows whose number it is.)
-              digits.isNotEmpty && _shownBy != null ? '$_shownBy is choosing' : 'Select a Song',
+              digits.isNotEmpty && _shownBy != null ? partyText('choosing', {'name': _shownBy}) : partyText('select_song'),
               size: big * 0.5,
               key: const Key('party-select'),
             ),
@@ -1946,7 +1954,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
                   ? Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: PartyStroked(
-                        'No song $digits',
+                        partyText('no_song_number', {'number': digits}),
                         size: big * 0.3,
                         color: const Color(0xFFFF8A80),
                         key: const Key('party-none'),
@@ -2003,7 +2011,7 @@ class SongTitleCard extends StatelessWidget {
           ],
           if (singer.isNotEmpty) ...[
             SizedBox(height: 16 * scale),
-            PartyStroked('Sung by $singer', size: 26 * scale, maxLines: 2, key: const Key('party-intro-singer')),
+            PartyStroked(partyText('intro_sung_by', {'singer': singer}), size: 26 * scale, maxLines: 2, key: const Key('party-intro-singer')),
           ],
         ],
       );
@@ -2295,11 +2303,11 @@ class PartyPauseCard extends StatelessWidget {
             if (pause.artist.isNotEmpty) PartyStroked(pause.artist, size: 26 * scale, color: _yellow),
             if (pause.singer.isNotEmpty) ...[
               SizedBox(height: 6 * scale),
-              PartyStroked('${pause.singer} is singing', size: 26 * scale, color: partyPink),
+              PartyStroked(partyText('pause_singing', {'singer': pause.singer}), size: 26 * scale, color: partyPink),
             ],
             if (pause.next != null) ...[
               SizedBox(height: 10 * scale),
-              PartyStroked('Next: ${pause.next}', key: const Key('party-pause-next'), size: 20 * scale, weight: FontWeight.w700),
+              PartyStroked(partyText('pause_next', {'next': pause.next}), key: const Key('party-pause-next'), size: 20 * scale, weight: FontWeight.w700),
             ],
           ],
         ),
@@ -2320,7 +2328,7 @@ class GetReadyBanner extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PartyStroked('GET READY', size: 18 * scale, color: const Color(0xFFFFC107)),
+            PartyStroked(partyText('get_ready'), size: 18 * scale, color: const Color(0xFFFFC107)),
             PartyStroked(singer, size: 34 * scale, color: partyPink),
             PartyStroked(title, size: 20 * scale, weight: FontWeight.w700),
           ],

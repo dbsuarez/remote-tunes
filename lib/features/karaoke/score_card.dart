@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'party_rules.dart';
+import 'party_texts.dart';
 
 const _pink = Color(0xFFFF2D95);
 const _confettiColors = [Color(0xFFFF2D95), Color(0xFFFFC107), Color(0xFF29B6F6), Color(0xFF66BB6A), Color(0xFFAB47BC), Colors.white];
@@ -16,7 +17,7 @@ class PartyScoreCard extends StatefulWidget {
     super.key,
     required this.result,
     required this.onTap,
-    this.hint = 'Tap to go on',
+    this.hint,
     this.countFor = const Duration(milliseconds: 2400),
     this.random,
     this.confetti = 70,
@@ -47,7 +48,8 @@ class PartyScoreCard extends StatefulWidget {
   final VoidCallback onTap;
 
   /// What to do next (empty on a TV, which has no touch).
-  final String hint;
+  /// (The usual: Tap to go on; empty: none.)
+  final String? hint;
 
   /// How long the number takes to count up.
   final Duration countFor;
@@ -168,12 +170,12 @@ class _PartyScoreCardState extends State<PartyScoreCard> with SingleTickerProvid
                       Opacity(opacity: done ? 1 : 0, child: Text(tier.line, style: const TextStyle(color: Colors.white70, fontSize: 18))),
                       const SizedBox(height: 6),
                       Text(
-                        r.auto ? r.singer : '${r.singer} • ${r.votes} guest vote${r.votes == 1 ? '' : 's'}',
+                        r.auto ? r.singer : partyText(r.votes == 1 ? 'score_votes_one' : 'score_votes', {'singer': r.singer, 'votes': r.votes}),
                         key: const Key('party-score-by'),
                         style: const TextStyle(color: Colors.white54, fontSize: 14),
                       ),
                       const SizedBox(height: 4),
-                      if (widget.hint.isNotEmpty) Text(widget.hint, style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                      if ((widget.hint ?? partyText('score_hint')).isNotEmpty) Text(widget.hint ?? partyText('score_hint'), style: const TextStyle(color: Colors.white38, fontSize: 12)),
                     ],
                   ),
                 )),

@@ -4,6 +4,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import '../karaoke/party_flow.dart' show PartyPause;
 import '../karaoke/party_recap.dart' show PartyRecap, PartyRecapView;
 import '../karaoke/party_stage.dart' show GetReadyBanner, MelodyNote, PartyPauseCard, PartyStroked, ReservedMark, SongTitleCard;
 import '../karaoke/party_suggest.dart';
+import '../karaoke/party_texts.dart';
 import '../karaoke/score_card.dart';
 import '../karaoke/score_sound.dart';
 import '../karaoke/sound_tidy.dart' show takeSoundsTidiedNote;
@@ -190,6 +192,11 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
     super.initState();
     // Only on a TV itself (not a phone trying the screen, nor a test with its own server and no look of its own).
     if (!widget.exitable && (widget.onlineNews != null || widget.server == null)) unawaited(_newsAtStart());
+    if (Platform.isAndroid) {
+      unawaited(loadPartyTexts().then((changed) {
+        if (changed && mounted) setState(() {});
+      }));
+    }
     AppOrientation.hold(this, AppOrientation.sideways);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     unawaited(ScreenAwake.during(() => _awake.future));
@@ -697,7 +704,7 @@ class _TvDisplayScreenState extends State<TvDisplayScreen> with StageBackdropHol
         if (rows || !singing) StageBackdropView(backdrop: behind.copyWith(layout: StageLayout.twoLines)),
         if (singing && rows)
           if (_lines.isEmpty)
-            const Center(child: PartyStroked('This song has no words in it.', size: 48))
+            Center(child: PartyStroked(partyText('no_words'), size: 48))
           else
             Align(
               alignment: Alignment.bottomCenter,
@@ -983,7 +990,7 @@ class _PartyOverlay extends StatelessWidget {
           key: const Key('tv-party-next'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            const PartyStroked('NEXT UP', size: 60, color: Color(0xFFFFC107)),
+            PartyStroked(partyText('next_up'), size: 60, color: Color(0xFFFFC107)),
             const SizedBox(height: 12),
             PartyStroked(text('singer'), size: 150, color: partyPink),
             _SongName(title: text('title'), artist: text('artist')),
@@ -1006,7 +1013,7 @@ class _PartyOverlay extends StatelessWidget {
                 decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(28)),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   // A guest typing on their phone: whose number it is.
-                  if (text('by').isNotEmpty) PartyStroked('${text('by')} is choosing', key: const Key('tv-typing-by'), size: 40),
+                  if (text('by').isNotEmpty) PartyStroked(partyText('choosing', {'name': text('by')}), key: const Key('tv-typing-by'), size: 40),
                   PartyStroked(text('typed').padLeft(6, '0'), size: 110, color: partyPink),
                   if (text('title').isNotEmpty) _SongName(title: text('title'), artist: text('artist')),
                 ]),
@@ -1080,7 +1087,7 @@ class _PartyOverlay extends StatelessWidget {
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(typed.isNotEmpty && text('by').isNotEmpty ? '${text('by')} is choosing' : 'Select a Song', key: const Key('tv-party-select'), style: const TextStyle(color: Color(0xFFFF2D95), fontSize: 96, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 8)])),
+                  Text(typed.isNotEmpty && text('by').isNotEmpty ? partyText('choosing', {'name': text('by')}) : partyText('select_song'), key: const Key('tv-party-select'), style: const TextStyle(color: Color(0xFFFF2D95), fontSize: 96, fontWeight: FontWeight.w900, shadows: [Shadow(blurRadius: 8)])),
                   const SizedBox(height: 12),
                   if (typed.isNotEmpty) ...[
                     PartyStroked(typed.padLeft(6, '0'), key: const Key('tv-party-typed'), size: 190, color: partyPink),

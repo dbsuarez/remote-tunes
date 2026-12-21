@@ -14,6 +14,7 @@ import 'duet.dart';
 import 'karaoke_reservations.dart';
 import 'last_queue.dart' show LastQueueMode;
 import 'party_suggest.dart' show IdleKind;
+import 'party_texts.dart';
 
 enum QueueMode { fair, normal }
 
@@ -99,12 +100,18 @@ const goodScoreFrom = 70;
 
 /// PERFECT, AMAZING, GREAT JOB, NICE ONE, GOOD TRY, KEEP SINGING.
 ScoreTier tierOf(int score) {
-  if (score >= 95) return const ScoreTier('PERFECT', 'A flawless performance');
-  if (score >= 90) return const ScoreTier('AMAZING', 'Absolutely outstanding');
-  if (score >= 80) return const ScoreTier('GREAT JOB', 'Powerful and confident');
-  if (score >= 70) return const ScoreTier('NICE ONE', 'A solid performance');
-  if (score >= 60) return const ScoreTier('GOOD TRY', 'You are getting there');
-  return const ScoreTier('KEEP SINGING', 'Practice makes perfect');
+  final k = score >= 95
+      ? 'perfect'
+      : score >= 90
+          ? 'amazing'
+          : score >= 80
+              ? 'great'
+              : score >= 70
+                  ? 'nice'
+                  : score >= 60
+                      ? 'good_try'
+                      : 'keep';
+  return ScoreTier(partyText('tier_$k'), partyText('tier_${k}_line'));
 }
 
 class PartyRules extends ChangeNotifier {

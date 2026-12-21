@@ -21,6 +21,7 @@ import 'duet.dart';
 import 'party_rules.dart';
 import 'party_suggest.dart' show IdleKind;
 import 'party_sounds_page.dart';
+import 'party_texts_screen.dart';
 import 'backdrop_picker.dart';
 import 'last_queue.dart' show LastQueueMode;
 import 'pack_capitals.dart';
@@ -266,6 +267,8 @@ class _SettingsState extends State<_Settings> {
             if (_pipHas)
               _chips('ks-pip', 'Small window when you leave the app', 'With no TV, the stage keeps playing in a small window over your other apps. Tap it to come back.', Pip.mode.value, const [(PipMode.auto, 'auto', 'When I press Home'), (PipMode.button, 'button', 'Only with the button'), (PipMode.off, 'off', 'Off')], (v) => unawaited(Pip.setMode(v))),
             _open('ps-name', Icons.badge_rounded, 'Party name', '${rules.partyName}. At the top of the guests\' page and the invitation.', _nameParty),
+            _open('ps-texts', Icons.text_fields_rounded, 'Party texts', 'The words the party shows and says: Sung by, Select a Song, the score words, the recap…',
+                () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PartyTextsScreen()))),
             _toggle('ps-announce', 'Announce the next singer', 'Before each song the stage shows "Next up: singer, song".', rules.announce, (v) => rules.announce = v),
             if (rules.announce) _toggle('ps-announce-speak', 'Say it aloud', 'A voice reads the announcement.', rules.announceSpeak, (v) => rules.announceSpeak = v),
             _toggle('ps-tv-sounds', 'Voice and sounds on the TV', 'With a TV, the announcement, the spoken numbers and the score sounds come from it. Off: from this phone.', rules.tvSounds, (v) => rules.tvSounds = v),

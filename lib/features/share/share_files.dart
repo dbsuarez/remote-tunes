@@ -18,6 +18,7 @@ const shareKinds = <String, String>{
   'Fonts': 'Fonts for the words',
   'Sounds': 'Party sounds',
   'Vocal Numbers': 'Spoken numbers',
+  'Texts': 'Party texts',
 };
 
 /// Every file under the shared folders of [root], by its path from [root]. Unfinished copies are left out.

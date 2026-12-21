@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'party_history.dart';
 import 'party_panels.dart' show partyPink, partyTheme;
+import 'party_texts.dart';
 
 const partyRecapKey = 'party_recap_last';
 
@@ -152,10 +153,11 @@ class PartyRecap {
 
 /// The recap as drawn on the phone and (made larger) on the TV: 960 by 540 points.
 class PartyRecapView extends StatelessWidget {
-  const PartyRecapView({super.key, required this.recap, this.title = 'PARTY RECAP'});
+  const PartyRecapView({super.key, required this.recap, this.title});
 
   final PartyRecap recap;
-  final String title;
+  /// (The usual: PARTY RECAP.)
+  final String? title;
 
   static const _gold = Color(0xFFFFC107);
   static const _medals = [Color(0xFFFFC107), Color(0xFFB0BEC5), Color(0xFFCD7F32)];
@@ -164,10 +166,10 @@ class PartyRecapView extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = recap;
     final awards = <Widget>[
-      if (r.star case final s?) _award(const Key('recap-star'), Icons.star_rounded, 'STAR OF THE NIGHT', s.name, 'average ${s.average}'),
-      if (r.best case final b?) _award(const Key('recap-best'), Icons.emoji_events_rounded, 'BEST SONG', '${b.score}', '${b.singer} • ${b.title}'),
-      if (r.most case final m?) _award(const Key('recap-most'), Icons.mic_rounded, 'MOST SONGS', m.name, '${m.songs} songs'),
-      if (r.favourite case final f?) _award(const Key('recap-favourite'), Icons.favorite_rounded, 'SUNG MOST', f.title, '${f.times} times'),
+      if (r.star case final s?) _award(const Key('recap-star'), Icons.star_rounded, partyText('recap_star'), s.name, partyText('recap_star_line', {'average': s.average})),
+      if (r.best case final b?) _award(const Key('recap-best'), Icons.emoji_events_rounded, partyText('recap_best'), '${b.score}', '${b.singer} • ${b.title}'),
+      if (r.most case final m?) _award(const Key('recap-most'), Icons.mic_rounded, partyText('recap_most'), m.name, partyText('recap_most_line', {'songs': m.songs})),
+      if (r.favourite case final f?) _award(const Key('recap-favourite'), Icons.favorite_rounded, partyText('recap_favourite'), f.title, partyText('recap_favourite_line', {'times': f.times})),
     ];
     return SizedBox(
       width: 960,
@@ -176,7 +178,7 @@ class PartyRecapView extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(36, 28, 36, 24),
         child: Column(
           children: [
-            Text(title, style: const TextStyle(color: partyPink, fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 6, shadows: [Shadow(blurRadius: 10)])),
+            Text(title ?? partyText('recap_title'), style: const TextStyle(color: partyPink, fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 6, shadows: [Shadow(blurRadius: 10)])),
             const SizedBox(height: 4),
             Text(r.line, key: const Key('recap-line'), style: const TextStyle(color: Colors.white70, fontSize: 20, fontWeight: FontWeight.w600)),
             const SizedBox(height: 20),
@@ -192,7 +194,7 @@ class PartyRecapView extends StatelessWidget {
             const SizedBox(height: 18),
             Expanded(
               child: r.ranks.isEmpty
-                  ? const Center(child: Text('Thanks for singing!', style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)))
+                  ? Center(child: Text(partyText('recap_thanks'), style: TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800)))
                   // Five singers fit; long names or large letters shrink rather than spill.
                   : FittedBox(
                       fit: BoxFit.scaleDown,
@@ -252,7 +254,7 @@ class PartyRecapView extends StatelessWidget {
 }
 
 /// The recap over the whole phone screen; a tap or Back closes it.
-Future<void> showPartyRecap(BuildContext context, PartyRecap recap, {String title = 'PARTY RECAP'}) => showDialog<void>(
+Future<void> showPartyRecap(BuildContext context, PartyRecap recap, {String? title}) => showDialog<void>(
       context: context,
       barrierColor: Colors.black87,
       builder: (ctx) => Theme(
@@ -267,9 +269,9 @@ Future<void> showPartyRecap(BuildContext context, PartyRecap recap, {String titl
               child: Column(
                 children: [
                   Expanded(child: FittedBox(child: PartyRecapView(key: const Key('party-recap'), recap: recap, title: title))),
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 10),
-                    child: Text('Tap to close', style: TextStyle(color: Colors.white38, fontSize: 13)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(partyText('recap_close'), style: TextStyle(color: Colors.white38, fontSize: 13)),
                   ),
                 ],
               ),
@@ -287,5 +289,5 @@ Future<void> showLastPartyRecap(BuildContext context) async {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('No party has ended yet.')));
     return;
   }
-  await showPartyRecap(context, r, title: 'LAST PARTY');
+  await showPartyRecap(context, r, title: partyText('recap_last'));
 }

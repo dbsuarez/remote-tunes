@@ -3,8 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.164 — Karaoke opens quicker
+## 1.0.164 — Karaoke opens quicker, and the party's words are yours
 
+- **Party texts:** Party settings > *Party texts* has every word the party shows and says (*Sung by*, *Select a Song*, *GET READY*, the six score words and their lines, the recap, the stage's messages, what is said aloud), each in a box to change, with a button back to the built-in text. *Save* and the party uses them at once; no new version needed. A box left empty keeps the built-in text.
+- They are kept in RemoteTunes/Texts/party_texts.txt, which can also be changed by hand. *Texts* goes with the other extras: shared nearby, copied to the TV, and got from the internet (put the file in the MEGA folder's Texts).
 - **Karaoke opens on MIDI** (the karaoke songs), not All. The songs show at once; the Tube-oke videos and the Library's MP3s are read after them, so they no longer slow the songs down.
 - **All** mixes the lists without stopping the screen, and the Library's songs are kept while the app runs: read again only when the Library changed.
 - Party settings > *Videos and MP3s in the song list*: off, the Karaoke list has only the karaoke songs (no Videos, MP3 or All), and it opens quicker still.

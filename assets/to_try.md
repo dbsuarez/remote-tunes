@@ -53,6 +53,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-party-texts · 1.0.164
+Do: Party settings > Party texts: change "Sung by {singer}" to your own words and a score word (PERFECT); Save. Sing a song. Then copy the extras to the TV (or put Texts/party_texts.txt in the MEGA folder and get it there) and start a party on the TV.
+See: Your words in the song intro and on the score card, on the phone and on the TV. A box emptied shows the built-in text again.
+
 ### phone-karaoke-quick · 1.0.164
 Do: On the phone: open Karaoke, then go back and open it again. Tap All, MP3 and Videos. Then Party settings > turn off "Videos and MP3s in the song list" and open Karaoke.
 See: Karaoke opens on MIDI with the songs shown at once; All, MP3 and Videos fill in a moment later. Turned off: only the karaoke songs, no Videos/MP3/All chips, and it opens quicker.

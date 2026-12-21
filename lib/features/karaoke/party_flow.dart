@@ -24,6 +24,7 @@ import 'melody_memory.dart';
 import 'midi_file.dart';
 import 'party_rules.dart';
 import 'party_server.dart';
+import 'party_texts.dart';
 import 'party_video.dart';
 import 'party_youtube.dart';
 import 'party_history.dart';
@@ -585,7 +586,7 @@ class PartyFlow extends ChangeNotifier {
       final choice = await store.choice();
       if (rules.announce) {
         announcing.value = (singer: who, title: title, artist: song?.artist ?? '');
-        if (rules.announceSpeak) _announce('Next up: $who, $title');
+        if (rules.announceSpeak) _announce(partyText('say_next_up', {'singer': who, 'title': title}));
         await Future<void>.delayed(announceFor);
         if (_gone || !identical(_session, session)) return;
         await _voiceQuiet();
@@ -671,7 +672,7 @@ class PartyFlow extends ChangeNotifier {
     _tell();
     if (rules.announce) {
       announcing.value = (singer: who, title: title, artist: artist);
-      if (rules.announceSpeak) _announce('Next up: $who, $title');
+      if (rules.announceSpeak) _announce(partyText('say_next_up', {'singer': who, 'title': title}));
       await Future<void>.delayed(announceFor);
       if (_gone || run != _run) return;
       await _voiceQuiet();
@@ -820,7 +821,7 @@ class PartyFlow extends ChangeNotifier {
     final song = _song?.path;
     if (call != null && song != null && _calledFor != song) {
       _calledFor = song;
-      if (rules.announceSpeak) _announce('Get ready, ${call.singer}!');
+      if (rules.announceSpeak) _announce(partyText('say_get_ready', {'singer': call.singer}));
     }
   }
 
@@ -905,7 +906,7 @@ class PartyFlow extends ChangeNotifier {
     if (!_gone) {
       _song = null;
       _tell();
-      say(_error ?? 'That song could not be played.');
+      say(_error ?? partyText('msg_could_not_play'));
     }
   }
 

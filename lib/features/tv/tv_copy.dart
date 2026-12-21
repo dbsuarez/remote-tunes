@@ -17,7 +17,7 @@ import '../../core/serve_file.dart';
 const remoteTunesRoot = '/storage/emulated/0/RemoteTunes';
 
 /// The folders a TV needs for a party of its own (the sound fonts of SF are chosen one by one).
-const tvCopyFolders = ['DATA', 'MyKarMid', 'MyPacks', 'BGP', 'BGV', 'Sounds', 'Fonts', 'Vocal Numbers'];
+const tvCopyFolders = ['DATA', 'MyKarMid', 'MyPacks', 'BGP', 'BGV', 'Sounds', 'Fonts', 'Vocal Numbers', 'Texts'];
 
 /// The sound fonts folder.
 const tvCopySoundfonts = 'SF';
