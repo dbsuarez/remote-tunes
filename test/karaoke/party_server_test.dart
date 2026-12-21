@@ -14,6 +14,7 @@ import 'package:remote_tunes/features/karaoke/karaoke_reservations.dart';
 import 'package:remote_tunes/features/karaoke/duet.dart' show DuetTurns;
 import 'package:remote_tunes/features/karaoke/machine_numbers.dart';
 import 'package:remote_tunes/features/karaoke/party_rules.dart';
+import 'package:remote_tunes/features/karaoke/party_mp3s.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
 import 'package:remote_tunes/features/karaoke/party_songbook.dart';
 
@@ -221,6 +222,31 @@ void main() {
   });
 
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;
+
+  test('the MP3s tab: shown only with MP3s; all by title, or found by words; reserved by its path, with no melody', () async {
+    final token = await join('Ana');
+    expect((await call('state?token=$token')).$2['mp3s'], isNull, reason: 'none: no tab');
+    server.mp3 = PartyMp3Play(
+      list: () => PartyMp3s(const [
+        PartySong(number: 0, title: 'Vincent', artist: 'Don McLean', path: '/m/MP3s/Don McLean - Vincent.mp3'),
+        PartySong(number: 0, title: 'Kryptonite', artist: '3 Doors Down', path: 'mp3:7'),
+      ]),
+    );
+    expect((await call('state?token=$token')).$2['mp3s'], isTrue);
+    final (_, all) = await call('mp3s?q=');
+    expect([for (final s in all['songs'] as List) s['title']], ['Kryptonite', 'Vincent']);
+    final (_, some) = await call('mp3s?q=${Uri.encodeQueryComponent('mclean')}');
+    expect((some['songs'] as List).single['mp3'], '/m/MP3s/Don McLean - Vincent.mp3');
+    final (code, r) = await call('reserve', body: {'token': token, 'mp3': 'mp3:7', 'melody': false});
+    expect(code, 200);
+    expect(r['title'], 'Kryptonite');
+    expect(res.items, ['mp3:7']);
+    expect(res.melodyOf('mp3:7'), isNull, reason: 'no melody for an MP3');
+    final queue = (await call('state?token=$token')).$2['queue'] as List;
+    expect(queue.single['mp3'], 'mp3:7');
+    expect(queue.single['title'], 'Kryptonite');
+    expect((await call('reserve', body: {'token': token, 'mp3': '/elsewhere/x.mp3'})).$1, 404, reason: 'only the host\'s MP3s');
+  });
 
   test('a guest makes their own song a duet; the queue shows both, and only the owner may', () async {
     final ana = await join('Ana');

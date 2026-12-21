@@ -94,8 +94,14 @@ class PartyMp3s {
   List<PartySong> search(String words, int limit) {
     final w = words.toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
     if (w.isEmpty) return const [];
-    final found = [for (final s in songs) if (w.every('${s.title} ${s.artist}'.toLowerCase().contains)) s]
-      ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    return _byTitle([for (final s in songs) if (w.every('${s.title} ${s.artist}'.toLowerCase().contains)) s], limit);
+  }
+
+  /// The first [limit] by title (what the MP3s tab shows before anything is typed).
+  List<PartySong> first(int limit) => _byTitle([...songs], limit);
+
+  static List<PartySong> _byTitle(List<PartySong> found, int limit) {
+    found.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return found.take(limit).toList();
   }
 }

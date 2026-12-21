@@ -335,6 +335,11 @@ const partyPage = r'''<!DOCTYPE html>
       <button class="snd boo" id="snd-boo" data-sound="boo" hidden><span class="ico">👎</span>Boo</button>
     </div>
    </div>
+   <div id="mp3s" hidden>
+    <input id="mq" placeholder="Search an MP3: a song or who sings it" type="search">
+    <p class="sub" id="mp3note">Songs to listen to, with their words when they have them. They play in their turn, and are not scored.</p>
+    <div class="list" id="mp3rows"></div>
+   </div>
    <div id="photos" hidden>
     <h2>This party</h2>
     <div class="photos" id="photosnow"></div>
@@ -344,6 +349,7 @@ const partyPage = r'''<!DOCTYPE html>
     <button id="nav-overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h9"/></svg><span>Party<b class="badge" id="badge" hidden></b></span></button>
     <button id="nav-songs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><span>Songs</span></button>
     <button id="nav-sounds" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg><span>Sounds</span></button>
+    <button id="nav-mp3s" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="2.500" y="14" width="4.500" height="7" rx="2"/><rect x="17" y="14" width="4.500" height="7" rx="2"/></svg><span>MP3s</span></button>
     <button id="nav-photos" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="3.500"/><path d="M8.500 6l1.500-2.500h4L15.500 6"/></svg><span>Photos</span></button>
    </nav>
   </section>
@@ -404,8 +410,8 @@ const partyPage = r'''<!DOCTYPE html>
 
   // The two halves: what is going on, and the songs. Each keeps its place when the other is looked at.
   // (and, when the host has them on, the sounds to cheer with and the photos of the party).
-  var halves = ['overview', 'songs', 'sounds', 'photos'];
-  var part = 'songs', places = { overview: 0, songs: 0, sounds: 0, photos: 0 }, who = '';
+  var halves = ['overview', 'songs', 'sounds', 'mp3s', 'photos'];
+  var part = 'songs', places = { overview: 0, songs: 0, sounds: 0, mp3s: 0, photos: 0 }, who = '';
   function half(which) {
     if (which !== part) { places[part] = window.scrollY; }
     var same = which === part; part = which;
@@ -413,6 +419,7 @@ const partyPage = r'''<!DOCTYPE html>
     window.scrollTo(0, same ? 0 : places[which]);
     try { sessionStorage.setItem('party-half', which); } catch (e) {}
     if (which === 'photos') loadPhotos();
+    if (which === 'mp3s') findMp3s();
   }
   $('nav-overview').onclick = function () { half('overview'); extras(false); };
   // Another name (one that was theirs at another address is free again once that page is gone).
@@ -468,6 +475,25 @@ const partyPage = r'''<!DOCTYPE html>
   $('nav-songs').onclick = function () { half('songs'); };
   $('nav-sounds').onclick = function () { half('sounds'); };
   $('nav-photos').onclick = function () { half('photos'); };
+  $('nav-mp3s').onclick = function () { half('mp3s'); };
+  // The MP3s tab: the host's MP3s by the words typed (all of them, by title, before anything is typed), each with Reserve.
+  var mp3Timer = null, mp3Asked = 0;
+  function findMp3s() {
+    var asked = ++mp3Asked, q = $('mq').value.trim();
+    api('mp3s?q=' + encodeURIComponent(q)).then(function (j) {
+      if (asked !== mp3Asked) return;
+      var box = $('mp3rows'); box.textContent = '';
+      var songs = j.songs || [];
+      if (!songs.length) { box.appendChild(el('p', 'sub', q ? 'No MP3 has those words.' : 'The host has no MP3s.')); return; }
+      songs.forEach(function (s) {
+        var row = el('div', 'row'), t = el('div', 't'), b = el('button');
+        t.appendChild(el('b', '', s.title)); if (s.artist) t.appendChild(el('span', '', s.artist));
+        addLook(b, ''); b.onclick = function () { reserve(s, b); };
+        row.appendChild(t); row.appendChild(b); box.appendChild(row);
+      });
+    }).catch(function () {});
+  }
+  $('mq').oninput = function () { clearTimeout(mp3Timer); mp3Timer = setTimeout(findMp3s, 250); };
   var wasHalf = 'songs'; try { wasHalf = sessionStorage.getItem('party-half') || 'songs'; } catch (e) {}
   // Sounds and Photos show once the host is known to have them on (see refresh).
   half(wasHalf === 'overview' ? 'overview' : 'songs');
@@ -484,7 +510,7 @@ const partyPage = r'''<!DOCTYPE html>
   };
 
   // How a song is named to the host: by its number, or by its video.
-  function ref(s, more) { var r = more || {}; r.token = token; if (s.video) r.video = s.video; else r.number = s.number; return r; }
+  function ref(s, more) { var r = more || {}; r.token = token; if (s.video) r.video = s.video; else if (s.mp3) r.mp3 = s.mp3; else r.number = s.number; return r; }
   // The Reserve button is a plus: dots while it is sent, a tick when it is done.
   function addLook(btn, look) {
     if (!btn) return;
@@ -598,7 +624,7 @@ const partyPage = r'''<!DOCTYPE html>
   $('tempoup').onclick = function () { tune('tempo', 1); };
   function reserve(s, btn, again) {
     addLook(btn, 'busy');
-    return api('reserve', ref(s, melodyChoice && !s.video && melodyOff() ? { melody: false } : null)).then(function (j) {
+    return api('reserve', ref(s, melodyChoice && !s.video && !s.mp3 && melodyOff() ? { melody: false } : null)).then(function (j) {
       // A video saved at another party: this host is told of it first.
       if (j.status === 404 && s.video && !again) {
         return api('ytlink', { token: token, url: 'https://www.youtube.com/watch?v=' + s.video }).then(function (l) {
@@ -1239,9 +1265,10 @@ const partyPage = r'''<!DOCTYPE html>
       // Sounds and photos, as the host has them.
       $('nav-sounds').hidden = !j.sounds; $('snd-boo').hidden = !(j.sounds && j.sounds.boo);
       $('nav-photos').hidden = !j.photos;
-      if (wasHalf && (wasHalf === 'sounds' && j.sounds || wasHalf === 'photos' && j.photos)) half(wasHalf);
+      $('nav-mp3s').hidden = !j.mp3s;
+      if (wasHalf && (wasHalf === 'sounds' && j.sounds || wasHalf === 'photos' && j.photos || wasHalf === 'mp3s' && j.mp3s)) half(wasHalf);
       wasHalf = '';
-      if ((part === 'sounds' && !j.sounds) || (part === 'photos' && !j.photos)) half('songs');
+      if ((part === 'sounds' && !j.sounds) || (part === 'photos' && !j.photos) || (part === 'mp3s' && !j.mp3s)) half('songs');
       singing = !!j.now; soundLook();
       $('sndwho').textContent = j.now ? (j.now.singer ? j.now.singer + ' · ' : '') + j.now.title : 'Nobody is singing';
       if (part === 'photos' && Date.now() - photosAt > 15000) loadPhotos();

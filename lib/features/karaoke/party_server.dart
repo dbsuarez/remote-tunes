@@ -489,7 +489,11 @@ class PartyServer {
       case 'mp3s':
         return _json({
           'songs': [
-            for (final s in mp3?.list().search(request.url.queryParameters['q'] ?? '', 40) ?? const <PartySong>[]) {'mp3': s.path, 'title': s.title, 'artist': s.artist},
+            for (final s in switch ((request.url.queryParameters['q'] ?? '').trim()) {
+              '' => mp3?.list().first(100),
+              final q => mp3?.list().search(q, 40),
+            } ?? const <PartySong>[])
+              {'mp3': s.path, 'title': s.title, 'artist': s.artist},
           ],
         });
       case 'yt':
