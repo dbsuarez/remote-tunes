@@ -42,6 +42,38 @@ void main() {
     expect(PartyMp3s.of(folder: '${dir.path}/none').isEmpty, isTrue);
   });
 
+  test('where an MP3 plays from: the TV\'s copy (same name and size), a Library song, or the phone', () {
+    final dir = Directory.systemTemp.createTempSync('mp3src');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/Wheatus - Teenage Dirtbag.mp3')..writeAsStringSync('12345');
+    Set<String>? onTv;
+    var asked = 0;
+    var linked = false;
+    final play = PartyMp3Play(list: () => PartyMp3s.none)
+      ..tvHas = (() => onTv)
+      ..askTv = () {
+        if (linked) asked++;
+        return linked;
+      };
+    expect(play.sourceOf('mp3:3'), Mp3Source.library);
+    expect(play.sourceOf(file.path), Mp3Source.phone, reason: 'no TV');
+    onTv = {partyMp3Key('wheatus - teenage dirtbag.mp3', 4)};
+    expect(play.sourceOf(file.path), Mp3Source.phone, reason: 'another size: another file');
+    onTv = {partyMp3Key('Wheatus - Teenage Dirtbag.mp3', 5)};
+    expect(play.sourceOf(file.path), Mp3Source.tv);
+    expect(PartyMp3Play(list: () => PartyMp3s.none, onTvAlways: true).sourceOf(file.path), Mp3Source.tv, reason: 'the TV\'s own party');
+    // Asked at most every half minute, and an ask with no TV linked does not count.
+    final t = DateTime(2026, 12, 21, 20);
+    play.refreshTv(now: t);
+    expect(asked, 0);
+    linked = true;
+    play.refreshTv(now: t.add(const Duration(seconds: 1)));
+    play.refreshTv(now: t.add(const Duration(seconds: 10)));
+    expect(asked, 1);
+    play.refreshTv(now: t.add(const Duration(seconds: 40)));
+    expect(asked, 2);
+  });
+
   test('MP3s go with the extras, not ticked at first', () {
     expect(shareKinds['MP3s'], isNotNull);
     expect(shareUntickedKinds, containsAll(['BGV', 'MP3s']));

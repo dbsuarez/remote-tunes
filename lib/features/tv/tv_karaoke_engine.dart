@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import '../karaoke/karaoke_engine.dart';
 import '../karaoke/karaoke_prefs.dart';
+import '../karaoke/party_mp3s.dart' show partyMp3Key;
 import '../karaoke/soundfont_store.dart';
 import 'cast_file_server.dart';
 import 'tv_copy.dart' show remoteTunesRoot;
@@ -175,6 +176,12 @@ class TvKaraokeEngine implements KaraokeEngine {
     _tell(TvTo.mp3Stop);
   }
 
+  /// The MP3s the TV has (see `partyMp3Key`; null: it has not said yet).
+  Set<String>? mp3sOnTv;
+
+  /// Asks the TV which MP3s it has (the answer fills [mp3sOnTv]).
+  void askMp3s() => _tell(TvTo.mp3sAsk);
+
   /// The TV can say a text and play a sound itself (false: an older version, or it is gone).
   bool get makesSounds => !isLost && !link.isDown && link.makesSounds;
 
@@ -271,6 +278,12 @@ class TvKaraokeEngine implements KaraokeEngine {
       case TvFrom.ask:
         final what = m['what'];
         if (what is String) _asks.add(what);
+      case TvFrom.mp3s:
+        mp3sOnTv = {
+          if (m['files'] is List)
+            for (final f in m['files'] as List)
+              if (f is List && f.length == 2 && f[0] is String && f[1] is num) partyMp3Key(f[0] as String, (f[1] as num).toInt()),
+        };
       case TvFrom.yt:
         final yt = _yt, mp3 = _mp3;
         if (yt == null && mp3 == null) return;

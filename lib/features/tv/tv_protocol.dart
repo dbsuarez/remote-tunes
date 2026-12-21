@@ -42,6 +42,7 @@ class TvTo {
   static const mp3Pause = 'mp3Pause'; // on: it waits, or goes on
   static const mp3Volume = 'mp3Volume'; // volume (0-1)
   static const mp3Stop = 'mp3Stop';
+  static const mp3sAsk = 'mp3sAsk'; // which MP3s the TV has (it answers with `TvFrom.mp3s`)
   static const bgv = 'bgv'; // path, port, key, name, size, send (true: keep a copy first): the video behind the karaoke words; none: the TV's own background
   static const kqueue = 'kqueue'; // now: text or null, next: [text, ...]: the karaoke song on the TV and the ones waiting
   static const party = 'party'; // kind: idle (heading, ranked, qr, rows [{n, t, a, e}]) | score (singer, title, score, votes) | wait (title, artist: the song is being got ready) | next (singer, title, artist) | count (n) | none; idle may also have typed, title, artist (the number being typed and its song; not t: that is the kind), typing (typed, title, artist) is a number typed while a song is sung, and music (left, of) the instrumental timer (typing may have left, of too): what the party stage shows between songs, shown over the TV's screen
@@ -70,6 +71,7 @@ class TvFrom {
   static const state = 'state'; // playing, done, tick, total
   static const error = 'error'; // message
   static const yt = 'yt'; // id, on, at (seconds), over, problem, code | id, stopped (Stop on the remote): how a party's video goes
+  static const mp3s = 'mp3s'; // files: [[name, size], ...]: the MP3s of the TV's RemoteTunes/MP3s
   static const unsaid = 'unsaid'; // text: the TV has no voice to say it with
   static const note = 'note'; // text: something went wrong on the TV (a phone writes it in its log, as it does every message)
   static const log = 'log'; // name, version, system, lines, playback: the TV's log; asked: the phone asked for it (else the person pressed Send log on the TV)

@@ -3,6 +3,11 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.165 — Where each MP3 plays from
+
+- **A mark beside each MP3** on the guests' page (the MP3s tab, the queue, Now playing) and on the stage as it starts: a **TV** when the TV has its own copy (it plays it itself), a **phone** when it is a file of the host's phone (sent to the TV over Wi-Fi when there is one), a **note** for a song of the host's Library. A line under the search says what each mark means.
+- **How many, in pages:** the MP3s tab says how many there are (*130 MP3s*), and how many a search found (*4 of 130 MP3s*). They show 50 a page, by title, with **‹ Back** and **Next ›** buttons and *Page 2 of 3* under the list.
+
 ## 1.0.164 — Karaoke opens quicker, the party's words are yours, and MP3s at the party
 
 - **MP3s at the party:** the guests' page has a fourth tab, **MP3s** (only when there are some): every MP3 by title, or found by a word of the song or the singer, with Reserve. An MP3 plays in its turn with the party's background and its timed words (no timed words: only the background), and none of the karaoke things: no score, no countdown, no timer, no melody, and not counted as sung.

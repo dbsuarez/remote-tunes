@@ -31,7 +31,7 @@ import 'party_admin.dart';
 import 'party_flow.dart';
 import 'guest_sounds.dart';
 import 'collage_caption.dart';
-import 'party_mp3s.dart' show isPartyMp3;
+import 'party_mp3s.dart' show Mp3Source, isPartyMp3;
 import 'party_photos.dart';
 import 'party_photo_store.dart';
 import 'party_invite.dart';
@@ -482,6 +482,14 @@ class _PartyStageScreenState extends State<PartyStageScreen>
   @override
   void initState() {
     super.initState();
+    // The MP3s the linked TV has its own copy of (marked on the guests' page).
+    widget.server.mp3
+      ?..tvHas = (() => _tv.engine?.mp3sOnTv)
+      ..askTv = () {
+        final tv = _tv.engine;
+        tv?.askMp3s();
+        return tv != null;
+      };
     // The owner's words (RemoteTunes/Texts), read again when changed since the last party.
     if (Platform.isAndroid) {
       unawaited(loadPartyTexts().then((changed) {
@@ -1694,6 +1702,15 @@ class _PartyStageScreenState extends State<PartyStageScreen>
     ),
   );
 
+  /// Where an MP3 plays from, as the guests' page marks it (null: not an MP3).
+  IconData? _mp3Mark(String path) => !isPartyMp3(path)
+      ? null
+      : switch (widget.server.mp3?.sourceOf(path)) {
+          Mp3Source.tv => Icons.tv_rounded,
+          Mp3Source.library => Icons.library_music_rounded,
+          _ => Icons.smartphone_rounded,
+        };
+
   Widget _intro(PartySong song) => IgnorePointer(
     child: ValueListenableBuilder<int>(
       valueListenable: _flow.position,
@@ -1706,7 +1723,7 @@ class _PartyStageScreenState extends State<PartyStageScreen>
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 48),
             child: switch (_flow.titleCard) {
-              final c? => SongTitleCard(number: c.number, title: c.title, artist: c.artist, singer: c.singer),
+              final c? => SongTitleCard(number: c.number, title: c.title, artist: c.artist, singer: c.singer, mark: _mp3Mark(song.path)),
               null => SongTitleCard(title: song.title, artist: song.artist),
             },
           ),
@@ -2002,7 +2019,10 @@ class _PartyStageScreenState extends State<PartyStageScreen>
 /// A song's title card as it starts, the way a karaoke machine shows it over the intro: the song's number, its name, the
 /// artist, and (at a party) who sings it. [scale] makes it larger (the TV).
 class SongTitleCard extends StatelessWidget {
-  const SongTitleCard({super.key, required this.title, this.number = '', this.artist = '', this.singer = '', this.scale = 1});
+  const SongTitleCard({super.key, required this.title, this.number = '', this.artist = '', this.singer = '', this.scale = 1, this.mark});
+
+  /// Above the name: where an MP3 plays from (the TV, the phone, the Library; null: a karaoke song).
+  final IconData? mark;
 
   final String number;
   final String title;
@@ -2014,6 +2034,10 @@ class SongTitleCard extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (mark case final m?) ...[
+            StrokedIcon(m, size: 34 * scale, key: const Key('party-intro-mark')),
+            SizedBox(height: 4 * scale),
+          ],
           if (number.isNotEmpty) ...[
             PartyStroked(number, size: 30 * scale, color: partyPink, key: const Key('party-intro-number')),
             SizedBox(height: 4 * scale),

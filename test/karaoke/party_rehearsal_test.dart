@@ -353,6 +353,10 @@ void main() {
       tvMusic.loaded = null;
       final listed = server.mp3!.list().songs.single.path;
       expect(listed.replaceAll('\\', '/'), file.path.replaceAll('\\', '/'));
+      // The TV says which MP3s it has: the guests' page marks this one as on the TV (or on the phone).
+      server.mp3!.refreshTv();
+      await live(tester, 15);
+      expect(server.mp3!.sourceOf(listed), own ? Mp3Source.tv : Mp3Source.phone);
       queue
         ..reserve(listed, by: 'Ana')
         ..reserve(songs[1].path, by: 'Ben');

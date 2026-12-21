@@ -195,7 +195,7 @@ class TvParty {
       remember: true,
     )
       ..tvAlone = true
-      ..mp3 = PartyMp3Play(list: () => mp3s, findWords: findWords);
+      ..mp3 = PartyMp3Play(list: () => mp3s, findWords: findWords, onTvAlways: true);
     // A list a guest gives the host waits on the host's page; taken, its songs go in the queue (the TV keeps no playlists).
     guests.takeList = guests.queueList;
     // The TV's sound settings, also on the host's page (Sound group).

@@ -223,6 +223,25 @@ void main() {
 
   Future<String> join(String name) async => (await call('join', body: {'name': name})).$2['token'] as String;
 
+  test('the MP3s tab is paged: 50 a page, by title; a page past the end shows the last', () async {
+    server.mp3 = PartyMp3Play(
+      list: () => PartyMp3s([
+        for (var i = 0; i < 120; i++) PartySong(number: 0, title: 'Song ${(i + 1).toString().padLeft(3, '0')}', artist: i < 60 ? 'Ana' : 'Ben', path: '/m/MP3s/$i.mp3'),
+      ]),
+    );
+    final (_, one) = await call('mp3s?q=');
+    expect((one['total'], one['found'], one['page'], one['pages']), (120, 120, 1, 3));
+    expect([(one['songs'] as List).first['title'], (one['songs'] as List).last['title'], (one['songs'] as List).length], ['Song 001', 'Song 050', 50]);
+    final (_, three) = await call('mp3s?q=&page=3');
+    expect([(three['songs'] as List).first['title'], (three['songs'] as List).length, three['page']], ['Song 101', 20, 3]);
+    final (_, past) = await call('mp3s?q=&page=9');
+    expect(past['page'], 3, reason: 'past the end: the last page');
+    final (_, ben) = await call('mp3s?q=ben&page=2');
+    expect((ben['found'], ben['page'], ben['pages'], (ben['songs'] as List).first['title']), (60, 2, 2, 'Song 111'));
+    final (_, none) = await call('mp3s?q=zzz');
+    expect((none['found'], none['page'], none['pages'], (none['songs'] as List).length), (0, 1, 1, 0));
+  });
+
   test('the MP3s tab: shown only with MP3s; all by title, or found by words; reserved by its path, with no melody', () async {
     final token = await join('Ana');
     expect((await call('state?token=$token')).$2['mp3s'], isNull, reason: 'none: no tab');
@@ -232,11 +251,14 @@ void main() {
         PartySong(number: 0, title: 'Kryptonite', artist: '3 Doors Down', path: 'mp3:7'),
       ]),
     );
-    expect((await call('state?token=$token')).$2['mp3s'], isTrue);
+    expect((await call('state?token=$token')).$2['mp3s'], 2, reason: 'how many');
     final (_, all) = await call('mp3s?q=');
     expect([for (final s in all['songs'] as List) s['title']], ['Kryptonite', 'Vincent']);
+    expect([for (final s in all['songs'] as List) s['src']], ['library', 'phone']);
+    expect((all['total'], all['found']), (2, 2));
     final (_, some) = await call('mp3s?q=${Uri.encodeQueryComponent('mclean')}');
     expect((some['songs'] as List).single['mp3'], '/m/MP3s/Don McLean - Vincent.mp3');
+    expect((some['total'], some['found']), (2, 1));
     final (code, r) = await call('reserve', body: {'token': token, 'mp3': 'mp3:7', 'melody': false});
     expect(code, 200);
     expect(r['title'], 'Kryptonite');
@@ -244,6 +266,7 @@ void main() {
     expect(res.melodyOf('mp3:7'), isNull, reason: 'no melody for an MP3');
     final queue = (await call('state?token=$token')).$2['queue'] as List;
     expect(queue.single['mp3'], 'mp3:7');
+    expect(queue.single['src'], 'library');
     expect(queue.single['title'], 'Kryptonite');
     expect((await call('reserve', body: {'token': token, 'mp3': '/elsewhere/x.mp3'})).$1, 404, reason: 'only the host\'s MP3s');
   });

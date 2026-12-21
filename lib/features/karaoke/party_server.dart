@@ -487,14 +487,21 @@ class PartyServer {
       case 'songs':
         return _songs(request.url.queryParameters['q'] ?? '');
       case 'mp3s':
+        mp3?.refreshTv();
+        final words = (request.url.queryParameters['q'] ?? '').trim();
+        final all = mp3?.list();
+        final found = all == null ? const <PartySong>[] : (words.isEmpty ? all.first(1 << 30) : all.search(words, 1 << 30));
+        // A page of 50 by title; a page past the end is the last one.
+        const perPage = 50;
+        final pages = found.isEmpty ? 1 : (found.length + perPage - 1) ~/ perPage;
+        final page = (int.tryParse(request.url.queryParameters['page'] ?? '') ?? 1).clamp(1, pages);
+        final shown = found.skip((page - 1) * perPage).take(perPage);
         return _json({
-          'songs': [
-            for (final s in switch ((request.url.queryParameters['q'] ?? '').trim()) {
-              '' => mp3?.list().first(100),
-              final q => mp3?.list().search(q, 40),
-            } ?? const <PartySong>[])
-              {'mp3': s.path, 'title': s.title, 'artist': s.artist},
-          ],
+          'total': all?.songs.length ?? 0,
+          'found': found.length,
+          'page': page,
+          'pages': pages,
+          'songs': [for (final s in shown) {'mp3': s.path, 'title': s.title, 'artist': s.artist, 'src': mp3!.sourceOf(s.path).name}],
         });
       case 'yt':
         return _ytSaved(request.url.queryParameters['q'] ?? '');
@@ -1097,6 +1104,8 @@ class PartyServer {
     final me = _guests[token];
     if (me == null) return _json({'error': 'Join first.'}, 401);
     _seen[token] = _now();
+    // (The marks of the MP3s waiting follow what the TV has: asked again now and then.)
+    if (reservations.items.any(isPartyMp3)) mp3?.refreshTv();
     final queue = [
       for (final path in reservations.items)
         () {
@@ -1108,6 +1117,7 @@ class PartyServer {
             'number': song?.number ?? 0,
             if (video != null) 'video': video,
             if (isPartyMp3(path)) 'mp3': path,
+            if (isPartyMp3(path) && mp3 != null) 'src': mp3!.sourceOf(path).name,
             'title': song?.title ?? _named(path).title,
             'singer': partner == null ? by : reservations.whoOf(path, rules?.hostName ?? 'Host'),
             'with': ?partner,
@@ -1129,6 +1139,7 @@ class PartyServer {
           ? null
           : {
               'title': _named(now).title,
+              if (isPartyMp3(now) && mp3 != null) 'src': mp3!.sourceOf(now).name,
               'singer': r?.shownNow ?? singerNow,
               if (_mayStop(me)) 'canStop': true,
               if (_mayMelody(me)) 'melody': hostControl!.melody!()!,
@@ -1140,7 +1151,7 @@ class PartyServer {
       'guests': _guests.length,
       'limit': limit,
       'youtube': _yt == null ? null : {'search': _yt!.canSearch},
-      if (!(mp3?.list().isEmpty ?? true)) 'mp3s': true,
+      if (!(mp3?.list().isEmpty ?? true)) 'mp3s': mp3!.list().songs.length,
       'canRemove': r?.guestsRemove ?? true,
       'melodyChoice': r?.singerMelody ?? true,
       if (onSound != null && (r?.guestSounds ?? true)) 'sounds': {'boo': r?.guestBoo ?? false},

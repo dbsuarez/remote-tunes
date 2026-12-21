@@ -801,6 +801,19 @@ class TvDisplayServer {
           if (castPlayer case final p? when _mp3Id != null && m['volume'] is num) await p.setVolume((m['volume'] as num).toDouble().clamp(0, 1));
         case TvTo.mp3Stop:
           await _mp3End();
+        case TvTo.mp3sAsk:
+          _send(tvEncode(TvFrom.mp3s, {
+            'files': [
+              for (final s in partyMp3FilesIn('$copyRoot/$partyMp3Kind'))
+                [s.path.split(RegExp(r'[\\/]')).last, () {
+                  try {
+                    return File(s.path).lengthSync();
+                  } catch (_) {
+                    return -1;
+                  }
+                }()],
+            ],
+          }));
         case TvTo.kqueue:
           display
             ..kNow = m['now'] as String?

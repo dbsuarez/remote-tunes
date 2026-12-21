@@ -106,9 +106,52 @@ class PartyMp3s {
   }
 }
 
+/// How a TV names the MP3s it has: the file's name and its size (a copy of the same name and size is the same song).
+String partyMp3Key(String name, int size) => '${name.toLowerCase()}|$size';
+
+/// Where an MP3 plays from, as the guests' page marks it: the TV's own copy, a Library song, or a file of the phone (sent to
+/// the TV over Wi-Fi when there is one).
+enum Mp3Source { tv, library, phone }
+
 /// What the party needs to play an MP3: its file, and its timed words (none when they have no times: they are not shown).
 class PartyMp3Play {
-  PartyMp3Play({required this.list, this.libraryFile, this.libraryWords, this.findWords});
+  PartyMp3Play({required this.list, this.libraryFile, this.libraryWords, this.findWords, this.onTvAlways = false});
+
+  /// The TV's own party: every MP3 is on the TV.
+  final bool onTvAlways;
+
+  /// What the linked TV has (see [partyMp3Key]; null: no TV, or it has not said), and how to ask it (set by the stage).
+  Set<String>? Function()? tvHas;
+
+  /// Asks the linked TV; false when there is none.
+  bool Function()? askTv;
+  DateTime _askedTv = DateTime.fromMillisecondsSinceEpoch(0);
+  final _sizes = <String, int>{};
+
+  /// Asks the linked TV again what it has (at most every half minute: it may have got new files).
+  void refreshTv({DateTime? now}) {
+    final at = now ?? DateTime.now();
+    if (askTv == null || at.difference(_askedTv) < const Duration(seconds: 30)) return;
+    if (askTv!()) _askedTv = at;
+  }
+
+  /// Where [path] plays from.
+  Mp3Source sourceOf(String path) {
+    if (onTvAlways) return Mp3Source.tv;
+    if (partyMp3LibraryId(path) != null) return Mp3Source.library;
+    final has = tvHas?.call();
+    if (has != null && has.isNotEmpty) {
+      final size = _sizes[path] ??= () {
+        try {
+          return File(path).lengthSync();
+        } catch (_) {
+          return -1;
+        }
+      }();
+      if (has.contains(partyMp3Key(path.split(RegExp(r'[\\/]')).last, size))) return Mp3Source.tv;
+    }
+    return Mp3Source.phone;
+  }
 
   /// The party's MP3s (read when the party opens).
   final PartyMp3s Function() list;

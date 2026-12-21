@@ -57,6 +57,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-mp3-marks · 1.0.165
+Do: With the phone's party linked to the Mi Box (which has the MP3s from the internet), open the guests' MP3s tab; search a word; reserve one marked TV and one Library song.
+See: The count (130 MP3s; then 4 of 130 MP3s). 50 a page with Back / Next and Page 1 of 3 under the list; Next goes back to the top; a search starts at page 1 and hides the buttons when it fits on one page. A TV mark on the songs the TV has, a note on the Library's, a phone on the others; the same marks in the queue and under Now playing, and on the stage as the song starts.
+
 ### phone-party-mp3s · 1.0.164
 Do: Get songs and extras > From the internet: tick MP3s for the party, Get them. Start a party; on a guest's phone open the MP3s tab, search a song, Reserve it. Then reserve one from the Library too.
 See: The MP3s tab with the songs; the MP3 plays in its turn over the party's background, its words shown when they are timed, no score card after; the next song comes.

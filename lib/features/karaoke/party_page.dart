@@ -125,6 +125,12 @@ const partyPage = r'''<!DOCTYPE html>
   nav { position:fixed; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); max-width:540px; margin:0 auto; z-index:3; display:flex; gap:4px; padding:6px; border-radius:24px; background:rgba(20,26,32,.82); border:1px solid var(--line); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); box-shadow:0 10px 30px rgba(0,0,0,.5); }
   nav button { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; min-height:54px; padding:7px 0 6px; border-radius:18px; background:transparent; color:var(--dim); font-size:12px; font-weight:600; box-shadow:none; }
   nav button.on { color:var(--accent); background:rgba(65,217,227,.12); border:1px solid rgba(65,217,227,.3); }
+  .pager { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:14px 0 6px; }
+  .pager button { min-width:96px; }
+  .pager button[disabled] { opacity:.35; }
+  .src { display:inline-flex; vertical-align:-3px; margin-right:6px; color:var(--dim); }
+  .src svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .src.tv { color:var(--accent); }
   nav svg, #maintabs svg { width:24px; height:24px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
   nav .badge { display:inline-block; min-width:18px; margin-left:4px; padding:1px 5px; border-radius:9px; background:rgba(255,255,255,.14); color:var(--ink); font-size:11px; }
   nav .badge.hot { background:var(--gold); color:#2b2300; }
@@ -337,8 +343,11 @@ const partyPage = r'''<!DOCTYPE html>
    </div>
    <div id="mp3s" hidden>
     <input id="mq" placeholder="Search an MP3: a song or who sings it" type="search">
+    <p class="sub" id="mp3count"></p>
     <p class="sub" id="mp3note">Songs to listen to, with their words when they have them. They play in their turn, and are not scored.</p>
+    <p class="sub" id="mp3keys" hidden></p>
     <div class="list" id="mp3rows"></div>
+    <div class="pager" id="mp3pager" hidden><button id="mp3back">‹ Back</button><span class="sub" id="mp3pageno"></span><button id="mp3next">Next ›</button></div>
    </div>
    <div id="photos" hidden>
     <h2>This party</h2>
@@ -476,24 +485,53 @@ const partyPage = r'''<!DOCTYPE html>
   $('nav-sounds').onclick = function () { half('sounds'); };
   $('nav-photos').onclick = function () { half('photos'); };
   $('nav-mp3s').onclick = function () { half('mp3s'); };
+  // Where an MP3 plays from: the TV's own copy, a song of the host's Library, or a file of the host's phone (sent to the TV over
+  // Wi-Fi when there is one).
+  var srcIcons = {
+    tv: ['On the TV', '<rect x="2.500" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'],
+    phone: ["On the host's phone", '<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M11 18.500h2"/>'],
+    library: ["In the host's music Library", '<path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/>']
+  };
+  function srcMark(src) {
+    var i = srcIcons[src]; if (!i) return null;
+    var s = el('span', 'src ' + src); s.title = i[0]; s.setAttribute('aria-label', i[0]);
+    s.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + i[1] + '</svg>';
+    return s;
+  }
+  function titled(tag, src, text) { var b = el(tag, ''); var m = srcMark(src); if (m) b.appendChild(m); b.appendChild(document.createTextNode(text)); return b; }
   // The MP3s tab: the host's MP3s by the words typed (all of them, by title, before anything is typed), each with Reserve.
-  var mp3Timer = null, mp3Asked = 0;
-  function findMp3s() {
+  var mp3Timer = null, mp3Asked = 0, mp3Page = 1;
+  function findMp3s(top) {
     var asked = ++mp3Asked, q = $('mq').value.trim();
-    api('mp3s?q=' + encodeURIComponent(q)).then(function (j) {
+    api('mp3s?q=' + encodeURIComponent(q) + '&page=' + mp3Page).then(function (j) {
       if (asked !== mp3Asked) return;
       var box = $('mp3rows'); box.textContent = '';
       var songs = j.songs || [];
+      var total = j.total || 0, found = j.found || 0;
+      $('mp3count').textContent = !q ? total + (total === 1 ? ' MP3' : ' MP3s') : found + ' of ' + total + ' MP3s';
+      // Page buttons: 50 a page, shown only when there is more than one page.
+      mp3Page = j.page || 1; var pages = j.pages || 1;
+      $('mp3pager').hidden = pages < 2;
+      $('mp3pageno').textContent = 'Page ' + mp3Page + ' of ' + pages;
+      $('mp3back').disabled = mp3Page <= 1; $('mp3next').disabled = mp3Page >= pages;
+      if (top) $('mq').scrollIntoView({ block: 'start' });
+      // What the marks mean: only those that show.
+      var seen = {}; songs.forEach(function (s) { seen[s.src] = true; });
+      var keys = $('mp3keys'); keys.textContent = '';
+      ['tv', 'phone', 'library'].forEach(function (k) { if (!seen[k]) return; var m = srcMark(k); keys.appendChild(m); keys.appendChild(document.createTextNode(srcIcons[k][0] + '   ')); });
+      keys.hidden = !Object.keys(seen).length;
       if (!songs.length) { box.appendChild(el('p', 'sub', q ? 'No MP3 has those words.' : 'The host has no MP3s.')); return; }
       songs.forEach(function (s) {
         var row = el('div', 'row'), t = el('div', 't'), b = el('button');
-        t.appendChild(el('b', '', s.title)); if (s.artist) t.appendChild(el('span', '', s.artist));
+        t.appendChild(titled('b', s.src, s.title)); if (s.artist) t.appendChild(el('span', '', s.artist));
         addLook(b, ''); b.onclick = function () { reserve(s, b); };
         row.appendChild(t); row.appendChild(b); box.appendChild(row);
       });
     }).catch(function () {});
   }
-  $('mq').oninput = function () { clearTimeout(mp3Timer); mp3Timer = setTimeout(findMp3s, 250); };
+  $('mq').oninput = function () { clearTimeout(mp3Timer); mp3Page = 1; mp3Timer = setTimeout(findMp3s, 250); };
+  $('mp3back').onclick = function () { if (mp3Page > 1) { mp3Page--; findMp3s(true); } };
+  $('mp3next').onclick = function () { mp3Page++; findMp3s(true); };
   var wasHalf = 'songs'; try { wasHalf = sessionStorage.getItem('party-half') || 'songs'; } catch (e) {}
   // Sounds and Photos show once the host is known to have them on (see refresh).
   half(wasHalf === 'overview' ? 'overview' : 'songs');
@@ -1233,7 +1271,7 @@ const partyPage = r'''<!DOCTYPE html>
       if (ready && $('ready').hidden && vibrateNext()) { try { if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 200]); } catch (e) {} }
       $('ready').hidden = !ready;
       var now = $('now'); now.textContent = '';
-      if (j.now) { now.appendChild(el('small', '', 'Now singing' + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(el('b', '', j.now.title)); }
+      if (j.now) { now.appendChild(el('small', '', (j.now.src ? 'Now playing' : 'Now singing') + (j.now.singer ? ': ' + j.now.singer : ''))); now.appendChild(titled('b', j.now.src, j.now.title)); }
       else now.appendChild(el('small', '', 'Nobody is singing yet.'));
       melodyChoice = j.melodyChoice !== false;
       $('melodyrow').hidden = !melodyChoice;
@@ -1279,7 +1317,7 @@ const partyPage = r'''<!DOCTYPE html>
       if (!j.queue.length) box.appendChild(el('p', 'sub', 'No songs reserved yet.'));
       j.queue.forEach(function (s, i) {
         var row = el('div', s.mine ? 'row mine' : 'row'), t = el('div', 't');
-        t.appendChild(el('b', '', (i + 1) + '. ' + s.title));
+        t.appendChild(titled('b', s.src, (i + 1) + '. ' + s.title));
         if (!s.mine) t.appendChild(el('span', '', s.singer || 'Host'));
         else {
           // One's own song: the name, then the buttons on the same line (the title keeps the whole line above).
