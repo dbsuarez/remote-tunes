@@ -36,7 +36,7 @@ import 'party_shared.dart';
 import 'party_youtube.dart';
 import 'party_songbook.dart';
 import 'song_reports.dart';
-import '../tv/tv_log.dart' show logProblem;
+import '../tv/tv_log.dart' show TvLog, logProblem;
 import 'songbook_sheet.dart';
 import 'party_stage.dart';
 import '../tv/tv_display_screen.dart';
@@ -172,7 +172,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   List<String> _songs = const [];
 
   /// Which kind of songs the list shows, and the songs that are not karaoke files (by their key, see [OtherSong]).
-  SongKind _kind = SongKind.all;
+  SongKind _kind = SongKind.midi;
   List<OtherSong> _videos = const [];
   List<OtherSong> _music = const [];
   Map<String, OtherSong> _others = const {};
@@ -191,18 +191,39 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         return [for (final m in _music) m.key];
       case SongKind.all:
         final key = (_songs, _videos, _music);
-        if (_merged == null || _mergedFor != key) {
-          _merged = mergedByName(_songs, songNameOf, [..._videos, ..._music]);
+        if (_mergedFor != key) {
           _mergedFor = key;
+          unawaited(_mergeAll(key));
         }
-        return _merged!;
+        // (While it is mixed: the karaoke songs.)
+        return _merged ?? _songs;
     }
+  }
+
+  /// Mixes the All list in pieces (the screen draws between them); kept until the songs change.
+  Future<void> _mergeAll(Object key) async {
+    final t = Stopwatch()..start();
+    final merged = await mergedByNameSoftly(_songs, songNameOf, [..._videos, ..._music]);
+    if (!mounted || _mergedFor != key) return;
+    _timing('karaoke All list: ${merged.length} mixed in ${t.elapsedMilliseconds} ms');
+    setState(() => _merged = merged);
+  }
+
+  bool _othersAsked = false;
+
+  /// After the karaoke songs are in (not at the same time: they would slow each other), and only if the setting says so.
+  Future<void> _startOthers() async {
+    if (_othersAsked) return;
+    _othersAsked = true;
+    if (!await showOthersInKaraoke() || !mounted) return;
+    await _loadOthers();
   }
 
   /// Reads the Tube-oke videos and the Library's songs (again after Tube-oke was open: its lists may have changed).
   Future<void> _loadOthers({bool music = true}) async {
     List<OtherSong> videos = const [];
     var songs = _music;
+    final t = Stopwatch()..start();
     if (widget.openVideos != null) {
       try {
         videos = await widget.loadVideos();
@@ -210,12 +231,16 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
         logProblem('karaoke: reading the Tube-oke videos', e);
       }
     }
+    _timing('karaoke videos: ${videos.length} in ${t.elapsedMilliseconds} ms');
+    t.reset();
+    if (!mounted) return;
     if (music && widget.librarySongs != null && widget.playMusic != null) {
       try {
         songs = librarySongs(await widget.librarySongs!());
       } catch (e) {
         logProblem('karaoke: reading the Library', e);
       }
+      _timing('karaoke MP3s: ${songs.length} in ${t.elapsedMilliseconds} ms');
     }
     if (!mounted) return;
     setState(() {
@@ -246,6 +271,12 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
   bool _scanning = true;
   String? _message;
 
+  /// How long opening Karaoke takes, step by step (for Send log, and the phone's own log).
+  void _timing(String what) {
+    TvLog.instance.add(what);
+    debugPrint('RT $what');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -255,7 +286,6 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
     _reservations.addListener(_keepQueue);
     unawaited(_party.shared.load());
     unawaited(_scan());
-    unawaited(_loadOthers());
   }
 
   @override
@@ -523,8 +553,10 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       _message = null;
     });
     try {
+      final t = Stopwatch()..start();
       _needsAccess = !await ref.read(fileAccessProvider).canWriteAll();
       final r = await loadKaraokeShelf(dataFolder: widget.dataFolder, packsFolder: widget.packsFolder, customFolder: widget.customFolder);
+      _timing('karaoke songs: ${r.paths.length} in ${t.elapsedMilliseconds} ms');
       _custom = r.custom;
       _songs = r.paths;
       _message = r.problem ?? (r.paths.isEmpty ? null : (r.notes.isEmpty ? null : r.notes.join(' ')));
@@ -533,6 +565,7 @@ class _KaraokeLibraryScreenState extends ConsumerState<KaraokeLibraryScreen> {
       _message = 'The songs could not be read.';
     }
     if (mounted) setState(() => _scanning = false);
+    if (mounted) unawaited(_startOthers());
     // A file opened from another app plays at once (not the party screen).
     final opened = widget.openPath;
     if (mounted && opened != null && !_openedFile) {

@@ -64,6 +64,27 @@ List<OtherSong> librarySongs(List<LibrarySong> songs) => [for (final s in songs)
 
 /// The karaoke files (already in order, with [nameOf] their sort name) and the other songs in one list by name: both are
 /// merged, not sorted again.
+/// [mergedByName] in pieces, letting the screen draw between them (60,000 songs take a tenth of a second on a phone).
+Future<List<String>> mergedByNameSoftly(List<String> files, String Function(String path) nameOf, List<OtherSong> others, {int piece = 4000}) async {
+  if (others.isEmpty) return files;
+  final rest = [...others]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+  final out = <String>[];
+  var j = 0;
+  for (var i = 0; i < files.length; i++) {
+    if (i > 0 && i % piece == 0) await Future<void>.delayed(Duration.zero);
+    final f = files[i];
+    final name = nameOf(f).toLowerCase();
+    while (j < rest.length && rest[j].title.toLowerCase().compareTo(name) < 0) {
+      out.add(rest[j++].key);
+    }
+    out.add(f);
+  }
+  for (; j < rest.length; j++) {
+    out.add(rest[j].key);
+  }
+  return out;
+}
+
 List<String> mergedByName(List<String> files, String Function(String path) nameOf, List<OtherSong> others) {
   if (others.isEmpty) return files;
   final rest = [...others]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));

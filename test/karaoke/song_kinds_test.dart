@@ -9,6 +9,7 @@ import 'package:remote_tunes/features/karaoke/soundfont_store.dart';
 import 'package:remote_tunes/features/karaoke/song_kinds.dart';
 import 'package:remote_tunes/features/youtube/youtube_lists.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_prefs.dart';
 
 import 'karaoke_session_test.dart' show FakeKaraokeEngine, song;
 
@@ -77,10 +78,14 @@ void main() {
           for (final t in tester.widgetList<ListTile>(find.descendant(of: find.byKey(const Key('karaoke-list')), matching: find.byType(ListTile))))
             (t.title as Text).data!,
         ];
+    expect(titles(), ['Alpha Song', 'Charlie Song'], reason: 'it opens on MIDI');
+    expect(tester.widget<ChoiceChip>(find.byKey(const Key('karaoke-kind-midi'))).selected, isTrue);
+    await tester.tap(find.byKey(const Key('karaoke-kind-all')));
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     expect(titles(), ['Alpha Song', 'Bravo Record', 'Bravo Video', 'Charlie Song', 'Delta Video'], reason: 'All: one list by name');
-    await tester.tap(find.byKey(const Key('karaoke-kind-midi')));
-    await tester.pump();
-    expect(titles(), ['Alpha Song', 'Charlie Song']);
     await tester.tap(find.byKey(const Key('karaoke-kind-video')));
     await tester.pump();
     expect(titles(), ['Bravo Video', 'Delta Video']);
@@ -93,12 +98,52 @@ void main() {
     expect(titles(), ['Bravo Record']);
     await tester.tap(find.byKey(const Key('karaoke-kind-all')));
     await tester.enterText(find.byKey(const Key('karaoke-search')), 'bravo');
-    await tester.pump();
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     expect(titles(), ['Bravo Record', 'Bravo Video']);
     await tester.tap(find.text('Bravo Record'));
     await tester.pump();
     expect(played.single.$1, [7]);
     expect(played.single.$2, 7);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('turned off: only the karaoke songs, and the videos and the Library are not read', (tester) async {
+    SharedPreferences.setMockInitialValues({'karaoke_folder': '/songs', karaokeShowOthersKey: false});
+    final mine = Directory.systemTemp.createTempSync('mykarmid');
+    addTearDown(() => mine.deleteSync(recursive: true));
+    File('${mine.path}${Platform.pathSeparator}Alpha Song.kar').writeAsBytesSync(song().bytes);
+    var read = 0;
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        home: KaraokeLibraryScreen(
+          engine: FakeKaraokeEngine(),
+          store: SoundfontStore(folder: () async => throw UnimplementedError()),
+          dataFolder: '${mine.path}${Platform.pathSeparator}no-data',
+          customFolder: mine.path,
+          loadVideos: () async {
+            read++;
+            return [OtherSong('yt:v1', SongKind.video, 'Bravo Video', 'Channel')];
+          },
+          librarySongs: () async {
+            read++;
+            return [(id: 7, title: 'Bravo Record', artist: 'Band')];
+          },
+          playMusic: (ids, start) async {},
+          openVideos: (context, ids, start) async {},
+        ),
+      ),
+    ));
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    expect(read, 0);
+    expect(find.byKey(const Key('karaoke-kind-all')), findsNothing);
+    expect(find.text('Alpha Song'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

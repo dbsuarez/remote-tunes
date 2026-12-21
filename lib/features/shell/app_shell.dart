@@ -279,17 +279,25 @@ class _AppShellState extends ConsumerState<AppShell> with WidgetsBindingObserver
         )),
       );
 
-  /// Every song of the Library (read a page at a time).
+  /// Every song of the Library (read a page at a time), kept for the run: read again only when the Library's count changed.
   Future<List<LibrarySong>> _librarySongs() async {
     final core = await ref.read(playerCoreProvider.future);
     final source = LocalMusicSource(core.library, core.engine);
+    final total = (await source.songs(offset: 0, limit: 1)).total;
+    final kept = _keptLibrary;
+    if (kept != null && kept.total == total) return kept.songs;
     final all = <LibrarySong>[];
     for (var offset = 0;; offset += 2000) {
       final page = await source.songs(offset: offset, limit: 2000);
       all.addAll([for (final s in page.items) if (s.available && !s.audiobook) (id: s.id, title: s.title, artist: s.artist)]);
-      if (page.items.length < 2000 || offset + 2000 >= page.total) return all;
+      if (page.items.length < 2000 || offset + 2000 >= page.total) break;
     }
+    _keptLibrary = (total: total, songs: all);
+    return all;
   }
+
+  /// (The shell lasts the whole run.)
+  ({int total, List<LibrarySong> songs})? _keptLibrary;
 
   /// Opens the Cloud or Online Library asked for, once the pages above are gone and the player is
   /// ready.

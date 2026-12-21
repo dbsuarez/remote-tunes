@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:remote_tunes/app.dart';
 import 'package:remote_tunes/core/models/enums.dart';
 import 'package:remote_tunes/core/protocol/library_models.dart';
@@ -141,6 +142,7 @@ void main() {
   late _FakeOpenWith openWith;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     shortcuts = _FakeShortcuts();
     openWith = _FakeOpenWith();
     db = AppDatabase.forTesting(NativeDatabase.memory());

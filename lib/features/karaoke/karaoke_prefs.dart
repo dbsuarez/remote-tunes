@@ -48,3 +48,15 @@ Future<({bool use, bool send})> tvBgvSettings() async {
     return (use: true, send: false);
   }
 }
+
+/// The Karaoke list also has the Tube-oke videos and the Library's songs (Videos, MP3, All). Off: only the karaoke songs, and
+/// nothing else is read when Karaoke opens. On unless the owner turned it off.
+const karaokeShowOthersKey = 'karaoke_show_others';
+
+Future<bool> showOthersInKaraoke() async {
+  try {
+    return (await SharedPreferences.getInstance()).getBool(karaokeShowOthersKey) ?? true;
+  } catch (_) {
+    return true;
+  }
+}

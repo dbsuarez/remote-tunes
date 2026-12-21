@@ -88,6 +88,7 @@ class _SettingsState extends State<_Settings> {
   late final List<String> _folders = {for (final v in _videos) StageBackdrop.folderOf(v)}.toList()..sort();
 
   bool _startParty = true;
+  bool _others = true;
   bool _melody = true;
   bool _even = true;
   bool _capitals = true;
@@ -148,6 +149,9 @@ class _SettingsState extends State<_Settings> {
     });
     StageBackdrop.loadBgvChoice().then((_) {
       if (mounted) setState(() {});
+    });
+    showOthersInKaraoke().then((v) {
+      if (mounted) setState(() => _others = v);
     });
     startInPartyMode().then((v) async {
       var locked = false;
@@ -257,6 +261,7 @@ class _SettingsState extends State<_Settings> {
   List<Widget> _rows(SettingsTab tab) => switch (tab) {
         SettingsTab.party => [
             _own('ks-start-party', 'Start on Party Mode', 'Opening Karaoke goes straight to the party screen. Off: the list of songs.', _startParty, karaokeStartPartyKey, (v) => _startParty = v),
+            _own('ks-show-others', 'Videos and MP3s in the song list', "The Karaoke list also has the Tube-oke videos and the Library's songs (Videos, MP3, All). Off: only the karaoke songs, and Karaoke opens quicker.", _others, karaokeShowOthersKey, (v) => _others = v),
             _own('ks-locked', 'Keep playing when the phone is locked', 'Off: the song waits until you come back.', _locked, karaokeWhenLockedKey, (v) => _locked = v),
             if (_pipHas)
               _chips('ks-pip', 'Small window when you leave the app', 'With no TV, the stage keeps playing in a small window over your other apps. Tap it to come back.', Pip.mode.value, const [(PipMode.auto, 'auto', 'When I press Home'), (PipMode.button, 'button', 'Only with the button'), (PipMode.off, 'off', 'Off')], (v) => unawaited(Pip.setMode(v))),

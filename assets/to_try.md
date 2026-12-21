@@ -53,6 +53,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-karaoke-quick · 1.0.164
+Do: On the phone: open Karaoke, then go back and open it again. Tap All, MP3 and Videos. Then Party settings > turn off "Videos and MP3s in the song list" and open Karaoke.
+See: Karaoke opens on MIDI with the songs shown at once; All, MP3 and Videos fill in a moment later. Turned off: only the karaoke songs, no Videos/MP3/All chips, and it opens quicker.
+
 ### phone-font · 1.0.159
 Do: Open the app on the tablet and on a phone, side by side.
 See: The letters look the same on both (the app has its own Roboto now), in the menus, the Player and the party.
