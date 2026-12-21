@@ -3,9 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
-## 1.0.167 — MP3s at even loudness
+## 1.0.167 — Even loudness for MP3s, and the Library measured as it plays
 
 - **Even loudness for MP3s too:** Karaoke's **Even loudness** switch (on) now also brings a loud MP3 down to the usual level, so the sound does not jump between a karaoke song and an MP3. A Library song uses the loudness the Library already has (from its tag or from *Measure songs without tags*); any other MP3 is measured once while it waits in the queue and kept, so it is not measured again. A quiet MP3 is never turned up.
+- **The Library measured as it plays:** with **Settings › Playback and sound › Even out loudness** on, a song that has no loudness yet (no Replay Gain tag, not measured) is measured in the background the first time it plays, and is evened out from the next time, so there is no need to measure the whole Library first. A party uses the same measurements.
 - **An MP3 moves between the phone and the TV:** if the TV goes away in the middle of an MP3, the phone plays it on from where it was (it was taken for a YouTube video before), and when the TV is taken in the middle of one, it goes on there; the TV also lets the MP3 and its words go when the phone leaves.
 
 ## 1.0.166 — Guests can join at once, and an MP3 with no words shows its name

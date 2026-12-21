@@ -57,6 +57,10 @@ See: The 4 photos show on the TV at the end of the song.
 
 ## phone — On the phone
 
+### phone-measure-as-it-plays · 1.0.167
+Do: Settings › Playback and sound › Even out loudness: By song. Play a loud song from the Library that has never been measured, to the end or for a minute; then play it again.
+See: The first time it plays as it is (no stutter while it is measured); the second time it is quieter, about as loud as the others.
+
 ### phone-mp3-even · 1.0.167
 Do: Reserve a karaoke song, then a loud MP3 and a quiet one behind it (Karaoke settings > Even loudness on). Then, during an MP3 on the Mi Box, turn the TV off.
 See: The loud MP3 plays about as loud as the karaoke song, the quiet one as it is; each starts at once (measured while it waited). With the TV off, the MP3 plays on from the phone from where it was.

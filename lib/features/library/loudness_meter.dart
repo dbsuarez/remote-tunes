@@ -85,3 +85,42 @@ Future<LoudnessJobResult> measureLoudness({
   onProgress?.call(ImportProgress(songs.length, songs.length, null));
   return LoudnessJobResult(measured: measured, failed: failed, stopped: stop);
 }
+
+/// Measures a song the first time it plays, in the background and one at a time, so the Library evens itself out as it is
+/// listened to (no long job first). Only a song on this device with no loudness yet; each is tried once a run. The gain is
+/// saved where "Measure songs without tags" saves it, so it is used from the next time the song plays (and at a party).
+class LoudnessAsItPlays {
+  LoudnessAsItPlays({required this.meter, required this.songOf, required this.save, required this.enabled});
+
+  final LoudnessMeter meter;
+
+  /// The song's file and its loudness so far (null: no such song).
+  final Future<({String? path, double? gainDb})?> Function(int id) songOf;
+  final Future<void> Function(int id, double gainDb) save;
+
+  /// The Player's even loudness is on.
+  final bool Function() enabled;
+
+  final _tried = <int>{};
+  Future<void> _tail = Future<void>.value();
+
+  /// The song [id] started playing.
+  Future<void> started(int id) {
+    if (!enabled() || !_tried.add(id)) return _tail;
+    return _tail = _tail.then((_) => _measure(id));
+  }
+
+  Future<void> _measure(int id) async {
+    try {
+      final song = await songOf(id);
+      final path = song?.path;
+      if (song == null || song.gainDb != null || path == null || path.isEmpty || path.contains('://')) return;
+      if (!await File(path).exists()) return;
+      final lufs = await meter.measure(path);
+      if (lufs == null || lufs.isNaN || lufs.isInfinite) return;
+      await save(id, gainForLoudness(lufs));
+    } catch (_) {
+      // (A song that cannot be measured plays as it is.)
+    }
+  }
+}

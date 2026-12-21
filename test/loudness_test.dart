@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_tunes/data/database/app_database.dart';
@@ -103,6 +105,39 @@ void main() {
       await repo.updateSongTags(bare, replayGainDb: -3);
       expect(await repo.songsWithoutGain(), isEmpty);
       expect((await repo.songById(bare))!.replayGainDb, -3);
+    });
+  });
+
+  group('measured as it plays', () {
+    test('a song with no loudness is measured once, in the background, the first time it plays; with even loudness off, nothing', () async {
+      final dir = Directory.systemTemp.createTempSync('asplays');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final loud = File('${dir.path}/loud.mp3')..writeAsStringSync('x');
+      final tagged = File('${dir.path}/tagged.mp3')..writeAsStringSync('x');
+      final meter = _Meter({loud.path: -9.5, tagged.path: -9.5});
+      final songs = <int, ({String? path, double? gainDb})>{
+        1: (path: loud.path, gainDb: null),
+        2: (path: tagged.path, gainDb: -3.0),
+        3: (path: 'https://radio.example/stream', gainDb: null),
+        4: (path: '${dir.path}/gone.mp3', gainDb: null),
+      };
+      final saved = <int, double>{};
+      var on = true;
+      final plays = LoudnessAsItPlays(
+        meter: meter,
+        songOf: (id) async => songs[id],
+        save: (id, db) async => saved[id] = db,
+        enabled: () => on,
+      );
+      await Future.wait([plays.started(1), plays.started(1), plays.started(2), plays.started(3), plays.started(4)]);
+      expect(saved, {1: -8.5});
+      expect(meter.asked, [loud.path], reason: 'once; not a song that has its loudness, a stream or a file that is gone');
+      await plays.started(1);
+      expect(meter.asked, hasLength(1), reason: 'not again');
+      on = false;
+      songs[5] = (path: loud.path, gainDb: null);
+      await plays.started(5);
+      expect(meter.asked, hasLength(1), reason: 'the switch off: nothing measured');
     });
   });
 }

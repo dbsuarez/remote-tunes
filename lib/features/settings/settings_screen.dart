@@ -326,8 +326,9 @@ final List<_Group> _groups = [
                 title: const Text('Even out loudness'),
                 subtitle: const Text(
                   'Turns loud songs down to the level in their Replay Gain tags, so songs sound '
-                  'about equally loud. Run "Update tags from files" once to read the tags; for songs '
-                  'without a tag, use "Measure songs without tags" below. '
+                  'about equally loud. Run "Update tags from files" once to read the tags. A song '
+                  'without a tag is measured the first time it plays and evened out from the next time; '
+                  '"Measure songs without tags" below does them all at once. '
                   'It never turns a song up.',
                 ),
               ),

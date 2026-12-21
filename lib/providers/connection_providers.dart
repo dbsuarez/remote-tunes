@@ -22,7 +22,8 @@ import '../features/computer/computer_screen.dart' show computerShareProvider;
 import '../features/controller/controller_client.dart';
 import '../features/controller/discovery.dart';
 import '../features/controller/trusted_players.dart';
-import '../core/models/enums.dart' show ControlMode;
+import '../core/models/enums.dart' show ControlMode, ReplayGainMode;
+import '../features/library/loudness_meter.dart' show LoudnessAsItPlays;
 import '../features/external/control_mode_engine.dart';
 import '../features/external/external_app_engine.dart';
 import '../features/external/external_media.dart';
@@ -82,11 +83,25 @@ final playerCoreProvider = FutureProvider<PlayerCore>((ref) async {
     enabled: () => ref.read(settingsProvider).valueOrNull?.rememberAudiobooks ?? true,
   );
   // (Its list is read when the screen opens: see AppShell.)
+  // With the Player's even loudness on, a song with no loudness is measured the first time it plays (no long job first).
+  final repo = ref.watch(libraryRepositoryProvider);
+  final asItPlays = LoudnessAsItPlays(
+    meter: ref.watch(loudnessMeterProvider),
+    songOf: (id) async {
+      final s = await repo.songById(id);
+      return s == null ? null : (path: s.filePath, gainDb: s.replayGainDb);
+    },
+    save: (id, db) => repo.updateSongTags(id, replayGainDb: db),
+    enabled: () => (ref.read(settingsProvider).valueOrNull?.replayGainMode ?? ReplayGainMode.off) != ReplayGainMode.off,
+  );
   final localEngine = QueuePlaybackEngine(
     audiobooks: audiobooks,
     backend: backend,
     initialVolume: settings.defaultVolume,
-    onSongStarted: (id) => unawaited(library.markPlayed(id).catchError((Object _) {})),
+    onSongStarted: (id) {
+      unawaited(library.markPlayed(id).catchError((Object _) {}));
+      unawaited(asItPlays.started(id));
+    },
     onSongSkipped: (id) => unawaited(library.markSkipped(id).catchError((Object _) {})),
     // The play log, unless it is switched off in Settings.
     onSongEnded: (id, startedAt, heard, outcome) => unawaited(() async {
