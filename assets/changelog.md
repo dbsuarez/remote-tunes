@@ -3,6 +3,10 @@
 Each version has its own heading, `## version — a short title`, and a list of what changed, in plain words. The app shows this
 list in the menu under *What's new* (so nobody has to open GitHub to read it), and the release on GitHub uses the same text.
 
+## 1.0.168 — The TV's own party changes its background video again
+
+- **Fixed: at the TV's own party the background video did not change** from song to song when **Background on the TV** was off on the TV: that switch is for a phone sending its video to a TV, but the TV's own party obeyed it too and showed only its saved background (changed only by a restart). The TV's own party now always shows the video it picks, and the switch (with *Send them to the TV*) is no longer in the TV's settings.
+
 ## 1.0.167 — Even loudness for MP3s, and the Library measured as it plays
 
 - **Even loudness for MP3s too:** Karaoke's **Even loudness** switch (on) now also brings a loud MP3 down to the usual level, so the sound does not jump between a karaoke song and an MP3. A Library song uses the loudness the Library already has (from its tag or from *Measure songs without tags*); any other MP3 is measured once while it waits in the queue and kept, so it is not measured again. A quiet MP3 is never turned up.

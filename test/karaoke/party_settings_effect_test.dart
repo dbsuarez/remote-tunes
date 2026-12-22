@@ -8,6 +8,29 @@ import 'package:remote_tunes/features/karaoke/stage_backdrop.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  for (final onTv in [false, true]) {
+    testWidgets(onTv ? 'on the TV, Videos has no "Background on the TV" (that is for a phone sending its video)' : 'on a phone, Videos has "Background on the TV"', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(onPressed: () => showPartySettings(context, PartyRules(reservations: KaraokeReservations()), onTv: onTv), child: const Text('go')),
+        ),
+      ));
+      await tester.tap(find.text('go'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('st-videos')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('st-videos')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ks-tv-bgv'), skipOffstage: false), onTv ? findsNothing : findsOneWidget);
+    });
+  }
+
   testWidgets('Settings, Lyrics: how the lines come in, No effect, kept and told to the stage', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.binding.setSurfaceSize(const Size(1200, 900));

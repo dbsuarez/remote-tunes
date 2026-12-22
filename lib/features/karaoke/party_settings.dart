@@ -46,7 +46,8 @@ enum SettingsTab {
 
 /// Opens the settings. [onSounds] opens the choice of sounds (the settings close first); [onLook] is told the words' effect was
 /// changed (the open stage reads it again, so it does not save over it).
-Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCallback? onSounds, VoidCallback? onLook}) => showDialog<void>(
+/// [onTv]: opened on a TV, for its own party (the settings for a phone sending its video to a TV are left out).
+Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCallback? onSounds, VoidCallback? onLook, bool onTv = false}) => showDialog<void>(
       context: context,
       builder: (ctx) => Theme(
         data: partyTheme(ctx),
@@ -57,6 +58,7 @@ Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCall
             constraints: const BoxConstraints(maxWidth: 860, maxHeight: 680),
             child: _Settings(
               rules: rules,
+              onTv: onTv,
               onLook: onLook,
               onSounds: onSounds == null
                   ? null
@@ -71,9 +73,10 @@ Future<void> showPartySettings(BuildContext context, PartyRules rules, {VoidCall
     );
 
 class _Settings extends StatefulWidget {
-  const _Settings({required this.rules, this.onSounds, this.onLook});
+  const _Settings({required this.rules, this.onSounds, this.onLook, this.onTv = false});
 
   final PartyRules rules;
+  final bool onTv;
   final VoidCallback? onSounds;
   final VoidCallback? onLook;
 
@@ -485,8 +488,8 @@ class _SettingsState extends State<_Settings> {
               ),
               _open('ps-choose-videos', Icons.checklist_rounded, 'Choose videos one by one', '${StageBackdrop.onlyChosen(_videos).length} of ${_videos.length} take turns.', _chooseVideos),
             ],
-            _own('ks-tv-bgv', 'Background on the TV', 'The video (BGV) or picture (BGP) behind the words on this phone shows behind them on the TV too. Off: the TV keeps its own background.', _tvBgv, karaokeTvBgvKey, (v) => _tvBgv = v),
-            if (_tvBgv) _own('ks-tv-bgv-send', 'Send them to the TV', 'Off: the TV plays each video or picture from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
+            if (!widget.onTv) _own('ks-tv-bgv', 'Background on the TV', 'The video (BGV) or picture (BGP) behind the words on this phone shows behind them on the TV too. Off: the TV keeps its own background.', _tvBgv, karaokeTvBgvKey, (v) => _tvBgv = v),
+            if (_tvBgv && !widget.onTv) _own('ks-tv-bgv-send', 'Send them to the TV', 'Off: the TV plays each video or picture from the phone as it goes. On: the TV first keeps a copy (the first time takes longer, then it needs no Wi-Fi).', _tvSend, karaokeTvBgvSendKey, (v) => _tvSend = v),
           ],
         SettingsTab.sound => [
             if (MachineNumbers.current case final m?)

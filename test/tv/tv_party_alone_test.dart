@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:remote_tunes/features/karaoke/karaoke_prefs.dart' show karaokeTvBgvKey;
 import 'package:remote_tunes/features/karaoke/karaoke_shelf.dart';
 import 'package:remote_tunes/features/karaoke/last_queue.dart';
 import 'package:remote_tunes/features/karaoke/party_server.dart';
@@ -24,6 +25,7 @@ void main() {
   late TvDisplayServer tv;
   late FakeKaraokeEngine sound;
   late List<List<String>> saved;
+  var bgvs = <String>[];
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -32,6 +34,7 @@ void main() {
     SongPack.current = null;
     KaraokeShelf.custom = const [];
     TvParty.current.value = null;
+    bgvs = [];
   });
 
   tearDown(() {
@@ -87,7 +90,7 @@ void main() {
         playScore: () async {},
         speak: (_) async {},
         playCheer: (_) async {},
-        bgvList: () => const [],
+        bgvList: () => bgvs,
         announceFor: const Duration(milliseconds: 200),
         cheerAfter: const Duration(milliseconds: 100),
       );
@@ -241,6 +244,45 @@ void main() {
     expect(state['now']?['title'], 'Wrong Way - Sublime');
     await finish(tester);
   });
+
+  for (final sendOff in [false, true]) {
+  testWidgets('the background videos take turns: another one behind each song (set to change every song)${sendOff ? ', with "Background on the TV" off (that is for a phone)' : ''}', (tester) async {
+    if (sendOff) SharedPreferences.setMockInitialValues({karaokeTvBgvKey: false});
+    someSongs();
+    File('${root.path}/MyKarMid/120131 - Santeria - Sublime.kar').writeAsBytesSync(song().bytes);
+    File('${root.path}/MyKarMid/120132 - Doin Time - Sublime.kar').writeAsBytesSync(song().bytes);
+    Directory('${root.path}/BGV').createSync();
+    bgvs = [for (var i = 1; i <= 5; i++) (File('${root.path}/BGV/v$i.mp4')..writeAsStringSync('video $i')).path];
+    await withTv(tester);
+    await start(tester);
+    final party = TvParty.current.value!;
+    party.rules
+      ..bgvRotate = true
+      ..bgvEvery = 0;
+    final seen = <String?>[];
+    for (final n in [120130, 120131, 120132]) {
+      expect(party.control.reserve!(KaraokeShelf.byNumber(n)!), isTrue);
+    }
+    for (var song = 1; song <= 3; song++) {
+      final plays = sound.calls.where((c) => c == 'play').length;
+      for (var i = 0; i < 400 && sound.calls.where((c) => c == 'play').length == plays; i++) {
+        await settle(tester, rounds: 1);
+      }
+      expect(sound.calls.where((c) => c == 'play').length, plays + 1, reason: 'song $song plays');
+      await settle(tester, rounds: 20);
+      seen.add(tv.display.bgv);
+      sound
+        ..done = true
+        ..playing = false;
+      await settle(tester, rounds: 10);
+      sound.done = false;
+    }
+    expect(seen.every((b) => b != null && bgvs.contains(b)), isTrue, reason: '$seen');
+    expect(seen[1], isNot(seen[0]), reason: 'another behind the second song: $seen');
+    expect(seen[2], isNot(seen[1]), reason: 'and the third: $seen');
+    await finish(tester);
+  });
+  }
 
   testWidgets('a phone that connects ends the TV party, and the waiting list is kept', (tester) async {
     someSongs();

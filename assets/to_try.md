@@ -7,6 +7,10 @@ next version.
 
 ## tv — On the TV
 
+### tv-own-party-bgv · 1.0.168
+Do: On the Mi Box, start the TV's own party with Party settings > Videos set to change every song (5 or more videos in RemoteTunes/BGV); sing three songs.
+See: Another video behind each song, without restarting. Settings > Videos no longer shows Background on the TV.
+
 ### tv-party-mp3s · 1.0.164
 Do: On the Mi Box: Get songs from the internet, tick MP3s for the party. Start a party; from a guest's phone reserve an MP3 in the MP3s tab. Then, with a phone party linked to the TV, reserve an MP3 the TV has and one only the phone has (a Library song).
 See: Each plays on the TV with the background and its words, no score; the phone's own song comes over Wi-Fi.

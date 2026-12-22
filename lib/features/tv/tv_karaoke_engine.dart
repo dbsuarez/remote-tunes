@@ -235,8 +235,9 @@ class TvKaraokeEngine implements KaraokeEngine {
     _video = path;
     Map<String, Object?> said = const {};
     final set = await tvBgvSettings();
-    if (path != null && !set.use) TvLog.instance.add('background: not sent, Background on the TV is off');
-    if (path != null && set.use && local) {
+    // (The setting is for a phone sending its video to a TV: the TV's own party always shows the video it picked.)
+    if (path != null && !set.use && !local) TvLog.instance.add('background: not sent, Background on the TV is off');
+    if (path != null && local) {
       said = {'file': path, 'name': path.split(RegExp(r'[\\/]')).last, if (picture) 'kind': 'picture'};
     } else if (path != null && set.use) {
       try {

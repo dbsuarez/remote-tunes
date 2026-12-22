@@ -66,7 +66,7 @@ class _Menu extends StatelessWidget {
                   if (await showGetNearby(outer, tv: true)) await reloadTvSongs();
                 })),
             _Item(key: const Key('tpm-tv-sound'), icon: Icons.graphic_eq_rounded, label: 'Sound settings (crackle?)', onPressed: () => then(() => showTvSoundSettings(outer, party.sound))),
-            _Item(key: const Key('tpm-settings'), icon: Icons.settings_rounded, label: 'Settings', onPressed: () => then(() => showPartySettings(outer, party.rules, onLook: () => unawaited(party.control.reloadBackdrop?.call())))),
+            _Item(key: const Key('tpm-settings'), icon: Icons.settings_rounded, label: 'Settings', onPressed: () => then(() => showPartySettings(outer, party.rules, onTv: true, onLook: () => unawaited(party.control.reloadBackdrop?.call())))),
             _Item(key: const Key('tpm-to-try'), icon: Icons.checklist_rounded, label: 'To try (new things to check)', onPressed: () => then(() => Navigator.of(outer).push(MaterialPageRoute<void>(builder: (_) => const ToTryScreen(tv: true))))),
             _Item(key: const Key('tpm-log'), icon: Icons.bug_report_rounded, label: 'Something went wrong? Save a log', onPressed: () => then(() => _saveLog(outer, party))),
             _Item(key: const Key('tpm-home'), icon: Icons.home_rounded, label: 'Show start screen', onPressed: () => then(() => _home(outer, party))),
